@@ -9,7 +9,7 @@
 .studio-title button { width: 37px; height: 37px; border-radius: 9px; color: #e1e4ff; background: #2e325a }
 .studio-title button:disabled { opacity: .42 }
 #cat-gifts {
-  width: auto; padding: 0 11px; gap: 6px; font-size: 14px; color: var(--gold);
+  flex: none; width: auto; padding: 0 11px; gap: 6px; font-size: 14px; color: var(--gold);
   background: #423457; border: 1px solid #82607b;
 }
 #cat-gifts:hover { border-color: var(--gold) }
@@ -93,7 +93,7 @@
 #cat-menu {
   padding: 4px; gap: 3px; border-radius: 12px; background: #10122a;
 }
-#cat-menu button { flex: 1; border-radius: 9px; font-size: 14px; min-height: 38px; color: #c7cbed }
+#cat-menu button { flex: 1 0 auto; border-radius: 9px; font-size: 14px; min-height: 38px; color: #c7cbed; white-space: nowrap }
 #cat-menu button:hover { background: #26294e }
 #cat-menu button[aria-pressed=true], .which-hand button[aria-pressed=true] {
   color: var(--gold); background: #353966; box-shadow: inset 0 0 0 1px #515589;
@@ -151,6 +151,26 @@
 .trophy-item .avatar { width: 72px }
 .trophy-item b { display: block; font-size: 15px; margin-bottom: 4px }
 .trophy-item small { display: block; color: #e5d9f2; font-weight: 500; font-size: 13px }
+.decoration-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 1px 6px; font-size: 14px; color: var(--mint) }
+.decoration-heading button { min-height: 33px; color: #d8dcff; font-size: 13px; flex: none; padding: 0 5px }
+.decoration-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.decoration-card {
+  --glow: #275273; display: flex; flex-direction: column; gap: 2px; position: relative;
+  background: radial-gradient(ellipse at top,var(--glow),#151833 80%);
+  border: 2px solid #393d68; border-radius: 12px; padding: 7px 3px 10px;
+}
+.decoration-card[data-decoration=demon] { --glow: #713052 }
+.decoration-card[data-decoration=angel] { --glow: #554e88 }
+.decoration-card[data-decoration=admin] { --glow: #714e37 }
+.decoration-card i { position: absolute; right: 9px; top: 10px; font-size: 13px; color: #d2d5ee }
+.decoration-card:disabled { opacity: 1; cursor: not-allowed }
+.decoration-card:enabled:hover { border-color: #888ed0 }
+.decoration-card[aria-pressed=true] { border-color: var(--gold); color: var(--gold) }
+.decoration-card[aria-pressed=true]::after { content: "✓"; position: absolute; right: 10px; top: 6px }
+.decoration-card .avatar { width: clamp(78px,12svh,112px) }
+.decoration-card b { font-size: 14px }
+.decoration-card small { font-size: 12px; font-weight: 500; color: #c9cde8 }
+.decoration-note { font-size: 12px; color: #c9cde8 }
 .studio-footer { margin-top: 17px; gap: 16px }
 .studio-footer small { flex: 1; font-size: 13px; color: #c3c7e2 }
 #cat-save { width: 156px; margin: 0; min-height: 44px; padding: 5px 10px; white-space: nowrap; font-size: 16px }
@@ -200,10 +220,21 @@
   .trophy-item { margin-top: 13px; gap: 10px; padding: 9px }
   .trophy-item .avatar { width: 54px }
   .trophy-item small, .studio-footer small { font-size: 12px }
+  .decoration-heading { font-size: 12px; margin: 4px 0 }
+  .decoration-grid { gap: 5px }
+  .decoration-card { padding: 5px 2px 7px }
+  .decoration-card .avatar { width: clamp(60px,10svh,86px) }
+  .decoration-card i { top: 6px; right: 6px; font-size: 11px }
+  .decoration-card b { font-size: 13px }
+  .decoration-card small { font-size: 11px }
   .slot .look-card { height: 74px }
   .slot .look-card .avatar { width: 51px }
   .studio-footer { margin-top: 10px; gap: 9px }
   #cat-save { width: 32%; min-height: 40px; font-size: 15px }
+}
+@media (max-width: 410px) {
+  #cat-menu { flex-wrap: wrap }
+  #cat-menu button { flex: 1 0 22%; font-size: 12px }
 }
 @media (max-width: 365px) {
   #customizer { padding: 11px }
@@ -212,7 +243,7 @@
   #cat-options .swatches { gap: 2px }
   .slot .look-card { height: 62px }
   .slot .look-card .avatar { width: 40px }
-  #cat-menu button, .which-hand button { font-size: 11px }
+  .which-hand button { font-size: 11px }
   #cat-options label, .look-card { font-size: 10px }
   .studio-footer small { font-size: 11px }
   .which-hand button { gap: 4px }

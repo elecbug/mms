@@ -1,6 +1,29 @@
 package account
 
-import "time"
+import (
+	"slices"
+	"time"
+)
+
+type decoration struct {
+	id         string
+	minAverage float64 // Zero reserves the item for the administrator.
+}
+
+var decorations = []decoration{
+	{"admin", 0}, {"robot", 1000}, {"demon", 2000}, {"angel", 5000},
+}
+
+// Decorations returns current access, never a permanent inventory grant.
+func (s *Stats) Decorations(admin bool) []string {
+	allowed := make([]string, 0, len(decorations))
+	for _, d := range decorations {
+		if admin || (d.minAverage > 0 && s.Scores.AverageScore >= d.minAverage) {
+			allowed = append(allowed, d.id)
+		}
+	}
+	return allowed
+}
 
 // Millisecond timestamps are server times. A zero expiry is permanent.
 type Ownership struct {
@@ -65,10 +88,16 @@ func (s *Stats) recordStreak(m Match) {
 	}
 }
 
-func (a Avatar) available(owned Inventory, now int64) Avatar {
+func (a Avatar) available(stats *Stats, now int64) Avatar {
+	if stats == nil {
+		stats = &Stats{}
+	}
+	if a.Decoration != "" && !slices.Contains(stats.Decorations(false), a.Decoration) {
+		a.Decoration = ""
+	}
 	for _, r := range rewards {
 		slot := a.slot(r.slot)
-		if *slot == r.value && !owned[r.id].active(now) {
+		if *slot == r.value && !stats.Inventory[r.id].active(now) {
 			*slot = ""
 		}
 	}
@@ -82,10 +111,11 @@ func (s *Service) checkEquipment(c *credential, get func(string, any) (bool, err
 	if s.IsAdmin(c.Identity) || c.Avatar.available(nil, now) == c.Avatar {
 		return nil
 	}
-	var profile struct{ Inventory Inventory }
+	var profile Stats
 	if _, err := get("mms_stats/"+c.ID, &profile); err != nil {
 		return err
 	}
-	c.Avatar = c.Avatar.available(profile.Inventory, now)
+	profile.backfill()
+	c.Avatar = c.Avatar.available(&profile, now)
 	return nil
 }

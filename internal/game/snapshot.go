@@ -42,6 +42,11 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	var marks map[int]string
 	if p := r.Players[viewer]; p != nil {
 		marks = p.Marks
+		if r.Phase == PhasePlaying && p.Eliminated == "" && now.Before(p.StunnedUntil) {
+			// Round up so the last fraction of a millisecond still blocks input.
+			left := min(MineStun, p.StunnedUntil.Sub(now))
+			s.StunMsLeft = (left + time.Millisecond - 1).Milliseconds()
+		}
 	}
 	for i, cell := range r.Board {
 		x, y := i%c.Width, i/c.Width

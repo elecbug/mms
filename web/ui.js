@@ -75,6 +75,21 @@ export function sound(kind) {
   try {
     audio ||= new AudioContext();
     if (audio.state === "suspended") audio.resume().catch(() => {});
+    if (kind === "mine") {
+      // A short bass impact with a quieter ringing overtone.
+      const now = audio.currentTime;
+      for (const [from,to,volume,duration] of [[190,42,.19,.32],[930,830,.045,.72]]) {
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        osc.frequency.setValueAtTime(from,now);
+        osc.frequency.exponentialRampToValueAtTime(to,now+duration);
+        gain.gain.setValueAtTime(volume,now);
+        gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(now);
+        osc.stop(now+duration);
+      }
+      return;
+    }
     melodies[kind].forEach((hz, index) => {
       const osc = audio.createOscillator();
       const gain = audio.createGain();

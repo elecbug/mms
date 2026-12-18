@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -75,19 +76,20 @@ func TestNormalMinesAndBonus(t *testing.T) {
 			t.Fatalf("private mine exposed to %s", id)
 		}
 	}
+	must(t, r.act(t0, bob, cellAction(r, "reveal", 0)))
+	if bob.Score != -MinePenalty || alice.Score != -MinePenalty {
+		t.Fatal("second player's independent hit failed")
+	}
+	recovered := t0.Add(2 * time.Second)
 	for _, kind := range []string{"mark", "reveal", "chord"} {
-		if err := r.act(t0, alice, cellAction(r, kind, 0)); err == nil {
+		if err := r.act(recovered, alice, cellAction(r, kind, 0)); err == nil || err == ErrStunned {
 			t.Fatalf("accepted %s on a blocked mine", kind)
 		}
 	}
 	fake := cellAction(r, "mark", 2)
 	fake.State = markHit
-	if err := r.act(t0, alice, fake); err == nil {
+	if err := r.act(recovered, alice, fake); err != ErrRequest {
 		t.Fatal("client manufactured a mine")
-	}
-	must(t, r.act(t0, bob, cellAction(r, "reveal", 0)))
-	if bob.Score != -MinePenalty || alice.Score != -MinePenalty {
-		t.Fatal("second player's independent hit failed")
 	}
 	t1 := start.Add(12 * time.Second)
 	r.advance(t1)
@@ -122,6 +124,93 @@ func TestNormalMinesAndBonus(t *testing.T) {
 	}
 }
 
+func TestNormalMineStun(t *testing.T) {
+	r := table(t, Normal, 2)
+	knownBoard(r, 0, 143)
+	r.open(1, "start")
+	p := r.Players["p1"]
+	due := r.deadline()
+	must(t, r.act(start, p, cellAction(r, "reveal", 0)))
+	if r.snapshot(start, "p1").StunMsLeft != 2000 || r.deadline() != due {
+		t.Fatal("expected a two-second stun without a room timer")
+	}
+	other, err := json.Marshal(r.snapshot(start, "p2"))
+	must(t, err)
+	if bytes.Contains(other, []byte("stunMsLeft")) || bytes.Contains(other, []byte("StunnedUntil")) {
+		t.Fatal("opponent saw a private stun")
+	}
+	flag := cellAction(r, "mark", 80)
+	flag.State = MarkFlag
+	must(t, r.act(start, r.Players["p2"], flag))
+
+	// A replacement connection on a different server sees the original deadline.
+	r.disconnect(start, p, false)
+	data, err := json.Marshal(r)
+	must(t, err)
+	must(t, json.Unmarshal(data, r))
+	resume := start.Add(750 * time.Millisecond)
+	id, err := r.join(resume, account.Identity{ID: p.Owner}, "replacement", true)
+	must(t, err)
+	p = r.Players[id]
+	if r.snapshot(resume, id).StunMsLeft != 1250 {
+		t.Fatal("reconnection changed the stun deadline")
+	}
+	end := start.Add(2 * time.Second)
+	last := end.Add(-time.Nanosecond)
+	seq := r.Seq
+	reveal, chord := cellAction(r, "reveal", 12), cellAction(r, "chord", 1)
+	for _, a := range []Action{flag, reveal, chord} {
+		if err := r.act(last, p, a); err != ErrStunned {
+			t.Fatalf("%s during stun: %v", a.Type, err)
+		}
+	}
+	if r.Seq != seq || r.snapshot(last, id).StunMsLeft != 1 || p.Score != -MinePenalty ||
+		len(p.Marks) != 1 || r.RevealedSafe != 1 || r.pool(end) != 20 {
+		t.Fatal("blocked actions changed the board, penalty, bonus or stun")
+	}
+	if r.snapshot(end, id).StunMsLeft != 0 {
+		t.Fatal("stun lasted longer than two seconds")
+	}
+	for _, a := range []Action{flag, reveal, chord} {
+		must(t, r.act(end, p, a))
+	}
+	if p.Score != -MinePenalty+20+float64(p.OpenedSafe) {
+		t.Fatal("time bonus did not accrue through the stun")
+	}
+}
+
+func TestPracticeChordStunAndRematch(t *testing.T) {
+	r := newRoom("ABC123", "practice", Settings{Normal, 1, "normal"}, DefaultConfig())
+	id, err := r.join(start, account.Identity{ID: "solo"}, "socket", false)
+	must(t, err)
+	p := r.Players[id]
+	knownBoard(r, 2)
+	r.open(1, "start")
+	p.Marks[0] = MarkFlag
+	must(t, r.act(start, p, cellAction(r, "chord", 1)))
+	if r.snapshot(start, id).StunMsLeft != 2000 || p.Score != -MinePenalty || r.RevealedSafe != 1 || p.Marks[2] != markHit {
+		t.Fatal("wrong chord should trigger one private hit without revealing safe neighbors")
+	}
+	now := start.Add(time.Second)
+	if err := r.act(now, p, cellAction(r, "mark", 0)); err != ErrStunned {
+		t.Fatalf("cleared flag during stun: %v", err)
+	}
+	must(t, r.act(now, p, Action{Type: "resign", Round: 1}))
+	if r.Phase != PhaseEnded || r.snapshot(now, id).StunMsLeft != 0 {
+		t.Fatal("stun prevented resigning or outlasted the round")
+	}
+	must(t, r.act(now, p, Action{Type: "ready", Round: 1}))
+	if r.Round != 2 || r.snapshot(now, id).StunMsLeft != 0 {
+		t.Fatal("rematch retained a stun")
+	}
+	knownBoard(r, 0)
+	must(t, r.act(now, p, cellAction(r, "reveal", 0)))
+	r.disconnect(now, p, true)
+	if !p.Left || r.Phase != PhaseEnded {
+		t.Fatal("stun prevented leaving practice")
+	}
+}
+
 func TestBlankDoubleClick(t *testing.T) {
 	r := table(t, Normal, 2)
 	knownBoard(r, 0)
@@ -153,7 +242,7 @@ func TestFourPlayerEliminationAndTimeout(t *testing.T) {
 	knownBoard(r, 0, 10, 20)
 	p1, p2, p3 := r.Players["p1"], r.Players["p2"], r.Players["p3"]
 	must(t, r.act(start, p1, cellAction(r, "reveal", 0)))
-	if r.Phase != PhasePlaying || p1.Eliminated != "mine" || r.Board[0].OpenedBy != "p1" {
+	if r.Phase != PhasePlaying || p1.Eliminated != "mine" || !p1.StunnedUntil.IsZero() || r.Board[0].OpenedBy != "p1" {
 		t.Fatal("one mine should eliminate only its owner")
 	}
 	if err := r.act(start, p1, cellAction(r, "reveal", 1)); err == nil {

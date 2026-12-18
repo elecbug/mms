@@ -104,6 +104,17 @@
             <div id="viewport">
               <div id="board" role="group" aria-label="지뢰찾기 보드"></div>
             </div>
+            <div id="stun" hidden>
+              <div class="stun-card">
+                <img src="/assets/mine.svg" alt="">
+                <div role="alert">
+                  <span id="stun-hit"></span>
+                  <strong>행동 불능</strong>
+                </div>
+                <b id="stun-time" role="timer"></b>
+                <progress id="stun-bar" aria-hidden="true"></progress>
+              </div>
+            </div>
           </div>
           <div id="tools" role="group" aria-label="입력 모드">
             <button data-tool="reveal" aria-pressed="true"><i data-icon="pointer"></i>열기</button>
@@ -216,8 +227,9 @@
             <button type="button" data-tab="coat">털색</button>
             <button type="button" data-tab="face">얼굴</button>
             <button type="button" data-tab="head">모자</button>
-            <button type="button" data-tab="extras">장식</button>
+            <button type="button" data-tab="extras">액세서리</button>
             <button type="button" data-tab="hands">소품</button>
+            <button type="button" data-tab="decorations">장식</button>
           </div>
           <div id="cat-options" tabindex="0" role="group" aria-label="꾸미기 항목"></div>
         </div>

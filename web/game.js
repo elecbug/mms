@@ -1,7 +1,7 @@
 import {avatar} from "./avatar.js";
 import {hasTrophy} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
-import {$, api, el, sound, toast} from "./ui.js";
+import {$, api, el, sound} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
 
 let game, me, playerId, received, send;
@@ -185,7 +185,7 @@ export function render(state, id) {
     $("idle-label").hidden = $("idle").hidden = !game.idleMs;
     $("bonus-info").hidden = !!game.idleMs;
     $("practice-panel").hidden = !practice || ended;
-    text("practice-info", (game.gameMode === "normal" ? t("지뢰를 밟아도 계속 연습할 수 있어요.") : t("지뢰를 밟으면 연습이 끝나요.")) + t(" 전적에 반영되지 않아요."));
+    text("practice-info", (game.gameMode === "normal" ? t("지뢰를 밟으면 잠시 행동이 막힌 뒤 연습을 계속할 수 있어요.") : t("지뢰를 밟으면 연습이 끝나요.")) + t(" 전적에 반영되지 않아요."));
     $("spectator").hidden = !spectating;
     if (spectating) text("spectator-info", t("이번 대전에서 탈락했어요. 남은 경기와 결과를 볼 수 있어요."));
     $("result").hidden = !ended;
@@ -195,16 +195,12 @@ export function render(state, id) {
     $("resign").hidden = ended || spectating;
     $("events").replaceChildren(...game.events.slice().reverse().map(ev => el("li", eventMessage(ev), ev.type === "hit" ? "loss" : ev.playerId || ev.type)));
     paintBoard(game,!ended && !spectating,action);
-    const latest = game.events.at(-1);
     if (ended) {
       if (fresh || previous?.phase !== "ended") readStreak();
       renderResult();
       if (previous?.phase === "playing") sound(me.outcome === "win" ? "win" : "loss");
     } else if (fresh) sound("start");
-    else if (latest?.type === "hit" && latest.atUnixMs !== previous.events.at(-1)?.atUnixMs) {
-      toast(eventMessage(latest));
-      sound("loss");
-    } else if (game.revealedSafe > previous.revealedSafe) sound("click");
+    else if (!game.stunMsLeft && game.revealedSafe > previous.revealedSafe) sound("click");
   }
   updateTime();
 }

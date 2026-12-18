@@ -34,6 +34,9 @@ export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
   "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎"
 };
+export const decoration = {
+  "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지"
+};
 export const colors = {
   "":["자동","","",""],
   "blue":["파랑","#7db9ff","#3b76d4","#d0efff"],
@@ -57,15 +60,14 @@ export const looks = [
   ["왕실 셰프", {fur:"cream",head:"chef",hat:"ice",glasses:"mono",frame:"gold",neck:"bow",accent:"coral",left:"fish",right:"balloon",mood:"wink",mark:"freckle"}]
 ];
 
-export const parts = {fur, mark, head, hat:colors, mood, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect};
+export const parts = {fur, mark, head, hat:colors, mood, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect, decoration};
 
-export function normalize(choice, trophy = true) {
+export function normalize(choice) {
   const result = {};
   for (const [key, options] of Object.entries(parts)) {
     const value = choice?.[key];
     result[key] = typeof value === "string" && Object.hasOwn(options, value) ? value : "";
   }
-  if (!trophy && result.head === "trophy") result.head = "";
   return result;
 }
 

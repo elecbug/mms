@@ -159,7 +159,7 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	now := time.Now().UnixMilli()
 	for _, look := range stats.Wardrobe {
 		if look != nil {
-			*look = look.available(stats.Inventory, now)
+			*look = look.available(&stats, now)
 		}
 	}
 	return stats, nil

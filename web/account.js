@@ -16,8 +16,10 @@ function updateLabels() {
   $("account-label").textContent = isMember() ? user.name : t("로그인");
   $("nickname").hidden = isMember();
   $("nickname-text").textContent = user?.guest ? t("게스트 · {name}", user) : t("게스트 닉네임 설정");
-  $("normal-rule").textContent = t("지뢰 −{minePenalty}점 · 계속 진행", config);
-  $("normal-guide").textContent = t("일반에서는 지뢰를 밟으면 {minePenalty}점이 깎이고 나만 그 칸이 막혀요. 확인한 지뢰는 내 화면에만 보이며 깃발처럼 계산해요. 점수는 음수가 될 수 있어요.", config);
+  $("normal-rule").textContent = t("−{minePenalty}점 · {stunSeconds}초 행동 불능", config);
+  $("normal-guide").textContent = t("일반에서는 지뢰를 밟으면 {minePenalty}점이 깎이고 {stunSeconds}초간 칸을 열거나 표시할 수 없어요. 상대는 계속 플레이해요. 밟은 지뢰는 내 화면에만 보이며 깃발처럼 계산해요. 점수는 음수가 될 수 있어요.", config);
+  $("stun-hit").textContent = t("지뢰 폭발 · −{minePenalty}점", config);
+  $("stun-bar").max = config.stunSeconds * 1000;
   $("score-rule").textContent = t("아무도 안전한 칸을 열지 않는 동안 초당 {scoreRate}점씩 쌓여요. 다음에 안전한 칸을 열면 보너스와 칸당 {cellBonus}점을 받아요. 연속으로 열면 보너스에 최대 1.5배가 적용돼요.", config);
   $("idle-rule").textContent = t("하드코어에서는 {idleSeconds}초 동안 아무도 안전한 칸을 열지 않으면 한 칸이 자동으로 열리고 보너스와 콤보가 초기화돼요. 두 모드 모두 연결이 끊긴 후 {graceSeconds}초 안에 돌아오지 않으면 탈락할 수 있어요.", config);
 }

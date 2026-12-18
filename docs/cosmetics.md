@@ -4,7 +4,7 @@
 
 [How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
 
-The **Gold #1 trophy** is the only reward currently available. Sign in and win 10 quick matches in a row to earn it permanently. The server also supports limited-time offers and items that expire after a set period. The game has no storefront, payment system, or item management dashboard.
+Sign in and win 10 quick matches in a row to earn the **Gold #1 trophy** permanently. [Decorations](#decorations) depend on your current average score or administrator role. The server also supports limited-time offers and items that expire after a set period. The game has no storefront, payment system, or item management dashboard.
 
 ## How players earn and equip rewards
 
@@ -12,6 +12,14 @@ The **Gold #1 trophy** is the only reward currently available. Sign in and win 1
 - The [reward rule](../internal/account/rewards.go) named `quick10` lets the player equip `trophy` in the `head` slot. The server records the first award time in the same transaction as the match result. An eleventh win or another 10-win streak leaves that timestamp unchanged.
 - The server tracks ownership. The client submits [approved appearance IDs](../internal/account/avatar.go) and up to four saved looks. The server checks access when a player equips an item or saves a look. Guests and players signing up can select only free items. Opponents see the equipped look. Saved looks and reward records stay private.
 - After an item expires, its slot reverts to the default the next time the player signs in, the server checks the session, the player enters a new room, or the player loads a saved look. In an existing room, the cat keeps the appearance it had on entry.
+
+## Decorations
+
+**Customize cat → Decorations** adds a separate slot for one badge or pair of wings. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
+
+The server checks the current overall average shown in [My stats](../README.md#my-stats). Robot wings require at least **1,000** points, Demon wings at least **2,000**, and Angel wings at least **5,000**. Only the account matching `MMS_ADMIN_ID` can wear the Admin badge. That administrator can also wear any wings regardless of score.
+
+The server rechecks eligibility when players equip a decoration, sign in, or load a saved look. Wings become inactive if the average falls below the required score and become available again once it recovers. None of the four decorations can be gifted.
 
 ## Administrator access and gifts
 

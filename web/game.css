@@ -75,7 +75,50 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .hud img { height: 24px; width: 24px }
 .hud i { color: var(--muted); font-size: 15px }
 #zoom { margin-right: -9px }
-#board-area { display: flex; flex-direction: column; max-height: max(400px,100svh - 350px) }
+#board-area { position: relative; display: flex; flex-direction: column; max-height: max(400px,100svh - 350px) }
+#stun {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
+  overflow: hidden; border-radius: 10px; cursor: not-allowed; user-select: none;
+  background: radial-gradient(ellipse,#100c2c4d 30%,#70132d99 100%);
+  box-shadow: inset 0 0 0 3px #ff748e, inset 0 0 40px #e52c53aa;
+}
+.stun-card {
+  position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  width: min(314px,94%); padding: 15px 14px; gap: 12px 10px; border-radius: 15px;
+  background: #291830; border: 2px solid #ff8696; box-shadow: 0 5px #411331, 0 10px 28px #16091aba;
+}
+.stun-card img { width: clamp(36px,11vw,51px); image-rendering: pixelated }
+.stun-card span { color: #ffb5ba; font-size: 13px; font-weight: 700 }
+.stun-card strong { display: block; font: 700 23px/1.4 var(--pixel) }
+#stun-time { font: 700 27px/1.2 var(--pixel); color: var(--gold) }
+#stun-bar { grid-column: 1/-1; background: #522b47 }
+#stun-bar::-webkit-progress-bar { background: #522b47 }
+#stun-bar::-webkit-progress-value { background: #ff8193; transition-duration: .05s }
+#stun-bar::-moz-progress-bar { background: #ff8193 }
+#board-area:has(#stun:not([hidden])) + #tools { opacity: .6 }
+@media (prefers-reduced-motion:no-preference) {
+  .impact #viewport { animation: mine-impact .32s ease-out }
+  .impact #stun::before {
+    content: ""; position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%;
+    border: 6px solid #ffbd94; animation: shockwave .5s ease-out both;
+  }
+}
+@keyframes mine-impact {
+  15% { transform: translate(-5px,3px) }
+  32% { transform: translate(5px,-4px) }
+  50% { transform: translate(-3px,-1px) }
+  70% { transform: translate(2px,2px) }
+  85% { transform: translate(-1px,0) }
+}
+@keyframes shockwave {
+  from { transform: scale(.35); opacity: .9 }
+  to { transform: scale(2); opacity: 0 }
+}
+@media (max-width: 365px) {
+  .stun-card { padding: 12px 9px; gap: 9px }
+  .stun-card strong, #stun-time { font-size: 20px }
+  .stun-card span { font-size: 12px }
+}
 #board-nav { flex: none; display: flex; align-items: center; gap: 5px; padding-bottom: 7px }
 #board-nav button {
   flex: 1 0 42px; min-height: 34px; padding: 0 3px; gap: 3px; border-radius: 8px;

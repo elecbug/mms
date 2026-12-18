@@ -230,11 +230,13 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only the signed-in member sees their own stable ID and current role.
+	admin := s.accounts.IsAdmin(session.Identity)
 	jsonResponse(w, 200, struct {
 		account.Stats
-		AccountID string `json:"accountId"`
-		Admin     bool   `json:"admin"`
-	}{stats, session.ID, s.accounts.IsAdmin(session.Identity)})
+		AccountID   string   `json:"accountId"`
+		Admin       bool     `json:"admin"`
+		Decorations []string `json:"decorations"`
+	}{stats, session.ID, admin, stats.Decorations(admin)})
 }
 
 type publicUser struct {
@@ -271,6 +273,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		"user": user, "signupMode": s.options.Account.SignupMode, "googleClientId": s.options.Account.GoogleClientID,
 		"levels": levels, "idleSeconds": cfg.IdleAfter.Seconds(), "graceSeconds": cfg.DisconnectGrace.Seconds(),
 		"scoreRate": cfg.ScoreRate, "cellBonus": cfg.CellBonus, "minePenalty": game.MinePenalty,
+		"stunSeconds": game.MineStun.Seconds(),
 	})
 }
 

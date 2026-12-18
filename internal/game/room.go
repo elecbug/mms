@@ -21,6 +21,7 @@ const (
 	ErrRoomFull RuleError = "이미 대전 중이거나 자리가 없는 방이에요."
 	ErrMissing  RuleError = "방을 찾을 수 없어요. 코드를 확인해 주세요."
 	ErrReplaced RuleError = "다른 창에서 이 방에 접속했어요."
+	ErrStunned  RuleError = "지뢰를 밟아 잠시 행동할 수 없어요."
 )
 
 type Room struct {
@@ -147,6 +148,7 @@ func (r *Room) resetPlayers() {
 	for _, p := range r.Players {
 		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
 		p.Eliminated = ""
+		p.StunnedUntil = time.Time{}
 		p.Marks = make(map[int]string)
 	}
 }
@@ -222,6 +224,9 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		r.eliminate(now, p, "resign", p.Name+" 님이 기권했어요.")
 		r.Seq++
 		return nil
+	}
+	if now.Before(p.StunnedUntil) {
+		return ErrStunned
 	}
 	if a.X == nil || a.Y == nil || *a.X < 0 || *a.X >= r.Config.Width || *a.Y < 0 || *a.Y >= r.Config.Height {
 		return ErrRequest
@@ -302,6 +307,7 @@ func (r *Room) hitMine(now time.Time, p *seat, i int) {
 		// A mine belongs to the viewer until the end of the round. Another
 		// player can still mark or hit it. No safe cell or bonus was claimed.
 		p.Marks[i] = markHit
+		p.StunnedUntil = now.Add(MineStun)
 		p.Combo = 0
 		p.Score = math.Round(10*(p.Score-MinePenalty)) / 10
 		r.log(now, "hit", p.ID, fmt.Sprintf("지뢰를 밟았어요. −%d점", MinePenalty)).Points = -MinePenalty

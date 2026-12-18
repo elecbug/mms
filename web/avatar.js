@@ -61,6 +61,56 @@ function draw(a, seat) {
     box(x+1,y+1,w-2,h-2,fill);
   }
 
+  function decoration() {
+    if (a.decoration === "admin") {
+      // A gilt shield and laurel. Leave room for the trophy handles.
+      const metal = {"#":ink,W:white,Y:"#fff4a5",G:gold,O:"#d87b26",A:"#5f1831"};
+      stamp(0,0,a.head === "trophy" ? [
+        ".#####.", "#WWWWW#", "#GYAYG#", "#GAYAG#", "#GAAAG#",
+        "#GAGAG#", "#GAGAG#", ".#OGO#.", "..###.."
+      ] : [
+        ".#######.", "#WWWWWWY#", "#YYYAYYG#", "#YYAYAYG#", "#GAYYYAG#", "#GAAAAAG#",
+        "#GAGGGAG#", "#OAGGGAO#", ".#OGGGO#.", "..#OGO#..", "...###..."
+      ],metal);
+      pair(() => stamp(0,12,[
+        "....##", "...#Y#", "..#YG#", "..#GO#", "##.##", "#Y##..##",
+        "#GY#.#Y#", ".#GO#YG#", "..#O#GO#", "##.#G##", "#Y###O##", "#GYYO#G##",
+        ".#GGGO#GG##", "..####OGGO#", "......####"
+      ],metal));
+      if (!a.effect) stamp(34,3,["..G..","..Y..","GYWYG","..Y..","..G.."],metal);
+      return;
+    }
+    // The wing tips sweep up the sides of the face. Handheld props go in front.
+    if (a.decoration === "robot") {
+      pair(() => stamp(0,5,[
+        ".##",          "#WW#",         "#BWH#",        "#BCH#",
+        "#BCHD#",       ".#BCBD#",      ".#BCHBD#",     "##DBCBD#",
+        "#W#DBCHB#",    "#BC#DBCD#",    "#BCH#DDB#",    ".#BCB#DD#",
+        ".#DBCH#B##",   "#####B#WC#",   "#WH##DB#CB#",  "#BCHB####DB#",
+        ".#BBCH#OO#D#", ".#DDBB#OW#BD#", "..##DD####BH#", ".#CH##BCHBCD#",
+        ".#HB#.#DBBD#", "..##...###"
+      ],{"#":ink,W:white,H:"#bffaff",C:"#30f9ff",B:"#3e9bff",D:"#3748ae",O:"#ff9a49"}));
+    } else if (a.decoration === "demon") {
+      pair(() => stamp(0,5,[
+        ".....##",        "....#H#",       "...#HH#",       "..#HRV##",
+        ".#PPVVVP##",     "#PVVVVVVP##",   "#VVRRPVVRR#",   "#VRSRPRVRS#",
+        "#VRSRPVRRS#",    "#VRSSVPRRS#",   "#VRRSVPRRV#",   "#VRSVVRRRS#",
+        "#VS#VRVSR#",     "#V#.#RVSR#",    "#V#.#RVRS#",    "##..#VVRRS#",
+        "....#V#VRSV#",   "....##.#VRSV#", "........#VRSV#", ".........#VVR#",
+        "..........#VV#",  "...........##"
+      ],{"#":ink,H:"#ffde8b",R:"#ff5266",S:"#a52452",V:"#6f3794",P:"#e582fb"}));
+    } else if (a.decoration === "angel") {
+      pair(() => stamp(0,5,[
+        ".##",          "#WW#",          "#WWW#",         "#WWW#",
+        "#BWWW#",       ".#WWW#",        ".#BWWW#",       "###BWWW#",
+        "#WWBSWWW#",    "#WWWBSWW#",     ".#BWWWBSW#",    "..#BWWWWW#",
+        "###SBBWWB#",   "#WWWWBBBG#",    "#BWWWWWGYG#",   ".#BBWWGYWY#",
+        "..##BGGYGG#",  ".#WWGWWGBB#",   ".#BWWWBBWB#",   "..#BBBWBBW#",
+        "...###WWBB#",  ".....#BBBB#",   "......####"
+      ],{"#":ink,W:white,B:"#b8ddff",S:"#8296d8",G:gold,Y:"#fff3a0"}));
+    }
+  }
+
   function body() {
     // Curled tail, hind paws, body and bib.
     box(25,29,8,4,ink);
@@ -469,6 +519,13 @@ function draw(a, seat) {
     };
     if (!a.effect) return;
     const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    if (a.decoration) {
+      // Keep the selected effect visible above wing tips and away from the badge.
+      if (a.decoration !== "admin") stamp(0,0,shapes[a.effect],palette);
+      stamp(35,0,shapes[a.effect],palette);
+      pair(() => stamp(0,30,shapes[a.effect],palette));
+      return;
+    }
     stamp(2,4,shapes[a.effect],palette);
     stamp(33,2,shapes[a.effect],palette);
     pair(() => {
@@ -481,6 +538,7 @@ function draw(a, seat) {
   }
 
   effects();
+  if (a.decoration) decoration();
   body();
   face();
   headwear();
@@ -500,7 +558,7 @@ function draw(a, seat) {
 export function avatar(choice, seat = "p1", view = "full") {
   const a = normalize(choice);
   if (view !== "full") {
-    a.left = a.right = a.effect = "";
+    a.left = a.right = a.effect = a.decoration = "";
     if (view !== "neck") a.neck = "";
   }
   const key = [seat,...Object.values(a)].join("/");

@@ -3,6 +3,7 @@ import {$, el, picture, sound, toast} from "./ui.js";
 import {icon} from "./icons.js";
 
 const board = $("board"), view = $("viewport");
+const stun = $("stun");
 const navigation = $("board-nav");
 const arrows = [...navigation.querySelectorAll("[data-pan]")];
 const map = $("minimap"), ctx = map.getContext("2d");
@@ -10,8 +11,52 @@ const tools = [...document.querySelectorAll("[data-tool]")];
 const opened = new Map(), marks = new Map(), buttons = new Map();
 let game, send, active, virtual, large, zoomed, focusIndex = 0;
 let tool = "reveal", lastTap, frame, pan;
+let stunUntil = 0, stunTimer;
 const index = c => c.y * game.width + c.x;
 const step = () => zoomed ? 48 : 32;
+
+// Only the affected viewer receives a countdown. Do not depend on a new
+// match event to restore input, or restart the effect on a score update.
+function clearStun() {
+  if (!stunUntil) return;
+  clearTimeout(stunTimer);
+  stunUntil = 0;
+  stun.hidden = true;
+  $("board-area").classList.remove("impact");
+  board.removeAttribute("aria-disabled");
+  navigation.inert = false;
+  for (const button of tools) button.disabled = false;
+}
+
+function tickStun() {
+  const remaining = stunUntil - performance.now();
+  if (remaining <= 0) return clearStun();
+  $("stun-time").textContent = (Math.ceil(remaining / 100) / 10).toFixed(1) + t("초");
+  $("stun-bar").value = remaining;
+  stunTimer = setTimeout(tickStun, Math.min(remaining, 50));
+}
+
+function syncStun(ms, fresh) {
+  if (fresh) clearStun();
+  if (!ms) return clearStun();
+  const until = performance.now() + ms;
+  if (stunUntil) {
+    stunUntil = Math.min(stunUntil, until);
+    return;
+  }
+  stunUntil = until;
+  stopPan();
+  lastTap = null;
+  board.setAttribute("aria-disabled","true");
+  navigation.inert = true;
+  for (const button of tools) button.disabled = true;
+  stun.hidden = false;
+  tickStun();
+  if (!fresh) {
+    $("board-area").classList.add("impact");
+    sound("mine");
+  }
+}
 
 // Include a partially clipped row or column in the remaining distance.
 // Measure the real grid so a zoomed small board gets the same controls.
@@ -70,7 +115,7 @@ function setTool(name) {
 for (const btn of tools) btn.onclick = () => setTool(btn.dataset.tool);
 
 function activate(i, mode) {
-  if (!active) return;
+  if (!active || stunUntil) return;
   const cell = opened.get(i), mark = marks.get(i);
   const pos = {x: i % game.width, y: Math.floor(i / game.width)};
   if (cell?.value === -1) return;
@@ -101,6 +146,7 @@ function focusCell(i, focus = false) {
 }
 
 board.addEventListener("click", event => {
+  if (stunUntil) return;
   const cell = event.target.closest(".cell");
   if (!cell) return;
   const i = Number(cell.dataset.i);
@@ -120,6 +166,7 @@ board.addEventListener("click", event => {
   lastTap = null;
   if (event.detail <= 1) activate(i, tool);
 });
+stun.addEventListener("contextmenu", event => event.preventDefault());
 board.addEventListener("contextmenu", event => {
   event.preventDefault();
   lastTap = null;
@@ -127,6 +174,7 @@ board.addEventListener("contextmenu", event => {
   if (cell) activate(Number(cell.dataset.i), "cycle");
 });
 board.addEventListener("keydown", event => {
+  if (stunUntil) return;
   const i = Number(event.target.dataset.i);
   if (!Number.isInteger(i)) return;
   const w = game.width;
@@ -174,7 +222,7 @@ function stopPan(e) {
 window.addEventListener("pointerup", stopPan);
 window.addEventListener("pointercancel", stopPan);
 document.addEventListener("keydown", event => {
-  if (!active || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
+  if (!active || stunUntil || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
   if (/^[1-4]$/.test(event.key)) setTool(tools[Number(event.key)-1].dataset.tool);
 });
 
@@ -337,6 +385,7 @@ $("zoom").onclick = () => {
 };
 
 export function resetGrid() {
+  clearStun();
   stopPan();
   game = null;
   active = large = false;
@@ -350,6 +399,7 @@ export function resetGrid() {
 
 export function paintBoard(state, canPlay, action) {
   const fresh = !game || game.round !== state.round || game.roomId !== state.roomId;
+  if (game !== state) syncStun(canPlay && state.stunMsLeft, fresh);
   const incremental = state.delta && state !== game;
   game = state;
   send = action;

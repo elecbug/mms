@@ -199,6 +199,9 @@ async function wardrobe(page) {
   await page.click("#cat-stage");
   assert.ok(await page.isVisible("#cat-speech"));
   await page.click('.outfits button:nth-of-type(2)');
+  await tab("decorations");
+  assert.equal(await page.locator(".decoration-card:disabled").count(),4);
+  await audit(page,"locked decorations");
   await tab("coat");
   for (const fur of ["","tabby","ginger","siamese","calico","tortie"]) {
     await choose("fur",fur);
@@ -461,6 +464,7 @@ async function practice(p) {
     assert.deepEqual(await p.locator(target).boundingBox(),box,"tile shifted while pressed");
     await p.mouse.up();
     await p.waitForSelector(target+".open");
+    await p.waitForSelector("#stun",{state:"hidden"});
     assert.equal(await top(),initial,"revealing a cell shifted the grid");
   }
   await resign(p);
@@ -687,6 +691,53 @@ async function joinAny(a,b,c) {
   console.log("PASS public quick join, no private joins, room priority, switching and failed search");
 }
 
+async function privateStun(player, other) {
+  // Choose a closed neighbor of a number, preferring a guaranteed mine.
+  // Only use the public board, never a server-side mine map.
+  while (await player.isHidden("#stun")) {
+    const index = await player.evaluate(()=>{
+      const cells = [...document.querySelectorAll("#board .cell")];
+      const width = Number(document.getElementById("board").style.getPropertyValue("--cols"));
+      let target, best = 0;
+      for (const [i,node] of cells.entries()) {
+        const count = Number(node.textContent);
+        if (!count) continue;
+        const neighbors = cells.filter((c,j)=>!c.classList.contains("open") &&
+          Math.abs(j%width-i%width)<=1 && Math.abs(Math.floor(j/width)-Math.floor(i/width))<=1);
+        if (neighbors.length && count/neighbors.length > best) {
+          target = neighbors[0].dataset.i;
+          best = count/neighbors.length;
+        }
+      }
+      return target;
+    });
+    assert.ok(index,"expected an unopened neighbor");
+    await player.click('.cell[data-i="'+index+'"]');
+    await player.waitForSelector('.cell.open[data-i="'+index+'"]');
+  }
+  const hit = await player.locator(".cell.mine").getAttribute("data-i");
+  assert.match(await player.textContent("#stun-time"),/^[12]\.\d/);
+  assert.equal(await player.locator("#tools button:disabled").count(),4);
+  const target = await player.locator(".cell:not(.open)").first().getAttribute("data-i");
+  const tile = '.cell[data-i="'+target+'"]';
+  await player.keyboard.press("2");
+  await player.dispatchEvent(tile,"contextmenu");
+  await player.dispatchEvent(tile,"click");
+  assert.equal(await player.getAttribute("[data-tool=reveal]","aria-pressed"),"true");
+  assert.ok(await other.isHidden("#stun"));
+  assert.equal(await other.locator(".cell.mine").count(),0);
+  await other.click('.cell[data-i="'+hit+'"]',{button:"right"});
+  await other.waitForSelector('.cell.flag[data-i="'+hit+'"]');
+  assert.ok(await player.isVisible("#stun"));
+  await audit(player,"private mine stun");
+  await player.waitForSelector("#stun",{state:"hidden"});
+  assert.equal(await player.locator(tile+".open,"+tile+".flag").count(),0);
+  assert.equal(await player.locator("#tools button:enabled").count(),4);
+  await player.click(tile,{button:"right"});
+  await player.waitForSelector(tile+".flag");
+  console.log("PASS private stun, input lock, opponent actions and automatic recovery");
+}
+
 async function multi(browser,a,b,base,secondBase) {
   const c=await open(browser,base,false);
   const d=await open(browser,secondBase,true);
@@ -717,6 +768,7 @@ async function multi(browser,a,b,base,secondBase) {
     await fits(p);
   }
   await audit(b,"mobile three-player game");
+  await privateStun(a,b);
   await resign(a);
   await a.waitForSelector("#spectator");
   await audit(a,"spectator");
@@ -951,6 +1003,22 @@ async function adminGifts(browser, base, secondBase) {
   assert.ok(await admin.isHidden("#admin-badge"));
   await admin.click("#copy-account-id");
   await admin.waitForSelector("#copy-status");
+  await admin.keyboard.press("Escape");
+  await admin.click("#customize");
+  await admin.click("[data-tab=decorations]");
+  assert.equal(await admin.locator(".decoration-card:enabled").count(),3);
+  assert.ok(await admin.isDisabled(".decoration-card[data-decoration=admin]"));
+  assert.ok(await admin.locator("#cat-menu").evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await audit(admin,"decorations on a narrow screen");
+  const sprites = new Set();
+  for (const id of ["robot","demon","angel"]) {
+    await admin.click(".decoration-card[data-decoration="+id+"]");
+    const sprite = await admin.waitForSelector('#cat-preview [data-decoration="'+id+'"]');
+    sprites.add(await sprite.evaluate(canvas=>canvas.toDataURL()));
+  }
+  assert.equal(sprites.size,3,"wings should have distinct artwork");
+  await admin.click("#cat-save");
+  await admin.waitForSelector('#cat-badge [data-decoration="angel"]');
 
   // Restart on the same origin to keep both cookies and the existing database.
   const child = servers.get(base);
@@ -959,6 +1027,7 @@ async function adminGifts(browser, base, secondBase) {
   await exited;
   await startServer(base,true,id);
   await admin.reload();
+  await admin.waitForSelector('#cat-badge [data-decoration="angel"]');
   await admin.click("#account");
   await admin.waitForSelector("#admin-badge");
   assert.equal(await admin.inputValue("#account-id"),id);
@@ -969,12 +1038,16 @@ async function adminGifts(browser, base, secondBase) {
   await admin.click("[data-tab=head]");
   assert.match(await admin.textContent("#cat-trophy"),/admin access/);
   await admin.click("#cat-trophy");
+  await admin.click("[data-tab=decorations]");
+  await admin.click(".decoration-card[data-decoration=admin]");
+  await admin.waitForSelector('#cat-preview [data-head="trophy"][data-decoration="admin"]');
   await admin.click("#cat-save");
   await admin.waitForSelector('#cat-badge [data-head="trophy"]');
   await admin.reload();
-  await admin.waitForSelector('#cat-badge [data-head="trophy"]');
+  await admin.waitForSelector('#cat-badge [data-head="trophy"][data-decoration="admin"]');
   await admin.click("#customize");
   await admin.click("#cat-gifts");
+  assert.equal(await admin.locator("#gift-part option[value=decoration]").count(),0);
   await admin.waitForSelector("#gift-form");
   assert.ok(await admin.isHidden("#received"));
   await fits(admin);

@@ -17,21 +17,23 @@ var (
 // Only the equipped, allowlisted sprite IDs travel to other players. The
 // original two-field avatar still describes the same white mining cat.
 type Avatar struct {
-	Hat     string `json:"hat"`
-	Glasses string `json:"glasses"`
-	Fur     string `json:"fur,omitempty"`
-	Mark    string `json:"mark,omitempty"`
-	Mood    string `json:"mood,omitempty"`
-	Head    string `json:"head,omitempty"`
-	Frame   string `json:"frame,omitempty"`
-	Neck    string `json:"neck,omitempty"`
-	Accent  string `json:"accent,omitempty"`
-	Left    string `json:"left,omitempty"`
-	Right   string `json:"right,omitempty"`
-	Effect  string `json:"effect,omitempty"`
+	Hat        string `json:"hat"`
+	Glasses    string `json:"glasses"`
+	Fur        string `json:"fur,omitempty"`
+	Mark       string `json:"mark,omitempty"`
+	Mood       string `json:"mood,omitempty"`
+	Head       string `json:"head,omitempty"`
+	Frame      string `json:"frame,omitempty"`
+	Neck       string `json:"neck,omitempty"`
+	Accent     string `json:"accent,omitempty"`
+	Left       string `json:"left,omitempty"`
+	Right      string `json:"right,omitempty"`
+	Effect     string `json:"effect,omitempty"`
+	Decoration string `json:"decoration,omitempty"`
 }
 
-// Use the same slot names for gifts, reward restrictions and the web catalog.
+// Only inventory items can be gifted. Decorations depend on the current
+// role or average score, so they deliberately have no inventory slot.
 func (a *Avatar) slot(name string) *string {
 	switch name {
 	case "fur":
@@ -76,6 +78,7 @@ func held(value string) bool {
 
 func (a Avatar) valid() bool {
 	return color(a.Hat) && color(a.Frame) && color(a.Accent) && held(a.Left) && held(a.Right) &&
+		(a.Decoration == "" || slices.ContainsFunc(decorations, func(d decoration) bool { return d.id == a.Decoration })) &&
 		option(a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
 		option(a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
 		option(a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
@@ -88,12 +91,12 @@ func (a Avatar) valid() bool {
 // Empty slots stay in place. An omitted wardrobe preserves all saved looks.
 type Wardrobe []*Avatar
 
-func (w Wardrobe) check(a Avatar, owned Inventory, admin bool) error {
+func (w Wardrobe) check(a Avatar, stats *Stats, admin bool) error {
 	now := time.Now().UnixMilli()
 	if !a.valid() || len(w) > 4 {
 		return ErrAvatar
 	}
-	if !admin && a.available(owned, now) != a {
+	if !admin && a.available(stats, now) != a {
 		return ErrLocked
 	}
 	for _, look := range w {
@@ -103,7 +106,7 @@ func (w Wardrobe) check(a Avatar, owned Inventory, admin bool) error {
 		if !look.valid() {
 			return ErrAvatar
 		}
-		if !admin && look.available(owned, now) != *look {
+		if !admin && look.available(stats, now) != *look {
 			return ErrLocked
 		}
 	}
@@ -143,7 +146,8 @@ func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wa
 		} else if !found {
 			return ErrSession
 		}
-		if err := wardrobe.check(avatar, stats.Inventory, s.IsAdmin(c.Identity)); err != nil {
+		stats.backfill()
+		if err := wardrobe.check(avatar, &stats, s.IsAdmin(c.Identity)); err != nil {
 			return err
 		}
 		if wardrobe != nil {

@@ -111,7 +111,7 @@ func TestTimedReward(t *testing.T) {
 	}
 	r.grant(&stats, 2500, "")
 	look := Avatar{Fur: "tabby", Head: "trophy"}
-	if look.available(stats.Inventory, 3499) != look || look.available(stats.Inventory, 3500) != (Avatar{Fur: "tabby"}) {
+	if look.available(&stats, 3499) != look || look.available(&stats, 3500) != (Avatar{Fur: "tabby"}) {
 		t.Fatal("ownership expiration must be independent of the offer window")
 	}
 

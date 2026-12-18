@@ -2,21 +2,35 @@ import {avatar, downloadCat} from "./avatar.js";
 import {colors, hasTrophy, looks, normalize, parts} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
 import {icon} from "./icons.js";
-import {t} from "./i18n.js";
+import {language, t} from "./i18n.js";
 import {$, el, setting, show, sound, toast} from "./ui.js";
 
 function local(key) {
   try { return JSON.parse(setting(key)); }
   catch { return null; }
 }
-export function guestAvatar() { return normalize(local("avatar"), false); }
-export function guestWardrobe() { return slots(local("wardrobe"), false); }
+export function guestAvatar() { return wearable(local("avatar")); }
+export function guestWardrobe() { return slots(local("wardrobe")); }
 export function displayAvatar(choice) {
   $("cat-badge").replaceChildren(avatar(choice));
 }
 
-function slots(saved, trophy) {
-  return Array.from({length:4}, (_, i) => saved?.[i] ? normalize(saved[i], trophy) : null);
+// Only editor drafts use the local player's permissions. Remote sprites
+// and the locked item previews still render the full catalog.
+function allowed(part, value, profile) {
+  if (part === "decoration" && value) return profile?.decorations?.includes(value);
+  if (part === "head" && value === "trophy") return profile?.admin || hasTrophy(profile);
+  return true;
+}
+function wearable(choice, profile) {
+  const cat = normalize(choice);
+  for (const [part,value] of Object.entries(cat)) {
+    if (!allowed(part,value,profile)) cat[part] = "";
+  }
+  return cat;
+}
+function slots(saved, profile) {
+  return Array.from({length:4}, (_, i) => saved?.[i] ? wearable(saved[i],profile) : null);
 }
 function glyph(id) {
   const node = el("i");
@@ -37,10 +51,10 @@ const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const optionName = (part, value) => t(parts[part] === colors ? colors[value][0] : parts[part][value]);
 const pick = values => values[Math.floor(Math.random()*values.length)];
 
-function randomLook(trophy) {
+function randomLook(profile) {
   const choices = {};
   for (const [key, values] of Object.entries(parts)) {
-    choices[key] = pick(Object.keys(values).filter(id => trophy || id !== "trophy"));
+    choices[key] = pick(Object.keys(values).filter(id => allowed(key,id,profile)));
   }
   // Leave some space around the face and paws in a shuffled outfit.
   if (Math.random() < .5) choices.glasses = "";
@@ -51,12 +65,12 @@ function randomLook(trophy) {
 let speechTimer;
 export function customize(user, profile, save, initial = "looks") {
   const member = user && !user.guest;
-  const owned = profile?.admin || hasTrophy(profile);
-  const savedSlots = member ? slots(profile.wardrobe, owned) : guestWardrobe();
+  const owned = allowed("head","trophy",profile);
+  const savedSlots = member ? slots(profile.wardrobe, profile) : guestWardrobe();
   const dialog = $("customizer"), form = $("cat-form"), options = $("cat-options");
   const tabs = [...$("cat-menu").children], seats = [...$("cat-seats").querySelectorAll("button")];
   const saveHint = t(member ? "착용 모습과 내 코디를 계정에 저장해요." : "착용 모습과 내 코디를 이 브라우저에 저장해요.");
-  let state = {cat:normalize(user?.avatar || guestAvatar(),owned), slots:savedSlots};
+  let state = {cat:wearable(user?.avatar || guestAvatar(),profile), slots:savedSlots};
   let tab = initial, seat = "p1", hand = "left";
   let refreshers = [];
   const past = [], future = [];
@@ -64,7 +78,7 @@ export function customize(user, profile, save, initial = "looks") {
   function render(message) {
     const cat = state.cat;
     $("cat-preview").replaceChildren(avatar(cat,seat));
-    $("cat-look").textContent = ["fur","mark","mood","head","hat","glasses","frame","neck","accent","left","right","effect"]
+    $("cat-look").textContent = ["fur","mark","mood","head","hat","glasses","frame","neck","accent","left","right","effect","decoration"]
       .map(key => optionName(key,cat[key])).join(", ");
     $("cat-undo").disabled = !past.length;
     $("cat-redo").disabled = !future.length;
@@ -147,7 +161,7 @@ export function customize(user, profile, save, initial = "looks") {
   function outfits() {
     const {field} = group("추천 코디",4,"outfits");
     for (const [name, look] of looks) {
-      const preset = normalize(look);
+      const preset = wearable(look,profile);
       const card = button(t(name),"look-card",() => change(preset));
       const art = el("span");
       card.append(art, el("span",t(name),"part-name"));
@@ -200,6 +214,40 @@ export function customize(user, profile, save, initial = "looks") {
       card.setAttribute("aria-pressed",String(state.cat.head === "trophy"));
       art.replaceChildren(avatar({...state.cat,head:"trophy",effect:""},"p1","head"));
     });
+  }
+
+  function decorations() {
+    const heading = el("div",undefined,"decoration-heading");
+    const average = profile?.scores?.averageScore ?? 0;
+    const info = !member ? t("로그인하면 장식을 획득할 수 있어요.") :
+      profile.admin ? t("관리자 · 모든 장식 사용 가능") :
+      t("전체 평균 {score}점",{score:average.toLocaleString(language,{minimumFractionDigits:1})});
+    const clear = button(t("장식 해제"),"plain",() => wear("decoration",""));
+    clear.textContent = clear.title;
+    heading.append(el("strong",info),clear);
+    refreshers.push(() => clear.disabled = !state.cat.decoration);
+    const grid = el("div",undefined,"decoration-grid");
+    options.append(heading,grid);
+    for (const [value,threshold] of Object.entries({robot:1000,demon:2000,angel:5000,admin:0})) {
+      const unlocked = allowed("decoration",value,profile);
+      const name = optionName("decoration",value);
+      const condition = threshold ? t("평균 {score}점 이상",{score:threshold.toLocaleString(language)}) : t("관리자 전용");
+      const card = button(name,"decoration-card",() => wear("decoration",value));
+      card.dataset.decoration = value;
+      card.disabled = !unlocked;
+      card.removeAttribute("aria-label");
+      const art = el("span");
+      card.append(art,el("b",name),el("small",condition));
+      if (!unlocked) card.append(glyph("lock"));
+      grid.append(card);
+      refreshers.push(() => {
+        card.setAttribute("aria-pressed",String(state.cat.decoration === value));
+        art.replaceChildren(avatar({...state.cat,decoration:value,effect:"",left:"",right:""},seat));
+      });
+    }
+    const note = profile?.admin ? "관리자 배지와 날개는 선물할 수 없어요." :
+      "전체 평균 점수가 기준보다 낮아지면 해당 날개를 착용할 수 없어요.";
+    options.append(el("p",t(note),"decoration-note"));
   }
 
   function paws() {
@@ -256,6 +304,7 @@ export function customize(user, profile, save, initial = "looks") {
         choices("effect","주변 효과",4,"full");
         break;
       case "hands": paws(); break;
+      case "decorations": decorations(); break;
     }
     render();
     options.scrollTop = 0;
@@ -266,7 +315,7 @@ export function customize(user, profile, save, initial = "looks") {
   $("cat-undo").onclick = () => travel(past,future);
   $("cat-redo").onclick = () => travel(future,past);
   $("cat-reset").onclick = () => change(normalize({}));
-  $("cat-random").onclick = () => change(randomLook(owned));
+  $("cat-random").onclick = () => change(randomLook(profile));
   $("cat-png").onclick = () => downloadCat(state.cat,seat);
   const speech = $("cat-speech");
   speech.hidden = true;

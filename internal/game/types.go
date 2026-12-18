@@ -21,6 +21,7 @@ const (
 	Normal      = "normal"
 	Hardcore    = "hardcore"
 	MinePenalty = 30
+	MineStun    = 2 * time.Second
 	maxSide     = 100
 	maxCells    = maxSide * maxSide
 
@@ -131,6 +132,7 @@ type seat struct {
 	Connection     string
 	Seen           time.Time
 	DisconnectedAt time.Time
+	StunnedUntil   time.Time `json:",omitzero"`
 	Left           bool
 	Marks          cellMarks
 }
@@ -171,6 +173,7 @@ type Snapshot struct {
 	ScorePool    float64      `json:"scorePool"`
 	ScoreRate    float64      `json:"scoreRate"`
 	IdleMsLeft   int64        `json:"idleMsLeft"`
+	StunMsLeft   int64        `json:"stunMsLeft,omitempty"`
 	IdleMs       int64        `json:"idleMs"`
 	ElapsedMs    int64        `json:"elapsedMs"`
 	Result       *Result      `json:"result,omitempty"`

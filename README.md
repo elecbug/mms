@@ -69,7 +69,8 @@ When the board extends beyond the screen, the arrows above it show how many rows
 
 Compare the [desktop view](docs/en/match.jpg) and [another player's phone](docs/en/match-mobile.jpg) in the same four-player match. Everyone sees the open safe tiles and scores. Your flags and question marks stay private.
 
-- **Normal** lets you keep playing after hitting a mine. You lose 30 points and your combo resets. Your score can go below zero. The mine stays visible and blocked on your board only. Other players still see a closed tile.
+- In **Normal**, hitting a mine costs 30 points, resets your combo, and [stuns you for 2 seconds](docs/en/stun.jpg). Your score can go below zero. The mine stays visible and blocked on your board only.
+  - The stun also applies in Normal practice and when a misplaced flag causes you to hit a mine while opening neighbors. Until the countdown ends, you can't open tiles, change marks, or open neighbors. Only you see the impact and countdown. Other players can keep playing, and the hit leaves the time bonus intact.
 - **Hardcore** eliminates you immediately if you hit a mine. You can spectate for the rest of the round. After eight seconds without a safe tile opening, the server reveals a safe tile and resets the time bonus and all combos.
 - **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
 - **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically. If everyone selects **Rematch** after the round, a new round starts with the same settings.
@@ -86,7 +87,8 @@ Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eigh
 | [Fur](docs/en/coats.jpg) | Pair face markings with one of 12 coats, including White, Tabby, Ginger, Siamese, Calico, and Tortie. |
 | Face | Choose an expression, glasses, and frame color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
-| Extras | Add a scarf, bell, camera, or other accessory. Choose its color and add effects such as stars or music notes. |
+| Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
+| [Decorations](docs/cosmetics.md#decorations) | Wear one badge or pair of wings alongside the rest of your outfit. |
 | [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
 
 Preview your cat in seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. **PNG** downloads a 960 × 960 sticker with a transparent background. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
@@ -96,6 +98,19 @@ Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/
 - The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
 - Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. Private matches, practice, and abandoned rounds have no effect.
 - Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](docs/cosmetics.md).
+
+### Decorations
+
+Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Your current overall average in [My stats](#my-stats) determines which wings you can wear.
+
+| Decoration | Requirement |
+| --- | --- |
+| Robot wings | At least 1,000 points on average |
+| Demon wings | At least 2,000 points on average |
+| Angel wings | At least 5,000 points on average |
+| Admin badge | Your account ID matches `MMS_ADMIN_ID` |
+
+The server rechecks access when you equip a decoration, sign in, or load a saved look. If your average drops below a threshold, those wings become unavailable until your average recovers. The current administrator can choose any of the four decorations regardless of score. None can be sent as gifts.
 
 ### Admin access and gifts
 
