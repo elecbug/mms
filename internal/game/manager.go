@@ -302,7 +302,7 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 			actionErr = ErrReplaced
 		case disconnect:
 			r.disconnect(now, p, leave)
-		case a != nil && phase == r.Phase:
+		case a != nil && (phase == r.Phase || a.Type == "chat"):
 			actionErr = r.act(now, p, *a)
 		}
 		if r.Seq == seq && !heartbeat {

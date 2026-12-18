@@ -321,6 +321,47 @@ async function cancelNavigation(p) {
   await p.waitForSelector("#connection.online");
 }
 
+async function readyChat(a,b) {
+  await b.fill("#chat-input","   ");
+  assert.ok(await b.isDisabled("#chat-send"));
+  await b.fill("#chat-input","가".repeat(121));
+  assert.ok(await b.isDisabled("#chat-send"));
+  assert.equal(await b.textContent("#chat-count"),"121/120");
+  await b.fill("#chat-input","🐾".repeat(120));
+  assert.ok(await b.isEnabled("#chat-send"));
+  await b.fill("#chat-input","반가워요 🐾");
+  await b.tap("#chat-send");
+  await a.locator("#chat-log .p2").getByText("반가워요 🐾",{exact:true}).waitFor();
+  assert.equal(await b.inputValue("#chat-input"),"");
+  await a.fill("#chat-input","준비 완료");
+  await a.press("#chat-input","Enter");
+  await b.locator("#chat-log .p1").getByText("준비 완료",{exact:true}).waitFor();
+  assert.equal(await a.locator("#seats .win").count(),0);
+  await audit(b,"mobile waiting chat");
+}
+
+async function playingChat(a,b) {
+  assert.equal(await a.locator("#arena #chat-log > div").count(),2);
+  await b.tap("#chat-toggle");
+  await a.focus("#chat-input");
+  await a.keyboard.type("1234 <b>go!</b>");
+  assert.equal(await a.getAttribute('[data-tool="reveal"]',"aria-pressed"),"true");
+  await a.keyboard.press("Enter");
+  await b.waitForSelector("#chat-jump b");
+  assert.equal(await b.textContent("#chat-jump b"),"1");
+  await b.tap("#chat-jump");
+  await b.waitForSelector("#chat-jump b",{state:"hidden"});
+  await b.locator("#chat-log").getByText("1234 <b>go!</b>",{exact:true}).waitFor();
+  assert.equal(await b.locator("#chat-log b").count(),0);
+  assert.equal(await b.evaluate(()=>document.activeElement.id),"chat-input");
+  await b.fill("#chat-input","👍");
+  await b.tap("#chat-send");
+  await a.locator("#chat-log .p2").getByText("👍",{exact:true}).waitFor();
+  assert.ok(!(await a.textContent("#events")).includes("👍"));
+  await audit(b,"mobile game chat");
+  console.log("PASS chat across ready and play, message limits, unread badge and keyboard isolation");
+}
+
 async function play(a,b,secondBase) {
   await a.click("#create");
   await audit(a,"board settings");
@@ -336,7 +377,14 @@ async function play(a,b,secondBase) {
   await b.click("#join-form button");
   await a.waitForSelector('.rival.p2 [data-hat="mint"][data-glasses="round"]');
   await b.waitForSelector('.rival.p1 [data-hat="rose"][data-glasses="shades"]');
-  await Promise.all([a.click("#ready"),b.click("#ready")]);
+  await readyChat(a,b);
+  await a.click("#ready");
+  await a.fill("#chat-input","draft");
+  await b.click("#ready");
+  await a.waitForSelector("#arena #chat-input");
+  assert.equal(await a.inputValue("#chat-input"),"draft");
+  assert.equal(await a.evaluate(()=>document.activeElement.id),"chat-input");
+  await a.fill("#chat-input","");
   for (const page of [a,b]){
     await page.waitForSelector("#arena .cell.start");
     assert.equal(await page.locator(".cell").count(),144);
@@ -353,6 +401,7 @@ async function play(a,b,secondBase) {
   }
   await b.waitForSelector('#players .p1 [data-hat="rose"][data-glasses="shades"][data-fur="tortie"][data-right="fish"]');
   await a.waitForSelector('#players .p2 [data-hat="mint"][data-glasses="round"]');
+  await playingChat(a,b);
   await cancelNavigation(a);
   await a.dblclick(".cell.zero.start[data-i='78']");
   await a.getByText("더 펼칠 수 있는 빈칸이 없어요.").waitFor();
@@ -369,6 +418,8 @@ async function play(a,b,secondBase) {
   assert.equal(await b.locator(".cell.flag").count(),0);
   assert.equal(await a.locator(".cell.question").count(),0);
   await language(b,"en");
+  assert.equal(await b.getAttribute("#chat-input","placeholder"),"Type a message");
+  assert.equal(await b.locator("#chat-log .p1 bdi:last-child").first().textContent(),"준비 완료");
   assert.ok(await b.isVisible(".cell.question"));
   assert.match(await b.textContent("#room-title"),/Normal/);
   await b.tap('[data-tool="reveal"]');
@@ -379,6 +430,7 @@ async function play(a,b,secondBase) {
   await restartDuringPlay(a,b,flag,question);
   await a.reload();
   await a.waitForSelector(".cell.flag");
+  for (const p of [a,b]) assert.equal(await p.locator("#chat-log > div").count(),4);
   await a.focus(".cell[data-i='"+(question-1)+"']");
   await a.keyboard.press("ArrowRight");
   await a.keyboard.press("f");
@@ -402,6 +454,7 @@ async function play(a,b,secondBase) {
   await a.click("#rematch");
   await b.click("#rematch");
   await a.waitForSelector("#result",{state:"hidden"});
+  assert.equal(await a.locator("#chat-log > div").count(),4);
   assert.equal(await a.locator(".cell.flag").count(),0);
   await a.click("#leave");
   await a.click("#confirm-submit");
@@ -417,6 +470,7 @@ async function practice(p) {
   await p.click("#start");
   await p.waitForSelector(".cell");
   await audit(p,"practice");
+  assert.ok(await p.isHidden("#chat") && await p.isHidden("#chat-jump"));
   assert.equal(await p.locator(".cell").count(),64);
   assert.ok(await p.isHidden("#pool-panel"));
   const target = await p.locator(".cell:not(.open)").first().getAttribute("data-i");
@@ -654,6 +708,9 @@ async function joinAny(a,b,c) {
   await a.waitForSelector("#lobby");
 
   const normal = await queue(a,"normal",3);
+  await a.fill("#chat-input","어서 오세요");
+  await a.press("#chat-input","Enter");
+  await a.waitForSelector("#chat-log .p1");
   await a.click("#ready");
   await a.waitForSelector("#seats .p1 .win");
   await a.click("#switch-any");
@@ -667,6 +724,11 @@ async function joinAny(a,b,c) {
   assert.ok(await a.isVisible("#seats .p1 .win"), "failed transfer cleared ready");
 
   const hardcore = await queue(b,"hardcore",2,"easy");
+  assert.equal(await b.locator("#chat-log > div").count(),0);
+  await b.fill("#chat-input","old room");
+  await b.press("#chat-input","Enter");
+  await b.waitForSelector("#chat-log .p1");
+  await b.fill("#chat-input","old draft");
   // The original dialog is still open. Retry without reselecting any option.
   await c.click("#join-any");
   await c.waitForSelector("#seats .p2 .me");
@@ -678,6 +740,8 @@ async function joinAny(a,b,c) {
   await b.click("#switch-any");
   await b.waitForSelector("#seats .p2 .me");
   assert.equal(await b.textContent("#invite-code"),normal);
+  assert.equal(await b.inputValue("#chat-input"),"");
+  assert.deepEqual(await b.locator("#chat-log bdi:last-child").allTextContents(),["어서 오세요"]);
   await a.waitForSelector("#seats .p2:not(.absent)");
   assert.ok(await a.isHidden("#switch-status"));
   assert.equal(await a.textContent("#switch-any"),"열린 방 바로 입장");

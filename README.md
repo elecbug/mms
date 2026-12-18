@@ -40,6 +40,12 @@ Use the globe in the top bar to switch between English and [Korean](docs/lobby.j
 - **Create room** lets you choose the settings and share an invite link or a six-character room code. Friends can follow the link or use **Join by code**. Everyone plays with the host's settings.
 - A match starts when every seat is filled and everyone selects **Ready**. For solo **Practice**, just pick a mode and a board.
 
+### Room chat
+
+In quick and private matches, type a message under the [ready controls](docs/en/chat-waiting.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on desktop and [below it on mobile](docs/en/chat.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
+
+Each message can contain up to 120 characters. The room stores the latest 30 messages with nicknames, including through reconnects and rematches. Players joining the waiting room can see earlier messages, so keep personal information out of chat. Leaving the waiting room removes your messages. Switching rooms also clears your draft. Chat stays out of account stats and match history.
+
 ## Boards and controls
 
 | Board | Width × height | Mines | Safe tiles |

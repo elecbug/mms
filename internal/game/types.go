@@ -133,6 +133,7 @@ type seat struct {
 	Seen           time.Time
 	DisconnectedAt time.Time
 	StunnedUntil   time.Time `json:",omitzero"`
+	ChatRefill     time.Time `json:",omitzero"`
 	Left           bool
 	Marks          cellMarks
 }
@@ -154,39 +155,49 @@ type Event struct {
 	Points   float64 `json:"points,omitempty"`
 }
 
+type ChatMessage struct {
+	ID       uint64 `json:"id"`
+	PlayerID string `json:"playerId"`
+	Name     string `json:"name"`
+	Text     string `json:"text"`
+}
+
 type Snapshot struct {
 	Settings
-	Delta        bool         `json:"delta,omitempty"`
-	Seq          uint64       `json:"seq"`
-	RoomID       string       `json:"roomId"`
-	Mode         string       `json:"mode"`
-	Phase        string       `json:"phase"`
-	Round        int          `json:"round"`
-	Width        int          `json:"width"`
-	Height       int          `json:"height"`
-	MineCount    int          `json:"mineCount"`
-	Players      []Player     `json:"players"`
-	Revealed     []PublicCell `json:"revealed"`
-	Marks        []PublicMark `json:"marks"`
-	RevealedSafe int          `json:"revealedSafe"`
-	SafeTotal    int          `json:"safeTotal"`
-	ScorePool    float64      `json:"scorePool"`
-	ScoreRate    float64      `json:"scoreRate"`
-	IdleMsLeft   int64        `json:"idleMsLeft"`
-	StunMsLeft   int64        `json:"stunMsLeft,omitempty"`
-	IdleMs       int64        `json:"idleMs"`
-	ElapsedMs    int64        `json:"elapsedMs"`
-	Result       *Result      `json:"result,omitempty"`
-	Events       []Event      `json:"events"`
+	Delta        bool          `json:"delta,omitempty"`
+	Seq          uint64        `json:"seq"`
+	RoomID       string        `json:"roomId"`
+	Mode         string        `json:"mode"`
+	Phase        string        `json:"phase"`
+	Round        int           `json:"round"`
+	Width        int           `json:"width"`
+	Height       int           `json:"height"`
+	MineCount    int           `json:"mineCount"`
+	Players      []Player      `json:"players"`
+	Revealed     []PublicCell  `json:"revealed"`
+	Marks        []PublicMark  `json:"marks"`
+	RevealedSafe int           `json:"revealedSafe"`
+	SafeTotal    int           `json:"safeTotal"`
+	ScorePool    float64       `json:"scorePool"`
+	ScoreRate    float64       `json:"scoreRate"`
+	IdleMsLeft   int64         `json:"idleMsLeft"`
+	StunMsLeft   int64         `json:"stunMsLeft,omitempty"`
+	IdleMs       int64         `json:"idleMs"`
+	ElapsedMs    int64         `json:"elapsedMs"`
+	Result       *Result       `json:"result,omitempty"`
+	Events       []Event       `json:"events"`
+	Chat         []ChatMessage `json:"chat,omitzero"`
 }
 
 type Action struct {
-	Type  string `json:"type"`
-	Round int    `json:"round"`
-	X     *int   `json:"x,omitempty"`
-	Y     *int   `json:"y,omitempty"`
-	Ready *bool  `json:"ready,omitempty"`
-	State string `json:"state,omitempty"`
+	Type   string `json:"type"`
+	RoomID string `json:"roomId,omitempty"`
+	Text   string `json:"text,omitempty"`
+	Round  int    `json:"round"`
+	X      *int   `json:"x,omitempty"`
+	Y      *int   `json:"y,omitempty"`
+	Ready  *bool  `json:"ready,omitempty"`
+	State  string `json:"state,omitempty"`
 }
 
 func comboMultiplier(combo int) float64 { return math.Min(1.5, 1+float64(combo)*0.1) }

@@ -3,6 +3,7 @@ import {hasTrophy} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, el, sound} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
+import {renderChat, resetChat} from "./chat.js";
 
 let game, me, playerId, received, send;
 let notice = "", connection = "";
@@ -16,6 +17,7 @@ export function resetBoard(sender) {
   notice = "";
   $("waiting").hidden = $("arena").hidden = $("disconnect").hidden = true;
   $("invite").hidden = true;
+  resetChat();
   resetGrid();
 }
 
@@ -175,6 +177,7 @@ export function render(state, id) {
   text("invite-code", game.roomId);
   $("waiting").hidden = !waiting;
   $("arena").hidden = waiting;
+  renderChat(game, playerId, send);
   if (waiting) {
     renderWaiting();
     resetGrid();

@@ -40,6 +40,7 @@ type Room struct {
 	LastAction   time.Time
 	Result       *Result
 	Events       []Event
+	Chat         []ChatMessage `json:",omitempty"`
 }
 
 // Rooms already in storage before game modes were added used one-hit rules.
@@ -121,6 +122,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 			return "", ErrRoomFull
 		}
 		r.Phase, r.Result, r.Board, r.Events, r.RevealedSafe = PhaseWaiting, nil, nil, nil, 0
+		r.Chat = nil
 		r.Started, r.Finished = time.Time{}, time.Time{}
 		r.resetPlayers()
 	}
@@ -169,13 +171,19 @@ func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
 			r.eliminate(now, p, "resign", p.Name+" 님이 기권했어요.")
 		}
 		if r.Phase == PhaseWaiting {
-			delete(r.Players, p.ID)
+			r.releaseSeat(p.ID)
 		}
 		r.log(now, "leave", p.ID, p.Name+" 님이 나갔어요.")
 	} else {
 		r.log(now, "disconnect", p.ID, p.Name+" 님의 연결이 끊겼어요.")
 	}
 	r.Seq++
+}
+
+func (r *Room) releaseSeat(id string) {
+	delete(r.Players, id)
+	// A replacement must never inherit another player's messages.
+	r.Chat = slices.DeleteFunc(r.Chat, func(m ChatMessage) bool { return m.PlayerID == id })
 }
 
 func (r *Room) ready(now time.Time, p *seat, ready bool) error {
@@ -207,6 +215,9 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 func (r *Room) act(now time.Time, p *seat, a Action) error {
 	if !p.Connected {
 		return ErrReplaced
+	}
+	if a.Type == "chat" {
+		return r.chat(now, p, a)
 	}
 	if a.Round != r.Round {
 		return rule("새 게임이 시작됐어요.")
@@ -427,7 +438,7 @@ func (r *Room) advance(now time.Time) {
 		}
 		switch r.Phase {
 		case PhaseWaiting:
-			delete(r.Players, id)
+			r.releaseSeat(id)
 			r.log(now, "leave", id, p.Name+" 님이 나갔어요.")
 			r.Seq++
 		case PhasePlaying:

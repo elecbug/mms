@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/game.css">
   <link rel="stylesheet" href="/stats.css">
   <link rel="stylesheet" href="/responsive.css">
+  <link rel="stylesheet" href="/chat.css">
   <link rel="stylesheet" href="/closet.css">
   <link rel="modulepreload" href="/i18n.js">
   <script type="module" src="/app.js"></script>
@@ -71,6 +72,7 @@
         <h1 id="room-title">친구 대전</h1>
         <button class="plain invite" id="invite" title="초대 링크 복사" hidden><span id="invite-code"></span><i data-icon="copy"></i></button>
         <span class="connection" id="connection" role="status">연결 중</span>
+        <button id="chat-jump" aria-controls="chat" title="방 채팅" aria-label="방 채팅" hidden><i data-icon="chat"></i><b hidden></b></button>
       </div>
       <div id="waiting" class="waiting" hidden>
         <h2 id="waiting-title">상대를 기다리는 중</h2>
@@ -83,6 +85,22 @@
           <button class="primary" id="ready">준비 완료</button>
         </div>
         <div id="switch-status" role="status" aria-atomic="true"></div>
+        <div id="chat" hidden>
+          <button id="chat-toggle" type="button" aria-expanded="true" aria-controls="chat-body">
+            <i data-icon="chat"></i>방 채팅<span id="chat-unread" role="status"></span><i data-icon="right"></i>
+          </button>
+          <div id="chat-body">
+            <div class="chat-history">
+              <div id="chat-log" role="log" aria-label="채팅 내역" aria-relevant="additions" tabindex="0"></div>
+              <span id="chat-empty">이 방의 플레이어와 대화해 보세요.</span>
+            </div>
+            <form id="chat-form" autocomplete="off">
+              <input id="chat-input" type="text" aria-label="메시지 입력" placeholder="메시지 입력" enterkeyhint="send" maxlength="240" dir="auto" aria-describedby="chat-count">
+              <span id="chat-count"></span>
+              <button id="chat-send" type="submit" title="메시지 보내기" aria-label="메시지 보내기" disabled><i data-icon="send"></i></button>
+            </form>
+          </div>
+        </div>
       </div>
       <div id="arena" hidden>
         <div class="scores" id="players"></div>
@@ -455,6 +473,8 @@
     <p id="score-rule"></p><p id="idle-rule"></p>
     <h3>키보드 조작</h3>
     <p>방향키로 이동하고 Enter나 Space로 선택하세요. F로 표시를 바꾸고 숫자 1~4로 도구를 고를 수 있어요. 큰 보드에서는 Ctrl+Home과 Ctrl+End로 처음과 끝을 오갈 수 있어요.</p>
+    <h3>방 채팅</h3>
+    <p>준비 중이나 대전 중에 메시지를 입력하고 Enter나 전송 버튼을 누르세요. 한 번에 120자까지 보낼 수 있어요. 휴대폰에서는 방 상단의 말풍선을 누르면 채팅으로 이동해요.</p>
     <button class="primary" data-close>확인</button>
   </dialog>
 
@@ -462,6 +482,7 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="policy-title">개인정보 안내</h2>
     <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
+    <p>방 채팅은 닉네임과 함께 최근 30개까지 방에 저장해요. 나중에 대기실에 들어온 사람도 볼 수 있으니 개인정보를 보내지 마세요.</p>
     <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 종목별 누적 통계와 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
     <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
     <p>접속자 수를 추정할 때는 90초 동안 유효한 임시 쿠키를 사용해요. 같은 브라우저의 탭은 한 번만 세고, 집계에 닉네임이나 IP 주소는 저장하지 않아요.</p>

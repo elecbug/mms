@@ -256,3 +256,43 @@ func TestBoardCursor(t *testing.T) {
 		t.Fatal("ended game needs full board")
 	}
 }
+
+func TestSocketChat(t *testing.T) {
+	_, server := testServer(t, game.DefaultConfig())
+	_, alice := request(t, server, "/api/auth/guest", `{"name":"Alice"}`, nil, 200)
+	_, bob := request(t, server, "/api/auth/guest", `{"name":"Bob"}`, nil, 200)
+	a, w := join(t, server, alice, "quick", "")
+	initial := message(t, a, "state").State
+	if initial.Chat == nil || len(initial.Chat) != 0 {
+		t.Fatal("first frame should reset any old room transcript")
+	}
+	send(t, a, `{"type":"chat","roomId":"wrong","text":"stale"}`)
+	if msg := message(t, a, "error"); msg.Code != "rule" {
+		t.Fatal("unexpected error for stale room")
+	}
+	send(t, a, `{"type":"chat","roomId":"`+w.RoomID+`","playerId":"p2","name":"Bob","text":" <hey> "}`)
+	greeting := message(t, a, "state").State
+	want := game.ChatMessage{ID: greeting.Seq, PlayerID: w.PlayerID, Name: initial.Players[0].Name, Text: "<hey>"}
+	if len(greeting.Chat) != 1 || greeting.Chat[0] != want {
+		t.Fatalf("forged sender or altered text: %+v", greeting.Chat)
+	}
+	b, _ := join(t, server, bob, "quick", "")
+	if s := message(t, b, "state").State; len(s.Chat) != 1 || s.Chat[0] != want {
+		t.Fatal("lost greeting for new participant")
+	}
+	if s := message(t, a, "state").State; s.Chat != nil {
+		t.Fatal("resent unchanged chat on player join")
+	}
+	b.Close()
+	message(t, a, "state")
+	b, _ = join(t, server, bob, "resume", w.RoomID)
+	if s := message(t, b, "state").State; len(s.Chat) != 1 || s.Chat[0] != want {
+		t.Fatal("resume did not replay chat")
+	}
+	message(t, a, "state")
+	send(t, a, `{"type":"leave"}`)
+	message(t, a, "left")
+	if s := message(t, b, "state").State; s.Chat == nil || len(s.Chat) != 0 {
+		t.Fatal("waiting room did not clear a departed player's messages")
+	}
+}

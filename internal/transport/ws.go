@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -260,6 +261,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	defer timer.Stop()
 	var seq uint64
 	var cursor boardCursor
+	var chat []game.ChatMessage
 	for {
 		var err error
 		select {
@@ -277,6 +279,16 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			if seq != u.snapshot.Seq {
 				seq = u.snapshot.Seq
 				cursor.reduce(&u.snapshot)
+				// Omit unchanged chat. Send an explicit [] on reconnect
+				// or when the only sender has left a waiting room.
+				if chat != nil && slices.Equal(chat, u.snapshot.Chat) {
+					u.snapshot.Chat = nil
+				} else if u.snapshot.Mode != "practice" {
+					if u.snapshot.Chat == nil {
+						u.snapshot.Chat = []game.ChatMessage{}
+					}
+					chat = u.snapshot.Chat
+				}
 				if write(c, outgoing{Type: "state", State: &u.snapshot}) != nil {
 					return false, nil
 				}
@@ -305,7 +317,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				if write(c, outgoing{Type: "pong"}) != nil {
 					return false, nil
 				}
-			case "ready", "reveal", "chord", "mark", "resign":
+			case "ready", "reveal", "chord", "mark", "resign", "chat":
 				err = runWithTimeout(ctx, func(ctx context.Context) error { return link.Act(ctx, a) })
 			default:
 				err = game.ErrRequest

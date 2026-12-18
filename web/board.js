@@ -222,7 +222,7 @@ function stopPan(e) {
 window.addEventListener("pointerup", stopPan);
 window.addEventListener("pointercancel", stopPan);
 document.addEventListener("keydown", event => {
-  if (!active || stunUntil || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
+  if (!active || stunUntil || event.target.matches("input, textarea") || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
   if (/^[1-4]$/.test(event.key)) setTool(tools[Number(event.key)-1].dataset.tool);
 });
 
