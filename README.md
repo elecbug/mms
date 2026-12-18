@@ -1,140 +1,148 @@
 # MultiMinesweeper
 
-2~4명이 같은 보드에서 동시에 겨루는 지뢰찾기입니다. 일반과 하드코어 중에서 고르고, 최대 100×100 보드에서 플레이하세요. 한국어와 [영어](docs/english.jpg)를 지원합니다. 게스트로 바로 시작하거나 계정에 고양이 코디, 언어, 종목별 기록과 빠른 대전 특전을 저장할 수 있습니다. Go 서버가 지뢰 배치, 점수, 승패를 판정하고 WebSocket으로 각 플레이어에게 보이는 정보만 전송합니다.
+**English** · [한국어](README.kr.md)
 
-[Google Cloud Run 배포 가이드](docs/cloud-run.md) · 목표 주소 `https://multiminesweeper.cloud.run`
+Play Minesweeper in real time with 2–4 players on a shared board. Choose Normal or Hardcore and play on boards up to 100 × 100 tiles. Start as a guest or sign in to save your cat's outfits, language, match stats, and quick match rewards.
 
-![빠른 대전, 방 만들기, 코드로 입장, 혼자 연습을 선택할 수 있는 로비](docs/lobby.jpg)
+The Go server places the mines, calculates scores, and decides the outcome. Each player receives their own view of the board over WebSocket.
 
-## 바로 실행하기
+[Deploy to Google Cloud Run](docs/cloud-run.md) · Target address `https://multiminesweeper.cloud.run`
 
-Go 1.26 이상을 설치한 뒤 저장소 루트에서 실행합니다. 웹 자산은 Go 바이너리에 포함됩니다. 화면을 수정한 뒤에는 서버를 다시 빌드해 주세요.
+![English lobby with Quick match, Create room, Join by code, and Practice](docs/english.jpg)
+
+## Quick start
+
+With Go 1.26 or later installed, run the following command from the repository root. The server embeds the web assets, so rebuild it after changing the interface.
 
 ```bash
 go run ./cmd/server
 ```
 
-Docker Compose로 실행해도 됩니다. 기본 포트는 `127.0.0.1:8080`이고, 데이터는 `mms-data` 볼륨에 저장됩니다. `docker compose down`으로 종료해도 볼륨은 유지됩니다.
+You can also use Docker Compose. It binds to `127.0.0.1:8080` by default and stores data in the `mms-data` volume. The volume survives `docker compose down`.
 
 ```bash
 docker compose up -d --build
 docker compose ps
 ```
 
-[로컬 로비](http://localhost:8080)에서 플레이 방법을 고르세요. 한 컴퓨터에서 여러 명으로 테스트하려면 참가자마다 쿠키가 분리된 브라우저 프로필을 사용하세요.
+Open the [local lobby](http://localhost:8080). To test multiplayer on one computer, use a separate browser profile for each player so they have independent cookies.
 
-로비 오른쪽 위의 **접속 중**은 최근 90초 안에 게임 화면을 본 브라우저 수의 근삿값입니다. 게스트와 대전 중인 사람을 포함하며 같은 브라우저의 여러 탭은 한 번만 셉니다. 대기 중인 상대는 이보다 적을 수 있습니다.
+The **online** count in the upper right estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
 
-상단 지구본에서 언어를 바꿀 수 있습니다. 기본값은 브라우저에서 선호하는 한국어 또는 영어이며 둘 다 없으면 영어를 사용합니다. 회원의 설정은 계정에, 게스트의 설정은 이 브라우저에 저장됩니다.
+Use the globe in the top bar to switch between English and [Korean](docs/lobby.jpg). The game follows your browser's language preferences and falls back to English if neither language is listed. Members save their preferences to their account. Guests save them in the current browser.
 
-- **빠른 대전**에서 [모드, 인원, 보드](docs/settings.jpg)를 선택하면 세 조건이 모두 일치하는 대기자끼리 매칭됩니다. 일반과 하드코어는 대기열을 공유하지 않습니다.
-- **열린 방 바로 입장**은 모드, 인원, 보드와 관계없이 공개 대기방을 한 번 검색합니다. 시작에 필요한 인원이 적은 방부터, 인원이 같으면 먼저 기다린 방부터 입장합니다. 초대방과 진행 중인 경기는 제외합니다.
-  - [열린 방이 없을 때](docs/quick-empty.jpg)는 창과 선택한 조건이 유지됩니다. **다시 찾기**로 모든 공개 대기방을 다시 확인하거나 **이 조건으로 상대 찾기**로 선택한 조건의 매칭을 시작하세요.
-  - [이미 상대를 기다리는 중](docs/quick-waiting.jpg)이라면 다른 방이 없어도 현재 자리와 준비 상태가 유지됩니다. **열린 방 다시 찾기**를 누르면 다른 방에 빈자리가 생겼는지 확인합니다.
-- **방 만들기**에서 같은 설정을 고른 뒤 초대 링크나 방 코드 6자리를 공유하세요. 초대받은 사람에게도 방의 설정이 적용됩니다.
-- 2인, 3인, 4인 대전 모두 정원이 차고 전원이 **준비 완료**를 누르면 시작합니다. **혼자 연습**은 모드와 보드만 고르면 됩니다.
+## Finding a match
 
-## 보드와 조작
+- **Quick match** pairs you with players who chose the same [mode, player count, and board](docs/en/settings.jpg). Normal and Hardcore have separate queues.
+- **Join any open room** checks all public waiting rooms once, regardless of settings. It prioritizes rooms that need the fewest players to start, then the room that has waited longest. Private rooms and matches in progress are excluded.
+  - If [no rooms are open](docs/en/quick-empty.jpg), the dialog keeps your selections. Choose **Try again** to check all public rooms or **Find players** to queue with your settings.
+  - If you're [already waiting in a room](docs/en/quick-waiting.jpg), an unsuccessful search preserves your seat and ready status. Select **Check other rooms again** to look for a vacancy.
+- **Create room** lets you choose the settings and share an invite link or a six-character room code. Friends can follow the link or use **Join by code**. Everyone plays with the host's settings.
+- A match starts when every seat is filled and everyone selects **Ready**. For solo **Practice**, just pick a mode and a board.
 
-| 보드 | 가로 × 세로 | 지뢰 | 안전한 칸 |
+## Boards and controls
+
+| Board | Width × height | Mines | Safe tiles |
 | --- | --- | ---: | ---: |
-| 초급 | 8 × 8 | 10 | 54 |
-| 중급 (기본) | 12 × 12 | 25 | 119 |
-| 고급 | 16 × 16 | 45 | 211 |
-| 전문가 | 30 × 16 | 99 | 381 |
-| 대형 | 64 × 48 | 600 | 2,472 |
-| [초대형](docs/large-board.jpg) | 100 × 100 | 2,000 | 8,000 |
+| Beginner | 8 × 8 | 10 | 54 |
+| Intermediate (default) | 12 × 12 | 25 | 119 |
+| Advanced | 16 × 16 | 45 | 211 |
+| Expert | 30 × 16 | 99 | 381 |
+| Giant | 64 × 48 | 600 | 2,472 |
+| [Mega](docs/en/large-board.jpg) | 100 × 100 | 2,000 | 8,000 |
 
-매 판 서버가 중앙의 빈칸을 한 번 더블클릭한 것처럼 이어진 빈칸과 경계 숫자를 펼칩니다. 중앙 3×3은 항상 안전하며 처음 열린 영역은 누구의 점수에도 들어가지 않습니다.
+Each round starts with the server opening the center as if someone had double-clicked a blank tile. The center 3 × 3 area is always safe. The connected blanks and the numbers around them open for everyone, and nobody scores points for this opening.
 
-숫자는 주위 8칸에 있는 지뢰 수입니다. 내 깃발과 확인한 지뢰의 합이 숫자와 같을 때 숫자를 누르면 나머지 이웃을 한 번에 엽니다. 잘못 꽂은 깃발 때문에 지뢰를 밟을 수도 있습니다. 내 깃발은 빈칸의 자동 확장도 막습니다. 깃발을 지운 뒤 이미 열린 빈칸을 더블클릭하면 남은 영역이 이어서 열립니다.
+A number counts the mines in the eight surrounding tiles. When your flags and confirmed mines add up to that number, select it to open the remaining neighbors at once. A misplaced flag can cause you to hit a mine. Flags also block expansion through blank tiles. Clear the flag and double-click an open blank to expand the area again.
 
-| 동작 | 마우스와 터치 | 키보드 |
+| Action | Mouse or touch | Keyboard |
 | --- | --- | --- |
-| 이동 및 선택 | 칸 클릭 또는 터치 | Tab으로 보드 진입, 방향키로 이동, Enter 또는 Space로 선택 |
-| 표시 순환 | 우클릭으로 깃발 → 물음표 → 지우기 | F |
-| 도구 선택 | 보드 아래의 열기, 깃발, 물음표, 주변 열기 | 숫자 1~4 |
-| 주변 열기 | 숫자 클릭, 빈칸 더블클릭 또는 더블탭, 주변 열기 도구 | 열린 숫자나 빈칸에서 Enter 또는 Space |
-| 큰 보드 탐색 | 스크롤, 드래그, 미니맵 선택, 중앙으로, 확대 버튼 | Home과 End로 행의 양 끝, Ctrl과 함께 누르면 보드의 처음과 끝 |
+| Move and select | Click or tap a tile | Tab to the board, move with the arrow keys, then press Enter or Space |
+| Cycle marks | Right-click to cycle through flag → question mark → clear | F |
+| Choose a tool | Select Open, Flag, Mark ?, or Neighbors below the board | 1–4 |
+| Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
+| Navigate a large board | Scroll, drag, tap the map, or use Recenter and Zoom | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
 
-## 게임 규칙
+## Game rules
 
-같은 4인전의 [데스크톱 화면](docs/match.jpg)과 [상대방의 모바일 화면](docs/match-mobile.jpg)을 비교해 보세요. 열린 안전한 칸과 점수는 공유하고, 깃발과 물음표는 본인에게만 보입니다.
+Compare the [desktop view](docs/en/match.jpg) and [another player's phone](docs/en/match-mobile.jpg) in the same four-player match. Everyone sees the open safe tiles and scores. Your flags and question marks stay private.
 
-- **일반**에서 지뢰를 밟으면 30점이 깎이고 내 콤보가 끊깁니다. 음수 점수로도 계속 플레이할 수 있습니다. 그 칸은 나에게만 지뢰로 표시되어 다시 누를 수 없습니다. 상대에게는 여전히 닫힌 칸입니다.
-- **하드코어**에서는 지뢰를 밟은 사람이 즉시 탈락하고 남은 경기를 관전할 수 있습니다. 8초간 아무도 안전한 칸을 열지 않으면 서버가 안전한 칸 하나를 열고 보너스와 모든 콤보를 초기화합니다.
-- **대기 보너스**는 아무도 안전한 칸을 열지 않는 동안 초당 10점씩 쌓입니다. 일반에서는 시간 제한이 없으며 표시를 바꾸거나 지뢰를 밟아도 보너스가 유지됩니다. 다음으로 안전한 칸을 연 사람이 `대기 보너스 × 연속 배율 + 새로 열린 칸 수 × 칸 보너스`를 얻고 보너스는 0부터 다시 쌓입니다. 배율은 1배에서 시작해 연속 성공마다 0.1씩 최대 1.5배까지 오릅니다. 다른 사람이 열면 내 콤보가 끊깁니다.
-- **승패**는 남은 인원과 점수로 결정됩니다. 마지막 한 명이 남으면 그 사람이 이깁니다. 그 전에 안전한 칸이 모두 열리면 남은 사람 중 최고 득점자가 이기고 공동 1위만 무승부로 기록됩니다. 기권하거나 연결이 끊긴 채 유예 시간(기본 30초)을 넘기면 탈락합니다. 같은 탭에서 자동 재접속하며, 종료 후 전원이 **다시 대전**을 선택하면 같은 설정으로 새 판이 시작됩니다.
-- **혼자 연습**에서는 자동 공개, 대기 보너스와 전적 기록이 꺼집니다.
-- 탭을 닫거나 새로고침하면 브라우저가 나갈지 한 번 묻습니다. 취소하면 경기와 연결이 유지됩니다. [브라우저 정책](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)에 따라 첫 상호작용 전이나 일부 모바일 환경에서는 대화상자가 생략될 수 있습니다.
+- **Normal** lets you keep playing after hitting a mine. You lose 30 points and your combo resets. Your score can go below zero. The mine stays visible and blocked on your board only. Other players still see a closed tile.
+- **Hardcore** eliminates you immediately if you hit a mine. You can spectate for the rest of the round. After eight seconds without a safe tile opening, the server reveals a safe tile and resets the time bonus and all combos.
+- **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
+- **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically. If everyone selects **Rematch** after the round, a new round starts with the same settings.
+- **Practice** disables automatic reveals, time bonuses, and match records.
+- **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
 
-## 고양이 꾸미기와 특전
+## Cat customization and rewards
 
-로비의 [고양이 꾸미기](docs/customize.jpg)에서 추천 코디 8종 중 하나로 시작하거나 원하는 항목을 직접 고르세요.
+Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eight featured looks or build your own.
 
-| 메뉴 | 할 수 있는 일 |
+| Tab | What you can change |
 | --- | --- |
-| 코디 | 빈칸에 현재 모습을 담고 최대 4개를 보관합니다. 저장한 모습을 누르면 다시 입습니다. |
-| [털색](docs/coats.jpg) | 화이트, 고등어, 노랑, 샴, 삼색, 카오스 등 12종과 볼 무늬를 조합합니다. |
-| 얼굴 | 표정, 안경 디자인과 안경테 색을 고릅니다. |
-| 모자 | 헬멧, 털모자, 왕관 등 10가지 기본 디자인과 색을 고릅니다. 자동 색상은 자리를 따릅니다. |
-| 장식 | 목도리, 방울, 카메라 등의 장식과 색을 고르고 별빛, 음표 등의 효과를 더합니다. |
-| [소품](docs/props.jpg) | 화면 왼쪽과 오른쪽을 골라 양손에 각각 곡괭이, 깃발, 생선 등 소품을 들거나 양손을 바꿉니다. |
+| Looks | Select an empty slot to save your current outfit. Keep up to four looks and select one to wear it again. |
+| [Fur](docs/en/coats.jpg) | Pair face markings with one of 12 coats, including White, Tabby, Ginger, Siamese, Calico, and Tortie. |
+| Face | Choose an expression, glasses, and frame color. |
+| Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
+| Extras | Add a scarf, bell, camera, or other accessory. Choose its color and add effects such as stars or music notes. |
+| [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
 
-**1P~4P**로 자리별 모습을 확인하고, **랜덤**을 누르거나 실행 취소와 다시 실행으로 비교할 수 있습니다. **PNG**는 현재 모습을 투명 배경 960×960 스티커로 내려받습니다. **저장**을 눌러야 착용 모습과 내 코디가 반영됩니다. 게스트가 새 계정을 만들면 이 브라우저의 코디도 함께 저장됩니다. 상대에게는 착용한 모습만 보이고 획득한 칸의 색은 자리에 따라 고정됩니다.
+Preview your cat in seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. **PNG** downloads a 960 × 960 sticker with a transparent background. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
 
-회원으로 **빠른 대전 10연승**을 달성하면 [금빛 #1 트로피](docs/trophy.jpg)를 영구 획득합니다. **고양이 꾸미기 → 모자 → 금빛 #1 트로피 → 저장**으로 착용하세요.
+Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/en/trophy.jpg) permanently. Equip it under **Customize cat → Hats → Gold #1 trophy → Save**.
 
-- 일반과 하드코어, 모든 대전 인원과 보드를 합산합니다. 열린 방 바로 입장으로 참가한 공개 대전과 빠른 대전의 재대결도 포함합니다.
-- 빠른 대전에서 패배하거나 비기면 현재 연승은 0이 됩니다. 최고 연승과 획득한 특전은 남습니다. 친구 대전, 연습, 중단된 판은 연승에 영향을 주지 않습니다.
-- 이전 버전은 대전 방식을 저장하지 않았으므로 연승은 업데이트 이후 완료한 빠른 대전부터 집계합니다. 개발자를 위한 [아이템과 지급 기간 설정](docs/cosmetics.md)도 참고하세요.
+- The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
+- Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. Private matches, practice, and abandoned rounds have no effect.
+- Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](docs/cosmetics.md).
 
-## 내 전적
+## My stats
 
-[점수 통계](docs/stats.jpg)에서 승·패·무, 승률, 평균·최고·최저·누적 점수, 경기당 연 칸 수와 밟은 지뢰 수, 평균 경기 시간, 현재·최고 연승을 확인하세요. 모드, 인원, 보드, 대전 방식, 결과별로 나눠 볼 수 있습니다. **조합**에서는 모드·인원·보드가 모두 같은 경기끼리 비교합니다. 결과별 비중은 점수가 남은 경기 중 각 결과가 차지하는 비율입니다.
+[Stats](docs/en/stats.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
 
-[최근 대전](docs/recent.jpg)에서는 최근 10경기 점수와 평균을 확인합니다. 막대 하나를 누르면 해당 경기의 상대, 결과, 점수와 종료 사유로 이동합니다. 음수 점수는 기준선 아래에 표시합니다.
+Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
 
-예전 계정의 누적 승패와 최고 점수는 유지됩니다. 점수 통계는 보관된 최근 기록 최대 10개에 새 경기 점수를 계속 누적합니다. 이전에 저장하지 않은 보드나 대전 방식은 **기록 없음**으로 구분합니다. 평균을 낼 수 있는 경기 수가 다르면 화면에 따로 표시합니다. 게스트 본인의 기록, 연습, 남은 참가자 모두의 연결이 끊겨 중단된 경기는 전적에 남지 않습니다. 상대의 최근 기록에 내 닉네임이 남을 수 있습니다.
+[Recent matches](docs/en/recent.jpg) charts your last 10 scores and their average. Select a bar to see the opponents, result, score, and how that match ended. Negative scores appear below the baseline.
 
-## 계정과 데이터
+Older accounts keep their lifetime results and best score. Score summaries start with up to 10 retained matches and accumulate each new score. Missing board and match type data appear as **Unrecorded**. The screen shows how many games each average covers when the counts differ.
 
-- **로그인 → 새 계정 만들기**에서 Gmail 또는 Google Workspace 계정을 확인한 뒤 닉네임과 비밀번호를 정합니다. 초대 가입이라면 가입 코드도 입력합니다. 닉네임은 한글 완성형, 영문, 숫자, `_`, `-`를 조합한 2~16자입니다. 영문 대소문자는 구분하지 않습니다. 비밀번호는 10~128자입니다.
-- Google 미연결 아이디는 비밀번호 로그인 후 **상단 닉네임 → 계정 관리 → Google 계정 추가**에서 연결할 Google 계정을 인증하고 현재 비밀번호를 입력합니다. **내 전적 → 계정 관리**에서도 가능합니다.
-- 로그아웃 상태에서 **로그인 → Google 계정으로 로그인**을 먼저 선택해도 됩니다. 연결된 아이디가 없는 Google 계정이면 기존 게임 닉네임과 현재 비밀번호를 입력하고 **연결하고 로그인**을 누르세요. 새 계정을 만들려면 **새 계정 만들기**에서 다시 인증합니다.
-- 연결과 교체 시 기존 전적, 코디, 언어와 특전을 유지하고 다른 기기에서 로그아웃합니다. 이미 연결된 아이디는 **계정 관리 → 계정 교체**에서만 변경할 수 있습니다. 하나의 Google 계정을 여러 게임 아이디에 연결할 수 없습니다.
-- **로그인 → 비밀번호 찾기**에서 연결된 Google 계정을 다시 인증하고 10분 안에 새 비밀번호를 두 번 입력하세요. 기존 Google 전용 계정도 이렇게 비밀번호를 설정할 수 있습니다. 비밀번호 변경, 재설정, 탈퇴 시 모든 기기에서 로그아웃됩니다.
-- 비밀번호는 계정별 무작위 솔트를 사용한 Argon2id로 검증합니다. 서버는 세션 토큰의 해시만 보관하며 토큰은 HttpOnly 쿠키에 넣습니다. 로그인 세션은 30일, 게스트 세션과 마지막 활동 후 방 유지 기간은 각각 24시간입니다.
-- 서버에는 Google 계정 ID와 이메일의 해시를 저장합니다. Google 인증 토큰, 이메일 원문, 프로필 사진은 보관하지 않습니다. `mms_names`의 키는 소문자 닉네임의 SHA-256 해시이며, 레코드에는 화면에 표시할 닉네임 원문이 포함됩니다.
-- [Google 웹 클라이언트 ID](docs/cloud-run.md#google-로그인)가 없으면 신규 가입, Google 로그인·연결 및 복구가 비활성화됩니다. 게스트 플레이와 기존 비밀번호 로그인은 가능합니다.
+Guests have no personal match history. Practice rounds and matches abandoned after all remaining players disconnect are excluded. Your nickname may still appear in an opponent's recent matches.
 
-## 로컬 설정
+## Accounts and data
 
-기본값으로 실행할 때는 설정 파일이 필요 없습니다. 값을 바꾸려면 [`.env.example`](.env.example)을 `.env`로 복사해 수정하세요. 직접 실행할 때 기존 환경 변수가 `.env`보다 우선합니다.
+- **Sign in → Create account** requires verification with a Gmail or Google Workspace account. Choose a nickname and password, and enter an invitation code if required. Nicknames accept 2–16 precomposed Hangul syllables, English letters, digits, `_`, or `-`. English letters are case-insensitive. Passwords must be 10–128 characters long.
+- **Link an existing account** by signing in with your password. Select your nickname in the top bar or open **My stats**, then choose **Account → Add Google account**. Verify the Google account and enter your current game password.
+- You can also start with **Sign in → Sign in with Google**. If the Google account has no linked game account, enter your existing nickname and password and select **Link and sign in**. To register instead, select **Create account** and verify again.
+- **Account → Switch account** is the only way to replace an existing Google link. Linking or switching preserves your stats, outfits, language, and rewards and signs you out on other devices. Each Google account can link to only one game account.
+- **Sign in → Forgot password?** lets you verify your linked Google account and enter a new password twice within 10 minutes. Players with older Google-only accounts can set a password this way too. Changing or resetting a password or deleting an account signs you out everywhere.
+- The server verifies passwords with Argon2id and a random salt per account. It stores session token hashes and sends the tokens in HttpOnly cookies. Member sessions last 30 days and guest sessions last 24 hours. Rooms expire 24 hours after the last activity.
+- The server stores hashes of Google account IDs and email addresses. It never stores Google ID tokens, raw email addresses, or profile photos. Each document in `mms_names` uses the SHA-256 hash of the lowercase nickname as its key and includes the original nickname for display.
+- Without a [Google web client ID](docs/cloud-run.md#google-sign-in), registration, Google sign-in, linking, and account recovery are disabled. Guests can play and existing users can sign in with their passwords.
 
-| 변수 | 기본값 | 용도 |
+## Local configuration
+
+You can run the game with the defaults. To change them, copy [`.env.example`](.env.example) to `.env` and edit it. When running Go directly, existing environment variables take precedence over `.env`.
+
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| `ADDR`, `PORT` | `:8080`, 미설정 | Go 수신 주소. `PORT`가 있으면 해당 포트를 모든 인터페이스에서 사용 |
-| `MMS_HOST`, `MMS_PORT`, `MMS_SUBNET` | `127.0.0.1`, `8080`, `10.230.17.0/24` | Compose 호스트 바인딩 및 네트워크 |
-| `MMS_DB_BACKEND`, `MMS_DB_PATH` | `file`, `var/mms.db` | 단일 서버용 bbolt 파일. Compose 내부 경로는 `/app/var/mms.db` |
-| `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | 미설정, `mms-game` | `MMS_DB_BACKEND=firestore`일 때 사용할 프로젝트와 데이터베이스 |
-| `MMS_SECURE_COOKIES` | 로컬 `false`, Cloud Run `true` | HTTPS 사용 시 활성화 |
-| `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, 미설정 | `open`, `closed` 또는 `invite`. 가입 초대 코드는 대소문자를 구분하는 영문과 숫자 8자리 |
-| `MMS_GOOGLE_CLIENT_ID` | 미설정 | 신규 가입, Google 로그인, 계정 연결·교체, 비밀번호 재설정에 필요 |
-| `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | 중급 보드. 각 변은 4~100칸, 지뢰는 1개 이상, 안전한 칸은 10개 이상 |
-| `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | 초당 누적 점수와 칸 보너스. 각각 양수와 0 이상, 상한 10,000 |
-| `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | 하드코어 자동 공개와 공통 재접속 유예 시간. 각각 1~3,600초와 1~600초 |
+| `ADDR`, `PORT` | `:8080`, unset | Go listen address. Setting `PORT` binds that port on all interfaces. |
+| `MMS_HOST`, `MMS_PORT`, `MMS_SUBNET` | `127.0.0.1`, `8080`, `10.230.17.0/24` | Compose host binding and network |
+| `MMS_DB_BACKEND`, `MMS_DB_PATH` | `file`, `var/mms.db` | Single-server bbolt file. Compose uses `/app/var/mms.db` inside the container. |
+| `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | unset, `mms-game` | Project and database for `MMS_DB_BACKEND=firestore` |
+| `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
+| `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
+| `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, and password recovery |
+| `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. |
+| `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
+| `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |
 
-## 개발과 검증
+## Development and testing
 
 ```bash
-make test                 # Go 테스트와 배포 스크립트의 오프라인 테스트
-make check                # go vet, race 검사, 배포 스크립트 및 diff 점검
+make test                 # Go tests and offline deployment script tests
+make check                # go vet, race detection, deployment script tests, and diff checks
 ```
 
-브라우저 테스트에는 Node.js와 Playwright의 Chromium이 필요합니다. 다음 명령은 테스트 도구를 임시 디렉터리에 설치하고 axe-core 접근성 검사도 함께 실행합니다.
-
-브라우저 테스트는 `go test -c`로 빌드한 로컬 전용 서버와 모의 Google 인증을 사용합니다. 테스트용 인증 코드는 배포 바이너리에 포함되지 않습니다. 실제 OAuth 동의 화면과 허용 원본은 별도로 확인하세요.
+Browser tests require Node.js and Playwright's Chromium. These commands install the tools in a temporary directory and enable axe-core accessibility checks.
 
 ```bash
 tools_dir="$(mktemp -d)"
@@ -144,27 +152,33 @@ export NODE_PATH="$tools_dir/node_modules"
 MMS_A11Y=1 make browser-test
 ```
 
-Firestore 에뮬레이터가 실행 중이면 다음처럼 테스트합니다. 서버 두 개가 같은 테스트용 프로젝트에서 대전 상태를 공유하는지 확인합니다. 에뮬레이터 주소를 지정하지 않으면 로컬 파일을 사용하는 테스트만 실행합니다.
+The tests use a local server built with `go test -c` and a simulated Google identity provider. The release binary excludes the test provider. Verify the actual OAuth consent screen and authorized origins separately.
+
+To test with a running Firestore emulator, set its address as shown below. The browser suite then checks that two server processes share matches in one test project. Without an emulator address, it uses local file storage.
 
 ```bash
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make check
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make browser-test
 ```
 
-### 코드 구성
+### Project layout
 
-- `cmd/server`에서 환경 변수를 검사하고 서버 시작과 종료를 처리합니다.
-- `internal/account`와 `internal/storage`에서 계정, 전적, 세션, 트랜잭션과 변경 구독을 처리합니다.
-- `internal/game`이 방, 매칭, 보드, 점수와 각 사용자에게 전송할 상태를 관리합니다.
-- `internal/transport`가 HTTP와 WebSocket 요청을 처리합니다. `GET /livez`는 프로세스, `GET /healthz`는 저장소 연결까지 확인합니다.
-- `web`은 별도 프런트엔드 빌드가 필요 없는 HTML, CSS, JavaScript와 이미지입니다. [Galmuri11 Bold](https://github.com/quiple/galmuri)는 [SIL Open Font License](web/assets/LICENSE.txt)를 따릅니다.
+- `cmd/server` validates configuration and handles startup and shutdown.
+- `internal/account` and `internal/storage` manage accounts, stats, sessions, transactions, and change subscriptions.
+- `internal/game` manages rooms, matchmaking, boards, scores, and each player's view.
+- `internal/transport` handles HTTP and WebSocket requests. `GET /livez` checks the process. `GET /healthz` also checks storage connectivity.
+- `web` contains HTML, CSS, JavaScript, and images. No separate frontend build is required. [Galmuri11 Bold](https://github.com/quiple/galmuri) uses the [SIL Open Font License](web/assets/LICENSE.txt).
 
-브라우저는 게스트 또는 회원 쿠키로 `/ws`에 연결합니다. 일반 4인전 초대형 보드의 빠른 대전 요청은 다음과 같습니다.
+### WebSocket messages
+
+The browser connects to `/ws` using a guest or member session cookie. This request joins the four-player Normal quick match queue on a Mega board.
 
 ```json
 {"type":"join","mode":"quick","gameMode":"normal","capacity":4,"level":"mega"}
 ```
 
-설정 없이 입장할 때는 `{"type":"join","mode":"any"}`를, 빠른 대전 대기 중 다른 공개 방으로 옮길 때는 `{"type":"any"}`를 전송합니다. 이동에 성공하면 서버가 새 방의 `welcome`과 `state`를 보냅니다. 빈방이 없는 경우 `error` 응답의 `reason`은 `no_open_room`입니다. 최초 검색은 `code`가 `room`이고 검색 연결이 종료됩니다. 대기 중 재검색은 `code`가 `rule`이고 기존 연결을 유지합니다.
+Send `{"type":"join","mode":"any"}` to join any open room from the lobby or `{"type":"any"}` to switch rooms while waiting for a quick match. On success, the server sends `welcome` and `state` for the destination room.
 
-초대 링크에는 `?room=`과 방 코드만 들어갑니다. 기존 플레이어의 자리로 돌아가려면 본인의 세션이 필요합니다. 1,024칸 이상인 보드는 처음 연결하거나 새 판을 시작할 때 전체 공개 상태를 보내고, 경기 중에는 `delta: true`로 바뀐 칸과 표시만 보냅니다. 브라우저는 큰 보드에서 화면 주변의 칸만 렌더링하고, 내게 보이는 정보로 미니맵을 그립니다.
+When no room is available, the server sends an `error` with `reason` set to `no_open_room`. A search from the lobby returns `code` set to `room` and closes the search connection. A search from a waiting room returns `code` set to `rule` and keeps the current connection open.
+
+Invite links contain only `?room=` and the room code. Reclaiming a seat requires the original player's session. For boards with 1,024 tiles or more, the server sends the full visible state on connection and at the start of each round. During play, messages with `delta: true` carry only changes to tiles and marks. The browser renders tiles near the viewport and builds the map from the information visible to that player.

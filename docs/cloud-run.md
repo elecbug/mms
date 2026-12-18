@@ -1,20 +1,22 @@
-# MultiMinesweeper를 Google Cloud Run에 배포하기
+# Deploy MultiMinesweeper to Google Cloud Run
 
-[README](../README.md) · [배포 스크립트](../mms-cloudrun.sh)
+**English** · [한국어](cloud-run.kr.md)
 
-목표 주소는 **`https://multiminesweeper.cloud.run`**입니다. Cloud Run에는 서비스 ID `multiminesweeper`로 배포하고, 배포가 정상인지 확인한 뒤 `multiminesweeper.cloud.run`을 연결합니다. 이 주소의 사용 가능 여부는 대상 프로젝트에서 `domain-check`로 확인하세요. [Cloud Run 맞춤 URL](https://docs.cloud.google.com/run/docs/custom-urls)
+[README](../README.md) · [Deployment script](../mms-cloudrun.sh)
 
-| 설정 | 기본값 |
+The target URL is `https://multiminesweeper.cloud.run`. Deploy the Cloud Run service as `multiminesweeper` and verify it at its default URL. Then run `domain-check` in the target project to check whether you can map `multiminesweeper.cloud.run` to the service. See [Cloud Run custom URLs](https://docs.cloud.google.com/run/docs/custom-urls).
+
+| Setting | Default |
 | --- | --- |
-| `REGION` | `asia-northeast3` (서울) |
+| `REGION` | `asia-northeast3` (Seoul) |
 | `SERVICE` | `multiminesweeper` |
 | `MMS_DOMAIN` | `multiminesweeper.cloud.run` |
-| `MMS_FIRESTORE_DATABASE` | `mms-game` (Firestore Native 전용 데이터베이스) |
-| 빌드 계정, 실행 계정 | `mms-build`, `mms-run` |
+| `MMS_FIRESTORE_DATABASE` | `mms-game` (dedicated Firestore database in Native mode) |
+| Build and runtime service accounts | `mms-build` and `mms-run` |
 
-## 1. 대상 확인과 준비
+## 1. Check and prepare the project
 
-Google Cloud Shell에서 결제가 연결된 프로젝트를 선택하고 **이 저장소의 루트**에서 실행하세요. 기존 `.PROJECT_ID`가 있다면 먼저 내용을 확인하세요. 환경 변수 `PROJECT_ID`가 파일보다 우선합니다. 기본값을 바꾼다면 준비 단계부터 다음 배포까지 같은 값을 사용하세요.
+In Google Cloud Shell, select a project with billing enabled. Run these commands from **the root of this repository**. If `.PROJECT_ID` already exists, check its contents before overwriting it. The `PROJECT_ID` environment variable takes precedence over the file. If you override any defaults, use the same values for setup and subsequent deployments.
 
 ```bash
 gcloud config get-value project > .PROJECT_ID
@@ -23,47 +25,49 @@ gcloud config get-value project > .PROJECT_ID
 ./mms-cloudrun.sh files
 ```
 
-대상 프로젝트와 결제 상태, 소스 업로드 목록을 확인한 뒤 아래 명령을 실행합니다. `setup`은 API 활성화, 서비스 계정과 데이터베이스 생성, IAM 변경 및 TTL 설정 권한이 필요합니다. 프로젝트에 리소스가 생성되고 사용료가 발생할 수 있습니다.
+Check the project ID, billing status, and list of files to upload. The `setup` command requires permission to enable APIs, create service accounts and a database, change IAM bindings, and configure time-to-live (TTL) policies. It creates resources that may incur charges.
 
 ```bash
 ./mms-cloudrun.sh setup
 ```
 
-- `mms-build`에 `roles/run.builder`를 부여합니다. `mms-run`에는 선택한 데이터베이스에 한해 `roles/datastore.user`를 부여합니다. 실행 계정의 기본 사용자 인증 정보를 사용하므로 서비스 계정 키 파일을 올리지 마세요. 브라우저가 Firestore를 직접 읽고 쓰는 권한은 필요 없습니다. [Firestore 데이터베이스 관리](https://firebase.google.com/docs/firestore/manage-databases) · [Firestore IAM](https://docs.cloud.google.com/firestore/native/docs/security/iam)
-- `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, `mms_presence`의 `expiresAt`에 TTL을 설정합니다. 만료된 문서는 삭제 전에도 앱에서 거부합니다. 계정과 전적은 별도 컬렉션에 보관합니다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
-- 배포자에게는 Cloud Run 소스 배포 권한, Service Usage Consumer 역할, 두 서비스 계정을 사용할 권한이 필요합니다. 공개 서비스를 만들기 위해 호출자 IAM 검사를 해제할 권한과 이를 허용하는 조직 정책도 필요합니다. [소스 배포 권한](https://docs.cloud.google.com/run/docs/deploying-source-code) · [공개 접속](https://docs.cloud.google.com/run/docs/authenticating/public)
+- The script grants `roles/run.builder` to `mms-build`. It grants `mms-run` the `roles/datastore.user` role only on the selected database. The runtime uses Application Default Credentials. Keep service account key files out of the upload. Browsers need no direct Firestore access. See [Manage Firestore databases](https://firebase.google.com/docs/firestore/manage-databases) and [Firestore IAM](https://docs.cloud.google.com/firestore/native/docs/security/iam).
+- The script enables TTL on `expiresAt` in `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, and `mms_presence`. The app rejects expired documents even before Firestore deletes them. Accounts and match records live in separate collections. See [Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
+- The deployer needs permission to deploy Cloud Run services from source, the Service Usage Consumer role, and permission to use both service accounts. Public access also requires permission to disable the invoker IAM check, and the organization policy must allow that change. See [Source deployment permissions](https://docs.cloud.google.com/run/docs/deploying-source-code) and [Public access](https://docs.cloud.google.com/run/docs/authenticating/public).
 
-## 2. 로그인과 가입 정책 선택
+## 2. Choose a sign-in and registration policy
 
-신규 가입에는 **Google 웹 클라이언트 ID가 필요합니다**. 기본 정책인 `open`에서도 Gmail 또는 Google Workspace 인증 후 닉네임과 비밀번호를 정합니다. `invite`는 가입 코드도 확인하고, `closed`는 신규 가입을 막습니다. 클라이언트 ID가 없으면 게스트 플레이와 기존 비밀번호 로그인만 사용할 수 있습니다. 배포 스크립트는 로컬 `.env`를 읽지 않으므로 배포할 셸에서 값을 설정하세요.
+**New accounts require a Google web client ID.** Even under the default `open` policy, players must verify a Gmail or Google Workspace account before choosing a nickname and password. The `invite` policy also requires an invitation code. The `closed` policy blocks new registrations. Without a client ID, players can join as guests or sign in with an existing password.
 
-| 목적 | 배포 전에 실행할 명령 |
+Set the variables in the shell you use for deployment. The deployment script ignores the local `.env` file.
+
+| Registration policy | Command to run before deployment |
 | --- | --- |
-| Google 인증 후 가입 | `export MMS_SIGNUP_MODE=open` |
-| 신규 가입 중단 | `export MMS_SIGNUP_MODE=closed` |
-| 초대 가입 | `./mms-cloudrun.sh invite` 실행 후 출력된 `export` 명령 실행 |
+| Allow registration after Google verification | `export MMS_SIGNUP_MODE=open` |
+| Disable new registrations | `export MMS_SIGNUP_MODE=closed` |
+| Require an invitation code | Run `./mms-cloudrun.sh invite`, then execute the `export` commands it prints. |
 
-`invite`에 대소문자를 구분하는 영문과 숫자 8자리를 입력합니다. 입력값은 화면에 표시되지 않습니다. 명령은 Secret Manager의 `mms-invite`에 새 버전을 추가하고 실행 계정에 해당 시크릿의 읽기 권한을 부여합니다. 배포에는 `MMS_SIGNUP_MODE=invite`와 `MMS_INVITE_SECRET=mms-invite:버전번호`가 사용됩니다. 코드 교체 때도 새 버전을 선택하고 `deploy`를 실행하세요. [Cloud Run 시크릿 설정](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
+When `invite` prompts you, enter eight characters using Latin letters and digits. The code is case-sensitive and the prompt hides your input. The command creates a new version of `mms-invite` in Secret Manager and grants the runtime account read access to that secret. Deploy with `MMS_SIGNUP_MODE=invite` and `MMS_INVITE_SECRET=mms-invite:VERSION_NUMBER`. To rotate the code, select the new version and run `deploy` again. See [Configure secrets in Cloud Run](https://docs.cloud.google.com/run/docs/configuring/services/secrets).
 
-### Google 로그인
+### Google sign-in
 
-1. Google Auth Platform에서 동의 화면을 구성하고 **웹 애플리케이션** OAuth 클라이언트를 만드세요. 앱이 테스트 상태라면 사용할 Google 계정을 테스트 사용자에 추가하세요. [Google 웹 클라이언트 설정](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
-2. 승인된 JavaScript 원본에 `https://multiminesweeper.cloud.run`을 등록하세요. 기본 주소에서도 시험하려면 `./mms-cloudrun.sh url`이 출력한 HTTPS 원본을 추가합니다. 로컬에서는 `http://localhost:8080`을 사용합니다. 경로나 쿼리는 붙이지 않습니다.
-3. 클라이언트 ID를 설정하고 일반 `deploy`를 실행합니다. 클라이언트 보안 비밀은 필요 없습니다.
+1. Configure the consent screen in Google Auth Platform and create an OAuth client of type **Web application**. If the app is in testing, add the Google accounts you plan to use as test users. See [Set up a Google web client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+2. Add `https://multiminesweeper.cloud.run` to the authorized JavaScript origins. To test the default Cloud Run URL, also add the HTTPS origin printed by `./mms-cloudrun.sh url`. For local development, use `http://localhost:8080`. Omit paths and query strings.
+3. Set the client ID and run the regular `deploy` command in the next section. You do not need a client secret.
 
 ```bash
-export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
+export MMS_GOOGLE_CLIENT_ID='YOUR_WEB_CLIENT_ID'
 ```
 
-서버가 ID 토큰 서명, 발급자, 대상 클라이언트, 시간, 이메일 확인 여부 및 일회용 nonce를 검사합니다. 가입과 연결에는 Gmail 또는 Google이 관리하는 Workspace 계정이 필요합니다. Google 계정 식별자(`sub`)로 연결된 회원을 찾으며 이메일 주소로 기존 계정을 자동 연결하지 않습니다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+The server validates the ID token’s signature, issuer, audience, timestamps, verified email status, and single-use nonce. Registration and account linking require a Gmail or Google-managed Workspace account. The server identifies members by their Google account identifier (`sub`). It never links accounts automatically based on email alone. See [Verify Google ID tokens](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
 
-- 가입·연결·로그인·복구·탈퇴의 인증 요청은 용도와 브라우저 세션에 묶이고 10분 뒤 만료됩니다. 같은 인증 결과를 두 번 사용할 수 없습니다. `mms_google`은 계정 ID와 이메일의 해시로 중복 연결을 막습니다.
-- 기존 Google 미연결 회원은 비밀번호로 로그인한 뒤 **상단 닉네임 → 계정 관리 → Google 계정 추가**에서 Google 인증과 현재 비밀번호를 확인합니다. 로그아웃 상태에서 Google 인증을 먼저 했다면 기존 게임 닉네임과 현재 비밀번호를 입력하고 **연결하고 로그인**을 누릅니다. 이 경로는 이미 연결된 계정의 교체나 신규 가입에 쓸 수 없습니다. 가입이 닫혀 있어도 기존 회원은 연결할 수 있습니다.
-- 이미 Google이 연결된 회원은 **계정 관리 → 계정 교체**를 사용합니다. 최초 연결과 교체 후 다른 기기에서는 로그아웃됩니다. **로그인 → 비밀번호 찾기**에서 연결된 Google 계정으로 재인증한 뒤 새 비밀번호를 설정하면 모든 세션이 종료됩니다.
-- [Google 로그인 버튼](google-login.png)은 같은 출처의 `/google.html` 프레임에서만 불러옵니다. 앞단에서 보안 헤더를 추가할 경우 이 문서의 Google 스크립트, 버튼 프레임, 인라인 스타일과 `data:` 로고 표시를 가로막지 않는지 확인하세요. 다른 페이지의 정책은 유지합니다. 흰 사각형만 보이면 브라우저 콘솔에서 스타일 차단 오류를 확인하고, 인증 창에서 오류가 발생하면 OAuth 클라이언트 ID와 허용된 원본을 확인하세요. [Google 버튼 설정](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
-- 설정을 끄려면 `export MMS_GOOGLE_CLIENT_ID=''` 후 다시 배포하세요. 가입, Google 로그인·연결, 비밀번호 재설정이 비활성화됩니다. 기존 Google 전용 회원은 그 전에 비밀번호를 설정해야 계속 로그인할 수 있습니다.
+- Each verification request is valid for one action in one browser session and expires after 10 minutes. This applies to registration, account linking, sign-in, password recovery, and account deletion. Verification results are single-use. The `mms_google` collection stores hashes of account IDs and email addresses to prevent duplicate links.
+- To add Google to an existing account, sign in with your password and select **your nickname → Account → Add Google account**. Verify the Google account and enter your current password. If you start with Google while signed out, enter your existing game nickname and current password, then select **Link and sign in**. This route only adds a first link. It cannot replace an existing link or create an account. Members can still link accounts when registration is closed.
+- To change a linked Google account, select **Account → Switch account**. Adding or replacing a link signs you out on other devices. To reset a password, select **Sign in → Forgot password?**, verify the linked Google account again, and set a new password. A reset ends all sessions.
+- The [Google sign-in button](en/google-login.png) loads only in a same-origin frame at `/google.html`. If a proxy adds security headers, make sure this document can load the Google script, button frame, inline styles, and `data:` logo. Keep the policies for other pages intact. If a blank white rectangle appears, check the browser console for blocked styles. If the sign-in window reports an error, check the OAuth client ID and authorized origins. See [Google button setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+- To disable the integration, run `export MMS_GOOGLE_CLIENT_ID=''` and redeploy. This disables registration, Google sign-in, account linking, and password resets. Members who rely on Google alone must set a password first to keep access.
 
-## 3. 소스 배포와 확인
+## 3. Deploy from source and verify the service
 
 ```bash
 ./mms-cloudrun.sh deploy
@@ -72,15 +76,17 @@ export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 ./mms-cloudrun.sh check
 ```
 
-`deploy`는 현재 체크아웃을 Cloud Build에서 [Dockerfile](../Dockerfile)로 빌드합니다. 로컬 DB, `.env`, `.PROJECT_ID`와 테스트 파일은 업로드에서 제외합니다. 기존 로컬 게임이나 계정이 자동으로 Firestore에 복사되지는 않습니다.
+The `deploy` command sends the current checkout to Cloud Build, which uses the [Dockerfile](../Dockerfile). The upload excludes the local database, `.env`, `.PROJECT_ID`, and test files. Deployment does not migrate existing local games or accounts to Firestore.
 
-서비스에는 CPU 1개와 메모리 512 MiB, 인스턴스 0~3개, 인스턴스당 동시 요청 80개를 설정합니다. `/healthz`에서 Firestore 읽기 권한까지 확인해야 새 인스턴스가 시작됩니다. `check`는 기본 `.run.app` 주소에서 로비, 상태 점검, 세션 조회가 HTTP 200을 반환하고 로그인하지 않은 전적 조회가 401을 반환하는지 검사합니다.
+Each instance gets 1 CPU, 512 MiB of memory, and up to 80 concurrent requests. The service scales from 0 to 3 instances. An instance must pass the `/healthz` startup check, which includes a Firestore read. The `check` command tests the default `.run.app` URL. It expects HTTP 200 for the lobby, health check, and session lookup, and HTTP 401 for a signed-out request for match stats.
 
-### 접속자 수와 전적
+### Online players and match stats
 
-로비에는 최근 90초 안에 화면을 본 브라우저 수를 표시합니다. 페이지가 보이는 동안 30초마다 `POST /api/presence`로 갱신합니다. 같은 호스트의 여러 탭은 임시 쿠키를 공유합니다. 다른 기기나 브라우저 프로필은 별도로 잡힙니다. 게임 서버는 요청이 있을 때 인스턴스별 최대 10초에 한 번 `mms_presence/online`을 읽고 만료된 항목을 제외한 뒤 최근 접속 시각을 병합합니다. 한 문서에 임시 키의 해시와 시각을 최대 10,000개까지 보관하므로 실시간 이용자 분석에는 별도의 지표를 사용하세요.
+The lobby estimates how many browsers have viewed the game in the last 90 seconds. A visible page sends `POST /api/presence` every 30 seconds. Tabs on the same host share a temporary cookie. Separate devices and browser profiles count individually.
 
-기존 프로젝트에서 이번 변경으로 추가된 TTL 정책만 적용하려면 대상 프로젝트와 데이터베이스를 확인한 뒤 다음 명령을 실행할 수 있습니다. 앱은 TTL 삭제를 기다리지 않고 집계에서 만료된 항목을 제외합니다. [Firestore TTL 설정](https://firebase.google.com/docs/firestore/ttl)
+On demand, each server instance reads `mms_presence/online` at most once every 10 seconds, drops expired entries, and merges the latest activity timestamps. This single document holds up to 10,000 temporary key hashes and timestamps. Use separate metrics for real-time user analytics.
+
+To add just the new presence TTL policy to an existing project, verify the target project and database, then run the following command. The app excludes expired entries from the count immediately, even if Firestore has yet to delete them. See [Configure Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
 
 ```bash
 gcloud firestore fields ttls update expiresAt \
@@ -89,9 +95,9 @@ gcloud firestore fields ttls update expiresAt \
   --collection-group=mms_presence --enable-ttl --async
 ```
 
-회원의 점수 요약, 최근 10경기, 빠른 대전 연승과 [특전 및 저장 코디](cosmetics.md)는 `mms_stats`에 유지됩니다. 해당 컬렉션에 문서 삭제용 TTL을 설정하지 마세요. 기존 점수는 조회 시 보관된 경기만 합산하고 다음 경기 결과와 함께 저장하므로 별도 일괄 작업이 필요 없습니다.
+The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, and [rewards and saved outfits](cosmetics.md). **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next match result, so no batch migration is needed.
 
-## 4. multiminesweeper.cloud.run 연결
+## 4. Map multiminesweeper.cloud.run
 
 ```bash
 ./mms-cloudrun.sh domain-check
@@ -100,24 +106,24 @@ gcloud firestore fields ttls update expiresAt \
 ./mms-cloudrun.sh check-domain
 ```
 
-`domain-check`는 `--dry-run`으로 확인합니다. `domain`은 사전 검사를 다시 통과하면 실제 연결을 요청합니다. 연결이 준비된 뒤 `check-domain`은 대상 서비스가 맞는지 검사하고 공개 주소에서 HTTP 점검을 반복합니다. [도메인 연결 명령](https://docs.cloud.google.com/sdk/gcloud/reference/beta/run/domain-mappings/create)
+The `domain-check` command runs a `--dry-run` check. The `domain` command repeats the preflight check before requesting the mapping. When the mapping is ready, `check-domain` verifies that it points to the intended service and repeats the HTTP checks at the public URL. See [Cloud Run domain mapping commands](https://docs.cloud.google.com/sdk/gcloud/reference/beta/run/domain-mappings/create).
 
-주소가 다르면 브라우저 쿠키도 분리됩니다. 2~4개의 브라우저 프로필에서 같은 `multiminesweeper.cloud.run` 주소를 열고 회원 로그인, 방 초대, 전원 준비 후 시작, 새로고침 후 복귀, 전적 갱신을 확인하세요. Google 인증이 허용된 두 브라우저에서 같은 계정으로 로그인한 뒤 언어와 고양이 모습이 다른 기기에서도 새로고침 후 반영되는지 확인하세요.
+Browsers keep cookies separate for each host. Open the same `multiminesweeper.cloud.run` URL in two to four browser profiles. Verify that members can sign in, invite one another, start a match when everyone is ready, reconnect after a refresh, and see updated match stats. Sign in to the same account in two browsers that allow Google sign-in. Change the language and cat outfit on one device and refresh the other to verify that the changes appear.
 
-빠른 대전은 Firestore의 `mms_queue`에서 모드·인원·보드 조합별로 대기열을 분리합니다. 일반과 하드코어에 한 명씩 접속해 서로 매칭되지 않는지 확인한 뒤 한쪽에서 **열린 방 바로 입장**을 눌러 상대의 방으로 옮겨지는지 확인하세요. 이 버튼을 눌렀을 때만 조건을 무시하고 공개 대기방을 찾습니다. [100×100 보드](large-board.jpg)에서는 지도로 모서리에 이동해 깃발을 꽂고 새로고침 후 본인에게만 표시가 남아 있는지도 확인하세요.
+Quick matches use a separate Firestore queue in `mms_queue` for each combination of mode, player count, and board. Have one player queue for Normal and another for Hardcore. Confirm that they stay in separate rooms, then select **Join any open room** on one device and check that the player moves to the other room. Only this button searches public waiting rooms across all settings. On a [100×100 board](en/large-board.jpg), use the minimap to reach a corner, place a flag, and refresh. Check that the flag remains visible only to the player who placed it.
 
-## 업데이트와 운영
+## Updates and operations
 
-| 작업 | 명령 |
+| Task | Command |
 | --- | --- |
-| 현재 소스만 배포하고 기존 설정 유지 | `./mms-cloudrun.sh deploy --source-only` |
-| 추적하는 원격 브랜치로 갱신 후 소스만 배포 | `./mms-cloudrun.sh update-deploy` |
-| 최근 리비전과 트래픽 확인 | `./mms-cloudrun.sh status` |
-| 최근 로그 100개 확인 | `./mms-cloudrun.sh logs 100` |
-| 빌드와 데이터베이스 역할 다시 부여 | `./mms-cloudrun.sh fix-iam` |
+| Deploy the current source and keep the service configuration | `./mms-cloudrun.sh deploy --source-only` |
+| Pull the upstream branch and deploy the updated source only | `./mms-cloudrun.sh update-deploy` |
+| Check recent revisions and traffic | `./mms-cloudrun.sh status` |
+| Read the latest 100 log entries | `./mms-cloudrun.sh logs 100` |
+| Reapply the build and database roles | `./mms-cloudrun.sh fix-iam` |
 
-`update-deploy`는 추적 중인 파일에 변경이 없을 때 `git pull --ff-only`로 갱신합니다. 가입 방식, Google 클라이언트 ID, 보드와 점수 설정을 바꾸려면 셸에서 해당 변수를 지정하고 일반 `deploy`를 실행하세요. 생략한 선택 설정은 기존 서비스 값을 유지합니다. `REGION`, `SERVICE`, `MMS_FIRESTORE_DATABASE`를 별도로 지정한 경우 셸을 다시 연 뒤에도 값을 확인하세요.
+The `update-deploy` command runs `git pull --ff-only` when tracked files have no local changes. To change the registration policy, Google client ID, board settings, or scoring, set the relevant variables in your shell and run the regular `deploy` command. Optional settings you omit retain their current service values. If you customized `REGION`, `SERVICE`, or `MMS_FIRESTORE_DATABASE`, check those values each time you open a new shell.
 
-Cloud Run의 WebSocket 요청 제한 시간을 60분으로 두고 컨테이너까지의 HTTP/2를 끕니다. 브라우저는 연결이 끊기면 자동으로 재접속합니다. 각 인스턴스는 Firestore 트랜잭션과 변경 구독으로 같은 방을 공유합니다. 로비에서는 WebSocket을 열지 않습니다. [Cloud Run WebSocket 운영](https://docs.cloud.google.com/run/docs/triggering/websockets)
+The deployment sets a 60-minute timeout for WebSocket requests and disables HTTP/2 between Cloud Run and the container. Browsers reconnect automatically after a disconnection. Server instances share room state through Firestore transactions and change listeners. The lobby keeps no WebSocket open. See [Using WebSockets on Cloud Run](https://docs.cloud.google.com/run/docs/triggering/websockets).
 
-게임방에서 연결을 유지하면 Cloud Run 사용료와 상태 동기화에 따른 Firestore 읽기·쓰기 비용이 발생할 수 있습니다. 인스턴스 수가 0이어도 이미지, 빌드, 데이터 보관 등에 비용이 들 수 있습니다. 실제 이용량에 맞춰 예산 알림과 로그를 확인하세요.
+Keeping connections open in game rooms can incur Cloud Run charges and Firestore read and write costs as the server synchronizes state. Container images, builds, and stored data can still incur costs when the service scales to zero instances. Review budget alerts and logs regularly and adjust alerts to match actual usage.

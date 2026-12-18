@@ -1,28 +1,30 @@
-# 고양이 아이템과 대전 특전
+# Cat items and match rewards
 
-[사용 방법](../README.md#고양이-꾸미기와-특전) · [트로피 착용 예시](trophy.jpg)
+**English** · [한국어](cosmetics.kr.md)
 
-현재 특전은 빠른 대전 10연승 기념 **금빛 #1 트로피** 한 종류입니다. 기간 한정 지급과 사용 기한을 처리하는 서버 코드도 포함되어 있습니다. 구매, 결제, 상품 관리 화면은 제공하지 않습니다.
+[How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
 
-## 지급과 착용
+The **Gold #1 trophy** is the only reward currently available. Sign in and win 10 quick matches in a row to earn it permanently. The server also supports limited-time offers and items that expire after a set period. The game has no storefront, payment system, or item management dashboard.
 
-- [경기 종료 처리](../internal/game/snapshot.go)에서 회원별 경기 결과를 만들고 [전적 저장](../internal/account/stats.go)에서 새 경기만 연승에 반영합니다. 공개 빠른 대전의 승리만 연승을 늘립니다. 패배와 무승부가 연승을 끊습니다. 친구 대전과 연습, 중단된 게임, 이전 점수 복원은 연승에 영향을 주지 않습니다.
-- [지급 규칙](../internal/account/rewards.go)의 `quick10`은 `head`에 `trophy`를 장착할 권한입니다. 최초 달성 시각을 전적과 같은 트랜잭션에서 기록합니다. 11연승이나 재달성으로 영구 아이템의 최초 지급 시각을 바꾸지 않습니다.
-- 서버가 지급 내역을 소유합니다. 클라이언트는 [허용된 모양 ID](../internal/account/avatar.go)와 최대 네 개의 코디만 전송합니다. 회원은 장착과 저장 시점에 소유 여부를 확인합니다. 가입과 게스트는 무료 아이템만 허용합니다. 저장 코디와 지급 내역은 상대에게 전달하지 않습니다.
-- 기한이 지나면 다음 로그인, 세션 확인, 새 방 입장과 코디 불러오기에서 해당 부위가 기본값으로 돌아갑니다. 이미 입장한 방에서는 입장 당시 모습이 유지됩니다.
+## How players earn and equip rewards
 
-## 새 아이템 추가
+- [At the end of a match](../internal/game/snapshot.go), the server builds a result for each signed-in player. [The stats service](../internal/account/stats.go) updates streaks only for newly completed public quick matches. A win extends the streak. A loss or draw resets it. Private matches, practice, abandoned games, and imports of old scores have no effect.
+- The [reward rule](../internal/account/rewards.go) named `quick10` lets the player equip `trophy` in the `head` slot. The server records the first award time in the same transaction as the match result. An eleventh win or another 10-win streak leaves that timestamp unchanged.
+- The server tracks ownership. The client submits [approved appearance IDs](../internal/account/avatar.go) and up to four saved looks. The server verifies ownership when a player equips an item or saves a look. Guests and players signing up can select only free items. Opponents see the equipped look. Saved looks and reward records stay private.
+- After an item expires, its slot reverts to the default the next time the player signs in, the server checks the session, the player enters a new room, or the player loads a saved look. In an existing room, the cat keeps the appearance it had on entry.
 
-1. [고양이 카탈로그](../web/cat-catalog.js)와 서버의 `Avatar.valid`에 고정된 ID를 추가합니다. 과거에 저장한 ID는 다른 디자인에 재사용하지 마세요. [픽셀 그림](../web/avatar.js)과 [영문 이름](../web/en.js)도 준비합니다.
-2. 특전이면 `rewards`에 고유한 지급 ID, 모양 값 `value`, 대상 부위 `slot`과 지급 조건을 등록합니다. `quickWins`가 양수이면 빠른 대전 연승으로 지급합니다. 다른 지급 조건이라면 서버가 조건을 확인한 후 같은 트랜잭션 안에서 `grant`를 호출하도록 연결합니다.
-3. 기간 값은 서버가 판정합니다. 아래 표의 시각은 유닉스 밀리초 단위입니다. 예를 들어 이벤트 종료 직전 받은 아이템을 7일간 사용할 수 있게 하려면 지급 종료 시각과 별개로 `lifetime`을 `7 * 24 * time.Hour`로 설정합니다.
+## Add an item
 
-| 설정 | 동작 |
-| --- | --- |
-| `startsAt` | 이 시각부터 지급할 수 있습니다. 0이면 시작 제한이 없습니다. |
-| `endsAt` | 이 시각부터 신규 지급을 중단합니다. 0이면 종료 제한이 없습니다. |
-| `lifetime` | 받은 시점부터의 사용 기간입니다. 0이면 영구 소장합니다. |
-| `grantedAt`, `expiresAt` | 계정별 지급 시각과 사용 종료 시각입니다. 사용 기한이 끝나면 착용할 수 없습니다. |
+1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and to `Avatar.valid` on the server. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js).
+2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot`, and the award criteria. Set `quickWins` to a positive number to require that many consecutive quick match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
+3. Set the award window and the item's lifetime independently. The server checks the timestamps in Unix milliseconds. To give players seven full days of use even if they earn an item just before the event ends, set `lifetime` to `7 * 24 * time.Hour`.
 
-4. [꾸미기 화면](../web/closet.js)에서 잠금, 획득 조건, 소유 상태와 필요 시 남은 기간을 표시합니다. 기본 코디, 랜덤 선택, 게스트 저장본으로 미획득 아이템을 사용할 수 없게 합니다.
-5. [서버 테스트](../internal/account/rewards_test.go)에서 지급 전후, 중복 지급, 기간 경계, 저장 코디와 재접속을 확인합니다. `make browser-test`는 실제 빠른 대전 10연승과 이후 패배, 트로피 장착과 상대 화면까지 검사합니다.
+   | Setting | Behavior |
+   | --- | --- |
+   | `startsAt` | The server can grant the item starting at this time. Zero removes the start restriction. |
+   | `endsAt` | The server stops granting the item at this time. Zero removes the end restriction. |
+   | `lifetime` | A Go duration measured from the time of the grant. Zero grants permanent ownership. |
+   | `grantedAt`, `expiresAt` | The account's grant and expiration timestamps. Players cannot equip expired items. |
+
+4. In [Customize cat](../web/closet.js), show whether the item is locked or owned, how to earn it, and the time remaining if it expires. Make sure featured looks, random selection, and saved guest looks cannot equip an unearned item.
+5. Add [server tests](../internal/account/rewards_test.go) for eligibility before and after the grant, duplicate grants, time boundaries, saved looks, and reconnection. Run `make browser-test` to verify a 10-win quick match streak followed by a loss, equipping the trophy, and how it appears to an opponent.
