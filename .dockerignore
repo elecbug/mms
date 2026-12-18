@@ -1,4 +1,23 @@
-.git
-.gitignore
-*.zip
-.DS_Store
+# Share this allowlist with gcloud. Never upload local state or credentials.
+**
+!/Dockerfile
+!/.dockerignore
+!/LICENSE
+!/go.mod
+!/go.sum
+!/cmd/server/*.go
+!/internal/account/*.go
+!/internal/game/*.go
+!/internal/storage/*.go
+!/internal/transport/*.go
+**/*_test.go
+!/web/assets.go
+!/web/index.html
+!/web/*.css
+!/web/*.js
+!/web/assets/*.svg
+!/web/assets/*.webp
+!/web/assets/*.woff2
+!/web/assets/LICENSE.txt
+**/.*
+!/.dockerignore

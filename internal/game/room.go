@@ -1,828 +1,473 @@
 package game
 
 import (
-	"crypto/rand"
-	"encoding/binary"
-	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	mathrand "math/rand"
-	"sort"
-	"sync"
+	"math"
+	"slices"
 	"time"
+
+	"github.com/elecbug/mms/internal/account"
 )
 
-const (
-	PhaseWaiting = "waiting"
-	PhasePlaying = "playing"
-	PhaseEnded   = "ended"
+// RuleError contains a public message. Database and transport errors are private.
+type RuleError string
 
-	MarkFlag     = "flag"
-	MarkQuestion = "question"
+func (e RuleError) Error() string { return string(e) }
+func rule(s string) error         { return RuleError(s) }
+
+const (
+	ErrRequest  RuleError = "요청을 확인해 주세요."
+	ErrRoomFull RuleError = "이미 대전 중이거나 자리가 없는 방이에요."
+	ErrMissing  RuleError = "방을 찾을 수 없어요. 코드를 확인해 주세요."
+	ErrReplaced RuleError = "다른 창에서 이 방에 접속했어요."
 )
 
 type Room struct {
-	mu sync.Mutex
-
-	id  string
-	cfg Config
-	rng *mathrand.Rand
-
-	phase string
-	seq   uint64
-
-	board []Cell
-
-	players map[string]*Player
-	result  *Result
-	events  []Event
-
-	revealedSafe int
-	safeTotal    int
-
-	scorePool         float64
-	lastScoreTime     time.Time
-	lastValidAction   time.Time
-	lastScoringPlayer string
-
-	subscribers map[string]chan Snapshot
-	stopTicker  chan struct{}
+	Settings
+	ID           string
+	Mode         string
+	Config       Config
+	Phase        string
+	Seq          uint64
+	Round        int
+	Players      map[string]*seat
+	Board        []Cell
+	RevealedSafe int
+	Started      time.Time
+	Finished     time.Time
+	LastAction   time.Time
+	Result       *Result
+	Events       []Event
 }
 
-func NewRoom(id string, cfg Config) *Room {
-	seed := secureSeed()
-	r := &Room{
-		id:          id,
-		cfg:         cfg,
-		rng:         mathrand.New(mathrand.NewSource(seed)),
-		phase:       PhaseWaiting,
-		players:     make(map[string]*Player),
-		subscribers: make(map[string]chan Snapshot),
-		stopTicker:  make(chan struct{}),
-		safeTotal:   cfg.Width*cfg.Height - cfg.MineCount,
+// Rooms already in storage before game modes were added used one-hit rules.
+func (r *Room) UnmarshalJSON(data []byte) error {
+	type stored Room
+	var saved stored
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
 	}
-	r.logLocked("room", "", "room created")
-	go r.idleLoop()
-	return r
-}
-
-func (r *Room) Join(name, requestedPlayerID, token string) (*Player, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if requestedPlayerID != "" || token != "" {
-		p, ok := r.players[requestedPlayerID]
-		if !ok || p.Token == "" || p.Token != token {
-			return nil, ErrInvalidToken
+	*r = Room(saved)
+	if r.GameMode == "" {
+		r.GameMode = Hardcore
+	}
+	if r.Capacity == 0 {
+		r.Capacity = 2
+		if r.Mode == "practice" {
+			r.Capacity = 1
 		}
-		if name != "" {
-			p.Name = name
-		}
-		p.Connected = true
-		p.DisconnectedAt = time.Time{}
-		r.bumpLocked()
-		r.logLocked("reconnect", p.ID, fmt.Sprintf("%s reconnected", p.Name))
-		r.broadcastLocked()
-		return clonePlayerWithToken(p), nil
 	}
-
-	if name == "" {
-		name = fmt.Sprintf("Player %d", len(r.players)+1)
+	if r.Level == "" {
+		r.Level = "normal"
 	}
-	if len(r.players) >= r.cfg.MaxPlayers {
-		return nil, ErrRoomFull
+	if !r.Settings.valid(r.Mode) {
+		return fmt.Errorf("invalid stored room settings")
 	}
-	id := fmt.Sprintf("p%d", len(r.players)+1)
-	p := &Player{
-		ID:        id,
-		Name:      name,
-		Connected: true,
-		Token:     newToken(),
-		Marks:     make(map[int]string),
-	}
-	r.players[id] = p
-	r.bumpLocked()
-	r.logLocked("join", id, fmt.Sprintf("%s joined", name))
-	r.broadcastLocked()
-	return clonePlayerWithToken(p), nil
+	return nil
 }
 
-func (r *Room) Subscribe(playerID string) (<-chan Snapshot, func()) {
-	ch := make(chan Snapshot, 16)
-	r.mu.Lock()
-	r.subscribers[playerID] = ch
-	ch <- r.snapshotLocked(time.Now(), playerID)
-	r.mu.Unlock()
+func newRoom(code, mode string, settings Settings, cfg Config) *Room {
+	if settings.GameMode == Normal || mode == "practice" {
+		cfg.IdleAfter = 0
+	}
+	if mode == "practice" {
+		cfg.ScoreRate = 0
+	}
+	return &Room{ID: code, Mode: mode, Settings: settings, Config: cfg, Phase: PhaseWaiting, Players: make(map[string]*seat)}
+}
 
-	cancel := func() {
-		r.mu.Lock()
-		if current, ok := r.subscribers[playerID]; ok && current == ch {
-			delete(r.subscribers, playerID)
-			close(ch)
-			if p, ok := r.players[playerID]; ok {
-				p.Connected = false
-				p.DisconnectedAt = time.Now()
-				r.logLocked("disconnect", playerID, fmt.Sprintf("%s disconnected", p.Name))
+func (r *Room) log(now time.Time, kind, id, message string) {
+	r.Events = append(r.Events, Event{AtUnixMs: now.UnixMilli(), Type: kind, PlayerID: id, Message: message})
+	if len(r.Events) > 12 {
+		r.Events = r.Events[len(r.Events)-12:]
+	}
+}
+
+func (r *Room) ids() []string { return seatIDs[:r.Capacity] }
+
+func (r *Room) join(now time.Time, user account.Identity, connection string, resume bool) (string, error) {
+	for id, p := range r.Players {
+		if p.Owner == user.ID && !p.Left {
+			p.Connection, p.Seen, p.Connected, p.DisconnectedAt = connection, now, true, time.Time{}
+			r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
+			r.Seq++
+			return id, nil
+		}
+	}
+	if resume || r.Mode == "practice" && len(r.Players) > 0 {
+		return "", ErrMissing
+	}
+	if r.Phase == PhasePlaying {
+		return "", ErrRoomFull
+	}
+	// Keep the final scorecard until a different opponent joins.
+	if r.Phase == PhaseEnded {
+		for id, p := range r.Players {
+			if p.Left || !p.Connected && now.Sub(p.DisconnectedAt) >= r.Config.DisconnectGrace {
+				delete(r.Players, id)
 			}
-			r.bumpLocked()
-			r.broadcastLocked()
 		}
-		r.mu.Unlock()
+		if len(r.Players) == r.Capacity {
+			return "", ErrRoomFull
+		}
+		r.Phase, r.Result, r.Board, r.Events, r.RevealedSafe = PhaseWaiting, nil, nil, nil, 0
+		r.Started, r.Finished = time.Time{}, time.Time{}
+		r.resetPlayers()
 	}
-	return ch, cancel
+	var id string
+	for _, candidate := range r.ids() {
+		if r.Players[candidate] == nil {
+			id = candidate
+			break
+		}
+	}
+	if id == "" {
+		return "", ErrRoomFull
+	}
+	r.Players[id] = &seat{Player: Player{ID: id, Name: user.Name, Guest: user.Guest, Connected: true},
+		Owner: user.ID, Connection: connection, Seen: now, Marks: make(map[int]string)}
+	r.log(now, "join", id, user.Name+" 님이 입장했어요.")
+	if r.Mode == "practice" {
+		r.start(now)
+	}
+	r.Seq++
+	return id, nil
 }
 
-func (r *Room) SetReady(playerID string, ready bool) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	p, ok := r.players[playerID]
-	if !ok {
-		return fmt.Errorf("unknown player")
+func (r *Room) resetPlayers() {
+	for _, p := range r.Players {
+		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
+		p.Eliminated = ""
+		p.Marks = make(map[int]string)
 	}
-	if r.phase == PhasePlaying {
-		return fmt.Errorf("game is already playing")
+}
+
+func (r *Room) start(now time.Time) {
+	r.Round++
+	r.Phase, r.Result, r.Events = PhasePlaying, nil, nil
+	r.Started, r.LastAction, r.Finished = now, now, time.Time{}
+	r.resetPlayers()
+	r.generateBoard()
+	r.log(now, "start", "", fmt.Sprintf("중앙에서 %d칸을 열고 시작합니다.", r.RevealedSafe))
+}
+
+func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
+	p.Connected, p.Ready, p.Connection, p.DisconnectedAt, p.Left = false, false, "", now, leave
+	if leave {
+		if r.Phase == PhasePlaying && p.Eliminated == "" {
+			r.eliminate(now, p, "resign", p.Name+" 님이 기권했어요.")
+		}
+		if r.Phase == PhaseWaiting {
+			delete(r.Players, p.ID)
+		}
+		r.log(now, "leave", p.ID, p.Name+" 님이 나갔어요.")
+	} else {
+		r.log(now, "disconnect", p.ID, p.Name+" 님의 연결이 끊겼어요.")
+	}
+	r.Seq++
+}
+
+func (r *Room) ready(now time.Time, p *seat, ready bool) error {
+	if r.Phase == PhasePlaying {
+		return rule("이미 게임이 시작됐어요.")
+	}
+	if p.Ready == ready {
+		return nil
 	}
 	p.Ready = ready
 	if ready {
-		r.logLocked("ready", playerID, fmt.Sprintf("%s is ready", p.Name))
+		r.log(now, "ready", p.ID, p.Name+" 님이 준비됐어요.")
 	} else {
-		r.logLocked("unready", playerID, fmt.Sprintf("%s is not ready", p.Name))
+		r.log(now, "unready", p.ID, p.Name+" 님이 준비를 취소했어요.")
 	}
-
-	if r.canStartLocked() {
-		r.startLocked()
-	}
-
-	r.bumpLocked()
-	r.broadcastLocked()
-	return nil
-}
-
-func (r *Room) ToggleMark(playerID string, x, y int, state string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	p, ok := r.players[playerID]
-	if !ok {
-		return fmt.Errorf("unknown player")
-	}
-	if !r.inBounds(x, y) {
-		return fmt.Errorf("cell is out of bounds")
-	}
-	idx := r.index(x, y)
-	if len(r.board) > 0 && r.board[idx].Revealed {
-		return fmt.Errorf("cannot mark a revealed cell")
-	}
-	if p.Marks == nil {
-		p.Marks = make(map[int]string)
-	}
-	switch state {
-	case "":
-		delete(p.Marks, idx)
-	case MarkFlag, MarkQuestion:
-		p.Marks[idx] = state
-	default:
-		return fmt.Errorf("invalid mark state")
-	}
-
-	r.bumpLocked()
-	r.broadcastLocked()
-	return nil
-}
-
-func (r *Room) Reveal(playerID string, x, y int) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	now := time.Now()
-	if r.phase != PhasePlaying {
-		return fmt.Errorf("game is not playing")
-	}
-	p, ok := r.players[playerID]
-	if !ok {
-		return fmt.Errorf("unknown player")
-	}
-	if !p.Connected {
-		return fmt.Errorf("player is disconnected")
-	}
-	if !r.inBounds(x, y) {
-		p.InvalidActs++
-		return fmt.Errorf("cell is out of bounds")
-	}
-	idx := r.index(x, y)
-	if p.Marks != nil && p.Marks[idx] == MarkFlag {
-		p.InvalidActs++
-		return fmt.Errorf("cell is flagged")
-	}
-	cell := &r.board[idx]
-	if cell.Revealed {
-		p.InvalidActs++
-		return fmt.Errorf("cell is already revealed")
-	}
-
-	r.accrueScorePoolLocked(now)
-
-	if cell.Mine {
-		r.loseByMineLocked(playerID, idx)
-		r.bumpLocked()
-		r.broadcastLocked()
+	r.Seq++
+	if len(r.Players) != r.Capacity {
 		return nil
 	}
-
-	opened := r.revealFloodLocked(x, y, playerID)
-	r.applyScoreLocked(p, opened, now, "reveal")
-
-	if r.revealedSafe >= r.safeTotal {
-		r.endByScoreLocked()
+	for _, peer := range r.Players {
+		if !peer.Connected || !peer.Ready {
+			return nil
+		}
 	}
-
-	r.bumpLocked()
-	r.broadcastLocked()
+	r.start(now)
 	return nil
 }
 
-func (r *Room) Chord(playerID string, x, y int) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	now := time.Now()
-	if r.phase != PhasePlaying {
-		return fmt.Errorf("game is not playing")
+func (r *Room) act(now time.Time, p *seat, a Action) error {
+	if !p.Connected {
+		return ErrReplaced
 	}
-	p, ok := r.players[playerID]
-	if !ok {
-		return fmt.Errorf("unknown player")
+	if a.Round != r.Round {
+		return rule("새 게임이 시작됐어요.")
 	}
-	if !r.inBounds(x, y) {
-		p.InvalidActs++
-		return fmt.Errorf("cell is out of bounds")
+	if a.Type == "ready" {
+		return r.ready(now, p, a.Ready == nil || *a.Ready)
 	}
-	idx := r.index(x, y)
-	base := r.board[idx]
-	if !base.Revealed || base.Mine || base.Value <= 0 {
-		p.InvalidActs++
-		return fmt.Errorf("chord requires a revealed numbered cell")
+	if r.Phase != PhasePlaying {
+		return rule("게임 중에만 사용할 수 있어요.")
 	}
-	flagCount := r.countPlayerFlagsAroundLocked(p, x, y)
-	if flagCount != base.Value {
-		p.InvalidActs++
-		return fmt.Errorf("flag count does not match cell number")
+	if p.Eliminated != "" {
+		return rule("이번 대전에서는 탈락했어요. 경기를 관전할 수 있어요.")
 	}
-
-	r.accrueScorePoolLocked(now)
-
-	opened := 0
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
-			if dx == 0 && dy == 0 {
-				continue
+	if a.Type == "resign" {
+		r.eliminate(now, p, "resign", p.Name+" 님이 기권했어요.")
+		r.Seq++
+		return nil
+	}
+	if a.X == nil || a.Y == nil || *a.X < 0 || *a.X >= r.Config.Width || *a.Y < 0 || *a.Y >= r.Config.Height {
+		return ErrRequest
+	}
+	i := *a.Y*r.Config.Width + *a.X
+	cell := r.Board[i]
+	if p.Marks[i] == markHit {
+		return rule("이미 확인한 지뢰예요.")
+	}
+	switch a.Type {
+	case "mark":
+		if cell.OpenedBy != "" {
+			return rule("이미 열린 칸이에요.")
+		}
+		if p.Marks[i] == a.State {
+			return nil
+		}
+		switch a.State {
+		case "":
+			delete(p.Marks, i)
+		case MarkFlag, MarkQuestion:
+			p.Marks[i] = a.State
+		default:
+			return ErrRequest
+		}
+	case "reveal", "chord":
+		targets := []int{i}
+		if a.Type == "chord" {
+			var err error
+			targets, err = r.chordTargets(i, p)
+			if err != nil {
+				return err
 			}
-			nx, ny := x+dx, y+dy
-			if !r.inBounds(nx, ny) {
-				continue
+		} else {
+			if cell.OpenedBy != "" {
+				return rule("이미 열린 칸이에요.")
 			}
-			nidx := r.index(nx, ny)
-			if r.board[nidx].Revealed || p.Marks[nidx] == MarkFlag {
-				continue
+			if p.Marks[i] == MarkFlag {
+				return rule("먼저 깃발을 지워 주세요.")
 			}
-			if r.board[nidx].Mine {
-				r.loseByMineLocked(playerID, nidx)
-				r.bumpLocked()
-				r.broadcastLocked()
+		}
+		// Check every target first. One wrong chord triggers just one mine
+		// without opening an arbitrary prefix of safe cells.
+		for _, j := range targets {
+			if r.Board[j].Mine {
+				r.hitMine(now, p, j)
+				r.Seq++
 				return nil
 			}
-			opened += r.revealFloodLocked(nx, ny, playerID)
 		}
+		opened := r.flood(targets, p.ID, p.Marks, a.Type == "chord" && cell.Value == 0)
+		if opened == 0 {
+			return rule("더 펼칠 수 있는 빈칸이 없어요.")
+		}
+		gain := math.Round(10*(r.pool(now)*comboMultiplier(p.Combo)+float64(opened)*r.Config.CellBonus)) / 10
+		p.Score = math.Round(10*(p.Score+gain)) / 10
+		p.Combo++
+		for _, peer := range r.Players {
+			if peer != p {
+				peer.Combo = 0
+			}
+		}
+		p.OpenedSafe += opened
+		p.SafeClicks++
+		r.LastAction = now
+		r.log(now, a.Type, p.ID, fmt.Sprintf("%s · %d칸  +%.1f", p.Name, opened, gain))
+		r.checkScore(now)
+	default:
+		return ErrRequest
 	}
-	if opened == 0 {
-		p.InvalidActs++
-		return fmt.Errorf("no cells opened")
-	}
-
-	r.applyScoreLocked(p, opened, now, "chord")
-	if r.revealedSafe >= r.safeTotal {
-		r.endByScoreLocked()
-	}
-
-	r.bumpLocked()
-	r.broadcastLocked()
+	r.Seq++
 	return nil
 }
 
-func (r *Room) Resign(playerID string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.phase == PhaseEnded {
-		return
-	}
-	winnerID := r.otherPlayerIDLocked(playerID)
-	r.result = &Result{WinnerID: winnerID, LoserID: playerID, Reason: "resign", Message: "player resigned"}
-	r.phase = PhaseEnded
-	r.logLocked("end", playerID, "player resigned")
-	r.bumpLocked()
-	r.broadcastLocked()
-}
-
-func (r *Room) SnapshotFor(playerID string) Snapshot {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.snapshotLocked(time.Now(), playerID)
-}
-
-func (r *Room) canStartLocked() bool {
-	if r.phase == PhasePlaying || len(r.players) != r.cfg.MaxPlayers {
-		return false
-	}
-	for _, p := range r.players {
-		if !p.Connected || !p.Ready {
-			return false
-		}
-	}
-	return true
-}
-
-func (r *Room) startLocked() {
-	now := time.Now()
-	r.phase = PhasePlaying
-	r.result = nil
-	r.events = nil
-	r.scorePool = 0
-	r.lastScoreTime = now
-	r.lastValidAction = now
-	r.lastScoringPlayer = ""
-	r.generateBoardLocked()
-	for _, p := range r.players {
-		p.Score = 0
+func (r *Room) hitMine(now time.Time, p *seat, i int) {
+	if r.GameMode == Normal {
+		// A mine belongs to the viewer until the end of the round. Another
+		// player can still mark or hit it. No safe cell or bonus was claimed.
+		p.Marks[i] = markHit
 		p.Combo = 0
-		p.Ready = false
-		p.OpenedSafe = 0
-		p.SafeClicks = 0
-		p.InvalidActs = 0
-		p.Marks = make(map[int]string)
+		p.Score = math.Round(10*(p.Score-MinePenalty)) / 10
+		r.log(now, "hit", p.ID, fmt.Sprintf("지뢰를 밟았어요. −%d점", MinePenalty))
+		return
 	}
-	r.logLocked("start", "", "normal game started")
+	r.open(i, p.ID)
+	r.eliminate(now, p, "mine", p.Name+" 님이 지뢰를 밟았어요.")
 }
 
-func (r *Room) idleLoop() {
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ticker.C:
-			r.handlePeriodicChecks()
-		case <-r.stopTicker:
-			return
+func (r *Room) pool(now time.Time) float64 {
+	if r.Phase != PhasePlaying || r.Config.ScoreRate == 0 {
+		return 0
+	}
+	elapsed := max(0, now.Sub(r.LastAction))
+	if r.Config.IdleAfter > 0 {
+		elapsed = min(elapsed, r.Config.IdleAfter)
+	}
+	return elapsed.Seconds() * r.Config.ScoreRate
+}
+
+func (r *Room) eliminate(now time.Time, p *seat, reason, message string) {
+	p.Eliminated, p.Combo = reason, 0
+	var remaining []string
+	for id, peer := range r.Players {
+		if peer.Eliminated == "" {
+			remaining = append(remaining, id)
 		}
 	}
+	switch len(remaining) {
+	case 0:
+		r.finish(now, Result{LoserID: p.ID, Reason: reason, Message: message})
+	case 1:
+		r.finish(now, Result{WinnerID: remaining[0], LoserID: p.ID, Reason: reason, Message: message})
+	default:
+		r.log(now, reason, p.ID, message)
+	}
 }
 
-func (r *Room) handlePeriodicChecks() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (r *Room) finish(now time.Time, result Result) {
+	r.Result = &result
+	r.Phase, r.Finished = PhaseEnded, now
+	r.log(now, "end", "", result.Message)
+}
 
-	now := time.Now()
-	if r.phase != PhasePlaying {
-		return
-	}
-	if r.handleDisconnectLossLocked(now) {
-		r.bumpLocked()
-		r.broadcastLocked()
-		return
-	}
-	if r.cfg.IdleAfter <= 0 || now.Sub(r.lastValidAction) < r.cfg.IdleAfter {
-		return
-	}
+func (r *Room) safeTotal() int { return r.Config.Width*r.Config.Height - r.Config.MineCount }
 
-	candidates := make([]int, 0)
-	for i, c := range r.board {
-		if !c.Mine && !c.Revealed {
+func (r *Room) checkScore(now time.Time) {
+	if r.RevealedSafe < r.safeTotal() {
+		return
+	}
+	if r.Mode == "practice" {
+		r.finish(now, Result{WinnerID: "p1", Reason: "clear", Message: "모든 안전한 칸을 열었어요!"})
+		return
+	}
+	best := math.Inf(-1)
+	var leaders []string
+	for _, id := range r.ids() {
+		p := r.Players[id]
+		if p.Eliminated != "" || p.Score < best {
+			continue
+		}
+		if p.Score > best {
+			best = p.Score
+			leaders = leaders[:0]
+		}
+		leaders = append(leaders, id)
+	}
+	if len(leaders) > 1 {
+		r.finish(now, Result{TiedIDs: leaders, Reason: "draw", Message: "최고 점수가 같아 공동 1위예요."})
+		return
+	}
+	winner := leaders[0]
+	result := Result{WinnerID: winner, Reason: "score", Message: "안전한 칸을 모두 열었어요."}
+	if r.Capacity == 2 {
+		for id := range r.Players {
+			if id != winner {
+				result.LoserID = id
+			}
+		}
+	}
+	r.finish(now, result)
+}
+
+func (r *Room) outcome(id string) string {
+	switch {
+	case r.Result == nil:
+		return ""
+	case r.Result.Reason == "abandoned":
+		return "abandoned"
+	case r.Result.WinnerID == id:
+		return "win"
+	case r.Result.Reason == "draw" && (len(r.Result.TiedIDs) == 0 || slices.Contains(r.Result.TiedIDs, id)):
+		return "draw"
+	default:
+		return "loss"
+	}
+}
+
+// advance runs in the same transaction as a join or move. Only the first
+// server to commit a deadline transition can record the result.
+func (r *Room) advance(now time.Time) {
+	for _, p := range r.Players {
+		if p.Connected && now.Sub(p.Seen) >= lease {
+			r.disconnect(p.Seen.Add(lease), p, false)
+		}
+	}
+	activeOnline := false
+	for _, p := range r.Players {
+		if p.Connected && p.Eliminated == "" {
+			activeOnline = true
+		}
+	}
+	for _, id := range r.ids() {
+		p := r.Players[id]
+		if p == nil || p.Connected || now.Sub(p.DisconnectedAt) < r.Config.DisconnectGrace {
+			continue
+		}
+		switch r.Phase {
+		case PhaseWaiting:
+			delete(r.Players, id)
+			r.log(now, "leave", id, p.Name+" 님이 나갔어요.")
+			r.Seq++
+		case PhasePlaying:
+			if p.Eliminated != "" {
+				continue
+			}
+			if !activeOnline {
+				r.finish(now, Result{Reason: "abandoned", Message: "플레이어들의 연결 시간이 초과됐어요."})
+			} else {
+				r.eliminate(now, p, "disconnect", p.Name+" 님의 재접속 시간이 지났어요.")
+			}
+			r.Seq++
+			if r.Phase == PhaseEnded {
+				return
+			}
+		}
+	}
+	if r.Phase != PhasePlaying || r.Config.IdleAfter <= 0 || now.Sub(r.LastAction) < r.Config.IdleAfter {
+		return
+	}
+	candidates := make([]int, 0, r.safeTotal()-r.RevealedSafe)
+	for i, c := range r.Board {
+		if !c.Mine && c.OpenedBy == "" {
 			candidates = append(candidates, i)
 		}
 	}
-	if len(candidates) == 0 {
-		r.endByScoreLocked()
-		r.bumpLocked()
-		r.broadcastLocked()
-		return
+	if len(candidates) > 0 {
+		r.open(candidates[randomIndex(len(candidates))], "auto")
+		for _, p := range r.Players {
+			p.Combo = 0
+		}
+		r.LastAction = now
+		r.log(now, "auto", "", "시간이 지나 안전한 칸 하나가 열렸어요.")
 	}
-
-	idx := candidates[r.rng.Intn(len(candidates))]
-	r.board[idx].Revealed = true
-	r.board[idx].OpenedBy = "auto"
-	r.revealedSafe++
-	r.clearMarksLocked(idx)
-
-	// Waiting must not become a dominant strategy.
-	r.scorePool = 0
-	r.lastScoreTime = now
-	r.lastValidAction = now
-	r.lastScoringPlayer = ""
-	for _, p := range r.players {
-		p.Combo = 0
-	}
-	r.logLocked("auto", "", "idle timeout revealed one safe cell")
-
-	if r.revealedSafe >= r.safeTotal {
-		r.endByScoreLocked()
-	}
-
-	r.bumpLocked()
-	r.broadcastLocked()
+	r.checkScore(now)
+	r.Seq++
 }
 
-func (r *Room) handleDisconnectLossLocked(now time.Time) bool {
-	if r.cfg.DisconnectGrace <= 0 {
-		return false
+// No per-room ticker is kept after the last connection closes.
+func (r *Room) deadline() time.Time {
+	var next time.Time
+	if r.Phase == PhasePlaying && r.Config.IdleAfter > 0 {
+		next = r.LastAction.Add(r.Config.IdleAfter)
 	}
-	for _, p := range r.players {
-		if p.Connected || p.DisconnectedAt.IsZero() {
-			continue
-		}
-		if now.Sub(p.DisconnectedAt) >= r.cfg.DisconnectGrace {
-			winnerID := r.otherPlayerIDLocked(p.ID)
-			r.result = &Result{WinnerID: winnerID, LoserID: p.ID, Reason: "disconnect", Message: fmt.Sprintf("%s disconnected too long", p.Name)}
-			r.phase = PhaseEnded
-			r.logLocked("end", p.ID, r.result.Message)
-			return true
-		}
-	}
-	return false
-}
-
-func (r *Room) generateBoardLocked() {
-	r.board = make([]Cell, r.cfg.Width*r.cfg.Height)
-	r.safeTotal = r.cfg.Width*r.cfg.Height - r.cfg.MineCount
-	r.revealedSafe = 0
-
-	excluded := map[int]bool{}
-	cx, cy := r.cfg.Width/2, r.cfg.Height/2
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
-			x, y := cx+dx, cy+dy
-			if r.inBounds(x, y) {
-				excluded[r.index(x, y)] = true
-			}
-		}
-	}
-
-	candidates := make([]int, 0, len(r.board))
-	for i := range r.board {
-		if !excluded[i] {
-			candidates = append(candidates, i)
-		}
-	}
-	r.rng.Shuffle(len(candidates), func(i, j int) { candidates[i], candidates[j] = candidates[j], candidates[i] })
-	for i := 0; i < r.cfg.MineCount && i < len(candidates); i++ {
-		r.board[candidates[i]].Mine = true
-	}
-
-	for y := 0; y < r.cfg.Height; y++ {
-		for x := 0; x < r.cfg.Width; x++ {
-			idx := r.index(x, y)
-			if r.board[idx].Mine {
+	for _, p := range r.Players {
+		due := p.Seen.Add(lease)
+		if !p.Connected {
+			if r.Phase == PhaseEnded || p.Eliminated != "" {
 				continue
 			}
-			r.board[idx].Value = r.countMinesAround(x, y)
+			due = p.DisconnectedAt.Add(r.Config.DisconnectGrace)
+		}
+		if next.IsZero() || due.Before(next) {
+			next = due
 		}
 	}
-
-	// Reveal a common safe 3x3 starting area without granting score.
-	for idx := range excluded {
-		if idx >= 0 && idx < len(r.board) && !r.board[idx].Mine && !r.board[idx].Revealed {
-			r.board[idx].Revealed = true
-			r.board[idx].OpenedBy = "start"
-			r.revealedSafe++
-		}
-	}
-}
-
-func (r *Room) revealFloodLocked(x, y int, openedBy string) int {
-	queue := [][2]int{{x, y}}
-	opened := 0
-	seen := make(map[int]bool)
-
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		cx, cy := cur[0], cur[1]
-		if !r.inBounds(cx, cy) {
-			continue
-		}
-		idx := r.index(cx, cy)
-		if seen[idx] || r.board[idx].Revealed || r.board[idx].Mine {
-			continue
-		}
-		seen[idx] = true
-		r.board[idx].Revealed = true
-		r.board[idx].OpenedBy = openedBy
-		r.clearMarksLocked(idx)
-		opened++
-		r.revealedSafe++
-
-		if r.board[idx].Value == 0 {
-			for dy := -1; dy <= 1; dy++ {
-				for dx := -1; dx <= 1; dx++ {
-					if dx == 0 && dy == 0 {
-						continue
-					}
-					queue = append(queue, [2]int{cx + dx, cy + dy})
-				}
-			}
-		}
-	}
-	return opened
-}
-
-func (r *Room) applyScoreLocked(p *Player, opened int, now time.Time, action string) {
-	multiplier := comboMultiplier(p.Combo)
-	gain := r.scorePool*multiplier + float64(opened)*r.cfg.CellBonus
-	p.Score += gain
-	p.OpenedSafe += opened
-	p.SafeClicks++
-
-	if r.lastScoringPlayer == p.ID {
-		p.Combo++
-	} else {
-		p.Combo = 1
-	}
-	for id, other := range r.players {
-		if id != p.ID {
-			other.Combo = 0
-		}
-	}
-
-	r.scorePool = 0
-	r.lastScoreTime = now
-	r.lastValidAction = now
-	r.lastScoringPlayer = p.ID
-	r.logLocked(action, p.ID, fmt.Sprintf("%s opened %d safe cell(s) and gained %.1f", p.Name, opened, gain))
-}
-
-func (r *Room) loseByMineLocked(playerID string, idx int) {
-	p := r.players[playerID]
-	r.board[idx].Revealed = true
-	r.board[idx].OpenedBy = playerID
-	r.clearMarksLocked(idx)
-	winnerID := r.otherPlayerIDLocked(playerID)
-	name := playerID
-	if p != nil {
-		name = p.Name
-	}
-	r.result = &Result{
-		WinnerID: winnerID,
-		LoserID:  playerID,
-		Reason:   "mine",
-		Message:  fmt.Sprintf("%s clicked a mine", name),
-	}
-	r.phase = PhaseEnded
-	r.logLocked("end", playerID, r.result.Message)
-}
-
-func (r *Room) endByScoreLocked() {
-	players := make([]*Player, 0, len(r.players))
-	for _, p := range r.players {
-		players = append(players, p)
-	}
-	sort.Slice(players, func(i, j int) bool { return players[i].ID < players[j].ID })
-	if len(players) == 0 {
-		r.result = &Result{Reason: "draw", Message: "no players"}
-	} else if len(players) == 1 {
-		r.result = &Result{WinnerID: players[0].ID, Reason: "score", Message: "all safe cells were revealed"}
-	} else if players[0].Score > players[1].Score {
-		r.result = &Result{WinnerID: players[0].ID, LoserID: players[1].ID, Reason: "score", Message: "all safe cells were revealed"}
-	} else if players[1].Score > players[0].Score {
-		r.result = &Result{WinnerID: players[1].ID, LoserID: players[0].ID, Reason: "score", Message: "all safe cells were revealed"}
-	} else {
-		r.result = &Result{Reason: "draw", Message: "scores are tied"}
-	}
-	r.phase = PhaseEnded
-	r.logLocked("end", r.result.WinnerID, r.result.Message)
-}
-
-func (r *Room) accrueScorePoolLocked(now time.Time) {
-	if r.phase != PhasePlaying {
-		return
-	}
-	if r.lastScoreTime.IsZero() {
-		r.lastScoreTime = now
-		return
-	}
-	delta := now.Sub(r.lastScoreTime).Seconds()
-	if delta > 0 {
-		r.scorePool += delta * r.cfg.ScoreRate
-		r.lastScoreTime = now
-	}
-}
-
-func (r *Room) snapshotLocked(now time.Time, viewerID string) Snapshot {
-	pool := r.scorePool
-	if r.phase == PhasePlaying && !r.lastScoreTime.IsZero() {
-		pool += now.Sub(r.lastScoreTime).Seconds() * r.cfg.ScoreRate
-	}
-
-	players := make([]*Player, 0, len(r.players))
-	for _, p := range r.players {
-		players = append(players, clonePlayer(p))
-	}
-	sort.Slice(players, func(i, j int) bool { return players[i].ID < players[j].ID })
-
-	revealed := make([]PublicCell, 0, r.revealedSafe+r.cfg.MineCount)
-	if len(r.board) > 0 {
-		for y := 0; y < r.cfg.Height; y++ {
-			for x := 0; x < r.cfg.Width; x++ {
-				c := r.board[r.index(x, y)]
-				if c.Revealed || (r.phase == PhaseEnded && c.Mine) {
-					value := c.Value
-					openedBy := c.OpenedBy
-					if c.Mine {
-						value = -1
-						if openedBy == "" {
-							openedBy = "mine"
-						}
-					}
-					revealed = append(revealed, PublicCell{X: x, Y: y, Value: value, OpenedBy: openedBy})
-				}
-			}
-		}
-	}
-
-	marks := make([]PublicMark, 0)
-	if p, ok := r.players[viewerID]; ok && p.Marks != nil {
-		for idx, state := range p.Marks {
-			if state == "" {
-				continue
-			}
-			x := idx % r.cfg.Width
-			y := idx / r.cfg.Width
-			marks = append(marks, PublicMark{X: x, Y: y, State: state})
-		}
-		sort.Slice(marks, func(i, j int) bool {
-			if marks[i].Y == marks[j].Y {
-				return marks[i].X < marks[j].X
-			}
-			return marks[i].Y < marks[j].Y
-		})
-	}
-
-	idleLeft := int64(0)
-	if r.phase == PhasePlaying && r.cfg.IdleAfter > 0 {
-		idleLeft = r.cfg.IdleAfter.Milliseconds() - now.Sub(r.lastValidAction).Milliseconds()
-		if idleLeft < 0 {
-			idleLeft = 0
-		}
-	}
-
-	return Snapshot{
-		Seq:          r.seq,
-		RoomID:       r.id,
-		Phase:        r.phase,
-		Width:        r.cfg.Width,
-		Height:       r.cfg.Height,
-		MineCount:    r.cfg.MineCount,
-		Players:      players,
-		Revealed:     revealed,
-		Marks:        marks,
-		RevealedSafe: r.revealedSafe,
-		SafeTotal:    r.safeTotal,
-		ScorePool:    pool,
-		ScoreRate:    r.cfg.ScoreRate,
-		IdleMsLeft:   idleLeft,
-		Result:       cloneResult(r.result),
-		Events:       cloneEvents(r.events),
-	}
-}
-
-func (r *Room) broadcastLocked() {
-	now := time.Now()
-	for id, ch := range r.subscribers {
-		snap := r.snapshotLocked(now, id)
-		select {
-		case ch <- snap:
-		default:
-			// Drop stale subscribers rather than blocking the game lock.
-			delete(r.subscribers, id)
-			close(ch)
-		}
-	}
-}
-
-func (r *Room) clearMarksLocked(idx int) {
-	for _, p := range r.players {
-		delete(p.Marks, idx)
-	}
-}
-
-func (r *Room) countPlayerFlagsAroundLocked(p *Player, x, y int) int {
-	count := 0
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
-			if dx == 0 && dy == 0 {
-				continue
-			}
-			nx, ny := x+dx, y+dy
-			if r.inBounds(nx, ny) && p.Marks[r.index(nx, ny)] == MarkFlag {
-				count++
-			}
-		}
-	}
-	return count
-}
-
-func (r *Room) logLocked(kind, playerID, message string) {
-	r.events = append(r.events, Event{Seq: r.seq, AtUnixMs: time.Now().UnixMilli(), Type: kind, PlayerID: playerID, Message: message})
-	if len(r.events) > 12 {
-		r.events = r.events[len(r.events)-12:]
-	}
-}
-
-func (r *Room) bumpLocked() { r.seq++ }
-
-func (r *Room) inBounds(x, y int) bool {
-	return x >= 0 && x < r.cfg.Width && y >= 0 && y < r.cfg.Height
-}
-
-func (r *Room) index(x, y int) int { return y*r.cfg.Width + x }
-
-func (r *Room) countMinesAround(x, y int) int {
-	count := 0
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
-			if dx == 0 && dy == 0 {
-				continue
-			}
-			nx, ny := x+dx, y+dy
-			if r.inBounds(nx, ny) && r.board[r.index(nx, ny)].Mine {
-				count++
-			}
-		}
-	}
-	return count
-}
-
-func (r *Room) otherPlayerIDLocked(playerID string) string {
-	for id := range r.players {
-		if id != playerID {
-			return id
-		}
-	}
-	return ""
-}
-
-func comboMultiplier(combo int) float64 {
-	m := 1.0 + float64(combo)*0.1
-	if m > 1.5 {
-		return 1.5
-	}
-	return m
-}
-
-func clonePlayer(p *Player) *Player {
-	if p == nil {
-		return nil
-	}
-	cp := *p
-	cp.Token = ""
-	cp.Marks = nil
-	cp.DisconnectedAt = time.Time{}
-	return &cp
-}
-
-func clonePlayerWithToken(p *Player) *Player {
-	if p == nil {
-		return nil
-	}
-	cp := *p
-	cp.Marks = nil
-	cp.DisconnectedAt = time.Time{}
-	return &cp
-}
-
-func cloneResult(r *Result) *Result {
-	if r == nil {
-		return nil
-	}
-	cp := *r
-	return &cp
-}
-
-func cloneEvents(events []Event) []Event {
-	out := make([]Event, len(events))
-	copy(out, events)
-	return out
-}
-
-func secureSeed() int64 {
-	var b [8]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return time.Now().UnixNano()
-	}
-	return int64(binary.LittleEndian.Uint64(b[:]))
-}
-
-func newToken() string {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
-	}
-	return hex.EncodeToString(b)
+	return next
 }

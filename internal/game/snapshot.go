@@ -1,0 +1,95 @@
+package game
+
+import (
+	"strings"
+	"time"
+
+	"github.com/elecbug/mms/internal/account"
+)
+
+func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
+	c := r.Config
+	s := Snapshot{Settings: r.Settings, RoomID: r.ID, Mode: r.Mode, Seq: r.Seq, Phase: r.Phase, Round: r.Round,
+		Width: c.Width, Height: c.Height, MineCount: c.MineCount, SafeTotal: r.safeTotal(),
+		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRate: c.ScoreRate,
+		IdleMs: c.IdleAfter.Milliseconds(), Result: r.Result,
+		Revealed: make([]PublicCell, 0, r.RevealedSafe), Marks: []PublicMark{}, Events: []Event{}}
+	for _, event := range r.Events {
+		if event.Type != "hit" || event.PlayerID == viewer {
+			s.Events = append(s.Events, event)
+		}
+	}
+	if r.Phase == PhasePlaying && c.IdleAfter > 0 {
+		s.IdleMsLeft = max(0, r.LastAction.Add(c.IdleAfter).Sub(now).Milliseconds())
+	}
+	if !r.Started.IsZero() {
+		end := now
+		if r.Phase == PhaseEnded {
+			end = r.Finished
+		}
+		s.ElapsedMs = max(0, end.Sub(r.Started).Milliseconds())
+	}
+	for _, id := range r.ids() {
+		if p := r.Players[id]; p != nil {
+			player := p.Player
+			player.Outcome = r.outcome(id)
+			if !p.Connected && !p.Left && p.Eliminated == "" {
+				player.GraceMsLeft = max(0, p.DisconnectedAt.Add(c.DisconnectGrace).Sub(now).Milliseconds())
+			}
+			s.Players = append(s.Players, player)
+		}
+	}
+	var marks map[int]string
+	if p := r.Players[viewer]; p != nil {
+		marks = p.Marks
+	}
+	for i, cell := range r.Board {
+		x, y := i%c.Width, i/c.Width
+		mark := marks[i]
+		if cell.OpenedBy != "" || mark == markHit || r.Phase == PhaseEnded && cell.Mine {
+			value, by := cell.Value, cell.OpenedBy
+			if cell.Mine {
+				value = -1
+			}
+			if mark == markHit {
+				by = viewer
+			}
+			s.Revealed = append(s.Revealed, PublicCell{X: x, Y: y, Value: value, OpenedBy: by})
+		} else if mark != "" {
+			s.Marks = append(s.Marks, PublicMark{X: x, Y: y, State: mark})
+		}
+	}
+	return s
+}
+
+func (r *Room) results() map[string]account.Match {
+	if r.Mode == "practice" || r.Result.Reason == "abandoned" {
+		return nil
+	}
+	out := make(map[string]account.Match, r.Capacity)
+	for id, p := range r.Players {
+		if p.Guest {
+			continue
+		}
+		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, At: r.Finished.UnixMilli(),
+			Score: p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
+		if p.Eliminated != "" {
+			m.Reason = p.Eliminated
+		} else if r.Capacity > 2 && m.Reason != "score" && m.Reason != "draw" {
+			m.Reason = "survival"
+		}
+		var opponents []string
+		for _, other := range r.ids() {
+			if other != id {
+				peer := r.Players[other]
+				opponents = append(opponents, peer.Name)
+				if r.Capacity == 2 {
+					m.OtherScore = peer.Score
+				}
+			}
+		}
+		m.Opponent = strings.Join(opponents, ", ")
+		out[p.Owner] = m
+	}
+	return out
+}

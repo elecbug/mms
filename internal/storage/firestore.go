@@ -1,0 +1,100 @@
+package storage
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"cloud.google.com/go/firestore"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type cloudDB struct{ client *firestore.Client }
+type cloudTx struct {
+	client *firestore.Client
+	tx     *firestore.Transaction
+}
+
+func OpenFirestore(ctx context.Context, project, database string) (DB, error) {
+	client, err := firestore.NewClientWithDatabase(ctx, project, database)
+	if err != nil {
+		return nil, err
+	}
+	return &cloudDB{client}, nil
+}
+
+func (f *cloudDB) Close() error { return f.client.Close() }
+
+// Keep the payload opaque to Firestore. TTL uses a native timestamp field.
+type cloudRecord struct {
+	Data      []byte    `firestore:"data"`
+	ExpiresAt time.Time `firestore:"expiresAt,omitempty"`
+}
+
+func readRecord(s *firestore.DocumentSnapshot, err error) (document, error) {
+	if status.Code(err) == codes.NotFound {
+		return document{}, nil
+	}
+	if err != nil {
+		return document{}, err
+	}
+	if !s.Exists() {
+		return document{}, nil
+	}
+	var r cloudRecord
+	if err := s.DataTo(&r); err != nil {
+		return document{}, err
+	}
+	return document{Data: r.Data, ExpiresAt: r.ExpiresAt}, nil
+}
+
+func (f *cloudDB) Get(ctx context.Context, key string, dst any) (bool, error) {
+	d, err := readRecord(f.client.Doc(key).Get(ctx))
+	if err != nil {
+		return false, err
+	}
+	return decode(d, dst)
+}
+
+func (f *cloudDB) Run(ctx context.Context, fn func(Tx) error) error {
+	return f.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+		return fn(cloudTx{f.client, tx})
+	})
+}
+
+func (t cloudTx) Get(key string, dst any) (bool, error) {
+	d, err := readRecord(t.tx.Get(t.client.Doc(key)))
+	if err != nil {
+		return false, err
+	}
+	return decode(d, dst)
+}
+
+func (t cloudTx) Put(key string, value any, expiresAt time.Time) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return t.tx.Set(t.client.Doc(key), cloudRecord{Data: data, ExpiresAt: expiresAt})
+}
+
+func (t cloudTx) Delete(key string) error { return t.tx.Delete(t.client.Doc(key)) }
+
+func (f *cloudDB) Watch(ctx context.Context, key string, emit func([]byte) error) error {
+	it := f.client.Doc(key).Snapshots(ctx)
+	defer it.Stop()
+	for {
+		s, err := it.Next()
+		if err != nil {
+			return err
+		}
+		d, err := readRecord(s, nil)
+		if err != nil {
+			return err
+		}
+		if err := emit(d.value()); err != nil {
+			return err
+		}
+	}
+}

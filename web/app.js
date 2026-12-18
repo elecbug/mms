@@ -1,0 +1,240 @@
+import {$, api, confirmAction, el, setting, show, sound, toast} from "./ui.js";
+import {config, ensurePlayer, loadSession} from "./account.js";
+import {render, resetBoard, setConnection} from "./game.js";
+
+let socket, roomId, playerId, state;
+let connecting = false, leaving = false;
+let retryTimer, attempt = 0;
+let selectedMode = "create";
+
+const tips = [
+  "깃발과 물음표는 나에게만 보여요.",
+  "열린 빈칸을 더블클릭하면 연결된 영역이 펼쳐져요.",
+  "일반 모드에서 내가 밟은 지뢰는 나에게만 보여요.",
+  "큰 보드는 지도를 눌러 원하는 곳으로 이동하세요.",
+  "빠른 대전은 모드, 인원, 보드가 같은 사람끼리 만나요.",
+  "오른쪽 클릭이나 F 키로 깃발, 물음표, 지우기를 전환해요.",
+  "안전한 칸을 연속으로 열면 최대 1.5배 보너스를 받아요."
+];
+let tipIndex = 0;
+$("tip").onclick = () => {
+  tipIndex = (tipIndex + 1) % tips.length;
+  $("tip-text").textContent = tips[tipIndex];
+};
+$("privacy").onclick = () => show("policy");
+$("help").onclick = async () => {
+  try {
+    if (!config) await loadSession();
+    show("guide");
+  } catch (e) { toast(e.message); }
+};
+
+async function settings(mode) {
+  try {
+    if (!config) await loadSession();
+    selectedMode = mode;
+    const practice = mode === "practice";
+    const quick = mode === "quick";
+    $("settings-title").textContent = practice ? "혼자 연습" : quick ? "빠른 대전" : "방 만들기";
+    $("settings-sub").textContent = practice ? "시간 제한 없이 연습해요. 전적에 반영되지 않아요." : quick ? "모드, 인원, 보드가 같은 사람끼리 매칭돼요." : "방을 만든 다음 초대 링크나 코드를 공유하세요.";
+    $("start").textContent = practice ? "연습 시작" : quick ? "상대 찾기" : "방 만들기";
+    $("party").hidden = $("party").disabled = practice;
+    const form = $("settings-form").elements;
+    form.gameMode.value = setting(mode+":rules") === "hardcore" ? "hardcore" : "normal";
+    const capacity = setting(mode+":players");
+    form.capacity.value = ["2","3","4"].includes(capacity) ? capacity : "2";
+    const levels = {easy:"초급",normal:"중급",hard:"고급",expert:"전문가",giant:"대형",mega:"초대형"};
+    const saved = setting(mode+":level");
+    const selected = Object.hasOwn(levels,saved) ? saved : practice ? "easy" : "normal";
+    const list = $("levels");
+    list.replaceChildren(el("legend", "보드 선택"));
+    for (const [key, label] of Object.entries(levels)) {
+      const rule = config.levels[key];
+      const row = el("label");
+      const radio = el("input");
+      radio.type = "radio";
+      radio.name = "level";
+      radio.value = key;
+      radio.checked = key === selected;
+      row.append(radio, el("span", label), el("small", `${rule.width}×${rule.height} · 지뢰 ${rule.mines}`));
+      list.append(row);
+    }
+    show("settings");
+  } catch (e) { toast(e.message); }
+}
+
+function joinDialog(code = "") {
+  $("code").value = code;
+  show("join-dialog");
+  $("code").focus();
+}
+
+$("practice").onclick = () => settings("practice");
+$("create").onclick = () => settings("create");
+$("quick").onclick = () => settings("quick");
+$("join").onclick = () => joinDialog();
+$("settings-form").onsubmit = e => {
+  e.preventDefault();
+  const {gameMode,capacity,level} = Object.fromEntries(new FormData(e.currentTarget));
+  setting(selectedMode+":rules",gameMode);
+  setting(selectedMode+":level",level);
+  if (capacity) setting(selectedMode+":players",capacity);
+  $("settings").close();
+  enter({mode:selectedMode, gameMode, capacity:Number(capacity || 1), level});
+};
+$("join-form").onsubmit = e => {
+  e.preventDefault();
+  $("join-dialog").close();
+  enter({mode:"join", room:$("code").value.trim().toUpperCase()});
+};
+$("code").oninput = e => { e.target.value = e.target.value.toUpperCase(); };
+
+async function enter(request) {
+  if (connecting || !$("room").hidden) return;
+  connecting = true;
+  $("lobby").inert = true;
+  sound("click");
+  try {
+    if (request.mode !== "resume") await ensurePlayer();
+    $("toast").hidden = true;
+    $("lobby").hidden = true;
+    $("room").hidden = false;
+    $("room-title").textContent = "게임방";
+    roomId = request.mode === "resume" ? request.room : "";
+    state = null;
+    attempt = 0;
+    resetBoard(send);
+    connect(request);
+    window.scrollTo(0,0);
+  } catch (err) { lobby(err.message); }
+  finally { connecting = false; $("lobby").inert = false; }
+}
+
+function connect(request) {
+  clearTimeout(retryTimer);
+  setConnection(attempt ? "재접속 중" : "연결 중", false);
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(proto + "//" + location.host + "/ws");
+  socket = ws;
+  const timeout = setTimeout(() => ws.close(), 17000);
+  ws.onopen = () => ws.send(JSON.stringify({type:"join", ...request}));
+  ws.onmessage = event => {
+    if (socket !== ws) return;
+    const msg = JSON.parse(event.data);
+    if (msg.type === "welcome") {
+      roomId = msg.roomId;
+      playerId = msg.playerId;
+      setting("room",roomId,true);
+    } else if (msg.type === "state") {
+      clearTimeout(timeout);
+      attempt = 0;
+      setConnection("연결됨", true);
+      state = msg.state;
+      render(state, playerId);
+    } else if (msg.type === "left") {
+      lobby();
+    } else if (msg.type === "error") {
+      if (msg.code === "rule") toast(msg.error);
+      else if (msg.code === "retry") ws.close();
+      else lobby(msg.error);
+    }
+  };
+  ws.onclose = async event => {
+    clearTimeout(timeout);
+    if (socket !== ws) return;
+    if (leaving) return lobby();
+    if (event.code === 1008) return lobby("입력 속도를 줄이고 다시 입장해 주세요.");
+    setConnection("연결이 끊겨 재접속하고 있어요.", false);
+    if (!roomId && attempt >= 2) return lobby("방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.");
+    if (!roomId || attempt > 0) {
+      try {
+        const info = await api("auth/session");
+        if (socket !== ws) return;
+        if (!info.user) return lobby("세션이 만료됐어요. 다시 입장하세요.");
+      } catch { /* Network may still be offline. */ }
+    }
+    if (socket !== ws) return;
+    const delay = Math.min(8000, 500 * 2 ** attempt++) + Math.random()*240;
+    retryTimer = setTimeout(() => connect(roomId ? {mode:"resume", room:roomId} : request), delay);
+  };
+}
+
+function send(message) {
+  if (socket?.readyState !== WebSocket.OPEN || leaving) return false;
+  socket.send(JSON.stringify(message));
+  return true;
+}
+
+function lobby(message) {
+  clearTimeout(retryTimer);
+  const oldSocket = socket;
+  socket = null;
+  oldSocket?.close();
+  leaving = false;
+  roomId = state = null;
+  setting("room",null,true);
+  $("lobby").hidden = false;
+  $("room").hidden = true;
+  resetBoard(send);
+  window.scrollTo(0,0);
+  if (message) toast(message);
+  loadSession().catch(() => {});
+}
+
+async function leave() {
+  if ($("room").hidden || leaving) return;
+  if (state?.phase === "playing" && !state.players.find(p=>p.id===playerId)?.eliminated) {
+    const warning = state.mode === "practice" ? "진행 중인 연습을 종료합니다." : "대전 중에 나가면 기권패로 기록돼요.";
+    if (!(await confirmAction("로비로 돌아갈까요?", warning, "나가기"))) return;
+  }
+  if (state && send({type:"leave"})) {
+    leaving = true;
+    const current = socket;
+    setTimeout(() => { if (current === socket && leaving) lobby(); }, 6000);
+  } else lobby();
+}
+
+$("leave").onclick = $("back").onclick = leave;
+$("home").onclick = e => { e.preventDefault(); leave(); };
+$("resign").onclick = async () => {
+  const round = state?.round;
+  if (await confirmAction("기권할까요?", state?.mode === "practice" ? "지뢰 위치를 확인하고 다시 연습할 수 있어요." : "이번 대전은 패배로 기록돼요.", "기권하기")) {
+    if (state?.phase === "playing" && state.round === round) send({type:"resign", round});
+  }
+};
+$("invite").onclick = $("share").onclick = async () => {
+  if (!roomId) return;
+  const url = new URL("/", location.origin);
+  url.searchParams.set("room", roomId);
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    toast("초대 링크를 복사했어요.");
+  } catch {
+    window.prompt("초대 링크를 복사하세요.",url.toString());
+  }
+};
+
+window.addEventListener("pagehide", () => {
+  clearTimeout(retryTimer);
+  const oldSocket = socket;
+  socket = null;
+  oldSocket?.close();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted && roomId) connect({mode:"resume", room:roomId});
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && $("room").hidden && !document.querySelector("dialog[open]")) loadSession().catch(() => {});
+});
+
+async function boot() {
+  const code = new URLSearchParams(location.search).get("room")?.toUpperCase();
+  if (location.search) history.replaceState(null,"","/");
+  const saved = setting("room",undefined,true);
+  try {
+    await loadSession();
+    if (code) joinDialog(/^[A-Z0-9]{6}$/.test(code) ? code : "");
+    else if (saved && config.user) await enter({mode:"resume",room:saved});
+  } catch (err) { toast(err.message); }
+}
+boot();

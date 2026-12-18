@@ -1,355 +1,258 @@
 <!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MultiMinesweeper Normal</title>
-  <style>
-    :root {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #111827;
-      background: #eef2f7;
-    }
-    body { margin: 0; }
-    main { max-width: 1180px; margin: 0 auto; padding: 24px; }
-    h1 { margin: 0 0 14px; font-size: 28px; }
-    .panel { background: #fff; border: 1px solid #dbe3ef; border-radius: 14px; padding: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
-    .top { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px; }
-    .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    input, button, select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: white; font: inherit; }
-    button { cursor: pointer; }
-    button:hover { background: #f8fafc; }
-    button.primary { background: #111827; color: white; border-color: #111827; }
-    button.primary:hover { background: #1f2937; }
-    button.danger { color: #991b1b; border-color: #fecaca; }
-    button.active { outline: 2px solid #111827; }
-    #status { font-size: 14px; color: #475569; }
-    #status.error { color: #b91c1c; }
-    #layout { display: grid; grid-template-columns: minmax(0, max-content) minmax(260px, 1fr); gap: 14px; align-items: start; }
-    #players { display: grid; grid-template-columns: repeat(2, minmax(190px, 1fr)); gap: 10px; margin-bottom: 10px; }
-    .player { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: white; }
-    .player.me { border-color: #111827; }
-    .player .name { font-weight: 800; display: flex; justify-content: space-between; gap: 8px; }
-    .badge { font-size: 12px; border-radius: 999px; padding: 2px 8px; background: #f1f5f9; color: #475569; white-space: nowrap; }
-    .badge.ready { background: #dcfce7; color: #166534; }
-    .badge.off { background: #fee2e2; color: #991b1b; }
-    .stats { margin-top: 8px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: 13px; color: #334155; }
-    .stat { background: #f8fafc; border-radius: 8px; padding: 6px; }
-    #boardWrap { overflow: auto; max-width: 100%; padding: 10px; }
-    #board { display: grid; gap: 2px; width: max-content; user-select: none; touch-action: manipulation; }
-    .cell { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid #94a3b8; border-radius: 4px; background: #cbd5e1; font-weight: 800; cursor: pointer; padding: 0; line-height: 1; }
-    .cell:hover { filter: brightness(0.98); }
-    .cell.revealed { background: #ffffff; cursor: default; }
-    .cell.auto { outline: 2px solid #64748b; }
-    .cell.start { outline: 2px solid #94a3b8; }
-    .cell.p1 { outline: 2px solid #2563eb; }
-    .cell.p2 { outline: 2px solid #dc2626; }
-    .cell.mine { background: #fee2e2; color: #991b1b; }
-    .cell.flag { background: #fde68a; }
-    .cell.question { background: #e0f2fe; }
-    .n1 { color: #2563eb; } .n2 { color: #16a34a; } .n3 { color: #dc2626; }
-    .n4 { color: #7c3aed; } .n5 { color: #b45309; } .n6 { color: #0891b2; }
-    .n7 { color: #111827; } .n8 { color: #64748b; }
-    .side { display: grid; gap: 12px; }
-    .meter { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
-    .meter > div { height: 100%; width: 0%; background: #111827; transition: width .15s ease; }
-    .small { font-size: 12px; color: #64748b; }
-    #events { margin: 0; padding-left: 18px; font-size: 13px; color: #334155; max-height: 230px; overflow: auto; }
-    #events li { margin: 4px 0; }
-    kbd { border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; background: #f8fafc; font-size: 12px; }
-    @media (max-width: 880px) {
-      main { padding: 14px; }
-      #layout { grid-template-columns: 1fr; }
-      #players { grid-template-columns: 1fr; }
-      .cell { width: 30px; height: 30px; }
-      #board { gap: 1px; }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111329">
+  <meta name="description" content="2~4인이 실시간으로 겨루는 멀티 지뢰찾기. 일반과 하드코어 중에서 골라 친구를 초대하거나 혼자 연습해 보세요.">
+  <title>MultiMinesweeper · 멀티 지뢰찾기</title>
+  <link rel="icon" href="/assets/mine.svg">
+  <link rel="preload" href="/assets/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/game.css">
+  <link rel="stylesheet" href="/responsive.css">
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
-<main>
-  <h1>MultiMinesweeper Normal</h1>
-
-  <section class="top panel">
-    <div class="bar">
-      <label>Room <input id="room" value="dev" autocomplete="off" /></label>
-      <label>Name <input id="name" value="Alice" autocomplete="off" /></label>
-      <button id="connect" class="primary">Connect</button>
-      <button id="ready">Ready</button>
-      <button id="resign" class="danger">Resign</button>
-      <button id="forget">Forget Session</button>
+  <header class="top">
+    <div class="frame nav">
+      <a class="logo" href="/" id="home" aria-label="MultiMinesweeper 로비">
+        <img src="/assets/mine.svg" width="38" height="38" alt=""><span><em>MULTI</em>MINESWEEPER</span>
+      </a>
+      <nav aria-label="게임 메뉴">
+        <button class="plain" id="record" title="내 전적" aria-label="내 전적"><i data-icon="trophy"></i><span>내 전적</span></button>
+        <button class="plain" id="help" title="게임 방법" aria-label="게임 방법"><i data-icon="help"></i><span>게임 방법</span></button>
+        <button class="plain icon-button" id="sound" aria-label="효과음" aria-pressed="true"><i data-icon="volume"></i></button>
+        <span class="divider"></span>
+        <button id="account" class="account"><i data-icon="user"></i><span id="account-label">로그인</span></button>
+      </nav>
     </div>
-    <div class="bar">
-      <span>Input mode</span>
-      <button id="modeReveal" class="active">Reveal</button>
-      <button id="modeFlag">Flag</button>
-      <button id="modeQuestion">?</button>
-      <button id="modeChord">Chord</button>
-      <span class="small">PC: 좌클릭 공개, 우클릭 깃발, 공개 숫자 더블클릭/Chord로 주변 공개</span>
+  </header>
+
+  <main class="frame">
+    <section id="lobby" aria-label="게임 로비">
+      <div class="hero">
+        <img src="/assets/duel.webp" class="art" width="2172" height="724" alt="" fetchpriority="high">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="dot"></span>실시간 2~4인 대전</div>
+          <h1>지뢰찾기 <em>대전</em></h1>
+          <p>일반과 하드코어, 나만의 전략으로 승리하세요!</p>
+          <button class="primary quick" id="quick"><i data-icon="swords"></i>빠른 대전</button>
+        </div>
+      </div>
+      <div class="modes">
+        <button class="mode create" id="create">
+          <img src="/assets/flag.svg" alt=""><span><strong>방 만들기</strong><small>친구를 초대해 대전해요</small></span><i data-icon="right"></i>
+        </button>
+        <button class="mode join" id="join">
+          <img src="/assets/key.svg" alt=""><span><strong>코드로 입장</strong><small>초대받은 방에 참여해요</small></span><i data-icon="right"></i>
+        </button>
+        <button class="mode practice" id="practice">
+          <img src="/assets/pick.svg" alt=""><span><strong>혼자 연습</strong><small>시간 제한 없이 연습해요</small></span><i data-icon="right"></i>
+        </button>
+      </div>
+      <div class="lobby-info">
+        <button id="tip" class="plain tip" title="다음 팁 보기"><b>TIP</b><span id="tip-text">깃발과 물음표는 나에게만 보여요.</span><i data-icon="refresh"></i></button>
+        <button class="plain nickname" id="nickname"><i data-icon="user"></i><span id="nickname-text">게스트 닉네임 설정</span><i data-icon="edit"></i></button>
+      </div>
+    </section>
+
+    <section id="room" aria-label="게임방" hidden>
+      <div class="room-head">
+        <button class="plain" id="leave"><i data-icon="left"></i>로비</button>
+        <h1 id="room-title">친구 대전</h1>
+        <button class="plain invite" id="invite" title="초대 링크 복사" hidden><span id="invite-code"></span><i data-icon="copy"></i></button>
+        <span class="connection" id="connection" role="status">연결 중</span>
+      </div>
+      <div id="waiting" class="waiting" hidden>
+        <h2 id="waiting-title">상대를 기다리는 중</h2>
+        <p id="waiting-text"></p>
+        <div class="versus" id="seats"></div>
+        <div class="waiting-info" id="waiting-info"></div>
+        <div class="actions">
+          <button id="share" class="secondary"><i data-icon="link"></i>초대 링크 복사</button>
+          <button class="primary" id="ready">준비 완료</button>
+        </div>
+      </div>
+      <div id="arena" hidden>
+        <div class="scores" id="players"></div>
+        <section class="field">
+          <div class="hud">
+            <span title="지뢰 수에서 깃발 수를 뺀 값"><img src="/assets/flag.svg" alt="남은 깃발"><b id="flags">0</b></span>
+            <span title="열린 안전한 칸"><i data-icon="grid"></i><b id="opened"></b></span>
+            <span title="경과 시간"><i data-icon="clock"></i><b id="clock"></b></span>
+            <button class="plain icon-button" id="zoom" title="보드 확대" aria-label="보드 확대" aria-pressed="false"><i data-icon="zoom"></i></button>
+          </div>
+          <div id="viewport">
+            <div id="board" role="group" aria-label="지뢰찾기 보드"></div>
+          </div>
+          <div id="tools" role="group" aria-label="입력 모드">
+            <button data-tool="reveal" aria-pressed="true"><i data-icon="pointer"></i>열기</button>
+            <button data-tool="flag" aria-pressed="false"><i data-icon="flag"></i>깃발</button>
+            <button data-tool="question" aria-pressed="false"><i data-icon="help"></i>물음표</button>
+            <button data-tool="chord" aria-pressed="false"><i data-icon="grid"></i>주변 열기</button>
+          </div>
+        </section>
+        <aside class="match-side">
+          <div class="result" id="result" hidden>
+            <img src="/assets/trophy.svg" alt="" id="result-art">
+            <h2 id="result-title" aria-live="polite"></h2><p id="result-message"></p>
+            <button class="primary" id="rematch">다시 대전</button>
+            <small id="rematch-message"></small>
+            <button class="secondary" id="back">로비로 돌아가기</button>
+          </div>
+          <div id="pool-panel">
+            <div class="pool-title"><i data-icon="bolt"></i>대기 보너스</div>
+            <div class="pool"><b id="pool"></b><span>점</span><span id="multiplier"></span></div>
+            <progress id="idle" max="1" value="1" aria-label="자동 공개까지 남은 시간"></progress>
+            <div class="timer-label" id="idle-label"><span>자동 공개까지</span><b id="idle-left"></b></div>
+            <p id="bonus-info">다음 안전한 칸을 열면 획득해요.</p>
+          </div>
+          <div id="practice-panel" hidden><strong>연습 모드</strong><p id="practice-info"></p></div>
+          <div id="spectator" role="status" hidden><strong>관전 중</strong><p id="spectator-info"></p></div>
+          <div id="map-panel" hidden>
+            <button type="button" id="map" aria-label="보드 지도. 위치를 누르면 이동하고 키보드로 선택하면 중앙으로 돌아갑니다."><canvas id="minimap"></canvas></button>
+            <div><strong id="map-size"></strong><p>지도를 눌러 이동하세요.</p>
+              <button class="plain" id="recenter"><i data-icon="target"></i>중앙으로</button>
+            </div>
+          </div>
+          <div class="journal"><h2><i data-icon="list"></i>게임 기록</h2><ol id="events" aria-label="최근 게임 기록" tabindex="0"></ol></div>
+          <button class="secondary" id="resign"><i data-icon="flag"></i>기권하기</button>
+        </aside>
+      </div>
+      <p id="disconnect" role="status" hidden></p>
+    </section>
+    <noscript>게임을 시작하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
+  </main>
+
+  <footer class="frame">
+    <span>MultiMinesweeper</span>
+    <a class="repo" href="https://github.com/elecbug/mms" target="_blank" rel="noopener noreferrer"><i data-icon="code"></i>github.com/elecbug/mms</a>
+    <button class="plain" id="privacy">개인정보 안내</button>
+  </footer>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="settings-title">방 만들기</h2>
+    <p id="settings-sub"></p>
+    <form id="settings-form">
+      <fieldset id="rules" class="options">
+        <legend>게임 모드</legend>
+        <label><input type="radio" name="gameMode" value="normal" checked><span><i data-icon="shield"></i>일반</span><small id="normal-rule"></small></label>
+        <label><input type="radio" name="gameMode" value="hardcore"><span><i data-icon="bolt"></i>하드코어</span><small>지뢰를 밟으면 즉시 탈락</small></label>
+      </fieldset>
+      <fieldset id="party" class="options">
+        <legend>대전 인원</legend>
+        <label><input type="radio" name="capacity" value="2" checked>2인</label>
+        <label><input type="radio" name="capacity" value="3">3인</label>
+        <label><input type="radio" name="capacity" value="4">4인</label>
+      </fieldset>
+      <fieldset id="levels" class="options"><legend>보드 선택</legend></fieldset>
+      <button class="primary" id="start">방 만들기</button>
+    </form>
+  </dialog>
+
+  <dialog id="join-dialog" aria-labelledby="join-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="join-title">코드로 입장</h2><p>친구에게 받은 방 코드 6자리를 입력하세요.</p>
+    <form id="join-form"><label for="code">방 코드</label>
+      <input id="code" name="code" class="code" maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" pattern="[A-Za-z0-9]{6}" title="영문과 숫자 6자리" required placeholder="ABC123" autofocus>
+      <button class="primary">입장하기</button>
+    </form>
+  </dialog>
+
+  <dialog id="auth" aria-labelledby="auth-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="auth-title">로그인</h2>
+    <p id="auth-sub">계정에 대전 결과와 전적을 저장하세요.</p>
+    <form id="auth-form">
+      <label for="name">닉네임</label>
+      <input id="name" name="name" minlength="2" maxlength="16" autocomplete="username" placeholder="한글, 영문, 숫자, _, -  2~16자" required>
+      <div id="password-row">
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="비밀번호 입력" required>
+      </div>
+      <div id="invite-row" hidden>
+        <label for="invite-input">가입 초대 코드</label>
+        <input id="invite-input" name="invite" autocomplete="off" minlength="8" maxlength="8" placeholder="영문, 숫자 8자리">
+      </div>
+      <small class="error" role="alert" id="auth-error"></small>
+      <button class="primary" id="auth-submit">로그인</button>
+    </form>
+    <div id="google" hidden></div>
+    <button id="switch-auth" class="plain text-link">새 계정 만들기</button>
+  </dialog>
+
+  <dialog id="profile" aria-labelledby="profile-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="profile-title">내 전적</h2>
+    <p id="profile-name"></p>
+    <div id="summary"></div>
+    <h3 id="history-title">최근 대전</h3>
+    <p id="empty-history" hidden>첫 대전을 마치면 여기에 기록돼요.</p>
+    <ol id="history" aria-labelledby="history-title" tabindex="0"></ol>
+    <div id="profile-actions">
+      <button class="secondary" id="logout">로그아웃</button>
+      <div class="manage-links">
+        <button class="plain" id="change-password">비밀번호 변경</button>
+        <button class="plain loss" id="delete-account">회원 탈퇴</button>
+      </div>
     </div>
-    <div id="status">Disconnected</div>
-  </section>
+  </dialog>
 
-  <section id="layout">
-    <div class="panel" id="boardWrap"><div id="board"></div></div>
-    <aside class="side">
-      <div class="panel">
-        <h3>Players</h3>
-        <div id="players"></div>
+  <dialog id="manage" aria-labelledby="manage-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="manage-title">비밀번호 변경</h2>
+    <p id="manage-text"></p>
+    <form id="manage-form">
+      <div id="manage-passwords">
+        <label for="current-password">현재 비밀번호</label>
+        <input id="current-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+        <div id="new-row">
+          <label for="new-password">새 비밀번호</label>
+          <input id="new-password" name="newPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" placeholder="10~128자" required>
+        </div>
       </div>
-      <div class="panel">
-        <h3>Game</h3>
-        <div id="gameInfo" class="small">No state</div>
-        <div class="meter" title="revealed safe cells"><div id="progress"></div></div>
-      </div>
-      <div class="panel">
-        <h3>Events</h3>
-        <ol id="events"></ol>
-      </div>
-    </aside>
-  </section>
-</main>
+      <div id="verify-google" hidden></div>
+      <small class="error" id="manage-error" role="alert"></small>
+      <button class="primary" id="manage-submit">비밀번호 변경</button>
+    </form>
+  </dialog>
 
-<script>
-let ws = null;
-let playerId = "";
-let token = "";
-let state = null;
-let inputMode = "reveal";
-let countdownTimer = null;
+  <dialog id="guide" aria-labelledby="guide-title" class="reading">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="guide-title">게임 방법</h2>
+    <h3>2~4명이 한 보드에서 대결해요</h3>
+    <p>모두 준비하면 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
+    <h3>일반과 하드코어</h3>
+    <p id="normal-guide"></p>
+    <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
+    <h3>칸을 여는 방법</h3>
+    <p>클릭이나 터치로 열고, 이미 열린 빈칸을 더블클릭하면 연결된 영역이 더 펼쳐져요. 우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
+    <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
+    <p>큰 보드에서는 지도를 누르거나 스크롤해서 이동하세요. 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
+    <h3>대기 보너스와 연속 점수</h3>
+    <p id="score-rule"></p><p id="idle-rule"></p>
+    <h3>키보드 조작</h3>
+    <p>방향키로 이동하고 Enter나 Space로 선택하세요. F로 표시를 바꾸고 숫자 1~4로 도구를 고를 수 있어요.</p>
+    <button class="primary" data-close>확인</button>
+  </dialog>
 
-const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(location.search);
-if (params.get("room")) $("room").value = params.get("room");
-if (params.get("name")) $("name").value = params.get("name");
+  <dialog id="policy" class="reading" aria-labelledby="policy-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="policy-title">개인정보 안내</h2>
+    <p>닉네임과 플레이 기록은 대전 상대에게 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
+    <p>계정에는 닉네임, 비밀번호 검증값 또는 Google 계정 식별값의 해시, 누적 전적과 최근 대전 10개를 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
+    <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>
+    <p>로비의 내 전적에서 회원 탈퇴를 선택하면 계정과 내 전적을 삭제하고 모든 기기에서 로그아웃해요.</p>
+    <p>접속 시도 제한에는 IP 주소 등의 해시를 잠시 사용해요. 서버 운영 환경에 따라 요청 로그가 별도로 남을 수 있어요.</p>
+    <button class="primary" data-close>확인</button>
+  </dialog>
 
-function storageKey() {
-  return `mms:${$("room").value || "dev"}:${$("name").value || "Player"}`;
-}
-
-function loadSession() {
-  try { return JSON.parse(localStorage.getItem(storageKey()) || "{}"); }
-  catch { return {}; }
-}
-
-function saveSession() {
-  if (!playerId || !token) return;
-  localStorage.setItem(storageKey(), JSON.stringify({ playerId, token }));
-}
-
-$("connect").onclick = connect;
-$("ready").onclick = () => send({ type: "ready", ready: true });
-$("resign").onclick = () => send({ type: "resign" });
-$("forget").onclick = () => {
-  localStorage.removeItem(storageKey());
-  playerId = "";
-  token = "";
-  setStatus("Stored session removed. Reconnect to take a new slot.");
-};
-
-$("modeReveal").onclick = () => setMode("reveal");
-$("modeFlag").onclick = () => setMode("flag");
-$("modeQuestion").onclick = () => setMode("question");
-$("modeChord").onclick = () => setMode("chord");
-
-function connect() {
-  if (ws) ws.close();
-  const room = encodeURIComponent($("room").value || "dev");
-  const name = encodeURIComponent($("name").value || "Player");
-  const saved = loadSession();
-  const pidPart = saved.playerId && saved.token
-    ? `&player_id=${encodeURIComponent(saved.playerId)}&token=${encodeURIComponent(saved.token)}`
-    : "";
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws?room=${room}&name=${name}${pidPart}`);
-
-  ws.onopen = () => setStatus("Connected. Ready를 누르면 게임 준비 상태가 됩니다.");
-  ws.onclose = () => setStatus("Disconnected");
-  ws.onerror = () => setStatus("WebSocket error", true);
-  ws.onmessage = (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (msg.type === "welcome") {
-      playerId = msg.playerId;
-      token = msg.token;
-      saveSession();
-      setStatus(`Connected as ${playerId}`);
-    } else if (msg.type === "state") {
-      state = msg.state;
-      render();
-    } else if (msg.type === "error") {
-      setStatus(msg.error, true);
-    }
-  };
-}
-
-function send(msg) {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify(msg));
-}
-
-function setMode(mode) {
-  inputMode = mode;
-  for (const id of ["modeReveal", "modeFlag", "modeQuestion", "modeChord"]) $(id).classList.remove("active");
-  const map = { reveal: "modeReveal", flag: "modeFlag", question: "modeQuestion", chord: "modeChord" };
-  $(map[mode]).classList.add("active");
-}
-
-function render() {
-  if (!state) return;
-  renderPlayers();
-  renderBoard();
-  renderGameInfo();
-  renderEvents();
-  startCountdown();
-}
-
-function renderPlayers() {
-  const box = $("players");
-  box.innerHTML = "";
-  for (const p of state.players) {
-    const div = document.createElement("div");
-    div.className = "player" + (p.id === playerId ? " me" : "");
-    const marker = p.id === playerId ? "me" : p.connected ? "online" : "offline";
-    const ready = state.phase === "playing" ? "playing" : p.ready ? "ready" : "not ready";
-    div.innerHTML = `
-      <div class="name"><span>${escapeHtml(p.name)}</span><span class="badge ${p.connected ? "" : "off"}">${marker}</span></div>
-      <div class="stats">
-        <div class="stat">Score<br><b>${p.score.toFixed(1)}</b></div>
-        <div class="stat">Combo<br><b>${p.combo}</b></div>
-        <div class="stat">Opened<br><b>${p.openedSafe}</b></div>
-        <div class="stat">Status<br><span class="badge ${p.ready ? "ready" : ""}">${ready}</span></div>
-      </div>`;
-    box.appendChild(div);
-  }
-}
-
-function renderBoard() {
-  const board = $("board");
-  board.style.gridTemplateColumns = `repeat(${state.width}, 32px)`;
-  board.innerHTML = "";
-
-  const revealed = new Map();
-  for (const c of state.revealed || []) revealed.set(`${c.x},${c.y}`, c);
-  const marks = new Map();
-  for (const m of state.marks || []) marks.set(`${m.x},${m.y}`, m.state);
-
-  for (let y = 0; y < state.height; y++) {
-    for (let x = 0; x < state.width; x++) {
-      const key = `${x},${y}`;
-      const c = revealed.get(key);
-      const mark = marks.get(key);
-      const cell = document.createElement("button");
-      cell.className = "cell";
-      cell.dataset.x = x;
-      cell.dataset.y = y;
-      cell.oncontextmenu = (ev) => {
-        ev.preventDefault();
-        cycleMark(x, y, mark);
-      };
-      cell.ondblclick = () => {
-        if (c && c.value > 0) send({ type: "chord", x, y });
-      };
-      cell.onclick = () => handleCellClick(x, y, c, mark);
-
-      if (c) {
-        cell.classList.add("revealed");
-        if (c.openedBy === "auto") cell.classList.add("auto");
-        if (c.openedBy === "start") cell.classList.add("start");
-        if (c.openedBy === "p1") cell.classList.add("p1");
-        if (c.openedBy === "p2") cell.classList.add("p2");
-        if (c.value === -1) {
-          cell.textContent = "💣";
-          cell.classList.add("mine");
-        } else if (c.value > 0) {
-          cell.textContent = c.value;
-          cell.classList.add(`n${c.value}`);
-        } else {
-          cell.textContent = "";
-        }
-      } else if (mark === "flag") {
-        cell.textContent = "🚩";
-        cell.classList.add("flag");
-      } else if (mark === "question") {
-        cell.textContent = "?";
-        cell.classList.add("question");
-      }
-      board.appendChild(cell);
-    }
-  }
-}
-
-function handleCellClick(x, y, revealedCell, mark) {
-  if (!state || state.phase !== "playing") return;
-  if (inputMode === "flag") return cycleMark(x, y, mark);
-  if (inputMode === "question") return send({ type: "mark", x, y, state: mark === "question" ? "" : "question" });
-  if (inputMode === "chord") return send({ type: "chord", x, y });
-  if (revealedCell && revealedCell.value > 0) return send({ type: "chord", x, y });
-  send({ type: "reveal", x, y });
-}
-
-function cycleMark(x, y, current) {
-  if (!state || state.phase === "ended") return;
-  const next = current === "flag" ? "question" : current === "question" ? "" : "flag";
-  send({ type: "mark", x, y, state: next });
-}
-
-function renderGameInfo() {
-  const progress = state.safeTotal > 0 ? state.revealedSafe / state.safeTotal : 0;
-  $("progress").style.width = `${Math.max(0, Math.min(100, progress * 100))}%`;
-
-  let phaseText = "Waiting";
-  if (state.phase === "playing") phaseText = "Playing";
-  if (state.phase === "ended") phaseText = `Ended: ${state.result?.message || "game ended"}`;
-
-  const flagCount = (state.marks || []).filter(m => m.state === "flag").length;
-  $("gameInfo").innerHTML = `
-    <b>${escapeHtml(phaseText)}</b><br>
-    Room: ${escapeHtml(state.roomId)} | Seq: ${state.seq}<br>
-    Revealed: ${state.revealedSafe}/${state.safeTotal} safe cells<br>
-    Mines: ${state.mineCount} | My flags: ${flagCount}<br>
-    Pool: ${state.scorePool.toFixed(1)} | Rate: ${state.scoreRate.toFixed(1)}/s | Idle: ${Math.ceil(state.idleMsLeft / 1000)}s
-  `;
-
-  const status = state.phase === "waiting"
-    ? "두 플레이어가 모두 Ready를 누르면 시작합니다."
-    : state.phase === "playing"
-      ? `Playing | Pool ${state.scorePool.toFixed(1)} | Idle ${Math.ceil(state.idleMsLeft / 1000)}s`
-      : `Ended | ${state.result?.message || "game ended"}`;
-  setStatus(status);
-
-  $("ready").textContent = state.phase === "ended" ? "Ready / Rematch" : "Ready";
-}
-
-function renderEvents() {
-  const list = $("events");
-  list.innerHTML = "";
-  for (const ev of [...(state.events || [])].reverse()) {
-    const li = document.createElement("li");
-    li.textContent = ev.message;
-    list.appendChild(li);
-  }
-}
-
-function startCountdown() {
-  if (countdownTimer) return;
-  countdownTimer = setInterval(() => {
-    if (!state || state.phase !== "playing") return;
-    state.scorePool += state.scoreRate * 0.25;
-    state.idleMsLeft = Math.max(0, state.idleMsLeft - 250);
-    renderGameInfo();
-  }, 250);
-}
-
-function setStatus(text, isError = false) {
-  $("status").textContent = text;
-  $("status").className = isError ? "error" : "";
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>'"]/g, (ch) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#039;", '"': "&quot;"
-  }[ch]));
-}
-</script>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2><p id="confirm-text"></p>
+    <form method="dialog" class="actions"><button class="secondary" value="cancel" autofocus>취소</button><button class="primary" id="confirm-submit" value="ok">확인</button></form>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

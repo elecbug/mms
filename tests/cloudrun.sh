@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Exercise the helper offline. Only stubs in the temporary directory are called.
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+scratch="$(mktemp -d)"
+trap 'rm -rf -- "$scratch"' EXIT
+cp "$root/mms-cloudrun.sh" "$scratch/"
+cd "$scratch"
+export PATH="$scratch:$PATH"
+unset PROJECT_ID SERVICE REGION MMS_DOMAIN MMS_FIRESTORE_DATABASE MMS_SIGNUP_MODE MMS_INVITE_SECRET MMS_GOOGLE_CLIENT_ID
+unset BOARD_WIDTH BOARD_HEIGHT MINE_COUNT SCORE_RATE CELL_BONUS IDLE_AFTER DISCONNECT_GRACE
+cat > gcloud <<'STUB'
+#!/usr/bin/env bash
+set -eu
+printf '%s\n' "$*" >> calls
+case "$*" in
+  *"databases describe"*"value(type)"*) echo FIRESTORE_NATIVE ;;
+  *"databases describe"*|*"service-accounts describe"*|*"secrets describe"*) exit 1 ;;
+  *"secrets versions add"*) [[ "$(cat)" == 'Example1' ]]; echo projects/test/secrets/mms-invite/versions/12 ;;
+  *"domain-mappings describe"*) echo "${ROUTE_NAME:-multiminesweeper}" ;;
+  *"domain-mappings create"*"--dry-run"*) exit "${DRY_RUN_RESULT:-0}" ;;
+  *"services describe"*"value(status.url)"*) echo https://service.run.app ;;
+esac
+STUB
+cat > curl <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> calls
+case "${!#}" in */api/profile) printf '%s' "${PROFILE_STATUS:-401}" ;; *) printf 200 ;; esac
+STUB
+cat > git <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> calls
+case "$*" in
+  *"status --porcelain"*) printf '%s' "${TRACKED_CHANGES:-}" ;;
+  *"pull --ff-only"*) exit "${PULL_STATUS:-0}" ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x gcloud curl git
+run() { ./mms-cloudrun.sh "$@"; }
+expect_failure() { if run "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
+called() { grep -Fq -- "$1" calls || { echo "Missing command fragment: $1" >&2; exit 1; }; }
+
+expect_failure deploy
+printf 'invalid\nextra\n' > .PROJECT_ID
+expect_failure setup
+printf 'demo-mms-test\n' > .PROJECT_ID
+run setup
+called --project=demo-mms-test
+called 'databases create --database=mms-game --location=asia-northeast3 --type=firestore-native'
+called 'roles/run.builder'
+called "resource.name=='projects/demo-mms-test/databases/mms-game'"
+for group in sessions attempts rooms queue nonces; do called "ttls update expiresAt --collection-group=mms_$group"; done
+MMS_FIRESTORE_DATABASE=mms expect_failure setup
+
+: > calls
+printf 'MMS_INVITE_CODE=NeverReadThis\n' > .env
+PROJECT_ID=demo-override MMS_GOOGLE_CLIENT_ID=123-abc.apps.googleusercontent.com CELL_BONUS=0 run deploy
+called '--project=demo-override run deploy multiminesweeper --region=asia-northeast3'
+called '--no-use-http2'
+called '--timeout=3600s'
+called 'MMS_SECURE_COOKIES=true'
+called 'MMS_DB_BACKEND=firestore'
+called 'MMS_GOOGLE_CLIENT_ID=123-abc.apps.googleusercontent.com'
+called 'CELL_BONUS=0'
+grep -q NeverReadThis calls && exit 1
+MMS_SIGNUP_MODE=invite expect_failure deploy
+MMS_GOOGLE_CLIENT_ID='bad,other=oops' expect_failure deploy
+BOARD_WIDTH=12.5 expect_failure deploy
+BOARD_HEIGHT=101 expect_failure deploy
+BOARD_WIDTH=100 BOARD_HEIGHT=100 MINE_COUNT=2000 run deploy
+BOARD_WIDTH=8 BOARD_HEIGHT=8 MINE_COUNT=55 expect_failure deploy
+SCORE_RATE=0 expect_failure deploy
+DISCONNECT_GRACE=601 expect_failure deploy
+IDLE_AFTER=0.5 expect_failure deploy
+BOARD_WIDTH=08 BOARD_HEIGHT=8 MINE_COUNT=10 IDLE_AFTER=4.5 run deploy
+called 'BOARD_WIDTH=08,BOARD_HEIGHT=8,MINE_COUNT=10,IDLE_AFTER=4.5'
+MMS_SIGNUP_MODE=invite MMS_INVITE_SECRET=mms-invite:12 run deploy
+called '--update-secrets=MMS_INVITE_CODE=mms-invite:12'
+run invite <<< 'Example1' | grep -q 'export MMS_SIGNUP_MODE=invite MMS_INVITE_SECRET=mms-invite:12'
+grep -q Example1 calls && exit 1
+: > calls
+run deploy --source-only
+called 'services describe multiminesweeper'
+called 'run deploy multiminesweeper'
+grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
+
+: > calls
+run domain-check
+called 'domain-mappings create --domain=multiminesweeper.cloud.run --service=multiminesweeper --region=asia-northeast3 --dry-run'
+expect_failure domain 'bad.cloud.run'
+expect_failure domain 'not-a-cloud-name.example'
+DRY_RUN_RESULT=1 expect_failure domain
+[[ "$(wc -l < calls)" == 2 ]]
+run domain
+[[ "$(wc -l < calls)" == 4 ]]
+run check >/dev/null
+run check-domain >/dev/null
+called 'https://multiminesweeper.cloud.run/healthz'
+called 'https://service.run.app/api/profile'
+ROUTE_NAME=wrong-service expect_failure check-domain
+PROFILE_STATUS=200 expect_failure check
+
+: > calls
+TRACKED_CHANGES=' M Dockerfile' expect_failure update-deploy
+grep -q 'pull --ff-only' calls && exit 1
+PULL_STATUS=1 expect_failure update-deploy
+grep -q 'run deploy' calls && exit 1
+run update-deploy
+called 'pull --ff-only'
+called 'run deploy multiminesweeper'
+grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
+run logs 30
+called 'services logs read multiminesweeper --region=asia-northeast3 --limit=30'
+expect_failure logs -1
+printf 'Cloud Run helper checks passed.\n'

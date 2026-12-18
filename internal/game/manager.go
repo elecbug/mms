@@ -1,86 +1,323 @@
 package game
 
 import (
+	"context"
 	"crypto/rand"
-	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"sync"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/elecbug/mms/internal/account"
+	"github.com/elecbug/mms/internal/storage"
 )
 
+const (
+	rooms     = "mms_rooms/"
+	retention = 24 * time.Hour
+)
+
+var validCode = regexp.MustCompile(`^[A-Z0-9]{6}$`)
+
 type Manager struct {
-	cfg   Config
-	mu    sync.Mutex
-	rooms map[string]*Room
+	db     storage.DB
+	config Config
 }
 
-func NewManager(cfg Config) *Manager {
-	cfg = normalizeConfig(cfg)
-	return &Manager{cfg: cfg, rooms: make(map[string]*Room)}
+func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db, cfg} }
+
+type JoinRequest struct {
+	Type     string `json:"type"`
+	Mode     string `json:"mode"`
+	Room     string `json:"room"`
+	Level    string `json:"level"`
+	GameMode string `json:"gameMode"`
+	Capacity int    `json:"capacity"`
 }
 
-func normalizeConfig(cfg Config) Config {
-	if cfg.Width <= 0 {
-		cfg.Width = 12
+func (s Settings) valid(mode string) bool {
+	if !slices.Contains(Levels, s.Level) || (s.GameMode != Normal && s.GameMode != Hardcore) {
+		return false
 	}
-	if cfg.Height <= 0 {
-		cfg.Height = 12
+	if mode == "practice" {
+		return s.Capacity == 1
 	}
-	if cfg.MaxPlayers <= 0 {
-		cfg.MaxPlayers = 2
-	}
-	if cfg.ScoreRate <= 0 {
-		cfg.ScoreRate = 10
-	}
-	if cfg.IdleAfter <= 0 {
-		cfg.IdleAfter = 8 * time.Second
-	}
-	if cfg.DisconnectGrace <= 0 {
-		cfg.DisconnectGrace = 30 * time.Second
-	}
-	maxMines := cfg.Width*cfg.Height - 9
-	if maxMines < 1 {
-		maxMines = cfg.Width*cfg.Height - 1
-	}
-	if cfg.MineCount <= 0 {
-		cfg.MineCount = 25
-	}
-	if cfg.MineCount > maxMines {
-		cfg.MineCount = maxMines
-	}
-	return cfg
+	return s.Capacity >= 2 && s.Capacity <= len(seatIDs)
 }
 
-func (m *Manager) GetOrCreateRoom(roomID string) *Room {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if roomID == "" {
-		roomID = shortID()
+func (req JoinRequest) settings() Settings {
+	s := Settings{GameMode: req.GameMode, Capacity: req.Capacity, Level: req.Level}
+	if s.GameMode == "" {
+		s.GameMode = Normal
 	}
-	if r, ok := m.rooms[roomID]; ok {
-		return r
+	if s.Level == "" {
+		s.Level = "normal"
 	}
-	r := NewRoom(roomID, m.cfg)
-	m.rooms[roomID] = r
-	return r
+	if s.Capacity == 0 {
+		s.Capacity = 2
+		if req.Mode == "practice" {
+			s.Capacity = 1
+		}
+	}
+	return s
 }
 
-func (m *Manager) JoinRoom(roomID, playerName, requestedPlayerID, token string) (*Room, *Player, error) {
-	r := m.GetOrCreateRoom(roomID)
-	p, err := r.Join(playerName, requestedPlayerID, token)
+// Independent Firestore documents prevent a busy queue for another rule,
+// table size or board from consuming a seat or contending on this one.
+func (s Settings) queueKey() string {
+	return fmt.Sprintf("mms_queue/%s-%d-%s", s.GameMode, s.Capacity, s.Level)
+}
+
+// Link is tied to exactly one WebSocket. The owner is derived from a session,
+// never a name, a URL token, or a player ID supplied by the client.
+type Link struct {
+	RoomID     string
+	PlayerID   string
+	connection string
+	session    account.Session
+	db         storage.DB
+}
+
+func code() string {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	var b [6]byte
+	rand.Read(b[:])
+	for i := range b {
+		b[i] = alphabet[b[i]&31]
+	}
+	return string(b[:])
+}
+
+func (m *Manager) Connect(ctx context.Context, session account.Session, req JoinRequest) (*Link, error) {
+	settings := req.settings()
+	if !settings.valid(req.Mode) {
+		return nil, ErrRequest
+	}
+	cfg, err := m.config.Level(settings.Level)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return r, p, nil
+	req.Room = strings.ToUpper(strings.TrimSpace(req.Room))
+	switch req.Mode {
+	case "join", "resume":
+		if !validCode.MatchString(req.Room) {
+			return nil, ErrRequest
+		}
+	case "quick", "create", "practice":
+	default:
+		return nil, ErrRequest
+	}
+	link := &Link{connection: rand.Text(), session: session, db: m.db}
+	err = m.db.Run(ctx, func(tx storage.Tx) error {
+		if err := session.Check(tx); err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		var r *Room
+		var q queue
+		switch req.Mode {
+		case "join", "resume":
+			r = &Room{}
+			found, err := tx.Get(rooms+req.Room, r)
+			if err != nil {
+				return err
+			}
+			if !found || req.Mode == "join" && r.Mode != "create" {
+				return ErrMissing
+			}
+		case "quick":
+			var err error
+			if r, q, err = takeWaiting(tx, settings, session.ID, now); err != nil {
+				return err
+			}
+		}
+		if r == nil {
+			for range 4 {
+				id := code()
+				var existing Room
+				found, err := tx.Get(rooms+id, &existing)
+				if err != nil {
+					return err
+				}
+				if !found {
+					r = newRoom(id, req.Mode, settings, cfg)
+					break
+				}
+			}
+			if r == nil {
+				return errors.New("could not allocate a room code")
+			}
+		}
+		oldPhase := r.Phase
+		r.advance(now)
+		var results map[string]account.Match
+		if oldPhase == PhasePlaying && r.Phase == PhaseEnded {
+			results = r.results()
+		}
+		id, err := r.join(now, session.Identity, link.connection, req.Mode == "resume")
+		if err != nil {
+			return err
+		}
+		link.RoomID, link.PlayerID = r.ID, id
+		if r.Mode == "quick" && r.Phase == PhaseWaiting {
+			if req.Mode != "quick" {
+				if _, err := tx.Get(r.queueKey(), &q); err != nil {
+					return err
+				}
+			}
+			if err := q.sync(tx, r, now); err != nil {
+				return err
+			}
+		}
+		if err := account.Record(tx, results); err != nil {
+			return err
+		}
+		return tx.Put(rooms+r.ID, r, now.Add(retention))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return link, nil
 }
 
-var ErrRoomFull = errors.New("room is full")
-var ErrInvalidToken = errors.New("invalid reconnect token")
+// The small shared queue normally has at most one entry. Several rooms may
+// become available together when opponents leave before pressing Ready.
+type queue struct{ Codes []string }
 
-func shortID() string {
-	b := make([]byte, 4)
-	if _, err := rand.Read(b); err != nil {
-		return "room"
+func takeWaiting(tx storage.Tx, settings Settings, owner string, now time.Time) (*Room, queue, error) {
+	var q queue
+	if _, err := tx.Get(settings.queueKey(), &q); err != nil {
+		return nil, q, err
 	}
-	return hex.EncodeToString(b)
+	for len(q.Codes) > 0 {
+		id := q.Codes[0]
+		var r Room
+		ok, err := tx.Get(rooms+id, &r)
+		if err != nil {
+			return nil, q, err
+		}
+		if ok && r.Mode == "quick" && r.Settings == settings && r.Phase == PhaseWaiting && len(r.Players) < r.Capacity {
+			for _, p := range r.Players {
+				if p.Owner == owner || p.Connected && now.Sub(p.Seen) < lease {
+					return &r, q, nil
+				}
+			}
+		}
+		q.Codes = q.Codes[1:]
+	}
+	return nil, q, nil
+}
+
+func (q queue) sync(tx storage.Tx, r *Room, now time.Time) error {
+	if len(r.Players) > 0 && len(r.Players) < r.Capacity {
+		if !slices.Contains(q.Codes, r.ID) {
+			q.Codes = append(q.Codes, r.ID)
+		}
+	} else {
+		q.Codes = slices.DeleteFunc(q.Codes, func(id string) bool { return id == r.ID })
+	}
+	if len(q.Codes) == 0 {
+		return tx.Delete(r.queueKey())
+	}
+	return tx.Put(r.queueKey(), q, now.Add(retention))
+}
+
+func (l *Link) player(r *Room) *seat {
+	p := r.Players[l.PlayerID]
+	if p == nil || p.Owner != l.session.ID || p.Connection != l.connection {
+		return nil
+	}
+	return p
+}
+
+// Watch always projects the private room into this viewer's public state.
+func (l *Link) Watch(ctx context.Context, emit func(Snapshot, time.Time) error) error {
+	return l.db.Watch(ctx, rooms+l.RoomID, func(data []byte) error {
+		if data == nil {
+			return ErrMissing
+		}
+		var r Room
+		if err := json.Unmarshal(data, &r); err != nil {
+			return err
+		}
+		if l.player(&r) == nil {
+			return ErrReplaced
+		}
+		return emit(r.snapshot(time.Now(), l.PlayerID), r.deadline())
+	})
+}
+
+func (l *Link) Act(ctx context.Context, a Action) error {
+	return l.update(ctx, &a, false, false, false)
+}
+func (l *Link) Tick(ctx context.Context) error      { return l.update(ctx, nil, false, false, false) }
+func (l *Link) Heartbeat(ctx context.Context) error { return l.update(ctx, nil, true, false, false) }
+func (l *Link) Disconnect(ctx context.Context, leave bool) error {
+	return l.update(ctx, nil, false, true, leave)
+}
+
+func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, leave bool) error {
+	var actionErr error
+	err := l.db.Run(ctx, func(tx storage.Tx) error {
+		actionErr = nil
+		if !disconnect {
+			if err := l.session.Check(tx); err != nil {
+				return err
+			}
+		}
+		var r Room
+		found, err := tx.Get(rooms+l.RoomID, &r)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrMissing
+		}
+		p := l.player(&r)
+		if p == nil {
+			return ErrReplaced
+		}
+		now := time.Now().UTC()
+		phase, seq, count := r.Phase, r.Seq, len(r.Players)
+		r.advance(now)
+		switch {
+		case !p.Connected:
+			actionErr = ErrReplaced
+		case disconnect:
+			r.disconnect(now, p, leave)
+		case a != nil && phase == r.Phase:
+			actionErr = r.act(now, p, *a)
+		}
+		if r.Seq == seq && !heartbeat {
+			return nil
+		}
+		if p.Connected {
+			p.Seen = now
+		}
+		if r.Mode == "quick" && r.Phase == PhaseWaiting && count != len(r.Players) {
+			var q queue
+			if _, err := tx.Get(r.queueKey(), &q); err != nil {
+				return err
+			}
+			if err := q.sync(tx, &r, now); err != nil {
+				return err
+			}
+		}
+		if phase == PhasePlaying && r.Phase == PhaseEnded {
+			if err := account.Record(tx, r.results()); err != nil {
+				return err
+			}
+		}
+		if len(r.Players) == 0 || r.Mode == "practice" && p.Left {
+			return tx.Delete(rooms + r.ID)
+		}
+		return tx.Put(rooms+r.ID, &r, now.Add(retention))
+	})
+	if err != nil {
+		return err
+	}
+	return actionErr
 }

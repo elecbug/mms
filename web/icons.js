@@ -1,0 +1,42 @@
+// Compact line icons for controls. The pixel illustrations live in assets/.
+const paths = {
+  user: "M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2 M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z",
+  help: "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M9.2 9a2.9 2.9 0 1 1 5 2c-1.2 1.2-2.2 1.1-2.2 3 M12 17h.01",
+  trophy: "M7 3h10v6a5 5 0 0 1-10 0Z M7 5H3v2a5 5 0 0 0 5 5 M17 5h4v2a5 5 0 0 1-5 5 M12 14v4 M8 21h8 M10 18h4l1 3H9Z",
+  volume: "M11 4 6 9H2v6h4l5 5Z M15 9a4 4 0 0 1 0 6 M18 5a9 9 0 0 1 0 14",
+  mute: "M11 4 6 9H2v6h4l5 5Z M16 9l6 6 M16 15l6-6",
+  edit: "m15 5 4 4 M3 21l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16Z",
+  right: "m9 5 7 7-7 7", left:"m15 5-7 7 7 7", close:"M6 6l12 12 M6 18 18 6",
+  swords:"M3 3h4l13 14-3 3L3 7z M14 19l5-5 M18.5 18.5 22 22 M14.5 6 17 3h4v4l-4 4 M7 13l-4 4 4 4 4-4 M5 14l5 5 M5 19l-3 3",
+  refresh:"M20 10a8 8 0 0 0-14-4l-3 3 M3 4v5h5 M4 14a8 8 0 0 0 14 4l3-3 M21 20v-5h-5",
+  link:"M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2",
+  code:"m7 6-6 6 6 6 M17 6l6 6-6 6 M14 3l-4 18",
+  shield:"M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6",
+  target:"M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0 M12 1v6m0 10v6M1 12h6m10 0h6 M12 12h.01",
+  copy:"M9 9h12v12H9z M5 15H3V3h12v2",
+  grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  clock:"M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M12 6v6l4 2",
+  zoom:"M18 10a8 8 0 1 1-16 0a8 8 0 0 1 16 0Z M16 16l6 6 M6 10h8 M10 6v8",
+  shrink:"M18 10a8 8 0 1 1-16 0a8 8 0 0 1 16 0Z M16 16l6 6 M6 10h8",
+  flag:"M5 21V4 Q8 1 12 4T20 4V14 Q16 17 12 14T5 14",
+  pointer:"M4 3l17 8-8 2-3 8z M13 13l7 7",
+  bolt:"M14 2 4 14h7l-1 8 10-12h-7z",
+  list:"M4 6h.1 M4 12h.1 M4 18h.1 M9 6h12 M9 12h12 M9 18h12"
+};
+
+export function icon(node, name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", paths[name]);
+  svg.append(path);
+  node.replaceChildren(svg);
+}
+for (const node of document.querySelectorAll("[data-icon]")) icon(node, node.dataset.icon);

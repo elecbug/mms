@@ -1,0 +1,16 @@
+/.PROJECT_ID
+/.env
+/.env.*
+!/.env.example
+/var/
+/multiminesweeper
+/node_modules/
+/test-results/
+*.db
+*.db.lock
+*.log
+*.pem
+*.key
+*-credentials.json
+*service-account*.json
+.DS_Store

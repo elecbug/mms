@@ -1,180 +1,297 @@
 package transport
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
-	"path/filepath"
+	"sync"
 	"time"
 
+	"github.com/elecbug/mms/internal/account"
 	"github.com/elecbug/mms/internal/game"
 	"github.com/gorilla/websocket"
+	"golang.org/x/time/rate"
 )
 
-type incomingMessage struct {
-	Type  string `json:"type"`
-	X     int    `json:"x,omitempty"`
-	Y     int    `json:"y,omitempty"`
-	State string `json:"state,omitempty"`
-	Ready *bool  `json:"ready,omitempty"`
-}
+const writeWait = 5 * time.Second
 
-type outgoingMessage struct {
+type outgoing struct {
 	Type     string         `json:"type"`
 	PlayerID string         `json:"playerId,omitempty"`
-	Token    string         `json:"token,omitempty"`
+	RoomID   string         `json:"roomId,omitempty"`
 	State    *game.Snapshot `json:"state,omitempty"`
 	Error    string         `json:"error,omitempty"`
+	Code     string         `json:"code,omitempty"`
 }
 
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		// For local development. In production, restrict this to known origins.
-		return true
-	},
+func write(c *websocket.Conn, msg outgoing) error {
+	_ = c.SetWriteDeadline(time.Now().Add(writeWait))
+	return c.WriteJSON(msg)
 }
 
-func RegisterHandlers(mux *http.ServeMux, manager *game.Manager) {
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	})
-
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
-		handleWebSocket(manager, w, r)
-	})
-
-	webRoot := filepath.Join("web")
-	mux.Handle("/", http.FileServer(http.Dir(webRoot)))
+func report(c *websocket.Conn, err error, joining bool) bool {
+	var rule game.RuleError
+	msg := outgoing{Type: "error", Code: "rule", Error: err.Error()}
+	switch {
+	case errors.Is(err, account.ErrSession):
+		msg.Code = "session"
+	case errors.Is(err, game.ErrReplaced):
+		msg.Code = "replaced"
+	case errors.Is(err, account.ErrLimit):
+		msg.Code = "limited"
+	case errors.As(err, &rule):
+		if joining || err == game.ErrMissing {
+			msg.Code = "room"
+		}
+	case errors.Is(err, context.Canceled):
+		return false
+	default:
+		log.Printf("game connection: %v", err)
+		msg.Code, msg.Error = "retry", "연결을 복구하고 있어요."
+	}
+	return write(c, msg) == nil && msg.Code == "rule"
 }
 
-func handleWebSocket(manager *game.Manager, w http.ResponseWriter, r *http.Request) {
-	roomID := r.URL.Query().Get("room")
-	name := r.URL.Query().Get("name")
-	playerID := r.URL.Query().Get("player_id")
-	token := r.URL.Query().Get("token")
-	if roomID == "" {
-		roomID = "dev"
-	}
-
-	room, player, err := manager.JoinRoom(roomID, name, playerID, token)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	conn, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		log.Printf("websocket upgrade failed: %v", err)
-		return
-	}
-	defer conn.Close()
-
-	sub, cancel := room.Subscribe(player.ID)
+func runWithTimeout(ctx context.Context, f func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-
-	out := make(chan outgoingMessage, 32)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-		for msg := range out {
-			if err := conn.WriteJSON(msg); err != nil {
-				return
-			}
-		}
-	}()
-
-	out <- outgoingMessage{Type: "welcome", PlayerID: player.ID, Token: player.Token}
-	snap := room.SnapshotFor(player.ID)
-	out <- outgoingMessage{Type: "state", State: &snap}
-
-	forwardDone := make(chan struct{})
-	go func() {
-		defer close(forwardDone)
-		for snap := range sub {
-			select {
-			case out <- outgoingMessage{Type: "state", State: &snap}:
-			case <-done:
-				return
-			}
-		}
-	}()
-
-	conn.SetReadLimit(2048)
-	_ = conn.SetReadDeadline(time.Now().Add(70 * time.Second))
-	conn.SetPongHandler(func(string) error {
-		return conn.SetReadDeadline(time.Now().Add(70 * time.Second))
-	})
-
-	go pingLoop(conn, done)
-
-	for {
-		_, data, err := conn.ReadMessage()
-		if err != nil {
-			break
-		}
-		var msg incomingMessage
-		if err := json.Unmarshal(data, &msg); err != nil {
-			safeSend(out, outgoingMessage{Type: "error", Error: "invalid JSON"}, done)
-			continue
-		}
-
-		switch msg.Type {
-		case "ready":
-			ready := true
-			if msg.Ready != nil {
-				ready = *msg.Ready
-			}
-			if err := room.SetReady(player.ID, ready); err != nil {
-				safeSend(out, outgoingMessage{Type: "error", Error: err.Error()}, done)
-			}
-		case "mark":
-			if err := room.ToggleMark(player.ID, msg.X, msg.Y, msg.State); err != nil {
-				safeSend(out, outgoingMessage{Type: "error", Error: err.Error()}, done)
-			}
-		case "reveal":
-			if err := room.Reveal(player.ID, msg.X, msg.Y); err != nil {
-				safeSend(out, outgoingMessage{Type: "error", Error: err.Error()}, done)
-			}
-		case "chord":
-			if err := room.Chord(player.ID, msg.X, msg.Y); err != nil {
-				safeSend(out, outgoingMessage{Type: "error", Error: err.Error()}, done)
-			}
-		case "resign":
-			room.Resign(player.ID)
-		case "ping":
-			safeSend(out, outgoingMessage{Type: "pong"}, done)
-		default:
-			safeSend(out, outgoingMessage{Type: "error", Error: "unknown message type"}, done)
-		}
-	}
-
-	cancel()
-	<-forwardDone
-	close(out)
-	<-done
+	return f(ctx)
 }
 
-func pingLoop(conn *websocket.Conn, done <-chan struct{}) {
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
+func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
+	if !s.origin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if !websocket.IsWebSocketUpgrade(r) || r.URL.RawQuery != "" {
+		http.Error(w, "expected a WebSocket upgrade", 400)
+		return
+	}
+	var session account.Session
+	err := runWithTimeout(r.Context(), func(ctx context.Context) error {
+		var err error
+		session, err = s.accounts.Session(ctx, s.cookie(r, "session"))
+		if err != nil {
+			return err
+		}
+		return s.accounts.Limit(ctx, "join:"+session.ID, 40, time.Minute)
+	})
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	s.mu.Lock()
+	if s.ctx.Err() != nil {
+		s.mu.Unlock()
+		http.Error(w, "restarting", 503)
+		return
+	}
+	s.sockets.Add(1)
+	s.mu.Unlock()
+	defer s.sockets.Done()
+
+	upgrader := websocket.Upgrader{HandshakeTimeout: 5 * time.Second, CheckOrigin: s.origin}
+	c, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	stop := context.AfterFunc(s.ctx, func() {
+		_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseServiceRestart, "restart"), time.Now().Add(time.Second))
+		c.Close()
+	})
+	defer stop()
+	// A failed handshake or an idle unauthenticated client cannot occupy a seat.
+	c.SetReadLimit(2048)
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var req game.JoinRequest
+	if err := c.ReadJSON(&req); err != nil || req.Type != "join" {
+		report(c, game.ErrRequest, true)
+		return
+	}
+	var link *game.Link
+	err = runWithTimeout(s.ctx, func(ctx context.Context) error {
+		var err error
+		link, err = s.games.Connect(ctx, session, req)
+		return err
+	})
+	if err != nil {
+		report(c, err, true)
+		return
+	}
+	left := false
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err := link.Disconnect(ctx, left)
+		if err != nil && err != game.ErrReplaced && err != game.ErrMissing {
+			log.Printf("release player: %v", err)
+		}
+		if left && err == nil {
+			_ = write(c, outgoing{Type: "left"})
+		}
+	}()
+	if err = write(c, outgoing{Type: "welcome", RoomID: link.RoomID, PlayerID: link.PlayerID}); err != nil {
+		return
+	}
+	left = s.play(c, link, session)
+}
+
+type update struct {
+	snapshot game.Snapshot
+	due      time.Time
+}
+
+// During one round, revealed cells never close or change owners. The cursor
+// belongs to a single viewer and connection, so a reconnect gets a full board
+// even when this server never saw the previous connection. Compare the actual
+// snapshots since the database can coalesce several turns into one update.
+type boardCursor struct {
+	round int
+	seen  []bool
+	marks map[int]string
+}
+
+func (b *boardCursor) reduce(s *game.Snapshot) {
+	if s.Width*s.Height < 1024 || s.Phase != game.PhasePlaying {
+		*b = boardCursor{}
+		return
+	}
+	if b.seen == nil || b.round != s.Round {
+		*b = boardCursor{round: s.Round, seen: make([]bool, s.Width*s.Height)}
+	} else {
+		s.Delta = true
+	}
+	opened := s.Revealed[:0]
+	for _, c := range s.Revealed {
+		i := c.Y*s.Width + c.X
+		if !b.seen[i] {
+			b.seen[i] = true
+			opened = append(opened, c)
+		}
+	}
+	s.Revealed = opened
+	current := make(map[int]string, len(s.Marks))
+	changed := s.Marks[:0]
+	for _, m := range s.Marks {
+		i := m.Y*s.Width + m.X
+		current[i] = m.State
+		if b.marks[i] != m.State {
+			changed = append(changed, m)
+		}
+	}
+	for i := range b.marks {
+		if current[i] == "" {
+			changed = append(changed, game.PublicMark{X:i%s.Width, Y:i/s.Width})
+		}
+	}
+	s.Marks = changed
+	b.marks = current
+}
+
+func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action) {
+	defer close(out)
+	_ = c.SetReadDeadline(time.Now().Add(50 * time.Second))
+	c.SetPongHandler(func(string) error { return c.SetReadDeadline(time.Now().Add(50 * time.Second)) })
+	limit := rate.NewLimiter(15, 25)
 	for {
+		kind, b, err := c.ReadMessage()
+		if err != nil {
+			return
+		}
+		if !limit.Allow() {
+			_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "rate limit"), time.Now().Add(writeWait))
+			return
+		}
+		var a game.Action
+		if kind != websocket.TextMessage || json.Unmarshal(b, &a) != nil {
+			a = game.Action{}
+		}
 		select {
-		case <-ticker.C:
-			_ = conn.WriteControl(websocket.PingMessage, []byte("ping"), time.Now().Add(5*time.Second))
-		case <-done:
+		case out <- a:
+		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func safeSend(out chan<- outgoingMessage, msg outgoingMessage, done <-chan struct{}) {
-	select {
-	case out <- msg:
-	case <-done:
-	default:
+// Use one JSON writer, a bounded reader and a cancellable snapshot stream.
+// A slow client can only block its own connection. The server schedules the
+// next real deadline instead of polling Firestore every frame.
+func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session) bool {
+	ctx, cancel := context.WithCancel(s.ctx)
+	actions := make(chan game.Action, 8)
+	updates := make(chan update, 1)
+	failed := make(chan error, 2)
+	go readActions(ctx, c, actions)
+	var watchers sync.WaitGroup
+	watchers.Go(func() { failed <- session.WatchRevocation(ctx, s.db) })
+	watchers.Go(func() {
+		failed <- link.Watch(ctx, func(s game.Snapshot, d time.Time) error {
+			select {
+			case updates <- update{s, d}:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	})
+	defer func() { cancel(); watchers.Wait() }()
+	ping := time.NewTicker(20 * time.Second)
+	defer ping.Stop()
+	timer := time.NewTimer(time.Minute)
+	defer timer.Stop()
+	var seq uint64
+	var cursor boardCursor
+	for {
+		var err error
+		select {
+		case <-ctx.Done():
+			return false
+		case err = <-failed:
+			report(c, err, false)
+			return false
+		case u := <-updates:
+			if u.due.IsZero() {
+				timer.Stop()
+			} else {
+				timer.Reset(max(time.Millisecond, time.Until(u.due)))
+			}
+			if seq != u.snapshot.Seq {
+				seq = u.snapshot.Seq
+				cursor.reduce(&u.snapshot)
+				if write(c, outgoing{Type: "state", State: &u.snapshot}) != nil {
+					return false
+				}
+			}
+		case a, ok := <-actions:
+			if !ok {
+				return false
+			}
+			switch a.Type {
+			case "leave":
+				return true
+			case "ping":
+				if write(c, outgoing{Type: "pong"}) != nil {
+					return false
+				}
+			case "ready", "reveal", "chord", "mark", "resign":
+				err = runWithTimeout(ctx, func(ctx context.Context) error { return link.Act(ctx, a) })
+			default:
+				err = game.ErrRequest
+			}
+		case <-timer.C:
+			err = runWithTimeout(ctx, link.Tick)
+		case <-ping.C:
+			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
+				return false
+			}
+			err = runWithTimeout(ctx, link.Heartbeat)
+		}
+		if err != nil && !report(c, err, false) {
+			return false
+		}
 	}
 }

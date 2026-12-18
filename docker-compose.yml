@@ -1,14 +1,52 @@
+name: mms
+
 services:
   multiminesweeper:
     build: .
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 12s
+    mem_limit: 512m
     ports:
-      - "8080:8080"
+      - "${MMS_HOST:-127.0.0.1}:${MMS_PORT:-8080}:8080"
     environment:
-      ADDR: ":8080"
-      BOARD_WIDTH: "12"
-      BOARD_HEIGHT: "12"
-      MINE_COUNT: "25"
-      SCORE_RATE: "10"
-      CELL_BONUS: "0"
-      IDLE_AFTER: "8"
-      DISCONNECT_GRACE: "30"
+      PORT: "8080"
+      MMS_DB_BACKEND: "${MMS_DB_BACKEND:-file}"
+      MMS_DB_PATH: /app/var/mms.db
+      MMS_SECURE_COOKIES: "${MMS_SECURE_COOKIES:-false}"
+      MMS_SIGNUP_MODE: "${MMS_SIGNUP_MODE:-open}"
+      MMS_INVITE_CODE: "${MMS_INVITE_CODE:-}"
+      MMS_GOOGLE_CLIENT_ID: "${MMS_GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLOUD_PROJECT: "${GOOGLE_CLOUD_PROJECT:-}"
+      MMS_FIRESTORE_DATABASE: "${MMS_FIRESTORE_DATABASE:-mms-game}"
+      FIRESTORE_EMULATOR_HOST: "${FIRESTORE_EMULATOR_HOST:-}"
+      BOARD_WIDTH: "${BOARD_WIDTH:-12}"
+      BOARD_HEIGHT: "${BOARD_HEIGHT:-12}"
+      MINE_COUNT: "${MINE_COUNT:-25}"
+      SCORE_RATE: "${SCORE_RATE:-10}"
+      CELL_BONUS: "${CELL_BONUS:-1}"
+      IDLE_AFTER: "${IDLE_AFTER:-8}"
+      DISCONNECT_GRACE: "${DISCONNECT_GRACE:-30}"
+    volumes:
+      - mms-data:/app/var
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 7s
+      start_period: 10s
+      retries: 3
+    networks:
+      - mms-net
+
+volumes:
+  mms-data:
+
+networks:
+  mms-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "${MMS_SUBNET:-10.230.17.0/24}"

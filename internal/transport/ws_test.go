@@ -1,0 +1,204 @@
+package transport
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/elecbug/mms/internal/game"
+	"github.com/gorilla/websocket"
+)
+
+func dial(t *testing.T, s *httptest.Server, cookie *http.Cookie, origin, query string, status int) *websocket.Conn {
+	t.Helper()
+	h := http.Header{"Origin": []string{origin}}
+	if cookie != nil {
+		h.Set("Cookie", cookie.String())
+	}
+	dialer := *websocket.DefaultDialer
+	if strings.HasPrefix(s.URL, "https:") {
+		dialer.TLSClientConfig = s.Client().Transport.(*http.Transport).TLSClientConfig
+	}
+	c, res, err := dialer.Dial("ws"+strings.TrimPrefix(s.URL, "http")+"/ws"+query, h)
+	if res == nil || res.StatusCode != status {
+		t.Fatalf("WebSocket: %v %v", res, err)
+	}
+	if status == 101 {
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		_ = c.SetReadDeadline(time.Now().Add(7 * time.Second))
+	} else {
+		res.Body.Close()
+	}
+	return c
+}
+
+func TestTLSProxyLoginAndSocket(t *testing.T) {
+	// Cloud Run terminates TLS before forwarding HTTP and WebSocket upgrades
+	// to the container. Verify the complete path with a trusted test certificate.
+	s, backend := testServer(t, game.DefaultConfig())
+	s.options.SecureCookies, s.options.CloudRun = true, true
+	upstream, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edge := httptest.NewTLSServer(httputil.NewSingleHostReverseProxy(upstream))
+	t.Cleanup(edge.Close)
+	_, c := request(t, edge, "/api/auth/signup", `{"name":"TLSPlayer","password":"temporary-test"}`, nil, 200)
+	if c == nil || c.Name != "__Host-mms_session" || !c.Secure || !c.HttpOnly {
+		t.Fatal("invalid HTTPS session")
+	}
+	request(t, edge, "/api/profile", "", c, 200)
+	dial(t, edge, c, strings.Replace(edge.URL, "https:", "http:", 1), "", 403)
+	conn, _ := join(t, edge, c, "practice", "")
+	snapshot := message(t, conn, "state").State
+	if len(snapshot.Players) != 1 || snapshot.Players[0].Name != "TLSPlayer" || snapshot.Players[0].Guest {
+		t.Fatal("secure WebSocket did not use the signed-in player")
+	}
+	request(t, edge, "/api/auth/logout", "{}", c, 200)
+	if msg := message(t, conn, "error"); msg.Code != "session" {
+		t.Fatalf("expected socket revocation, got %v", msg)
+	}
+}
+
+func message(t *testing.T, c *websocket.Conn, kind string) outgoing {
+	t.Helper()
+	var msg outgoing
+	if err := c.ReadJSON(&msg); err != nil {
+		t.Fatalf("reading %s: %v", kind, err)
+	}
+	if msg.Type != kind {
+		t.Fatalf("got %+v, want %s", msg, kind)
+	}
+	return msg
+}
+
+func send(t *testing.T, c *websocket.Conn, body string) {
+	t.Helper()
+	if err := c.WriteMessage(websocket.TextMessage, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func join(t *testing.T, s *httptest.Server, cookie *http.Cookie, mode, room string) (*websocket.Conn, outgoing) {
+	t.Helper()
+	c := dial(t, s, cookie, s.URL, "", 101)
+	if err := c.WriteJSON(game.JoinRequest{Type: "join", Mode: mode, Room: room, GameMode: game.Hardcore}); err != nil {
+		t.Fatal(err)
+	}
+	return c, message(t, c, "welcome")
+}
+
+func TestSocketHandshakeAndPlay(t *testing.T) {
+	_, server := testServer(t, game.DefaultConfig())
+	_, alice := request(t, server, "/api/auth/guest", `{"name":"Alice"}`, nil, 200)
+	_, bob := request(t, server, "/api/auth/guest", `{"name":"Bob"}`, nil, 200)
+	dial(t, server, nil, server.URL, "", 401)
+	dial(t, server, alice, "https://other.example", "", 403)
+	dial(t, server, alice, server.URL, "?token=bad", 400)
+	bad := dial(t, server, alice, server.URL, "", 101)
+	send(t, bad, `{"type":"ready"}`)
+	if message(t, bad, "error").Code != "room" {
+		t.Fatal("bad handshake accepted")
+	}
+
+	a, welcome := join(t, server, alice, "create", "")
+	if welcome.PlayerID != "p1" || len(welcome.RoomID) != 6 {
+		t.Fatal("missing room code")
+	}
+	message(t, a, "state")
+	b, _ := join(t, server, bob, "join", welcome.RoomID)
+	if s := message(t, a, "state").State; len(s.Players) != 2 || s.Phase != "waiting" {
+		t.Fatal("peer did not join")
+	}
+	message(t, b, "state")
+	send(t, a, `{"type":"ready"}`)
+	message(t, a, "state")
+	message(t, b, "state")
+	send(t, b, `{"type":"ready"}`)
+	message(t, b, "state")
+	s := message(t, a, "state").State
+	if s.Phase != "playing" || len(s.Revealed) < 9 {
+		t.Fatal("wrong initial state")
+	}
+	send(t, a, `{"type":"reveal","round":1}`)
+	message(t, a, "error")
+	open := map[int]bool{}
+	for _, c := range s.Revealed {
+		open[c.X+c.Y*s.Width] = true
+	}
+	i := 0
+	for open[i] {
+		i++
+	}
+	x, y := i%s.Width, i/s.Width
+	if err := a.WriteJSON(game.Action{Type: "mark", Round: 1, X: &x, Y: &y, State: game.MarkFlag}); err != nil {
+		t.Fatal(err)
+	}
+	if len(message(t, a, "state").State.Marks) != 1 || len(message(t, b, "state").State.Marks) != 0 {
+		t.Fatal("mark not private")
+	}
+	a.Close()
+	if message(t, b, "state").State.Players[0].Connected {
+		t.Fatal("missing disconnect")
+	}
+	again, back := join(t, server, alice, "resume", welcome.RoomID)
+	if back.PlayerID != welcome.PlayerID || len(message(t, again, "state").State.Marks) != 1 {
+		t.Fatal("failed to resume")
+	}
+	message(t, b, "state")
+	send(t, b, `{"type":"resign","round":1}`)
+	message(t, b, "state")
+	result := message(t, again, "state").State.Result
+	if result == nil || result.WinnerID != "p1" || result.Reason != "resign" {
+		t.Fatal("wrong resignation outcome")
+	}
+	send(t, b, `{"type":"leave"}`)
+	message(t, b, "left")
+	message(t, again, "state")
+	request(t, server, "/api/auth/logout", "{}", alice, 200)
+	if msg := message(t, again, "error"); msg.Code != "session" {
+		t.Fatalf("revocation: %+v", msg)
+	}
+}
+
+func TestDeadlineAndShutdown(t *testing.T) {
+	cfg := game.DefaultConfig()
+	cfg.IdleAfter = time.Second
+	cfg.DisconnectGrace = 1500 * time.Millisecond
+	s, server := testServer(t, cfg)
+	_, alice := request(t, server, "/api/auth/guest", "{}", nil, 200)
+	_, bob := request(t, server, "/api/auth/guest", "{}", nil, 200)
+	a, w := join(t, server, alice, "create", "")
+	message(t, a, "state")
+	b, _ := join(t, server, bob, "join", w.RoomID)
+	message(t, b, "state")
+	message(t, a, "state")
+	send(t, a, `{"type":"ready"}`)
+	message(t, a, "state")
+	send(t, b, `{"type":"ready"}`)
+	initial := message(t, a, "state").State.RevealedSafe
+	b.Close()
+	var last game.Snapshot
+	for last.Phase != "ended" {
+		last = *message(t, a, "state").State
+	}
+	if last.RevealedSafe != initial+1 || last.Result.Reason != "disconnect" || last.Result.WinnerID != "p1" {
+		t.Fatalf("deadline outcome: %+v", last)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.ReadMessage(); err == nil {
+		t.Fatal("socket left open by shutdown")
+	}
+}

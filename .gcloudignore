@@ -1,0 +1,11 @@
+#!include:.dockerignore
+# gcloud requires explicit traversal permissions for the source directories.
+!/cmd/
+!/cmd/server/
+!/internal/
+!/internal/account/
+!/internal/game/
+!/internal/storage/
+!/internal/transport/
+!/web/
+!/web/assets/

@@ -1,0 +1,133 @@
+/* Lobby and two-player arena share the same controls and character colors. */
+#room { width: min(100%, 930px); margin: 16px auto 32px }
+body:has(#room:not([hidden])) .nav { height: 62px }
+body:has(#room:not([hidden])) footer { display: none }
+.room-head { gap: 20px; margin-bottom: 18px; min-height: 40px }
+.room-head h1 { font-size: 21px; letter-spacing: -.04em }
+.room-head button { min-height: 40px }
+#leave { color: var(--muted); gap: 4px; font-size: 15px }
+#leave:hover { color: white }
+.invite { color: var(--gold); background: #ffd85910; border-radius: 9px; padding: 7px 13px; font: 700 16px var(--pixel); letter-spacing: .06em }
+.connection { margin-left: auto; color: var(--gold); display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600 }
+.connection.online { color: var(--mint) }
+.connection::before { width: 7px; height: 7px }
+.waiting, .score, .field, .match-side > div { border-radius: 18px; border: 1px solid var(--edge); background: var(--panel); box-shadow: 0 4px 0 #0a0b20 }
+.waiting { width: min(680px,100%); margin: clamp(20px,5vh,65px) auto; padding: 40px; text-align: center; background: linear-gradient(#272750,#191c39) }
+.waiting h2 { font-size: 27px }
+.waiting p { font-size: 15px; margin: 8px 0 26px }
+.versus { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 22px; align-items: center }
+.p1 { --player: var(--blue); --tint: #202f58 }
+.p2 { --player: #ffbf6b; --tint: #382848 }
+.rival { background: var(--tint); border: 2px solid var(--player); border-radius: 17px; padding: 22px 12px; font-weight: 700; position: relative }
+.rival img, .unknown { display: block; height: 76px; max-width: 90%; margin: 12px auto 22px }
+.rival img { filter: drop-shadow(0 4px 0 #09082560) }
+.rival .me { position: absolute; right: 12px; top: 12px }
+.rival.absent { border: 2px dashed #565a88; background: #151732; color: #afb3da }
+.unknown { color: #676ca3; font: 700 60px/76px var(--pixel); animation: waiting 1.6s infinite alternate }
+@keyframes waiting { to { color: #b3b8ee } }
+.rival small { display: block; margin-top: 4px }
+.me { background: var(--player); color: #15172e; border-radius: 5px; padding: 1px 5px; font-size: 11px; font-weight: 800 }
+.vs { font-size: 21px; color: var(--gold); text-shadow: 0 3px #0d0c24 }
+.waiting-info { color: var(--muted); margin: 23px 0; font-size: 15px; font-weight: 600 }
+.waiting .actions { justify-content: center }
+.waiting .actions button { min-height: 54px; min-width: 190px }
+#arena { display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 32%); gap: 16px 22px; align-items: start; max-width: clamp(740px,calc(100svh + 12px),930px); margin-inline: auto }
+.scores { grid-column: 1; display: flex; align-items: center; gap: 10px; min-width: 0 }
+.scores .vs { font-size: 15px }
+.score { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 15px; min-width: 0; background: var(--tint); border-color: color-mix(in srgb,var(--player) 45%, var(--panel)); border-radius: 13px }
+.score img { width: 46px }
+.score > div { flex: 1; min-width: 0; line-height: 1.5; font-size: 15px }
+.score .me { margin-left: 6px; vertical-align: middle }
+.player-name { display: inline-block; max-width: 100%; text-overflow: ellipsis; overflow: hidden; vertical-align: middle; white-space: nowrap; font-weight: 700 }
+.score .player-name { max-width: calc(100% - 27px) }
+.score small { display: block; font-size: 12px; margin-top: 3px; white-space: nowrap }
+.score strong { font-size: 21px; letter-spacing: -.04em; color: var(--player); flex: none }
+.field { min-width: 0; padding: 0 14px 14px; grid-row: 2; grid-column: 1 }
+.hud { min-height: 49px; padding: 0 4px; gap: 10px }
+.hud span { display: inline-flex; align-items: center; gap: 8px; font: 700 15px var(--pixel) }
+.hud img { height: 24px; width: 24px }
+.hud i { color: var(--muted); font-size: 15px }
+#zoom { margin-right: -9px }
+#viewport { overflow: auto; border-radius: 10px; background: #111329; border: 4px solid #111329; overscroll-behavior: contain; scrollbar-width: thin; max-height: max(400px,100svh - 350px) }
+#board {
+  --size: clamp(335px, calc(100svh - 370px), 610px);
+  display: grid;
+  grid-template-columns: repeat(var(--cols),minmax(0,1fr));
+  width: min(100%,calc(var(--size) * var(--cols) / var(--rows)),calc(var(--cols) * 62px));
+  min-width: calc(var(--cols) * 22px);
+  margin-inline: auto;
+  user-select: none;
+  -webkit-touch-callout: none;
+  gap: 2px;
+  container-type: inline-size;
+  touch-action: manipulation;
+}
+#board.zoomed { width: max(100%,calc(var(--cols) * 48px)); max-width: none }
+.cell {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: clamp(3px,.85cqw,6px);
+  background: #575e9c;
+  box-shadow: inset 0 2px #737bb6, inset 0 -4px #393f77;
+  font: 700 clamp(13px,calc(53cqw / var(--cols)),27px)/1 var(--pixel);
+  padding: 0 0 2px;
+  transition: background-color .08s;
+}
+.cell img { position: absolute; width: 77%; height: 77%; pointer-events: none; object-fit: contain }
+.cell.flag { background: #7c5782; box-shadow: inset 0 2px #ab729d,inset 0 -4px #563c64 }
+.cell.question { color: var(--gold) }
+.cell.open { background: #d8ddf5; color: #283557; box-shadow: none; padding: 0; cursor: default }
+.cell.open.p1 { background: #b8dbff }
+.cell.open.p2 { background: #ffdaa7 }
+.cell.open.auto { background: #a9ebdb }
+.cell.open.mine { background: #c2bedb }
+.cell.mine.p1, .cell.mine.p2 { background: #ff617d }
+.cell.n1 { color: #1253af }
+.cell.n2 { color: #126642 }
+.cell.n3 { color: #b22f47 }
+.cell.n4 { color: #5e2aaf }
+.cell.n5 { color: #862239 }
+.cell.n6 { color: #146073 }
+.cell.n7 { color: #26204b }
+.cell.n8 { color: #4d556a }
+.cell.open:has(img), #board.ended .cell { cursor: default }
+#board:not(.ended) .cell.open[class*=" n"] { cursor: pointer }
+@media (hover: hover) {
+  #board:not(.ended) .cell:not(.open):hover { background: #787fca; box-shadow: inset 0 0 0 2px #b4c7ff,inset 0 -4px #565b9e }
+  #board:not(.ended) .cell.open[class*=" n"]:hover { filter: brightness(1.1) }
+}
+.cell:focus-visible { outline-offset: -2px; outline-color: #fff370; z-index: 1 }
+#tools { display: grid; grid-template-columns: 1fr 1fr 1fr 1.2fr; margin-top: 12px; padding: 4px; background: #11142e; border-radius: 11px; gap: 3px }
+#tools button { min-height: 41px; border-radius: 8px; font-size: 14px; color: var(--muted); gap: 6px }
+#tools button[aria-pressed=true] { background: var(--gold); color: #271d18 }
+.match-side { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; gap: 17px; min-width: 0 }
+.match-side > div { padding: 21px }
+.pool-title, .journal h2 { display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 700; font-size: 15px }
+.pool-title i { color: var(--gold) }
+.pool { color: var(--gold); margin: 6px 0; gap: 6px; line-height: 1.5 }
+.pool b { font-size: 33px }
+#multiplier { margin-left: auto; background: #423951; border-radius: 8px; padding: 4px 9px; font-weight: 700; font-size: 14px }
+progress { appearance: none; width: 100%; display: block; border: none; border-radius: 4px; overflow: hidden; background: #12142a; height: 8px }
+progress::-webkit-progress-bar { background: #12142a }
+progress::-webkit-progress-value { background: var(--mint); transition: width .1s linear }
+progress::-moz-progress-bar { background: var(--mint) }
+.timer-label { color: var(--muted); margin-top: 10px; font-size: 14px }
+#idle-left { font-variant-numeric: tabular-nums; color: var(--mint) }
+.journal h2 { padding-bottom: 13px; border-bottom: 1px solid #3d4167 }
+#events { max-height: min(27vh,260px); overflow-y: auto; scrollbar-width: thin }
+#events li { font-size: 13px; padding: 8px 0; color: var(--player,var(--muted)); font-variant-numeric: tabular-nums }
+#events li:first-child { margin-top: 4px }
+#events li.auto { color: var(--mint) }
+#resign { color: var(--red); background: transparent; border-color: #593957; min-height: 46px }
+#resign:hover { background: #40263d }
+#practice-panel p, .result p { margin-top: 10px; font-size: 14px }
+.result { text-align: center }
+.result img { width: 50px; margin-bottom: 5px }
+.result h2 { font-size: 26px }
+.result button, .result small { width: 100%; margin-top: 16px }
+.result small { display: block; font-size: 13px }
+.result small:empty { display: none }

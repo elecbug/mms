@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+# Run from Cloud Shell in a checkout of MultiMinesweeper.
+set -euo pipefail
+export LC_ALL=C
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SERVICE="${SERVICE:-multiminesweeper}"
+REGION="${REGION:-asia-northeast3}"
+DOMAIN="${MMS_DOMAIN:-multiminesweeper.cloud.run}"
+DATABASE="${MMS_FIRESTORE_DATABASE:-mms-game}"
+
+usage() {
+  cat <<'HELP'
+Usage: ./mms-cloudrun.sh <command> [argument]
+  project                Show target project, region, service and URL
+  billing                Check billing status
+  setup                  Enable APIs, provision Firestore, service accounts and TTLs
+  fix-iam                Grant build and database access to the two service accounts
+  invite                 Add an invitation code to Secret Manager (hidden input)
+  files                  Preview the local source upload list
+  deploy                 Deploy this checkout with Cloud Run and Firestore settings
+  deploy --source-only   Deploy using the existing service configuration
+  update                 Pull the tracked branch (fast-forward only)
+  update-deploy          Update, then deploy with --source-only
+  status | url           Show revision and traffic, or print the default .run.app URL
+  logs [count]           Show recent service logs (default 50)
+  check                  Test public endpoints and signed-out access on .run.app
+  domain-check [host]    Validate multiminesweeper.cloud.run without reserving it
+  domain [host]          Validate and attach the .cloud.run address
+  domains                List mappings in the project and region
+  check-domain           Check the configured .cloud.run URL after mapping
+
+Use PROJECT_ID or a single project ID in .PROJECT_ID. Defaults:
+SERVICE=multiminesweeper    REGION=asia-northeast3
+MMS_DOMAIN=multiminesweeper.cloud.run    MMS_FIRESTORE_DATABASE=mms-game
+See docs/cloud-run.md for permissions, login options and costs.
+HELP
+}
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+require() { command -v "$1" >/dev/null || die "Missing $1. Use Google Cloud Shell."; }
+
+update_source() {
+  require git
+  local changes
+  changes="$(git -C "$ROOT" status --porcelain --untracked-files=no)"
+  [[ -z "$changes" ]] || die "Tracked files have local changes. Review git status before updating."
+  git -C "$ROOT" pull --ff-only
+}
+
+cmd="${1:-help}"
+if (( $# )); then shift; fi
+case "$cmd" in
+  help|-h|--help) usage; exit 0 ;;
+  deploy|logs|domain-check|domain) (( $# <= 1 )) || die "Too many arguments." ;;
+  project|billing|setup|fix-iam|invite|files|update|update-deploy|status|url|check|check-domain|domains)
+    (( $# == 0 )) || die "Unexpected argument to $cmd." ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+case "$cmd" in
+  files) require gcloud; cd "$ROOT"; gcloud meta list-files-for-upload; exit ;;
+  update) update_source; exit ;;
+esac
+
+if [[ -z "${PROJECT_ID:-}" ]]; then
+  [[ -r "$ROOT/.PROJECT_ID" ]] || die "Set PROJECT_ID or save the target project ID in .PROJECT_ID."
+  stored="$(<"$ROOT/.PROJECT_ID")"
+  [[ "$stored" =~ ^[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]] || die "Expected one project ID in .PROJECT_ID."
+  PROJECT_ID="${BASH_REMATCH[1]}"
+fi
+[[ "$PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "Invalid Google Cloud project ID."
+[[ "$REGION" =~ ^[a-z]+-[a-z]+[0-9]+$ ]] || die "Invalid REGION."
+[[ "$SERVICE" =~ ^[a-z]([a-z0-9-]{0,47}[a-z0-9])?$ ]] || die "SERVICE must be a Cloud Run service ID. Use MMS_DOMAIN for the host."
+[[ "$DATABASE" =~ ^[a-z][a-z0-9-]{2,61}[a-z0-9]$ && ! "$DATABASE" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] ||
+  die "Use a dedicated Firestore database ID (4-63 lowercase letters, digits or hyphens)."
+RUNTIME="mms-run@$PROJECT_ID.iam.gserviceaccount.com"
+BUILDER="mms-build@$PROJECT_ID.iam.gserviceaccount.com"
+
+cloud() { gcloud --project="$PROJECT_ID" "$@"; }
+url() { cloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)'; }
+
+ensure_account() {
+  local email="$1"
+  if ! cloud iam service-accounts describe "$email" --format=none 2>/dev/null; then
+    cloud iam service-accounts create "${email%@*}" --display-name="MultiMinesweeper ${email%@*}"
+  fi
+}
+
+fix_iam() {
+  ensure_account "$RUNTIME"
+  ensure_account "$BUILDER"
+  cloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$BUILDER" \
+    --role=roles/run.builder --condition=None --format=none
+  cloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$RUNTIME" \
+    --role=roles/datastore.user --format=none \
+    --condition="title=mms-$DATABASE,expression=resource.name=='projects/$PROJECT_ID/databases/$DATABASE'"
+}
+
+setup() {
+  cloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com storage.googleapis.com \
+    firestore.googleapis.com iam.googleapis.com secretmanager.googleapis.com
+  if ! cloud firestore databases describe --database="$DATABASE" --format=none 2>/dev/null; then
+    cloud firestore databases create --database="$DATABASE" --location="$REGION" --type=firestore-native
+  fi
+  [[ "$(cloud firestore databases describe --database="$DATABASE" --format='value(type)')" == FIRESTORE_NATIVE ]] ||
+    die "A Firestore Native database is required."
+  fix_iam
+  local group
+  for group in mms_sessions mms_attempts mms_nonces mms_rooms mms_queue; do
+    cloud firestore fields ttls update expiresAt --collection-group="$group" --database="$DATABASE" --enable-ttl --async
+  done
+}
+
+invite() {
+  local code version
+  read -r -s -p 'Invitation code (8 ASCII letters or digits): ' code
+  printf '\n' >&2
+  [[ "$code" =~ ^[A-Za-z0-9]{8}$ ]] || die "Expected 8 ASCII letters or digits."
+  if ! cloud secrets describe mms-invite --format=none 2>/dev/null; then
+    cloud secrets create mms-invite --replication-policy=automatic
+  fi
+  version="$(printf '%s' "$code" | cloud secrets versions add mms-invite --data-file=- --format='value(name)')"
+  unset code
+  cloud secrets add-iam-policy-binding mms-invite --member="serviceAccount:$RUNTIME" \
+    --role=roles/secretmanager.secretAccessor --format=none
+  version="${version##*/}"
+  [[ "$version" =~ ^[1-9][0-9]*$ ]] || die "Unable to read the new secret version."
+  printf 'export MMS_SIGNUP_MODE=invite MMS_INVITE_SECRET=mms-invite:%s\n' "$version"
+}
+
+deploy_source() {
+  cloud run deploy "$SERVICE" --region="$REGION" --source="$ROOT" \
+    --build-service-account="projects/$PROJECT_ID/serviceAccounts/$BUILDER" "$@"
+}
+
+# Reject invalid overrides before starting a billable build. Existing service
+# values are preserved for settings that the operator did not provide.
+validate_setting() {
+  local key="$1" value="$2"
+  [[ "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "Invalid $key."
+  case "$key" in
+    BOARD_WIDTH|BOARD_HEIGHT|MINE_COUNT)
+      [[ "$value" =~ ^[0-9]+$ ]] || die "$key must be an integer." ;;
+  esac
+  awk -v key="$key" -v n="$value" 'BEGIN {
+    n += 0
+    if (key == "BOARD_WIDTH" || key == "BOARD_HEIGHT") exit !(n >= 4 && n <= 100)
+    if (key == "MINE_COUNT") exit !(n >= 1 && n <= 9990)
+    if (key == "SCORE_RATE") exit !(n > 0 && n <= 10000)
+    if (key == "CELL_BONUS") exit !(n >= 0 && n <= 10000)
+    if (key == "IDLE_AFTER") exit !(n >= 1 && n <= 3600)
+    if (key == "DISCONNECT_GRACE") exit !(n >= 1 && n <= 600)
+    exit 1
+  }' || die "$key is outside the allowed range. See README.md."
+}
+
+deploy() {
+  if [[ "${1:-}" == --source-only ]]; then
+    cloud run services describe "$SERVICE" --region="$REGION" --format=none
+    deploy_source
+    return
+  fi
+  (( $# == 0 )) || die "Usage: $0 deploy [--source-only]"
+  local vars="MMS_DB_BACKEND=firestore,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,MMS_FIRESTORE_DATABASE=$DATABASE,MMS_SECURE_COOKIES=true,GOMEMLIMIT=384MiB"
+  local -a args=()
+  local key
+  case "${MMS_SIGNUP_MODE:-}" in
+    invite)
+      [[ "${MMS_INVITE_SECRET:-}" =~ ^[A-Za-z0-9_-]+:[1-9][0-9]*$ ]] || die "Use ./mms-cloudrun.sh invite and export the printed settings."
+      vars+=",MMS_SIGNUP_MODE=invite"
+      args+=("--update-secrets=MMS_INVITE_CODE=$MMS_INVITE_SECRET")
+      ;;
+    open|closed)
+      vars+=",MMS_SIGNUP_MODE=$MMS_SIGNUP_MODE"
+      args+=(--remove-secrets=MMS_INVITE_CODE)
+      ;;
+    "")
+      [[ -z "${MMS_INVITE_SECRET:-}" ]] || die "Set MMS_SIGNUP_MODE=invite to use MMS_INVITE_SECRET."
+      ;;
+    *) die "MMS_SIGNUP_MODE must be open, invite or closed." ;;
+  esac
+  if [[ -v MMS_GOOGLE_CLIENT_ID ]]; then
+    [[ -z "$MMS_GOOGLE_CLIENT_ID" || "$MMS_GOOGLE_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] ||
+      die "Invalid MMS_GOOGLE_CLIENT_ID."
+    vars+=",MMS_GOOGLE_CLIENT_ID=$MMS_GOOGLE_CLIENT_ID"
+  fi
+  for key in BOARD_WIDTH BOARD_HEIGHT MINE_COUNT SCORE_RATE CELL_BONUS IDLE_AFTER DISCONNECT_GRACE; do
+    if [[ -v "$key" ]]; then
+      validate_setting "$key" "${!key}"
+      vars+=",$key=${!key}"
+    fi
+  done
+  if [[ -v BOARD_WIDTH && -v BOARD_HEIGHT && -v MINE_COUNT ]]; then
+    (( 10#$BOARD_WIDTH * 10#$BOARD_HEIGHT - 10#$MINE_COUNT >= 10 )) || die "Leave at least ten safe cells."
+  fi
+  deploy_source --execution-environment=gen2 --service-account="$RUNTIME" --port=8080 \
+    --cpu=1 --memory=512Mi --min=0 --max=3 --concurrency=80 --timeout=3600s --no-use-http2 \
+    --startup-probe=httpGet.path=/healthz,httpGet.port=8080,timeoutSeconds=7,periodSeconds=10,failureThreshold=10 \
+    --no-invoker-iam-check --ingress=all --update-env-vars="$vars" "${args[@]}"
+}
+
+validate_domain() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]\.cloud\.run$ ]] ||
+    die "Expected 6-63 lowercase letters, digits or hyphens followed by .cloud.run."
+}
+
+check() {
+  require curl
+  local base="$1" path status
+  [[ "$base" == https://* ]] || die "No HTTPS service URL."
+  for path in / /healthz /api/auth/session; do
+    status="$(curl -sS --max-time 90 -o /dev/null -w '%{http_code}' "$base$path")"
+    [[ "$status" == 200 ]] || die "$path returned HTTP $status"
+    printf '%s%s HTTP %s\n' "$base" "$path" "$status"
+  done
+  status="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$base/api/profile")"
+  [[ "$status" == 401 ]] || die "Signed-out /api/profile returned HTTP $status, expected 401."
+  printf 'Private profile requires a session.\n'
+}
+
+if [[ "$cmd" == project ]]; then
+  printf 'Project %s · %s · %s · https://%s · Firestore %s\n' "$PROJECT_ID" "$REGION" "$SERVICE" "$DOMAIN" "$DATABASE"
+  exit
+fi
+require gcloud
+case "$cmd" in
+  billing) cloud beta billing projects describe "$PROJECT_ID" --format='yaml(projectId,billingEnabled)' ;;
+  setup) setup ;;
+  fix-iam) fix_iam ;;
+  invite) invite ;;
+  deploy) deploy "$@" ;;
+  update-deploy) update_source; exec bash "$ROOT/mms-cloudrun.sh" deploy --source-only ;;
+  url) url ;;
+  status) cloud run services describe "$SERVICE" --region="$REGION" --format='yaml(status.url,status.latestReadyRevisionName,status.traffic)' ;;
+  logs)
+    count="${1:-50}"
+    [[ "$count" =~ ^[1-9][0-9]*$ ]] || die "Specify a positive entry count."
+    cloud run services logs read "$SERVICE" --region="$REGION" --limit="$count"
+    ;;
+  domain-check|domain)
+    host="${1-$DOMAIN}"
+    validate_domain "$host"
+    mapping=(beta run domain-mappings create --domain="$host" --service="$SERVICE" --region="$REGION")
+    cloud "${mapping[@]}" --dry-run
+    if [[ "$cmd" == domain ]]; then cloud "${mapping[@]}"; fi
+    ;;
+  domains) cloud beta run domain-mappings list --region="$REGION" ;;
+  check) check "$(url)" ;;
+  check-domain)
+    validate_domain "$DOMAIN"
+    [[ "$(cloud beta run domain-mappings describe --domain="$DOMAIN" --region="$REGION" --format='value(spec.routeName)')" == "$SERVICE" ]] ||
+      die "The configured domain is not mapped to this service."
+    check "https://$DOMAIN"
+    ;;
+esac

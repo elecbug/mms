@@ -1,6 +1,39 @@
+// Package game implements the authoritative rules. A Room belongs to a single
+// transaction. Only Snapshot is sent to a browser.
 package game
 
-import "time"
+import (
+	"errors"
+	"math"
+	"time"
+)
+
+const (
+	PhaseWaiting = "waiting"
+	PhasePlaying = "playing"
+	PhaseEnded   = "ended"
+	MarkFlag     = "flag"
+	MarkQuestion = "question"
+	// Only the server can put a hit in a player's private marks.
+	markHit     = "hit"
+	Normal      = "normal"
+	Hardcore    = "hardcore"
+	MinePenalty = 30
+
+	// A missing close frame (e.g. a crashed instance) must not hold a seat forever.
+	lease = 60 * time.Second
+)
+
+var seatIDs = [...]string{"p1", "p2", "p3", "p4"}
+
+// Settings are fixed for the life of a room, including every rematch.
+type Settings struct {
+	GameMode string `json:"gameMode"`
+	Capacity int    `json:"capacity"`
+	Level    string `json:"level"`
+}
+
+var Levels = []string{"easy", "normal", "hard", "expert", "giant", "mega"}
 
 type Config struct {
 	Width           int
@@ -10,14 +43,49 @@ type Config struct {
 	CellBonus       float64
 	IdleAfter       time.Duration
 	DisconnectGrace time.Duration
-	MaxPlayers      int
+}
+
+func DefaultConfig() Config {
+	return Config{Width: 12, Height: 12, MineCount: 25, ScoreRate: 10, CellBonus: 1, IdleAfter: 8 * time.Second, DisconnectGrace: 30 * time.Second}
+}
+
+func (c Config) Validate() error {
+	switch {
+	case c.Width < 4 || c.Height < 4 || c.Width > 100 || c.Height > 100:
+		return errors.New("board dimensions must each be 4–100")
+	case c.MineCount < 1 || c.MineCount > c.Width*c.Height-10:
+		return errors.New("leave the central 3×3 area and at least one playable safe cell")
+	case !(c.ScoreRate > 0 && c.ScoreRate <= 10000 && c.CellBonus >= 0 && c.CellBonus <= 10000):
+		return errors.New("SCORE_RATE must be positive and CELL_BONUS nonnegative, both at most 10000")
+	case c.IdleAfter < time.Second || c.IdleAfter > time.Hour || c.DisconnectGrace < time.Second || c.DisconnectGrace > 10*time.Minute:
+		return errors.New("IDLE_AFTER must be 1–3600 and DISCONNECT_GRACE 1–600 seconds")
+	}
+	return nil
+}
+
+func (c Config) Level(level string) (Config, error) {
+	switch level {
+	case "easy":
+		c.Width, c.Height, c.MineCount = 8, 8, 10
+	case "normal", "":
+	case "hard":
+		c.Width, c.Height, c.MineCount = 16, 16, 45
+	case "expert":
+		c.Width, c.Height, c.MineCount = 30, 16, 99
+	case "giant":
+		c.Width, c.Height, c.MineCount = 64, 48, 600
+	case "mega":
+		c.Width, c.Height, c.MineCount = 100, 100, 2000
+	default:
+		return c, ErrRequest
+	}
+	return c, nil
 }
 
 type Cell struct {
-	Mine     bool
-	Value    int
-	Revealed bool
-	OpenedBy string
+	Mine     bool   `json:"m,omitempty"`
+	Value    int    `json:"v,omitempty"`
+	OpenedBy string `json:"o,omitempty"`
 }
 
 type PublicCell struct {
@@ -34,29 +102,39 @@ type PublicMark struct {
 }
 
 type Player struct {
-	ID             string         `json:"id"`
-	Name           string         `json:"name"`
-	Score          float64        `json:"score"`
-	Combo          int            `json:"combo"`
-	Connected      bool           `json:"connected"`
-	Ready          bool           `json:"ready"`
-	OpenedSafe     int            `json:"openedSafe"`
-	SafeClicks     int            `json:"safeClicks"`
-	InvalidActs    int            `json:"invalidActs"`
-	Token          string         `json:"-"`
-	Marks          map[int]string `json:"-"`
-	DisconnectedAt time.Time      `json:"-"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Guest       bool    `json:"guest"`
+	Score       float64 `json:"score"`
+	Combo       int     `json:"combo"`
+	Connected   bool    `json:"connected"`
+	Ready       bool    `json:"ready"`
+	Eliminated  string  `json:"eliminated,omitempty"`
+	Outcome     string  `json:"outcome,omitempty"`
+	OpenedSafe  int     `json:"openedSafe"`
+	SafeClicks  int     `json:"safeClicks"`
+	GraceMsLeft int64   `json:"graceMsLeft,omitempty"`
+}
+
+type seat struct {
+	Player
+	Owner          string
+	Connection     string
+	Seen           time.Time
+	DisconnectedAt time.Time
+	Left           bool
+	Marks          map[int]string
 }
 
 type Result struct {
-	WinnerID string `json:"winnerId,omitempty"`
-	LoserID  string `json:"loserId,omitempty"`
-	Reason   string `json:"reason"`
-	Message  string `json:"message"`
+	WinnerID string   `json:"winnerId,omitempty"`
+	TiedIDs  []string `json:"tiedIds,omitempty"`
+	LoserID  string   `json:"loserId,omitempty"`
+	Reason   string   `json:"reason"`
+	Message  string   `json:"message"`
 }
 
 type Event struct {
-	Seq      uint64 `json:"seq"`
 	AtUnixMs int64  `json:"atUnixMs"`
 	Type     string `json:"type"`
 	PlayerID string `json:"playerId,omitempty"`
@@ -64,13 +142,17 @@ type Event struct {
 }
 
 type Snapshot struct {
+	Settings
+	Delta        bool         `json:"delta,omitempty"`
 	Seq          uint64       `json:"seq"`
 	RoomID       string       `json:"roomId"`
+	Mode         string       `json:"mode"`
 	Phase        string       `json:"phase"`
+	Round        int          `json:"round"`
 	Width        int          `json:"width"`
 	Height       int          `json:"height"`
 	MineCount    int          `json:"mineCount"`
-	Players      []*Player    `json:"players"`
+	Players      []Player     `json:"players"`
 	Revealed     []PublicCell `json:"revealed"`
 	Marks        []PublicMark `json:"marks"`
 	RevealedSafe int          `json:"revealedSafe"`
@@ -78,6 +160,19 @@ type Snapshot struct {
 	ScorePool    float64      `json:"scorePool"`
 	ScoreRate    float64      `json:"scoreRate"`
 	IdleMsLeft   int64        `json:"idleMsLeft"`
+	IdleMs       int64        `json:"idleMs"`
+	ElapsedMs    int64        `json:"elapsedMs"`
 	Result       *Result      `json:"result,omitempty"`
 	Events       []Event      `json:"events"`
 }
+
+type Action struct {
+	Type  string `json:"type"`
+	Round int    `json:"round"`
+	X     *int   `json:"x,omitempty"`
+	Y     *int   `json:"y,omitempty"`
+	Ready *bool  `json:"ready,omitempty"`
+	State string `json:"state,omitempty"`
+}
+
+func comboMultiplier(combo int) float64 { return math.Min(1.5, 1+float64(combo)*0.1) }
