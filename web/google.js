@@ -43,6 +43,7 @@ export async function googleButton(target, clientId, intent, onVerified) {
     const {nonce} = await api("auth/google-nonce", {intent});
     if (signal.aborted) return;
     const frame = el("iframe");
+    frame.className = "loading";
     frame.title = t("Google로 본인 확인");
     frame.allow = "identity-credentials-get";
     frame.onload = () => frame.contentWindow?.postMessage({type:"setup", nonce, intent, clientId, language},location.origin);
@@ -53,6 +54,7 @@ export async function googleButton(target, clientId, intent, onVerified) {
       if (type === "failed") return failure();
       if (type === "ready") {
         clearTimeout(timeout);
+        frame.classList.remove("loading");
         status.hidden = true;
       }
       if (type !== "credential" || !credential) return;
@@ -62,7 +64,7 @@ export async function googleButton(target, clientId, intent, onVerified) {
       status.hidden = false;
       status.textContent = t("Google 계정을 확인하고 있어요.");
       try {
-        const check = await api("auth/google-verify", {intent, credential});
+        const check = await api("auth/google-verify", {intent, credential, offerLink:intent === "login"});
         if (signal.aborted) return;
         await onVerified(check);
         if (!signal.aborted) controller.abort();

@@ -1,0 +1,92 @@
+package transport
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/elecbug/mms/internal/storage"
+)
+
+const (
+	onlineWindow = 90 * time.Second
+	onlineSync   = 10 * time.Second
+	onlineKey    = "mms_presence/online"
+	// Bound both the local cache and the size of the shared JSON document.
+	onlineLimit = 10000
+)
+
+// Cloud Run may route every heartbeat to a different instance. Merge activity
+// by an anonymous browser key, never by adding instance totals. The shared
+// document is refreshed on demand, at most once per interval per instance.
+type presence struct {
+	mu       sync.Mutex
+	seen     map[string]int64
+	nextSync time.Time
+	lastErr  error
+}
+
+func (p *presence) visit(ctx context.Context, db storage.DB, key string, now time.Time) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.seen == nil {
+		p.seen = make(map[string]int64)
+	}
+	if _, known := p.seen[key]; known || len(p.seen) < onlineLimit {
+		p.seen[key] = now.Unix()
+	}
+	if now.Before(p.nextSync) {
+		return len(p.seen), p.lastErr
+	}
+
+	var merged map[string]int64
+	p.lastErr = db.Run(ctx, func(tx storage.Tx) error {
+		// Start over if Firestore retries this transaction.
+		merged = make(map[string]int64)
+		if _, err := tx.Get(onlineKey, &merged); err != nil {
+			return err
+		}
+		cutoff := now.Add(-onlineWindow).Unix()
+		maps.DeleteFunc(merged, func(_ string, seen int64) bool { return seen <= cutoff })
+		for id, seen := range p.seen {
+			if seen > cutoff && seen > merged[id] && (merged[id] != 0 || len(merged) < onlineLimit) {
+				merged[id] = seen
+			}
+		}
+		return tx.Put(onlineKey, merged, now.Add(onlineWindow))
+	})
+	p.nextSync = now.Add(onlineSync)
+	if p.lastErr == nil {
+		p.seen = merged
+	}
+	return len(p.seen), p.lastErr
+}
+
+func (s *Server) online(w http.ResponseWriter, r *http.Request) {
+	if !s.origin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	// The short-lived cookie spans tabs and survives sign-in or sign-out.
+	// No account ID, session token, name or IP enters the presence record.
+	now := time.Now()
+	browser := s.cookie(r, "presence")
+	if len(browser) < 22 || len(browser) > 64 {
+		browser = rand.Text()
+	}
+	s.setCookie(w, "presence", browser, now.Add(onlineWindow))
+	sum := sha256.Sum256([]byte(browser))
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	n, err := s.presence.visit(ctx, s.db, hex.EncodeToString(sum[:8]), now)
+	if err != nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]int{"online": n})
+}

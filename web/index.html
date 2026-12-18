@@ -10,7 +10,9 @@
   <link rel="preload" href="/assets/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/game.css">
+  <link rel="stylesheet" href="/stats.css">
   <link rel="stylesheet" href="/responsive.css">
+  <link rel="stylesheet" href="/closet.css">
   <link rel="modulepreload" href="/i18n.js">
   <script type="module" src="/app.js"></script>
 </head>
@@ -35,6 +37,7 @@
     <section id="lobby" aria-label="게임 로비">
       <div class="hero">
         <img src="/assets/duel.webp" class="art" width="2172" height="724" alt="" fetchpriority="high">
+        <span id="online" title="최근 90초 동안 접속한 브라우저 수예요. 게스트와 게임 중인 사람도 포함해요." hidden><i data-icon="users"></i><span id="online-count"></span></span>
         <div class="hero-copy">
           <div class="eyebrow"><span class="dot"></span>실시간 2~4인 대전</div>
           <h1>지뢰찾기 <em>대전</em></h1>
@@ -76,9 +79,10 @@
         <div class="waiting-info" id="waiting-info"></div>
         <div class="actions">
           <button id="share" class="secondary"><i data-icon="link"></i>초대 링크 복사</button>
-          <button id="switch-any" class="secondary" hidden><i data-icon="bolt"></i>열린 방 바로 입장</button>
+          <button id="switch-any" class="secondary" aria-describedby="switch-status" hidden><i data-icon="bolt"></i><span aria-live="polite">열린 방 바로 입장</span></button>
           <button class="primary" id="ready">준비 완료</button>
         </div>
+        <div id="switch-status" role="status" aria-atomic="true"></div>
       </div>
       <div id="arena" hidden>
         <div class="scores" id="players"></div>
@@ -103,6 +107,7 @@
           <div class="result" id="result" hidden>
             <img src="/assets/trophy.svg" alt="" id="result-art">
             <h2 id="result-title" aria-live="polite"></h2><p id="result-message"></p>
+            <small id="result-streak" role="status" hidden></small>
             <button class="primary" id="rematch">다시 대전</button>
             <small id="rematch-message"></small>
             <button class="secondary" id="back">로비로 돌아가기</button>
@@ -139,15 +144,49 @@
 
   <dialog id="customizer" aria-labelledby="customize-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <h2 id="customize-title">고양이 꾸미기</h2>
+    <div class="studio-title">
+      <h2 id="customize-title">고양이 꾸미기</h2>
+      <button id="cat-undo" class="plain" title="실행 취소" aria-label="실행 취소" disabled><i data-icon="undo"></i></button>
+      <button id="cat-redo" class="plain" title="다시 실행" aria-label="다시 실행" disabled><i data-icon="redo"></i></button>
+    </div>
     <form id="cat-form">
-      <div id="cat-preview" role="img" aria-live="polite" aria-label="고양이 미리보기"></div>
-      <fieldset id="hats" class="options"><legend>모자 색</legend></fieldset>
-      <fieldset id="glasses" class="options"><legend>안경</legend></fieldset>
-      <small id="cat-save-info"></small>
+      <div class="studio">
+        <div class="fitting">
+          <div class="cat-scene">
+            <button type="button" id="cat-stage" title="고양이 쓰다듬기" aria-label="고양이 쓰다듬기" aria-describedby="cat-look">
+              <span id="cat-preview"></span>
+            </button>
+            <span id="cat-speech" role="status" hidden></span>
+          </div>
+          <span id="cat-look" class="sr-only" role="status"></span>
+          <div id="cat-seats" role="group" aria-label="자리별 미리보기">
+            <span>자리 미리보기</span>
+            <button type="button" data-seat="p1" aria-pressed="true">1P</button>
+            <button type="button" data-seat="p2" aria-pressed="false">2P</button>
+            <button type="button" data-seat="p3" aria-pressed="false">3P</button>
+            <button type="button" data-seat="p4" aria-pressed="false">4P</button>
+          </div>
+          <div id="cat-tools">
+            <button type="button" id="cat-random"><i data-icon="shuffle"></i>랜덤</button>
+            <button type="button" id="cat-reset"><i data-icon="refresh"></i>기본으로</button>
+            <button type="button" id="cat-png" title="투명 배경 PNG 저장" aria-label="투명 배경 PNG 저장"><i data-icon="download"></i>PNG</button>
+          </div>
+        </div>
+        <div class="closet">
+          <div id="cat-menu" role="group" aria-label="꾸미기 분류">
+            <button type="button" data-tab="looks">코디</button>
+            <button type="button" data-tab="coat">털색</button>
+            <button type="button" data-tab="face">얼굴</button>
+            <button type="button" data-tab="head">모자</button>
+            <button type="button" data-tab="extras">장식</button>
+            <button type="button" data-tab="hands">소품</button>
+          </div>
+          <div id="cat-options" tabindex="0" role="group" aria-label="꾸미기 항목"></div>
+        </div>
+      </div>
       <small class="error" id="cat-error" role="alert"></small>
-      <div class="actions">
-        <button class="secondary" id="cat-reset" type="button"><i data-icon="refresh"></i>기본으로</button>
+      <div class="studio-footer">
+        <small id="cat-save-info" role="status"></small>
         <button class="primary" id="cat-save">저장</button>
       </div>
     </form>
@@ -168,26 +207,28 @@
   <dialog id="settings" aria-labelledby="settings-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="settings-title">방 만들기</h2>
-    <p id="settings-sub"></p>
-    <div id="open-match" hidden>
-      <button id="join-any" class="secondary" aria-describedby="join-any-info"><i data-icon="bolt"></i>열린 방 바로 입장</button>
-      <small id="join-any-info">선택한 조건과 관계없이 빈자리가 있는 빠른 대전 방에 입장해요.</small>
-      <small class="error" id="join-any-error" role="alert"></small>
-    </div>
     <form id="settings-form">
-      <fieldset id="rules" class="options">
-        <legend>게임 모드</legend>
-        <label><input type="radio" name="gameMode" value="normal" checked><span><i data-icon="shield"></i>일반</span><small id="normal-rule"></small></label>
-        <label><input type="radio" name="gameMode" value="hardcore"><span><i data-icon="bolt"></i>하드코어</span><small>지뢰를 밟으면 즉시 탈락</small></label>
-      </fieldset>
-      <fieldset id="party" class="options">
-        <legend>대전 인원</legend>
-        <label><input type="radio" name="capacity" value="2" checked>2인</label>
-        <label><input type="radio" name="capacity" value="3">3인</label>
-        <label><input type="radio" name="capacity" value="4">4인</label>
-      </fieldset>
-      <fieldset id="levels" class="options"><legend>보드 선택</legend></fieldset>
-      <button class="primary" id="start">방 만들기</button>
+      <div id="settings-scroll">
+        <p id="settings-sub"></p>
+        <div id="open-match" hidden>
+          <div id="join-any-error" role="status" aria-atomic="true"></div>
+          <button id="join-any" class="secondary" type="button" aria-describedby="join-any-info"><i data-icon="bolt"></i><span aria-live="polite">열린 방 바로 입장</span></button>
+          <small id="join-any-info">모드, 인원, 보드에 상관없이 빈자리를 찾아요.</small>
+        </div>
+        <fieldset id="rules" class="options">
+          <legend>게임 모드</legend>
+          <label><input type="radio" name="gameMode" value="normal" checked><span><i data-icon="shield"></i>일반</span><small id="normal-rule"></small></label>
+          <label><input type="radio" name="gameMode" value="hardcore"><span><i data-icon="bolt"></i>하드코어</span><small>지뢰를 밟으면 즉시 탈락</small></label>
+        </fieldset>
+        <fieldset id="party" class="options">
+          <legend>대전 인원</legend>
+          <label><input type="radio" name="capacity" value="2" checked>2인</label>
+          <label><input type="radio" name="capacity" value="3">3인</label>
+          <label><input type="radio" name="capacity" value="4">4인</label>
+        </fieldset>
+        <fieldset id="levels" class="options"><legend>보드 선택</legend></fieldset>
+      </div>
+      <button class="primary" id="start" aria-describedby="settings-sub">방 만들기</button>
     </form>
   </dialog>
 
@@ -226,6 +267,7 @@
     </form>
     <small class="error" role="alert" id="auth-error"></small>
     <div class="auth-links">
+      <button id="link-signup" class="plain text-link" hidden>새 계정 만들기</button>
       <button id="switch-auth" class="plain text-link">새 계정 만들기</button>
       <button id="forgot-password" class="plain text-link">비밀번호 찾기</button>
     </div>
@@ -234,17 +276,73 @@
 
   <dialog id="profile" aria-labelledby="profile-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <h2 id="profile-title">내 전적</h2>
-    <p id="profile-name"></p>
-    <div id="summary"></div>
-    <h3 id="history-title">최근 대전</h3>
+    <div class="profile-heading">
+      <h2 id="profile-title">내 전적</h2>
+      <span id="profile-cat"></span><span id="profile-name"></span>
+    </div>
+    <div class="profile-menu" role="group" aria-label="전적 및 계정">
+      <button aria-controls="overview" aria-pressed="true"><i data-icon="trophy"></i>점수 통계</button>
+      <button aria-controls="recent" aria-pressed="false"><i data-icon="list"></i>최근 대전</button>
+      <button id="account-tab" aria-controls="profile-actions" aria-pressed="false"><i data-icon="user"></i>계정 관리</button>
+    </div>
+    <section id="overview" aria-label="점수 통계">
+      <div class="overall">
+        <div class="games-played"><strong id="total-games"></strong>전체 대전</div>
+        <div id="summary"></div>
+      </div>
+      <div class="score-summary">
+        <div>평균 점수<strong id="average-score"></strong></div>
+        <div>최고 점수<strong id="best-score"></strong></div>
+        <div>최저 점수<strong id="lowest-score"></strong></div>
+        <div>누적 점수<strong id="total-score"></strong></div>
+      </div>
+      <p id="score-coverage" hidden></p>
+      <div id="breakdown">
+        <h3 id="group-title">종목별 비교</h3>
+        <div class="score-groups" role="group" aria-labelledby="group-title">
+          <button data-group="byGameMode" aria-pressed="true">모드</button>
+          <button data-group="byCapacity" aria-pressed="false">인원</button>
+          <button data-group="byLevel" aria-pressed="false">보드</button>
+          <button data-group="byRoomType" aria-pressed="false">대전 방식</button>
+          <button data-group="byOutcome" aria-pressed="false">결과</button>
+          <button data-group="bySetup" aria-pressed="false">조합</button>
+        </div>
+        <div class="score-table-wrap">
+          <table id="score-table" aria-labelledby="group-title group-label">
+            <thead><tr><th id="group-label" scope="col">모드</th><th id="rate-label" scope="col">승률</th><th scope="col">평균</th><th scope="col">최고</th><th scope="col">최저</th></tr></thead>
+            <tbody id="score-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <section id="play-averages" aria-labelledby="play-title">
+        <h3 id="play-title">경기당 평균</h3><small id="play-count"></small>
+        <div class="play-values">
+          <div><i data-icon="grid"></i>연 칸<strong id="average-opened"></strong></div>
+          <div><i data-icon="mine"></i>밟은 지뢰<strong id="average-mines"></strong></div>
+          <div><i data-icon="clock"></i>경기 시간<strong id="average-duration"></strong></div>
+        </div>
+      </section>
+      <div id="quick-progress">
+        <span id="streak-cat"></span>
+        <div><b id="streak-summary"></b><small id="streak-target"></small></div>
+        <button class="plain" id="streak-outfit">모자 보기<i data-icon="right"></i></button>
+      </div>
+    </section>
+    <section id="recent" aria-label="최근 대전" hidden>
+      <div id="trend">
+        <div class="recent-heading"><h3 id="history-title">최근 대전</h3><span id="recent-average"></span></div>
+        <div id="score-trend" role="group" aria-label="시간순 점수 그래프"></div>
+        <div class="trend-axis"><span>이전</span><span id="trend-value" role="status"></span><span>최근</span></div>
+      </div>
+      <ol id="history" aria-label="최근 대전" tabindex="0"></ol>
+    </section>
     <p id="empty-history" hidden>첫 대전을 마치면 여기에 기록돼요.</p>
-    <ol id="history" aria-labelledby="history-title" tabindex="0"></ol>
-    <div id="profile-actions">
+    <div id="profile-actions" hidden>
       <div class="binding">
         <i data-icon="shield"></i><span id="link-status"></span>
         <button class="plain" id="link-google"></button>
       </div>
+      <p class="note" id="link-info" hidden></p>
       <div class="manage-links">
         <button class="plain" id="change-password">비밀번호 변경</button>
         <button class="plain" id="reset-password">비밀번호 재설정</button>
@@ -289,6 +387,8 @@
     <h3>일반과 하드코어</h3>
     <p id="normal-guide"></p>
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
+    <h3>빠른 대전 연승 특전</h3>
+    <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. 친구 대전과 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
@@ -305,10 +405,11 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="policy-title">개인정보 안내</h2>
     <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
-    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 누적 전적과 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
+    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 종목별 누적 통계와 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
     <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
+    <p>접속자 수를 추정할 때는 90초 동안 유효한 임시 쿠키를 사용해요. 같은 브라우저의 탭은 한 번만 세고, 집계에 닉네임이나 IP 주소는 저장하지 않아요.</p>
     <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>
-    <p>로비의 내 전적에서 회원 탈퇴를 선택하면 계정과 내 전적을 삭제하고 모든 기기에서 로그아웃해요.</p>
+    <p>계정 관리에서 탈퇴하면 계정과 내 전적, 코디와 특전을 삭제하고 모든 기기에서 로그아웃해요.</p>
     <p>접속 시도 제한에는 IP 주소 등의 해시를 잠시 사용해요. 서버 운영 환경에 따라 요청 로그가 별도로 남을 수 있어요.</p>
     <button class="primary" data-close>확인</button>
   </dialog>

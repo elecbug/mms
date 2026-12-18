@@ -3,44 +3,97 @@ package account
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
 
-var ErrAvatar = errors.New("모자 색과 안경을 다시 선택해 주세요.")
+var (
+	ErrAvatar = errors.New("고양이 꾸미기 항목을 다시 선택해 주세요.")
+	ErrLocked = errors.New("아직 획득하지 않았거나 사용 기간이 끝난 아이템이에요.")
+)
 
-// Empty values keep the default seat color and the original cat.
-// Only palette and accessory IDs can travel between players.
+// Only the equipped, allowlisted sprite IDs travel to other players. The
+// original two-field avatar still describes the same white mining cat.
 type Avatar struct {
 	Hat     string `json:"hat"`
 	Glasses string `json:"glasses"`
+	Fur     string `json:"fur,omitempty"`
+	Mark    string `json:"mark,omitempty"`
+	Mood    string `json:"mood,omitempty"`
+	Head    string `json:"head,omitempty"`
+	Frame   string `json:"frame,omitempty"`
+	Neck    string `json:"neck,omitempty"`
+	Accent  string `json:"accent,omitempty"`
+	Left    string `json:"left,omitempty"`
+	Right   string `json:"right,omitempty"`
+	Effect  string `json:"effect,omitempty"`
+}
+
+func option(value string, allowed ...string) bool {
+	return value == "" || slices.Contains(allowed, value)
+}
+
+func color(value string) bool {
+	return option(value, "blue", "gold", "mint", "violet", "rose", "coral", "ice", "ink", "lime")
+}
+
+func held(value string) bool {
+	return option(value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad")
 }
 
 func (a Avatar) valid() bool {
-	switch a.Hat {
-	case "", "blue", "gold", "mint", "violet", "rose", "coral":
-	default:
-		return false
+	return color(a.Hat) && color(a.Frame) && color(a.Accent) && held(a.Left) && held(a.Right) &&
+		option(a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
+		option(a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
+		option(a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
+		option(a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy") &&
+		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch") &&
+		option(a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera") &&
+		option(a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves")
+}
+
+// Empty slots stay in place. An omitted wardrobe preserves all saved looks.
+type Wardrobe []*Avatar
+
+func (w Wardrobe) check(a Avatar, owned Inventory, now int64) error {
+	if !a.valid() || len(w) > 4 {
+		return ErrAvatar
 	}
-	switch a.Glasses {
-	case "", "round", "square", "shades":
-		return true
-	default:
-		return false
+	if a.available(owned, now) != a {
+		return ErrLocked
 	}
+	for _, look := range w {
+		if look == nil {
+			continue
+		}
+		if !look.valid() {
+			return ErrAvatar
+		}
+		if look.available(owned, now) != *look {
+			return ErrLocked
+		}
+	}
+	return nil
 }
 
 func (s *Service) SetAvatar(ctx context.Context, token string, avatar Avatar) error {
-	if !avatar.valid() {
-		return ErrAvatar
-	}
+	return s.SetOutfit(ctx, token, avatar, nil)
+}
+
+// SetOutfit checks entitlements and saves both the active avatar and any
+// changed private slots in one transaction, alongside the latest match stats.
+func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wardrobe Wardrobe) error {
 	session, err := s.Session(ctx, token)
 	if err != nil {
 		return err
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
 		if session.Guest {
+			if err := wardrobe.check(avatar, nil, time.Now().UnixMilli()); err != nil {
+				return err
+			}
 			if err := session.Check(tx); err != nil {
 				return err
 			}
@@ -50,6 +103,22 @@ func (s *Service) SetAvatar(ctx context.Context, token string, avatar Avatar) er
 		c, err := session.account(tx)
 		if err != nil {
 			return err
+		}
+		key := "mms_stats/" + c.ID
+		var stats Stats
+		if found, err := tx.Get(key, &stats); err != nil {
+			return err
+		} else if !found {
+			return ErrSession
+		}
+		if err := wardrobe.check(avatar, stats.Inventory, time.Now().UnixMilli()); err != nil {
+			return err
+		}
+		if wardrobe != nil {
+			stats.Wardrobe = wardrobe
+			if err := tx.Put(key, stats, time.Time{}); err != nil {
+				return err
+			}
 		}
 		c.Avatar = avatar
 		return tx.Put(nameKey(c.Name), c, time.Time{})

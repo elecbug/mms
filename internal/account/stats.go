@@ -2,12 +2,17 @@ package account
 
 import (
 	"context"
+	"math"
+	"strconv"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
 
 type Match struct {
+	Level      string  `json:"level,omitempty"`
+	RoomType   string  `json:"roomType,omitempty"`
+	Play       *Play   `json:"play,omitempty"`
 	GameMode   string  `json:"gameMode,omitempty"`
 	Capacity   int     `json:"capacity,omitempty"`
 	At         int64   `json:"at"`
@@ -18,7 +23,78 @@ type Match struct {
 	Reason     string  `json:"reason"`
 }
 
+// Play is absent for matches saved before move and timing statistics.
+type Play struct {
+	OpenedSafe int   `json:"openedSafe"`
+	MineHits   int   `json:"mineHits"`
+	DurationMs int64 `json:"durationMs"`
+}
+
+// Each score belongs to exactly one entry per dimension. The keys are the
+// server's finite game settings, never room codes or opponent names.
+type ScoreSummary struct {
+	Games        int     `json:"games"`
+	Wins         int     `json:"wins"`
+	Losses       int     `json:"losses"`
+	Draws        int     `json:"draws"`
+	TotalScore   float64 `json:"totalScore"`
+	AverageScore float64 `json:"averageScore"`
+	BestScore    float64 `json:"bestScore"`
+	LowestScore  float64 `json:"lowestScore"`
+}
+
+func (s *ScoreSummary) add(m Match) {
+	if s.Games == 0 || m.Score > s.BestScore {
+		s.BestScore = m.Score
+	}
+	if s.Games == 0 || m.Score < s.LowestScore {
+		s.LowestScore = m.Score
+	}
+	s.Games++
+	switch m.Outcome {
+	case "win":
+		s.Wins++
+	case "loss":
+		s.Losses++
+	case "draw":
+		s.Draws++
+	}
+	// Scores are awarded in tenths. Never add rounded averages together.
+	tenths := math.Round(s.TotalScore*10) + math.Round(m.Score*10)
+	s.TotalScore = tenths / 10
+	s.AverageScore = math.Round(tenths/float64(s.Games)) / 10
+}
+
+type breakdown map[string]ScoreSummary
+
+func (b *breakdown) add(key string, m Match) {
+	if *b == nil {
+		*b = make(breakdown)
+	}
+	if key == "" {
+		key = "unknown"
+	}
+	row := (*b)[key]
+	row.add(m)
+	(*b)[key] = row
+}
+
 type Stats struct {
+	QuickStreak     int       `json:"quickStreak"`
+	BestQuickStreak int       `json:"bestQuickStreak"`
+	Inventory       Inventory `json:"inventory,omitempty"`
+	Wardrobe        Wardrobe  `json:"wardrobe,omitempty"`
+
+	Scores     ScoreSummary `json:"scores"`
+	ByGameMode breakdown    `json:"byGameMode,omitempty"`
+	ByCapacity breakdown    `json:"byCapacity,omitempty"`
+	ByLevel    breakdown    `json:"byLevel,omitempty"`
+	ByRoomType breakdown    `json:"byRoomType,omitempty"`
+	ByOutcome  breakdown    `json:"byOutcome,omitempty"`
+	BySetup    breakdown    `json:"bySetup,omitempty"`
+	PlayGames  int          `json:"playGames"`
+	PlayTotals Play         `json:"playTotals"`
+
 	Wins      int     `json:"wins"`
 	Losses    int     `json:"losses"`
 	Draws     int     `json:"draws"`
@@ -26,13 +102,64 @@ type Stats struct {
 	Recent    []Match `json:"recent"`
 }
 
+func (s *Stats) addScore(m Match) {
+	capacity := strconv.Itoa(m.Capacity)
+	// One row per matchmaking configuration, independent of how the player joined.
+	setup := ""
+	if m.Level != "" {
+		setup = m.GameMode + "/" + capacity + "/" + m.Level
+	}
+	s.Scores.add(m)
+	s.ByGameMode.add(m.GameMode, m)
+	s.ByCapacity.add(capacity, m)
+	s.ByLevel.add(m.Level, m)
+	s.ByRoomType.add(m.RoomType, m)
+	s.ByOutcome.add(m.Outcome, m)
+	s.BySetup.add(setup, m)
+	if m.Play != nil {
+		s.PlayGames++
+		s.PlayTotals.OpenedSafe += m.Play.OpenedSafe
+		s.PlayTotals.MineHits += m.Play.MineHits
+		s.PlayTotals.DurationMs += m.Play.DurationMs
+	}
+}
+
+// Old profiles kept lifetime outcomes and the high score, but only the last
+// ten actual scores. Reuse those once, preserving the original lifetime data.
+// Reads stay read-only. The next completed match persists the backfill.
+func (s *Stats) backfill() {
+	if s.Scores.Games != 0 {
+		return
+	}
+	for i := range s.Recent {
+		m := &s.Recent[i]
+		// The first version supported only two-player hardcore matches.
+		if m.GameMode == "" {
+			m.GameMode = "hardcore"
+		}
+		if m.Capacity == 0 {
+			m.Capacity = 2
+		}
+		s.addScore(*m)
+	}
+}
+
 func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	var stats Stats
 	if session.Guest {
 		return stats, nil
 	}
-	_, err := s.db.Get(ctx, "mms_stats/"+session.ID, &stats)
-	return stats, err
+	if _, err := s.db.Get(ctx, "mms_stats/"+session.ID, &stats); err != nil {
+		return Stats{}, err
+	}
+	stats.backfill()
+	now := time.Now().UnixMilli()
+	for _, look := range stats.Wardrobe {
+		if look != nil {
+			*look = look.available(stats.Inventory, now)
+		}
+	}
+	return stats, nil
 }
 
 // Record stores all participants' results in the transaction ending the round.
@@ -47,6 +174,9 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			// The account may have been deleted while a round was in progress.
 			continue
 		}
+		stats.backfill()
+		stats.addScore(match)
+		stats.recordStreak(match)
 		// A first normal-mode score can be negative.
 		if stats.Wins+stats.Losses+stats.Draws == 0 || stats.BestScore < match.Score {
 			stats.BestScore = match.Score

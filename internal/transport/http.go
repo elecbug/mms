@@ -31,6 +31,7 @@ type Server struct {
 	options  Options
 	accounts *account.Service
 	games    *game.Manager
+	presence presence
 	mux      *http.ServeMux
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -46,6 +47,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /api/auth/session", s.session)
 	s.mux.HandleFunc("GET /api/profile", s.profile)
+	s.mux.HandleFunc("POST /api/presence", s.online)
 	s.mux.HandleFunc("POST /api/auth/{method}", s.auth)
 	s.mux.HandleFunc("GET /ws", s.socket)
 	s.mux.Handle("GET /", http.FileServerFS(web.Files))
@@ -77,10 +79,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
 	csp := "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self';"
 	if s.options.Account.GoogleClientID != "" && r.URL.Path == "/google.html" {
-		// Only the Google button document may be framed by this origin.
+		// GIS injects a stylesheet, inline icon styles and a data: logo.
+		// Keep those permissions confined to the isolated button document.
 		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		csp = "default-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self';" +
-			" script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;"
+			" script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;" +
+			" img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;"
 	}
 	h.Set("Content-Security-Policy", csp)
 	if s.options.SecureCookies {
@@ -153,6 +158,8 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "google_expired", http.StatusUnauthorized
 	case account.ErrGoogleEmail:
 		code, status = "google_email", http.StatusForbidden
+	case account.ErrGoogleLinked:
+		code, status = "google_linked", http.StatusConflict
 	case account.ErrGoogleTaken:
 		code, status = "google_taken", http.StatusConflict
 	case account.ErrGoogleUnknown:
@@ -173,6 +180,8 @@ func apiError(w http.ResponseWriter, err error) {
 		code = "language"
 	case account.ErrAvatar:
 		code = "avatar"
+	case account.ErrLocked:
+		code, status = "locked", http.StatusForbidden
 	case game.ErrRequest:
 	default:
 		log.Printf("request failed: %v", err)
@@ -295,7 +304,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, "session", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "login", "signup", "google", "guest", "password", "delete", "link", "reset", "language", "avatar", "google-nonce", "google-verify":
+	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
@@ -318,7 +327,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		ok()
 		return
 	case "avatar":
-		if err := s.accounts.SetAvatar(ctx, token, in.Avatar); err != nil {
+		if err := s.accounts.SetOutfit(ctx, token, in.Avatar, in.Wardrobe); err != nil {
 			apiError(w, err)
 			return
 		}
@@ -343,7 +352,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	intent := map[string]string{"google": "login", "signup": "signup", "link": "link", "reset": "recover", "delete": "delete"}[method]
+	intent := map[string]string{"google": "login", "link-login": "login", "signup": "signup", "link": "link", "reset": "recover", "delete": "delete"}[method]
 	var secret string
 	if intent != "" {
 		secret = s.cookie(r, "google_"+intent)

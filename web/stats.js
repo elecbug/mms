@@ -1,0 +1,193 @@
+import {avatar} from "./avatar.js";
+import {hasTrophy} from "./cat-catalog.js";
+import {language, t} from "./i18n.js";
+import {$, el} from "./ui.js";
+
+const modes = {normal:"일반", hardcore:"하드코어"};
+const levels = {easy:"초급", normal:"중급", hard:"고급", expert:"전문가", giant:"대형", mega:"초대형"};
+const types = {quick:"빠른 대전", create:"친구 대전"};
+const outcomes = {win:"승리", loss:"패배", draw:"무승부"};
+const reasons = {resign:"기권", score:"점수", disconnect:"연결 종료", mine:"지뢰", draw:"동점", survival:"최후 생존"};
+const categories = {
+  byGameMode:modes, byCapacity:{2:"2인", 3:"3인", 4:"4인"},
+  byLevel:levels, byRoomType:types, byOutcome:outcomes
+};
+
+const score = value => value == null ? "–" : (value || 0).toLocaleString(language, {
+  minimumFractionDigits:1, maximumFractionDigits:1
+});
+const ratio = (value, games) => games ? Math.round(value * 100 / games) + "%" : "–";
+const count = n => t(n === 1 ? "1경기" : "{n}경기", {n:n.toLocaleString(language)});
+function duration(ms) {
+  const seconds = Math.round(ms / 1000);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function overview(stats) {
+  const {wins, losses, draws, scores, playGames, playTotals} = stats;
+  const total = wins + losses + draws;
+  $("total-games").textContent = total.toLocaleString(language);
+  const groups = [[wins,"승"], [losses,"패"], [draws,"무"], [ratio(wins,total),"승률"]];
+  $("summary").replaceChildren(...groups.map(([value, label]) => {
+    const item = el("div", t(label));
+    item.prepend(el("b", value.toLocaleString(language)));
+    return item;
+  }));
+
+  // Old accounts may have more lifetime results than retained scores.
+  $("average-score").textContent = score(scores.games ? scores.averageScore : null);
+  $("best-score").textContent = score(total ? stats.bestScore : null);
+  $("lowest-score").textContent = score(scores.games ? scores.lowestScore : null);
+  $("total-score").textContent = score(scores.games ? scores.totalScore : null);
+  $("score-coverage").hidden = scores.games === total;
+  $("score-coverage").textContent = t("승패와 최고점은 전체 기준이에요. 나머지 점수 통계는 기록이 남은 {games} 기준이에요.", {games:count(scores.games)});
+  $("breakdown").hidden = !scores.games;
+  $("play-averages").hidden = !playGames;
+  if (playGames) {
+    $("play-count").textContent = t("{games} 기준", {games:count(playGames)});
+    $("average-opened").textContent = score(playTotals.openedSafe / playGames);
+    $("average-mines").textContent = score(playTotals.mineHits / playGames);
+    $("average-duration").textContent = duration(playTotals.durationMs / playGames);
+  }
+}
+
+function setupLabel(key) {
+  const [mode, capacity, level] = key.split("/");
+  const players = language === "en" ? capacity + "P" : t(categories.byCapacity[capacity]);
+  const name = el("span", t(modes[mode]) + " · " + players);
+  name.append(el("span", t(levels[level]), "setup-level"));
+  return name;
+}
+
+function comparison(stats, button) {
+  const group = button.dataset.group;
+  const data = stats[group] || {};
+  const labels = categories[group];
+  // Show only played setups, with the most-played first.
+  const keys = group === "bySetup"
+    ? Object.keys(data).filter(key => key !== "unknown").sort((a, b) => data[b].games - data[a].games || a.localeCompare(b))
+    : Object.keys(labels);
+  const byResult = group === "byOutcome";
+  $("score-table").dataset.field = group;
+  $("group-label").textContent = button.textContent;
+  $("rate-label").textContent = t(byResult ? "비중" : "승률");
+  const rows = [];
+  for (const key of [...keys, "unknown"]) {
+    const entry = data[key];
+    if (!entry && key === "unknown") continue;
+    const row = el("tr");
+    row.dataset.category = key;
+    const label = el("th");
+    label.append(key === "unknown" ? t("기록 없음") : group === "bySetup" ? setupLabel(key) : t(labels[key]));
+    label.scope = "row";
+    const games = entry?.games || 0;
+    label.append(el("small", count(games)));
+    const percent = byResult ? ratio(games, stats.scores.games) : ratio(entry?.wins, games);
+    row.append(label, el("td", percent), el("td", score(entry?.averageScore), "mean"),
+      el("td", score(entry?.bestScore)), el("td", score(entry?.lowestScore)));
+    rows.push(row);
+  }
+  $("score-rows").replaceChildren(...rows);
+}
+
+function matchRow(item) {
+  const row = el("li");
+  const mode = t(modes[item.gameMode] || "하드코어");
+  const size = t((item.capacity || 2) + "인");
+  const level = item.level && t(levels[item.level]);
+  const when = new Date(item.at).toLocaleString(language, {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
+  const reason = t(reasons[item.reason] || "점수");
+  const badge = el("b", t(outcomes[item.outcome]), item.outcome);
+  const info = el("div", [mode, size, level].filter(Boolean).join(" · "), "match-info");
+  info.append(el("small", "vs " + item.opponent));
+  const points = item.capacity > 2 ? t("{score}점", {score:score(item.score)}) :
+    score(item.score) + " : " + score(item.otherScore);
+  const result = el("div", points, "match-score");
+  result.append(el("small", [reason, item.roomType && t(types[item.roomType])].filter(Boolean).join(" · ")));
+  const detail = el("small", when, "match-detail");
+  if (item.play) {
+    const details = t("연 칸 {openedSafe} · 지뢰 {mineHits} · {time}", {...item.play, time:duration(item.play.durationMs)});
+    detail.append(el("span", details));
+  }
+  row.append(badge, info, result, detail);
+  return row;
+}
+
+function history(matches) {
+  const list = $("history");
+  list.hidden = $("trend").hidden = !matches.length;
+  const rows = matches.map(matchRow);
+  list.replaceChildren(...rows);
+  const chart = $("score-trend");
+  chart.replaceChildren();
+  if (!matches.length) return;
+  const values = matches.map(m => m.score);
+  const sum = values.reduce((n, value) => n + Math.round(value * 10), 0);
+  const avg = Math.sign(sum) * Math.round(Math.abs(sum) / matches.length) / 10 || 0;
+  $("history-title").textContent = matches.length === 1 ? t("최근 한 경기") : t("최근 {games}", {games:count(matches.length)});
+  $("recent-average").textContent = t("평균 {score}점", {score:score(avg)});
+
+  // The chart reads left to right. The most recent row is first in the list.
+  // Keep zero visible even if all the scores are negative or equal.
+  const high = Math.max(0, ...values), low = Math.min(0, ...values);
+  const scale = 88 / (high - low || 1);
+  const zero = 6 - low * scale;
+  chart.style.setProperty("--zero", zero + "%");
+  function select(index, focusRow) {
+    for (const [i, row] of rows.entries()) row.classList.toggle("selected", i === index);
+    for (const bar of chart.children) bar.setAttribute("aria-pressed", String(Number(bar.dataset.index) === index));
+    const match = matches[index];
+    $("trend-value").textContent = t(outcomes[match.outcome]) + " · " + t("{score}점", {score:score(match.score)});
+    if (focusRow) list.scrollTop = rows[index].offsetTop - (list.clientHeight - rows[index].offsetHeight) / 2;
+  }
+  matches.forEach((item, index) => {
+    const bar = el("button", undefined, item.outcome);
+    bar.type = "button";
+    bar.dataset.index = index;
+    bar.title = [new Date(item.at).toLocaleString(language), t(outcomes[item.outcome]), t("{score}점", {score:score(item.score)})].join(" · ");
+    bar.setAttribute("aria-label", bar.title);
+    const fill = el("span");
+    fill.style.height = Math.abs(item.score) * scale + "%";
+    if (item.score < 0) fill.className = "negative";
+    if (item.score === 0) fill.className = "zero";
+    bar.append(fill);
+    bar.onclick = () => select(index, true);
+    chart.prepend(bar);
+  });
+  select(0, false);
+}
+
+export function renderStats(stats, user, initial) {
+  $("profile-cat").replaceChildren(avatar(user.avatar));
+  $("profile-name").textContent = user.name;
+  $("streak-cat").replaceChildren(avatar({...user.avatar,head:"trophy"},"p1","head"));
+  $("streak-summary").textContent = t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승", {
+    current:stats.quickStreak || 0, best:stats.bestQuickStreak || 0
+  });
+  $("streak-target").textContent = t(hasTrophy(stats) ? "금빛 #1 트로피 획득" : "10연승하면 금빛 #1 트로피를 받아요.");
+  $("streak-outfit").hidden = $("account-tab").hidden;
+  overview(stats);
+  history(stats.recent || []);
+
+  const groups = [...document.querySelectorAll("#profile [data-group]")];
+  function compare(selection) {
+    for (const button of groups) button.setAttribute("aria-pressed", String(button === selection));
+    comparison(stats, selection);
+  }
+  for (const button of groups) button.onclick = () => compare(button);
+  compare(groups[0]);
+
+  const panels = [...document.querySelectorAll(".profile-menu button")];
+  function showPanel(panel) {
+    for (const button of panels) {
+      const id = button.getAttribute("aria-controls");
+      $(id).hidden = id !== panel;
+      button.setAttribute("aria-pressed", String(id === panel));
+    }
+    $("empty-history").hidden = panel === "profile-actions" || !!stats.recent?.length;
+    $("profile").scrollTop = 0;
+  }
+  for (const button of panels) button.onclick = () => showPanel(button.getAttribute("aria-controls"));
+  showPanel(initial);
+  $("history").scrollTop = 0;
+}

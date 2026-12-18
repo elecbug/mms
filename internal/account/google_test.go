@@ -346,6 +346,163 @@ func TestConcurrentGoogleBindingAndReset(t *testing.T) {
 			if _, err := second.Session(ctx, x.grant.Token); err != ErrSession {
 				t.Fatal("remote session still valid")
 			}
+			testCompetingFirstLink(t, ctx, first, second)
 		})
+	}
+}
+
+// Both tabs verify an unclaimed account before either commits the link.
+// Only one existing identity may acquire the Google subject and email.
+func testCompetingFirstLink(t *testing.T, ctx context.Context, first, second *Service) {
+	t.Helper()
+	const password = "old-user-password"
+	names := []string{"FirstCat", "SecondCat"}
+	var attempts []func() error
+	for i, s := range []*Service{first, second} {
+		c := credential{Identity: Identity{ID: randomID(), Name: names[i]}}
+		if err := s.setPassword(ctx, &c, password); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.db.Run(ctx, func(tx storage.Tx) error {
+			if err := tx.Put(nameKey(c.Name), c, time.Time{}); err != nil {
+				return err
+			}
+			return tx.Put("mms_stats/"+c.ID, Stats{}, time.Time{})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		secret, nonce, err := s.BeginGoogle(ctx, "login", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		check, err := s.VerifyGoogle(ctx, Input{Intent: "login", OfferLink: true, Credential: "contested|" + nonce}, "", secret)
+		if err != nil || !check.Unlinked {
+			t.Fatal("expected a first-link offer", err)
+		}
+		attempts = append(attempts, func() error {
+			_, err := s.Authenticate(ctx, "link-login", Input{Name: c.Name, Password: password, Proof: check.Proof}, "", secret)
+			return err
+		})
+	}
+	results := make(chan error, 2)
+	for _, attempt := range attempts {
+		go func() { results <- attempt() }()
+	}
+	x, y := <-results, <-results
+	if x != nil {
+		x, y = y, x
+	}
+	if x != nil || y != ErrGoogleTaken {
+		t.Fatalf("first links returned %v, %v", x, y)
+	}
+	owned := 0
+	for _, name := range names {
+		account, err := first.Authenticate(ctx, "login", Input{Name: name, Password: password}, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if account.Session.Google {
+			owned++
+		}
+	}
+	if owned != 1 {
+		t.Fatalf("got %d owners for a single Google identity", owned)
+	}
+}
+
+func TestLinkOnSignIn(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	s := googleService(db)
+	s.options.SignupMode = "closed"
+	const password = "legacy-password"
+	legacy := credential{Identity: Identity{ID: randomID(), Name: "Unlinked", Avatar: Avatar{Hat: "mint"}}, Language: "en"}
+	if err := s.setPassword(ctx, &legacy, password); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		if err := tx.Put(nameKey(legacy.Name), legacy, time.Time{}); err != nil {
+			return err
+		}
+		return tx.Put("mms_stats/"+legacy.ID, Stats{Wins: 5, BestScore: 97.5}, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	old, err := s.Authenticate(ctx, "login", Input{Name: legacy.Name, Password: password}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest, err := s.Authenticate(ctx, "guest", Input{}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	verify := func(sub, token string) (string, GoogleCheck) {
+		t.Helper()
+		secret, nonce, err := s.BeginGoogle(ctx, "login", token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check, err := s.VerifyGoogle(ctx, Input{Intent: "login", OfferLink: true, Credential: sub + "|" + nonce}, token, secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secret, check
+	}
+	secret, check := verify("pending", guest.Token)
+	if !check.Unlinked || check.Name != "" || check.Email != "pending@gmail.com" || check.Proof == "" {
+		t.Fatal("missing link offer")
+	}
+	if _, err := s.Session(ctx, old.Token); err != nil {
+		t.Fatal("offer changed session", err)
+	}
+	input := Input{Name: legacy.Name, Password: password, Proof: check.Proof}
+	if _, err := s.Authenticate(ctx, "google", input, guest.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("linked without consent", err)
+	}
+	if err := s.Manage(ctx, "reset", Input{Proof: check.Proof, NewPassword: "other-passwd"}, guest.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("reset using link offer", err)
+	}
+	if _, err := s.Authenticate(ctx, "link-login", input, "", secret); err != ErrGoogleExpired {
+		t.Fatal("wrong cookie session", err)
+	}
+	input.Password = "incorrect"
+	if _, err := s.Authenticate(ctx, "link-login", input, guest.Token, secret); err != ErrLogin {
+		t.Fatal("wrong password", err)
+	}
+	if _, _, err := receipt(ctx, s, "recover", "pending", ""); err != ErrGoogleUnknown {
+		t.Fatal("bound before consent", err)
+	}
+	input.Password = password
+	linked, err := s.Authenticate(ctx, "link-login", input, guest.Token, secret)
+	if err != nil || !linked.Session.Google || linked.Session.ID != legacy.ID || linked.Session.Language != "en" || linked.Session.Avatar != legacy.Avatar {
+		t.Fatal("link failed or replaced existing identity", err)
+	}
+	stats, err := s.Stats(ctx, linked.Session)
+	if err != nil || stats.Wins != 5 || stats.BestScore != 97.5 {
+		t.Fatal("lost stats", err)
+	}
+	for _, token := range []string{old.Token, guest.Token} {
+		if _, err := s.Session(ctx, token); err != ErrSession {
+			t.Fatal("old session not revoked", err)
+		}
+	}
+	if _, err := s.Authenticate(ctx, "link-login", input, guest.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("replayed offer", err)
+	}
+	secret, check = verify("different", "")
+	input.Proof = check.Proof
+	if _, err := s.Authenticate(ctx, "link-login", input, "", secret); err != ErrGoogleLinked {
+		t.Fatal("unexpected replacement", err)
+	}
+	secret, check = verify("pending", "")
+	if check.Unlinked || check.Name != legacy.Name {
+		t.Fatal("known subject not found")
+	}
+	if _, err := s.Authenticate(ctx, "link-login", Input{Name: legacy.Name, Password: password, Proof: check.Proof}, "", secret); err != ErrGoogleExpired {
+		t.Fatal("login used as link", err)
+	}
+	actual, err := s.Authenticate(ctx, "google", Input{Proof: check.Proof}, "", secret)
+	if err != nil || actual.Session.ID != legacy.ID {
+		t.Fatal("linked sign-in failed", err)
 	}
 }

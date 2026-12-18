@@ -1,130 +1,539 @@
-import {$, el, setting, show, toast} from "./ui.js";
-import {t} from "./i18n.js";
+import {colors, normalize} from "./cat-catalog.js";
 
-const hats = {
-  "": ["자동 (자리 색)", "", ""], blue: ["파랑", "#7db9ff", "#3b76d4"],
-  gold: ["노랑", "#ffca5e", "#d8892f"], mint: ["민트", "#62e6be", "#22927f"],
-  violet: ["보라", "#cc9bff", "#8251cd"], rose: ["분홍", "#ff9ac7", "#d05694"],
-  coral: ["빨강", "#ff775f", "#c13d50"]
+// Draw on an integer grid so the same artwork works as a small game piece,
+// a wardrobe preview and a transparent sticker. Each coat has a base color,
+// shadow, markings, muzzle and eye color.
+const coats = {
+  "":      ["#fffbee","#cac9e3","#a1a3c6","#ffffff","#241c3d"],
+  tabby:   ["#b7bdce","#7885a1","#444764","#fff7ea","#211b38"],
+  ginger:  ["#ffbd64","#df7841","#b85936","#fff2cd","#301e35"],
+  siamese: ["#efdcbe","#b99a92","#684c51","#97716b","#91e8ff"],
+  calico:  ["#fff6df","#d3b7a8","#514456","#ffffff","#251e33"],
+  tortie:  ["#514153","#352b41","#ed944a","#94594c","#ffed9f"],
+  black:   ["#3a3756","#24213f","#6d6887","#565270","#dfff8e"],
+  tuxedo:  ["#403e59","#2d2a48","#746883","#fffdf1","#a3f5d9"],
+  cream:   ["#ffecbf","#deaf89","#e3b071","#fff9dc","#573345"],
+  silver:  ["#dddfee","#989bb8","#7e85a1","#fffbff","#383056"],
+  lilac:   ["#d6baff","#9c7aca","#8264ba","#ffecff","#413161"],
+  peach:   ["#ffc4bd","#e18997","#eb8492","#fff2dc","#58293c"]
 };
-const seatColors = {p1:"blue", p2:"gold", p3:"mint", p4:"violet"};
-const glasses = {"":"없음", round:"동그리", square:"네모", shades:"선글라스"};
-const frames = {
-  round:"M4 11h2v-1h1V9h4v1h1v4h-1v1H7v-1H6v-2H4z M7 11h1v-1h2v1h1v2h-1v1H8v-1H7z M12 11h2v1h-2z M14 10h1V9h4v1h1v1h2v1h-2v2h-1v1h-4v-1h-1z M15 11h1v-1h2v1h1v2h-1v1h-2v-1h-1z",
-  square:"M4 11h1v-1h7v1h2v-1h7v1h1v1h-1v2h-7v-2h-2v2H5v-2H4z M6 11h5v2H6z M15 11h5v2h-5z",
-  shades:"M4 10h18v1h-1v2h-1v1h-5v-1h-1v-2h-2v2h-1v1H6v-1H5v-2H4z"
-};
-const ns = "http://www.w3.org/2000/svg";
-function part(tag, attributes) {
-  const node = document.createElementNS(ns, tag);
-  for (const [key,value] of Object.entries(attributes)) node.setAttribute(key, value);
-  return node;
+const seats = {p1:"blue", p2:"gold", p3:"mint", p4:"violet"};
+const ink = "#15132f", white = "#fffdf4", cheek = "#ff8d9f", gold = "#ffce50";
+const WIDTH = 40, HEIGHT = 36;
+const cache = new Map();
+
+function draw(a, seat) {
+  const sprite = document.createElement("canvas");
+  sprite.width = WIDTH;
+  sprite.height = HEIGHT;
+  const ctx = sprite.getContext("2d");
+  const [fur, shade, stripe, muzzle, eye] = coats[a.fur];
+  const [,hat, dark, light] = colors[a.hat || seats[seat] || "blue"];
+  const [,accent, trim, spark] = colors[a.accent || a.hat || seats[seat] || "blue"];
+  const [,rim, rimDark, glint] = colors[a.frame || (a.glasses === "round" ? "coral" : "ink")];
+  const frame = !a.frame && a.glasses === "round" ? "#793253" : rim;
+  function box(x, y, width, height, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x,y,width,height);
+  }
+  function dot(x,y,color) { box(x,y,1,1,color); }
+  // All left-side drawings can be reflected around the center of the cat.
+  function mirror(fn) {
+    ctx.save();
+    ctx.translate(WIDTH, 0);
+    ctx.scale(-1, 1);
+    fn();
+    ctx.restore();
+  }
+  function pair(fn) { fn(); mirror(fn); }
+  function stamp(x, y, rows, palette) {
+    for (const [j, row] of rows.entries()) {
+      for (let i=0; i<row.length; i++) {
+        const color = palette[row[i]];
+        if (color) dot(x+i, y+j, color);
+      }
+    }
+  }
+  // Chamfered, one-pixel outlines keep the separate layers legible.
+  function tile(x,y,w,h,fill,edge = ink) {
+    box(x+1,y,w-2,h,edge);
+    box(x,y+1,w,h-2,edge);
+    box(x+1,y+1,w-2,h-2,fill);
+  }
+
+  function body() {
+    // Curled tail, hind paws, body and bib.
+    box(25,29,8,4,ink);
+    tile(30,24,5,8,fur);
+    box(25,30,7,2,shade);
+    box(31,27,3,2,stripe);
+    box(13,22,14,11,ink);
+    box(14,23,12,9,fur);
+    box(15,24,10,8,shade);
+    box(17,24,6,8,fur);
+    box(18,25,4,6,muzzle);
+    pair(() => {
+      tile(12,30,7,5,fur);
+      box(13,33,5,1,shade);
+      dot(14,32,shade);
+      dot(16,32,shade);
+      box(11,23,4,7,ink);
+      box(12,24,3,5,shade);
+    });
+    if (a.fur === "calico" || a.fur === "tortie") {
+      box(14,25,3,4,stripe);
+      box(23,27,3,4,"#ed944a");
+    }
+    if (a.fur === "siamese") pair(() => box(13,31,5,3,stripe));
+  }
+
+  function face() {
+    // Ears and stepped silhouette.
+    pair(() => {
+      stamp(9,6,[".##...",".#F#..","#FFF#.","#FPPF#","#FPPPF","#FPPFF","#FFFFF"],
+        {"#":ink, F:a.fur === "siamese" ? stripe : fur, P:cheek});
+    });
+    box(15,9,10,2,ink);
+    box(14,10,12,5,fur);
+    box(9,13,22,9,ink);
+    box(8,16,24,5,ink);
+    box(10,21,20,2,ink);
+    box(12,22,16,2,ink);
+    box(14,23,12,2,ink);
+    box(10,12,20,9,fur);
+    box(9,16,22,5,fur);
+    box(11,21,18,1,fur);
+    box(13,22,14,1,fur);
+    box(14,23,12,1,shade);
+    box(16,23,8,1,fur);
+    if (a.fur === "tabby" || a.fur === "ginger") {
+      box(19,10,2,6,stripe);
+      pair(() => {
+        box(15,11,2,4,stripe);
+        box(10,15,3,2,stripe);
+        box(9,18,3,1,stripe);
+        box(11,21,2,1,stripe);
+      });
+    } else if (a.fur === "calico") {
+      box(10,12,7,5,"#fa9c46");
+      box(13,10,4,4,"#fa9c46");
+      box(17,11,2,4,"#fa9c46");
+      box(10,17,3,3,"#fa9c46");
+      box(24,11,5,5,stripe);
+      box(21,11,5,4,stripe);
+      box(27,15,3,4,stripe);
+      box(24,21,4,1,"#fa9c46");
+    } else if (a.fur === "tortie") {
+      box(11,12,5,4,stripe);
+      box(14,10,3,4,stripe);
+      box(17,14,3,4,stripe);
+      box(10,17,3,3,"#a45740");
+      box(22,12,5,3,"#ad5e40");
+      box(27,14,3,5,stripe);
+      box(24,20,5,2,stripe);
+      box(13,21,3,2,stripe);
+      box(20,16,2,6,"#c66d43");
+    } else if (a.fur === "siamese") {
+      box(16,14,8,8,stripe);
+      box(12,16,16,5,stripe);
+      box(14,21,12,2,stripe);
+      box(13,15,14,2,"#87635b");
+    } else if (a.fur === "tuxedo") {
+      box(19,15,2,5,muzzle);
+      box(18,18,4,4,muzzle);
+      box(16,20,8,3,muzzle);
+      box(14,21,12,2,muzzle);
+      box(16,23,8,1,muzzle);
+    } else if (a.fur !== "") {
+      pair(() => box(10,17,2,1,shade));
+    }
+    if (a.fur) {
+      box(17,20,6,3,muzzle);
+      box(16,21,8,1,muzzle);
+    }
+  }
+
+  function headwear() {
+    switch (a.head) {
+      case "bare": return;
+      case "trophy": {
+        // The #1 is lettering drawn in pixels, independent of device fonts.
+        const bronze="#bc6324", shine="#fff4a0";
+        pair(() => {
+          stamp(6,1,[".DDDDDDD","DYYYYYYY","DYWDDDDD","DYYD....",".DYD....",".DYBDDDD","..DBBYYY","...DDDDD"],
+            {D:ink,Y:gold,W:shine,B:bronze});
+        });
+        box(12,0,16,8,ink);
+        box(13,1,14,6,gold);
+        box(14,2,1,5,shine);
+        box(25,2,2,5,"#ffae31");
+        box(11,0,18,2,ink);
+        box(12,1,16,1,shine);
+        box(13,7,14,2,ink);
+        box(14,7,12,1,gold);
+        box(15,8,10,2,ink);
+        box(16,8,8,1,bronze);
+        box(18,9,4,3,ink);
+        box(19,9,2,2,gold);
+        tile(14,10,12,4,"#9b532f");
+        box(17,11,6,2,gold);
+        stamp(15,2,[".X.X...X.","XXXXX.XX.",".X.X...X.","XXXXX..X.",".X.X..XXX"], {X:"#744019"});
+        return;
+      }
+      case "crown":
+        stamp(11,3,[
+          "........##........","..#....#HH#....#..",".#H#..#HLLH#..#H#.",
+          ".#LH##HHHHHH##HL#.","..#HHHHH##HHHHH#..","..#HHHH#RR#HHHH#..",
+          "..#HLHH#RR#HHLH#..","..#HHHHH##HHHHH#..","..#DDDDDDDDDDDD#..",
+          "..#LLLLLLLLLLLL#..","..##############.."
+        ],{"#":ink,H:hat,D:dark,L:light,R:"#ff517e"});
+        return;
+      case "sprout":
+        stamp(13,2,["..###.........",".#LLH#...####.","#HHHHH#.#LLLH#",".#DHHH##HHHH#.","..####HD####..",".....#H#......",".....#D#......",".....#D#......"],
+          {"#":ink,L:light,H:hat,D:dark});
+        return;
+      case "ribbon":
+        stamp(19,5,[".###......###.","#LLH#....#LLH#","#LHHH####HHHL#","#HHHD#LH#DHHH#","#HHHD#HH#DHHH#","#DHHH####HHHD#",".#DD#....#DD#.","..##......##.."],
+          {"#":ink,H:hat,D:dark,L:light});
+        return;
+      case "wizard":
+        stamp(11,1,[
+          "..........######..",".........#HHHHHH#.","........#HHHHDDDD#",".......#LLHHHD###.",
+          "......#LHHHHHD#...",".....#LHHHHHHHD#..","....#LHHHWHHHHD#..","...#LHHHWWWCHHHD#.",
+          "...#HHHHHWHHHHHD#.","..#DDDDDDDDDDDDD#.","..#CCCCCCCCCCCCC#."
+        ],{"#":ink,H:hat,D:dark,L:light,W:white,C:gold});
+        tile(6,11,28,4,hat);
+        box(7,13,26,1,dark);
+        return;
+      case "chef":
+        tile(10,4,20,7,hat);
+        tile(14,2,12,8,hat);
+        box(12,6,16,4,hat);
+        box(16,3,6,1,light);
+        pair(() => {
+          box(12,5,3,1,light);
+          box(14,8,1,3,dark);
+          box(17,7,1,4,dark);
+        });
+        tile(12,10,16,5,hat);
+        box(13,13,14,1,dark);
+        return;
+      case "frog":
+        tile(9,7,22,8,hat);
+        box(10,13,20,1,dark);
+        pair(() => {
+          tile(10,4,7,8,hat);
+          box(11,7,5,5,hat);
+          box(12,6,3,4,white);
+          box(13,7,2,2,ink);
+          box(11,11,3,1,cheek);
+          box(17,11,2,1,ink);
+        });
+        box(19,12,2,1,ink);
+        return;
+      case "beanie":
+        tile(11,7,18,7,hat);
+        tile(14,5,12,6,hat);
+        box(12,8,16,4,hat);
+        tile(17,1,6,6,light);
+        box(18,5,4,1,dark);
+        for (let x=13; x<=27; x+=3) box(x,8,1,4,dark);
+        tile(8,11,24,5,hat);
+        box(9,14,22,1,dark);
+        box(24,12,4,2,light);
+        return;
+      case "cap":
+        tile(10,7,20,7,hat);
+        tile(13,5,14,6,hat);
+        box(11,8,18,4,hat);
+        box(18,4,4,2,ink);
+        box(19,4,2,1,light);
+        box(12,8,2,4,light);
+        box(25,6,1,6,dark);
+        stamp(18,7,[".W.","WWW",".W."],{W:white});
+        tile(8,11,21,4,dark);
+        box(9,12,18,1,light);
+        return;
+      default:
+        // Mining helmet with a lamp and two cat-ear bumps.
+        tile(9,8,22,7,hat);
+        box(10,7,20,3,ink);
+        box(11,7,18,4,hat);
+        box(11,6,18,1,ink);
+        pair(() => {
+          box(13,5,4,2,ink);
+          box(14,6,2,1,hat);
+          box(11,11,4,1,dark);
+        });
+        tile(7,12,26,4,hat);
+        box(8,14,24,1,dark);
+        box(12,8,4,1,light);
+        box(11,9,2,1,light);
+        tile(16,9,8,7,light);
+        box(18,10,4,5,white);
+        box(19,11,2,3,hat);
+    }
+  }
+
+  function expression() {
+    function openEye() {
+      box(14,17,2,3,eye);
+      dot(14,17,white);
+    }
+    switch (a.mood) {
+      case "smile":
+        pair(() => { box(13,18,4,1,eye); box(14,17,2,1,eye); dot(13,19,eye); dot(16,19,eye); });
+        break;
+      case "wink":
+        openEye();
+        box(23,18,4,1,eye); dot(25,17,eye); dot(25,19,eye);
+        break;
+      case "doze":
+        pair(() => { box(13,19,4,1,eye); dot(12,18,eye); dot(17,18,eye); });
+        break;
+      case "star":
+        pair(() => stamp(12,16,["..D..",".DWD.","DWGWD",".DWD.","..D.."],{D:ink,G:gold,W:white}));
+        break;
+      case "heart":
+        pair(() => stamp(12,16,[".R.R.","RWRRR","RRRRR",".RRR.","..R.."],{R:"#ee3772",W:white}));
+        break;
+      case "shock":
+        pair(() => { tile(12,16,5,5,white); box(14,17,1,2,ink); });
+        break;
+      case "grin":
+        pair(() => { box(14,17,2,3,eye); box(12,16,2,1,eye); dot(16,18,eye); });
+        break;
+      default: pair(openEye);
+    }
+    if (a.mood === "shock" || a.mood === "smile" || a.mood === "grin") {
+      box(18,20,4,2,ink);
+      box(19,22,2,1,ink);
+      box(19,21,2,1,cheek);
+      if (a.mood === "grin") box(18,20,4,1,white);
+    } else {
+      box(19,20,2,1,ink);
+      dot(18,21,ink); dot(21,21,ink);
+      if (a.mood === "wink" || a.mood === "heart") { dot(17,20,ink); dot(22,20,ink); }
+    }
+    pair(() => box(10,20,3,1,cheek));
+    switch (a.mark) {
+      case "heart": pair(() => stamp(10,19,["R.R","RRR",".R."],{R:"#f0527b"})); break;
+      case "freckle": pair(() => { dot(10,19,"#713a36"); dot(11,20,"#713a36"); dot(13,20,"#713a36"); }); break;
+      case "bandage": tile(10,19,7,4,"#ffcc96","#804044"); box(13,20,1,2,white); break;
+      case "whiskers": pair(() => { box(6,19,5,1,ink); box(6,21,4,1,ink); }); break;
+      case "bolt": stamp(10,18,[".GG","GG.",".GG",".G."],{G:gold}); break;
+      case "star": pair(() => stamp(10,19,[".G.","GWG",".G."],{G:gold,W:white})); break;
+      case "dots": pair(() => { dot(10,19,"#7ab9ff"); box(11,20,2,1,"#79ceff"); dot(13,21,white); }); break;
+    }
+  }
+
+  function glasses() {
+    if (!a.glasses) return;
+    if (a.glasses === "patch") {
+      for (let i=0; i<5; i++) box(10+i*3,16+i,4,1,ink);
+      tile(11,15,7,6,frame);
+      box(13,17,3,1,glint);
+      return;
+    }
+    if (a.glasses === "mono") {
+      for (let i=0; i<5; i++) dot(11,19+i,frame);
+      dot(12,23,glint);
+    } else {
+      box(9,17,3,1,rimDark);
+      box(18,17,4,1,frame);
+      box(28,17,3,1,rimDark);
+    }
+    if (a.glasses === "visor") {
+      tile(10,15,20,6,rimDark);
+      box(11,16,18,2,frame);
+      box(11,19,18,1,"#55faff");
+      box(13,16,4,1,glint);
+      box(13,17,2,1,glint);
+      return;
+    }
+    function lens() {
+      if (a.glasses === "heart") {
+        stamp(11,15,[".FF..FF.","FLFFFFLF","FFFFFFFF",".FFFFFF.","..FFFF..","...FF..."],{F:frame,L:glint});
+      } else if (a.glasses === "shades") {
+        box(11,16,8,4,frame);
+        box(12,20,6,1,rimDark);
+        box(12,17,4,1,glint);
+        box(12,18,2,1,glint);
+      } else {
+        const cut = a.glasses === "square" ? 0 : 1;
+        box(11+cut,15,8-2*cut,1,frame);
+        box(11+cut,20,8-2*cut,1,frame);
+        box(11,15+cut,1,6-2*cut,frame);
+        box(18,15+cut,1,6-2*cut,frame);
+        if (cut) { dot(12,16,frame); dot(17,16,frame); dot(12,19,frame); dot(17,19,frame); }
+        box(13,16,2,1,glint);
+      }
+    }
+    lens();
+    if (a.glasses !== "mono") mirror(lens);
+  }
+
+  function neckwear() {
+    if (!a.neck) return;
+    tile(12,23,16,4,accent);
+    box(13,25,14,1,trim);
+    switch (a.neck) {
+      case "scarf":
+        tile(13,24,5,7,trim); box(14,25,3,4,accent);
+        box(13,24,14,1,accent); box(14,28,3,1,spark);
+        break;
+      case "bow":
+        pair(() => {
+          tile(13,23,6,6,accent); box(17,25,2,2,trim); dot(14,24,spark);
+        });
+        tile(18,24,4,4,accent); break;
+      case "bandana":
+        for (let i=0;i<5;i++) {box(13+i,25+i,14-i*2,2,ink);box(14+i,25+i,12-i*2,1,accent);}
+        box(19,26,2,2,spark);
+        break;
+      case "gem":
+        stamp(16,24,["...DD...","..DSSD..",".DSAASD.","DSTAATSD",".DTATTD.","..DTTD..","...DD..."],{D:ink,S:spark,A:accent,T:trim}); break;
+      case "sailor":
+        pair(() => { box(15,25,3,1,white); box(17,26,2,1,accent); box(18,27,2,2,trim); });
+        box(19,26,2,4,cheek); break;
+      case "camera":
+        tile(15,25,10,6,accent); tile(18,26,4,4,trim); dot(19,27,spark); dot(16,26,white);
+        break;
+      case "bell":
+        tile(17,25,6,6,gold); box(18,28,4,1,"#9b592e"); dot(19,26,white); dot(20,29,ink);
+    }
+  }
+
+  function prop(which) {
+    const maple = "#bf713c";
+    if (!which) return;
+    if (["pick","flag","wand","sword","shovel","flower"].includes(which)) {
+      box(5,18,3,13,ink);
+      box(6,18,1,12,maple);
+    }
+    const palette = {D:ink,A:accent,T:trim,W:white,S:spark,G:gold,P:cheek,B:"#84d2ff",L:"#78d47b",R:"#ff516d",O:"#ed9043"};
+    switch (which) {
+      case "pick":
+        stamp(1,14,["....DDD....","..DDWBBDD..",".DWWWBABBD.","DWBBTDTTTBD","DBDDD.DDDTD","DD.......DD"],palette);
+        break;
+      case "flag":
+        stamp(0,12,[".....DDD","...DDRWD",".DDRRRRD","DRRRRRRD",".DRRRRRD","..DDDRRD",".....DDD"],palette);
+        break;
+      case "fish":
+        stamp(2,19,["...DD...","..DBWD..",".DBBWBD.","DBDWBBD.","DBBBBDD.","DBBWBDD.",".DBBBD..","..DBD...",".DBBBD..","DDDDDDD."],palette);
+        break;
+      case "milk":
+        stamp(2,18,["..DDDD..",".DWWWWD.","DSSSSSSD","DWWWWWWD","DWBWWBWD","DWBBBBWD","DWWBBWWD","DWWWWWWD","DBBBBBBD",".DDDDDD."],palette);
+        break;
+      case "wand":
+        stamp(1,12,["....D....","...DGD...","...DWD...","DDDWWGDDD","DGGWGGGGD",".DGWGGGD.","..DGGGD..","..DGDGD..",".DD...DD."],palette);
+        break;
+      case "balloon":
+        box(5,18,1,10,white);
+        stamp(1,10,["..DDDDD..",".DWWAAAD.","DWWAAAAAD","DWAAAAAAD","DAAAAAAAD","DAAAAAATD",".DAAAATD.","..DAATD..","...DDD...","....A...."],palette);
+        break;
+      case "flower":
+        stamp(1,15,["...DDD...","..DRRRD..",".DDRRRDD.","DRRGGGRRD","DRRGGGRRD",".DDRRRDD.","..DRRRD..","...DDD...","LLL..L.LL",".LLLLLLL."],palette);
+        break;
+      case "sword":
+        stamp(3,9,["...D...","..DWD..",".DWWBD.",".DWWBD.",".DWWBD.",".DWWBD.",".DWWBD.",".DWWBD.",".DWWBD.",".DWWBD.",".DWWBD.","DDDDDDD","DGGAGGD","DDDDDDD"],palette);
+        break;
+      case "shovel":
+        stamp(3,12,["...D...","..DWD..",".DWWBD.","DWWWBBD","DWWWBDD","DWWBBDD",".DBBBD.","..DDD.."],palette);
+        break;
+      case "lantern":
+        stamp(1,17,["...DDD...","..D...D..",".DDDDDDD.",".DAAAAAD.","DDDDDDDDD","DGGGWGGGD","DGWWWGGGD","DGGWWGGGD","DOOGGGOOD","DDDDDDDDD",".DTTTTTD.","..DDDDD.."],palette);
+        break;
+      case "gamepad":
+        stamp(0,21,["..DDDDDD..",".DAAAAAAD.","DADAAAASAD","DDDDAARADD","DADDAAAAAD","DTTDDDDTTD","DDD....DDD"],palette);
+    }
+  }
+
+  function paw(holding) {
+    const x = holding ? 5 : 9;
+    tile(x,25,7,5,a.fur === "siamese" ? stripe : fur);
+    box(x+1,28,5,1,shade);
+    dot(x+2,26,shade);
+    dot(x+4,26,shade);
+  }
+
+  function effects() {
+    const shapes = {
+      stars:["..G..","..G..","GGWGG","..G..","..G.."],
+      hearts:[".P.P.","PWPPP","PPPPP",".PPP.","..P.."],
+      bubbles:[".BBB.","BW..B","B...B","B..BB",".BBB."],
+      music:[".VVVV",".V..V",".V.VV","VV.VV","VV..."],
+      lightning:["..GG.",".GG..","GGGGG","..GG.",".GG.."],
+      snow:["W.B.W",".WBW.","BBWBB",".WBW.","W.B.W"],
+      leaves:["..LLL",".LLGL","LLGLL","LGLL.","LL..."]
+    };
+    if (!a.effect) return;
+    const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    stamp(2,4,shapes[a.effect],palette);
+    stamp(33,2,shapes[a.effect],palette);
+    pair(() => {
+      const color = a.effect === "hearts" ? cheek : spark;
+      box(6,1,1,3,color);
+      box(5,2,3,1,color);
+      box(3,31,1,3,color);
+      box(2,32,3,1,color);
+    });
+  }
+
+  effects();
+  body();
+  face();
+  headwear();
+  expression();
+  glasses();
+  neckwear();
+  prop(a.left);
+  mirror(() => prop(a.right));
+  paw(a.left);
+  mirror(() => paw(a.right));
+  return sprite;
 }
 
-// Reuse the original 26×17 pixel cat. The hat changes independently from
-// the seat color used on the scoreboard and claimed tiles.
-export function avatar(choice, seat = "p1") {
-  const hat = Object.hasOwn(hats,choice?.hat) ? choice.hat : "";
-  const eyewear = Object.hasOwn(glasses,choice?.glasses) ? choice.glasses : "";
-  const [,color,shadow] = hats[hat || seatColors[seat] || "blue"];
-  const cat = part("svg", {class:"avatar", viewBox:"0 0 26 17", "shape-rendering":"crispEdges", "aria-hidden":"true"});
-  cat.dataset.hat = hat;
-  cat.dataset.glasses = eyewear;
-  cat.style.setProperty("--hat", color);
-  cat.style.setProperty("--hat-shadow", shadow);
-  cat.append(part("use", {href:"/assets/blue.svg?v=2#cat"}));
-  if (eyewear) {
-    cat.append(part("path", {d:frames[eyewear], "fill-rule":"evenodd", fill:eyewear === "round" ? "#793253" : "#17142e"}));
-    const shine = eyewear === "shades" ? "M6 11h3v1H7v1H6z M15 11h3v1h-2v1h-1z" : "M7 11h1v1H7z M15 11h1v1h-1z";
-    cat.append(part("path", {d:shine, fill:eyewear === "shades" ? "#9acfff" : "#a5e8ff"}));
+
+// The scoreboard re-renders on incoming moves. Cache only a bounded number
+// of source rasters. Returned canvases remain independent DOM nodes.
+export function avatar(choice, seat = "p1", view = "full") {
+  const a = normalize(choice);
+  if (view !== "full") {
+    a.left = a.right = a.effect = "";
+    if (view !== "neck") a.neck = "";
   }
+  const key = [seat,...Object.values(a)].join("/");
+  if (!cache.has(key)) {
+    if (cache.size >= 96) cache.delete(cache.keys().next().value);
+    cache.set(key, draw(a,seat));
+  }
+  const sprite = cache.get(key);
+  const cat = document.createElement("canvas");
+  cat.className = "avatar";
+  cat.setAttribute("aria-hidden","true");
+  Object.assign(cat.dataset, a);
+  const [x,y,w,h] = view === "face" ? [7,5,26,21] : view === "head" ? [5,0,30,25] :
+    view === "neck" ? [7,16,26,19] : [0,0,WIDTH,HEIGHT];
+  cat.width = w;
+  cat.height = h;
+  cat.getContext("2d").drawImage(sprite, x,y,w,h, 0,0,w,h);
   return cat;
 }
 
-export function guestAvatar() {
-  try {
-    const choice = JSON.parse(setting("avatar"));
-    if (typeof choice?.hat === "string" && typeof choice.glasses === "string" &&
-        Object.hasOwn(hats,choice.hat) && Object.hasOwn(glasses,choice.glasses)) {
-      return {hat:choice.hat, glasses:choice.glasses};
-    }
-  } catch { /* Ignore malformed browser preferences. */ }
-  return {hat:"", glasses:""};
-}
-
-export function displayAvatar(choice) {
-  $("cat-badge").replaceChildren(avatar(choice));
-}
-
-function option(name, value, title, selected) {
-  const label = el("label");
-  label.title = t(title);
-  const radio = el("input");
-  radio.type = "radio";
-  radio.name = name;
-  radio.value = value;
-  radio.checked = selected === value;
-  radio.setAttribute("aria-label", t(title));
-  label.append(radio);
-  return label;
-}
-
-export function customize(current, member, save) {
-  const form = $("cat-form");
-  const initial = current || guestAvatar();
-  $("cat-save-info").textContent = t(member ? "계정에 저장하고 대기방과 경기에서 보여줘요." : "이 브라우저에 저장하고 대기방과 경기에서 보여줘요.");
-  $("cat-error").textContent = "";
-  const colorName = el("span");
-  const legend = el("legend",t("모자 색"));
-  legend.append(colorName);
-  $("hats").replaceChildren(legend);
-  $("glasses").replaceChildren(el("legend", t("안경")));
-  for (const [key,[name,color]] of Object.entries(hats)) {
-    const label = option("hat", key, name, initial.hat);
-    const swatch = el("span");
-    if (color) swatch.style.backgroundColor = color;
-    label.append(swatch);
-    $("hats").append(label);
-  }
-  for (const [key,name] of Object.entries(glasses)) {
-    const label = option("glasses", key, name, initial.glasses);
-    label.append(el("span",t(name)));
-    $("glasses").append(label);
-  }
-  const choice = () => Object.fromEntries(new FormData(form));
-  function preview() {
-    const selected = choice();
-    const name = t(hats[selected.hat][0]);
-    colorName.textContent = name;
-    $("cat-preview").replaceChildren(avatar(selected));
-    $("cat-preview").setAttribute("aria-label", t("모자 색 {color}, 안경 {glasses}", {color:name,glasses:t(glasses[selected.glasses])}));
-    for (const label of $("glasses").querySelectorAll("label")) {
-      label.querySelector("svg")?.remove();
-      label.insertBefore(avatar({hat:selected.hat, glasses:label.querySelector("input").value}),label.lastChild);
-    }
-  }
-  form.onchange = preview;
-  $("cat-reset").onclick = () => {
-    for (const radio of form.querySelectorAll('input[value=""]')) radio.checked = true;
-    preview();
-  };
-  function busy(value) {
-    for (const id of ["cat-save","cat-reset","hats","glasses"]) $(id).disabled = value;
-  }
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if ($("cat-save").disabled) return;
-    const selected = choice();
-    busy(true);
-    try {
-      await save(selected);
-      if (!member) setting("avatar",JSON.stringify(selected));
-      displayAvatar(selected);
-      $("customizer").close();
-      toast(t("고양이 모습을 저장했어요."));
-    } catch (err) { $("cat-error").textContent = err.message; }
-    finally { busy(false); }
-  };
-  preview();
-  show("customizer");
+export function downloadCat(choice, seat) {
+  const cat = avatar(choice, seat);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 960;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cat, 0,48,960,864);
+  canvas.toBlob(blob => {
+    if (!blob) return;
+    const link = document.createElement("a");
+    link.download = "mms-cat.png";
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  });
 }

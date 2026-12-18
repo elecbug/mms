@@ -93,6 +93,7 @@
   .hero::before { background: linear-gradient(0deg, #211e52 0, transparent 31%); height: clamp(176px,51.4vw,256px) }
   .hero-copy { padding: clamp(176px,51vw,255px) 14px 25px; width: 100% }
   .eyebrow { justify-content: center; font-size: 12px; gap: 6px }
+  #online { top: 10px; right: 10px; font-size: 11px; padding: 4px 9px; gap: 5px }
   .dot { width: 6px; height: 6px }
   .hero h1 { font-size: clamp(30px,8.2vw,40px); margin: 5px 0 6px; text-shadow: 0 3px #100e36 }
   .hero p { max-width: none; font-size: clamp(12px,3.25vw,15px) }
@@ -130,6 +131,15 @@
 @media (max-width: 530px) {
   #settings { padding: 21px 16px }
   #settings-sub { font-size: 13px }
+  #open-match { margin-top: 12px; padding-bottom: 12px }
+  #join-any-info { font-size: 12px }
+  #open-match:has(#join-any-error:not(:empty)), #switch-status:not(:empty), #join-any-error { gap: 8px }
+  #open-match:has(#join-any-error:not(:empty)), #switch-status:not(:empty) { padding: 10px }
+  #join-any-error .avatar, #switch-status .avatar { width: 40px }
+  #join-any-error strong, #switch-status strong { font-size: 14px }
+  #join-any-error small, #switch-status small { font-size: 12px }
+  #join-any-error:not(:empty) + button { padding: 8px 10px; font-size: 13px }
+  #settings #start { font-size: 16px; margin-top: 10px }
   .options { margin-top: 13px; gap: 6px }
   .options label { padding: 7px 2px; font-size: 14px }
   #rules label { padding-block: 9px }
@@ -197,10 +207,10 @@
   .pool b { font-size: 16px }
   .pool { gap: 2px; font-size: 11px }
   #multiplier { font-size: 11px; padding: 2px 3px }
-  #history li { gap: 6px; font-size: 12px }
-  #history small { font-size: 11px }
 }
 @media (max-width: 380px) {
+  #join-any-error .avatar { display: none }
+  #join-any-error:not(:empty) + button { padding-inline: 9px; gap: 4px }
   nav .plain { width: 30px }
   .frame { width: calc(100% - 22px) }
   .logo { font-size: 12px; gap: 4px }
@@ -260,19 +270,4 @@ html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
   .personal { gap: 0 18px }
   .personal button { gap: 6px }
   #cat-badge .avatar { width: 33px }
-}
-@media (max-width: 440px), (max-height: 680px) {
-  #cat-preview { margin-top: 13px; min-height: 121px }
-  #cat-preview .avatar { width: 143px }
-  #hats { gap: 4px }
-  #hats label { padding: 3px; border-radius: 9px }
-  #glasses label { font-size: 12px }
-  #glasses .avatar { width: 45px }
-  #cat-save-info { font-size: 12px; margin-top: 12px }
-}
-@media (max-width: 365px) {
-  #customizer { padding-inline: 16px }
-  #cat-form .actions { gap: 8px }
-  #cat-form button { font-size: 14px; gap: 6px }
-  #cat-form button i { font-size: 12px }
 }

@@ -1,0 +1,193 @@
+#customizer {
+  width: min(906px,calc(100% - 32px)); max-height: calc(100svh - 36px);
+  padding: 22px 26px 24px; color: #f4f3ff;
+}
+#customizer[open], #cat-form, .closet, .fitting { display: flex; flex-direction: column; min-height: 0 }
+.studio-title, #cat-tools, #cat-seats, .studio-footer, #cat-menu, .which-hand, .trophy-item { display: flex; align-items: center }
+.studio-title { gap: 6px; padding-right: 42px; margin-bottom: 17px }
+.studio-title h2 { margin-right: auto; padding-right: 0 }
+.studio-title button { width: 37px; height: 37px; border-radius: 9px; color: #e1e4ff; background: #2e325a }
+.studio-title button:disabled { opacity: .42 }
+.studio { display: grid; grid-template-columns: minmax(250px, 37%) minmax(0,1fr); gap: 22px; height: clamp(420px,68svh,526px); min-height: 300px }
+.fitting {
+  gap: 11px; background: #11132c; border: 1px solid #3d4273; padding: 9px 9px 12px;
+  border-radius: 18px; position: relative;
+}
+#cat-look { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.cat-scene { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; justify-content: center }
+#cat-stage {
+  width: 100%; min-height: 0; position: relative; overflow: hidden;
+  border-radius: 12px; background: #34316c url(/assets/cat-stage.svg) center / 100% 100% no-repeat;
+}
+#cat-preview {
+  position: absolute; bottom: 14%; display: block; height: min(78%,244px); aspect-ratio: 40/36; max-width: 96%;
+  filter: drop-shadow(0 5px 0 #15133447);
+}
+#cat-preview .avatar { width: 100%; height: 100%; object-fit: contain; object-position: center bottom }
+#cat-speech { position: absolute; pointer-events: none; top: 6%; padding: 5px 13px; background: white; border-radius: 9px; font: 700 14px/1.6 var(--pixel); color: #222346 }
+#cat-speech::after { content: ""; position: absolute; left: 45%; bottom: -6px; border: 6px solid transparent; border-top-color: white; border-bottom: 0 }
+@media (prefers-reduced-motion:no-preference) {
+  .cat-scene:has(#cat-speech:not([hidden])) #cat-preview { animation: hop .44s steps(7) }
+}
+@keyframes hop { 40% { transform: translateY(-8%) rotate(3deg) } 70% { transform: translateY(1%) } }
+#cat-seats, #cat-tools { justify-content: center; gap: 6px }
+#cat-seats { font-size: 12px; color: #bfc5ea }
+#cat-seats span { margin-right: auto; padding-left: 5px }
+#cat-seats button {
+  border-radius: 8px; width: 35px; height: 33px; font-family: var(--pixel); font-size: 13px;
+  color: var(--seat); background: #222445; box-shadow: inset 0 0 0 1px transparent;
+}
+[data-seat=p1] { --seat: #8bc3ff }
+[data-seat=p2] { --seat: var(--gold) }
+[data-seat=p3] { --seat: var(--mint) }
+[data-seat=p4] { --seat: #d8adff }
+#cat-seats button[aria-pressed=true] { background: #323660; box-shadow: inset 0 0 0 2px var(--seat) }
+#cat-tools button, .which-hand button {
+  flex: 1; gap: 6px; font-size: 13px; min-height: 41px; border-radius: 9px;
+  border: 1px solid #464b79; color: #dfe4ff; background: #282c51;
+}
+#cat-tools button:first-child { background: #173c49; border-color: #316367; color: var(--mint) }
+#cat-tools button:hover, #cat-seats button:hover, .which-hand button:hover { border-color: var(--gold); color: var(--gold) }
+.closet { min-width: 0 }
+#cat-menu {
+  padding: 4px; gap: 3px; border-radius: 12px; background: #10122a;
+}
+#cat-menu button { flex: 1; border-radius: 9px; font-size: 14px; min-height: 38px; color: #c7cbed }
+#cat-menu button:hover { background: #26294e }
+#cat-menu button[aria-pressed=true], .which-hand button[aria-pressed=true] {
+  color: var(--gold); background: #353966; box-shadow: inset 0 0 0 1px #515589;
+}
+#cat-options {
+  flex: 1; overflow: auto; margin: 0 -6px; padding: 0 6px 6px; min-height: 0; scrollbar-width: thin;
+  overscroll-behavior: contain; scrollbar-color: #626791 transparent;
+}
+#cat-options:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+#cat-options .options { grid-template-columns: repeat(var(--columns), minmax(0,1fr)); gap: 7px; margin-top: 11px }
+#cat-options legend { width: 100%; font-size: 14px; font-weight: 700; color: white; margin-bottom: 6px }
+#cat-options legend span { color: var(--mint); font-weight: 600; font-size: 12px; margin-left: 9px }
+#cat-options label, .look-card {
+  position: relative; margin: 0; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+  align-items: center; border-radius: 10px; padding: 4px 2px; gap: 2px; line-height: 1.35;
+  color: #dfe3ff; background: #12152f; border: 2px solid #353a63; font-size: 12px; font-weight: 600;
+}
+#cat-options label:hover, .look-card:hover { border-color: #767db3 }
+#cat-options label:has(:checked), .look-card[aria-pressed=true] {
+  border-color: var(--gold); background: #363052; color: var(--gold);
+}
+#cat-options input { z-index: 1 }
+#cat-options .parts label > span:first-of-type, .outfits .look-card span:first-child { display: grid; place-items: center }
+.parts .avatar { width: auto; height: 40px; object-fit: contain }
+#fur .avatar, #mark .avatar { height: 35px }
+#head .avatar { height: 54px }
+#neck .avatar { height: 36px }
+#effect .avatar { height: 42px }
+#left .avatar, #right .avatar { height: 61px }
+#cat-options .swatches label { padding: 4px; height: clamp(29px,5svh,43px) }
+.swatches label span { width: 100%; height: 100%; border-radius: 5px; box-shadow: inset 0 3px #fff4,inset 0 -4px #100a2b40 }
+.swatches .auto { background: conic-gradient(#7db9ff 25%,#ffca5e 25% 50%,#cc9bff 50% 75%,#62e6be 75%) }
+.outfits .look-card { padding: 6px 2px; background: linear-gradient(#262856,#171930) }
+.outfits .look-card:nth-of-type(4n+2) { background: linear-gradient(#322557,#171930) }
+.outfits .look-card:nth-of-type(4n+3) { background: linear-gradient(#462746,#171930) }
+.outfits .look-card:nth-of-type(4n) { background: linear-gradient(#163843,#171930) }
+.outfits .avatar { width: auto; height: clamp(63px,9.4svh,84px); object-fit: contain }
+.slot { position: relative }
+.slot .look-card { width: 100%; display: grid; place-items: center; height: 88px }
+.slot .look-card .avatar { width: 60px }
+.slot .empty { border-style: dashed; color: #bbc2e6; gap: 5px }
+.slot .empty i { font-size: 19px; color: var(--mint) }
+.slot .slot-delete { background: #383d68; position: absolute; width: 26px; height: 26px; top: 1px; right: 1px; border-radius: 8px; font-size: 11px }
+.slot-delete:hover { background: #833852 }
+.which-hand { gap: 5px; margin-top: 15px }
+.which-hand button { min-height: 36px }
+.which-hand .swap { font-size: 12px; flex: 1.25 }
+.trophy-item {
+  margin-top: 18px; width: 100%; gap: 14px; text-align: left; color: var(--gold); justify-content: start;
+  padding: 11px 15px; background: linear-gradient(100deg,#443059,#2c2648); border: 2px solid #815c65; border-radius: 12px;
+}
+.trophy-item:disabled { opacity: 1 }
+.trophy-item[aria-pressed=true], .trophy-item:not(:disabled):hover { border-color: var(--gold) }
+.trophy-item i { margin-left: auto }
+.trophy-item .avatar { width: 72px }
+.trophy-item b { display: block; font-size: 15px; margin-bottom: 4px }
+.trophy-item small { display: block; color: #e5d9f2; font-weight: 500; font-size: 13px }
+.studio-footer { margin-top: 17px; gap: 16px }
+.studio-footer small { flex: 1; font-size: 13px; color: #c3c7e2 }
+#cat-save { width: 156px; margin: 0; min-height: 44px; padding: 5px 10px; white-space: nowrap; font-size: 16px }
+
+@media (max-width: 810px) {
+  #customizer { padding: 18px }
+  .studio { gap: 13px }
+  .fitting { padding: 7px }
+  #cat-seats { gap: 4px }
+  #cat-seats span { padding: 0; font-size: 11px }
+  #cat-seats button { width: 31px }
+  #cat-tools button, #cat-menu button { font-size: 12px }
+  #cat-options .options { gap: 5px }
+}
+@media (max-width: 700px) {
+  #customizer { width: min(490px,calc(100% - 18px)); max-height: calc(100svh - 16px); padding: 14px; border-radius: 17px }
+  .studio-title { margin-bottom: 10px }
+  .studio-title h2 { font-size: 20px }
+  .studio-title button { width: 32px; height: 32px; font-size: 14px }
+  #cat-form { flex: 1 }
+  .studio { display: flex; flex-direction: column; height: min(705px,calc(100svh - 144px)); gap: 11px; min-height: 230px }
+  .fitting {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(100px,32%); grid-template-rows: minmax(0,1fr) 30px;
+    flex: none; height: clamp(161px,24svh,211px); gap: 7px; border-radius: 12px; padding: 6px;
+  }
+  .cat-scene { grid-row: 1/3; height: 100% }
+  #cat-preview { height: 78% }
+  #cat-speech { font-size: 11px }
+  #cat-tools { grid-row: 1; grid-column: 2; flex-direction: column; gap: 4px; min-height: 0; height: 100% }
+  #cat-tools button { width: 100%; min-height: 30px }
+  #cat-seats { grid-column: 2; gap: 2px }
+  #cat-seats span { display: none }
+  #cat-seats button { flex: 1; width: auto; height: 29px; font-size: 11px; border-radius: 6px }
+  .closet { flex: 1 }
+  #cat-menu { padding: 3px; gap: 2px }
+  #cat-menu button { font-size: 13px; min-height: 34px }
+  #cat-options .options { margin-top: 11px; gap: 5px }
+  #cat-options legend { margin-bottom: 5px; font-size: 13px }
+  #cat-options label, .look-card { padding: 4px 1px; border-radius: 8px; gap: 2px; font-size: 11px }
+  #cat-options .swatches label { padding: 2px; height: auto; aspect-ratio: 1 }
+  #cat-options .swatches { gap: 2px }
+  #cat-options .swatches span { border-radius: 4px }
+  #left .avatar, #right .avatar { height: 51px }
+  #neck .avatar { height: 34px }
+  #head .avatar { height: 41px }
+  .outfits .avatar { height: clamp(43px,7.3svh,68px) }
+  .trophy-item { margin-top: 13px; gap: 10px; padding: 9px }
+  .trophy-item .avatar { width: 54px }
+  .trophy-item small, .studio-footer small { font-size: 12px }
+  .slot .look-card { height: 74px }
+  .slot .look-card .avatar { width: 51px }
+  .studio-footer { margin-top: 10px; gap: 9px }
+  #cat-save { width: 32%; min-height: 40px; font-size: 15px }
+}
+@media (max-width: 365px) {
+  #customizer { padding: 11px }
+  .studio-title h2 { font-size: 17px }
+  #cat-options .options { margin-top: 8px; gap: 4px }
+  #cat-options .swatches { gap: 2px }
+  .slot .look-card { height: 62px }
+  .slot .look-card .avatar { width: 40px }
+  #cat-menu button, .which-hand button { font-size: 11px }
+  #cat-options label, .look-card { font-size: 10px }
+  .studio-footer small { font-size: 11px }
+  .which-hand button { gap: 4px }
+  .which-hand .swap { flex: 1.45 }
+  .trophy-item b { font-size: 13px }
+  .trophy-item small { font-size: 11px }
+}
+@media (max-height: 560px) {
+  #customizer { max-height: calc(100svh - 12px) }
+  #cat-form { min-height: 340px }
+  .studio { min-height: 270px }
+  #cat-preview { height: 75% }
+  .studio-title { margin-bottom: 6px }
+  .studio-footer { margin-top: 7px }
+}
+@media (max-height: 560px) and (max-width: 700px) {
+  #cat-form { min-height: 420px }
+  .fitting { height: 160px }
+}

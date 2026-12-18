@@ -26,9 +26,10 @@ type googleChallenge struct {
 type googleOwner struct{ ID, Name string }
 
 type GoogleCheck struct {
-	Proof string `json:"proof"`
-	Email string `json:"email"`
-	Name  string `json:"name,omitempty"`
+	Unlinked bool   `json:"unlinked,omitempty"`
+	Proof    string `json:"proof"`
+	Email    string `json:"email"`
+	Name     string `json:"name,omitempty"`
 }
 
 func nonceKey(secret string) string            { return "mms_nonces/" + digest(secret) }
@@ -135,7 +136,8 @@ func (s *Service) VerifyGoogle(ctx context.Context, in Input, token, secret stri
 	// Require a Google-managed address for new bindings. Existing bindings
 	// authenticate by immutable subject, including legacy Google-only members.
 	binding := in.Intent == "signup" || in.Intent == "link"
-	if binding && !strings.HasSuffix(email, "@gmail.com") && strings.TrimSpace(hd) == "" {
+	managed := strings.HasSuffix(email, "@gmail.com") || strings.TrimSpace(hd) != ""
+	if binding && !managed {
 		return GoogleCheck{}, ErrGoogleEmail
 	}
 	check := GoogleCheck{Proof: randomID(), Email: email}
@@ -150,16 +152,29 @@ func (s *Service) VerifyGoogle(ctx context.Context, in Input, token, secret stri
 		c.GoogleKey = "mms_google/" + digest(p.Subject)
 		c.EmailKey = "mms_google/email-" + digest(email)
 		c.Receipt = digest(check.Proof)
-		if binding {
+		// Firestore can retry this callback. Only return the final attempt's
+		// resolution of the Google subject.
+		check.Name, check.Unlinked = "", false
+		if !binding {
+			member, err := c.member(tx)
+			switch {
+			case err == nil:
+				c.Target, check.Name = member.ID, member.Name
+			case in.Intent == "login" && in.OfferLink && errors.Is(err, ErrGoogleUnknown):
+				if !managed {
+					return ErrGoogleEmail
+				}
+				// A first-link receipt cannot log in, register, recover a
+				// password or replace an existing Google account.
+				c.Intent, check.Unlinked = "link-login", true
+			default:
+				return err
+			}
+		}
+		if binding || check.Unlinked {
 			if err := c.available(tx); err != nil {
 				return err
 			}
-		} else {
-			member, err := c.member(tx)
-			if err != nil {
-				return err
-			}
-			c.Target, check.Name = member.ID, member.Name
 		}
 		return tx.Put(nonceKey(secret), c, c.Started.Add(GoogleLifetime))
 	})

@@ -1,6 +1,15 @@
 // Compact line icons for controls. The pixel illustrations live in assets/.
 const paths = {
+  mine: "M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M9 11a3 3 0 0 1 2-2",
   globe: "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M2 12h20 M12 2c-5 5-5 15 0 20M12 2c5 5 5 15 0 20",
+  undo: "M9 5 4 10l5 5M4 10h11a5 5 0 0 1 0 10h-4",
+  redo: "m15 5 5 5-5 5m5-5H9a5 5 0 0 0 0 10h4",
+  shuffle: "M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c1.5 0 2.5-1 3.5-2.5m5-7C15.5 7 16.5 6 18 6h3m-3-3 3 3-3 3",
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
+  swap: "M4 8h16l-4-4m4 12H4l4 4",
+  plus: "M12 5v14M5 12h14",
+  users: "M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1 M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z M17 4a3.5 3.5 0 0 1 0 6.5 M18 14a5 5 0 0 1 4 5v1",
   user: "M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2 M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z",
   help: "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M9.2 9a2.9 2.9 0 1 1 5 2c-1.2 1.2-2.2 1.1-2.2 3 M12 17h.01",
   trophy: "M7 3h10v6a5 5 0 0 1-10 0Z M7 5H3v2a5 5 0 0 0 5 5 M17 5h4v2a5 5 0 0 1-5 5 M12 14v4 M8 21h8 M10 18h4l1 3H9Z",

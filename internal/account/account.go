@@ -27,6 +27,7 @@ var (
 	ErrGoogle         = errors.New("Google 인증을 다시 시도해 주세요.")
 	ErrGoogleDisabled = errors.New("Google 인증이 설정되지 않았어요. 기존 비밀번호로 로그인하거나 게스트로 이용해 주세요.")
 	ErrGoogleUnknown  = errors.New("이 Google 계정과 연결된 회원을 찾을 수 없어요.")
+	ErrGoogleLinked   = errors.New("이 아이디에는 이미 Google 계정이 연결돼 있어요. 비밀번호로 로그인한 뒤 계정 관리에서 교체하세요.")
 	ErrGoogleTaken    = errors.New("이미 다른 회원에게 연결된 Google 계정이에요.")
 	ErrGoogleEmail    = errors.New("인증된 Gmail 또는 Google Workspace 계정을 사용해 주세요.")
 	ErrGoogleExpired  = errors.New("Google 인증이 만료됐어요. 다시 인증해 주세요.")
@@ -145,6 +146,11 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		}
 		if !found || c.ID != session.ID {
 			return Session{}, ErrSession
+		}
+		if err := c.checkEquipment(func(key string, dst any) (bool, error) {
+			return s.db.Get(ctx, key, dst)
+		}); err != nil {
+			return Session{}, err
 		}
 		session.apply(c)
 	}

@@ -105,6 +105,15 @@ func TestNormalMinesAndBonus(t *testing.T) {
 	if bob.Score != -MinePenalty+11 || bob.Combo != 1 || r.Result.WinnerID != "p1" {
 		t.Fatalf("second bonus or winner: %+v %+v", bob, r.Result)
 	}
+	results := r.results()
+	for id, p := range r.Players {
+		match := results[p.Owner]
+		if match.Level != "normal" || match.RoomType != "create" || match.Play == nil ||
+			match.Play.DurationMs != 13000 || match.Play.OpenedSafe != p.OpenedSafe ||
+			(match.Play.MineHits == 1) != (id == "p1" || id == "p2") {
+			t.Fatalf("private hit count or play totals for %s: %+v", id, match)
+		}
+	}
 	for _, p := range r.Players {
 		must(t, r.act(t1, p, Action{Type: "ready", Round: 1}))
 	}
@@ -163,7 +172,8 @@ func TestFourPlayerEliminationAndTimeout(t *testing.T) {
 	results := r.results()
 	for _, id := range r.ids() {
 		result := results["owner-"+id]
-		if result.Capacity != 4 || result.GameMode != Hardcore || (result.Outcome == "win") != (id == "p4") {
+		if result.Capacity != 4 || result.GameMode != Hardcore || (result.Outcome == "win") != (id == "p4") ||
+			result.Play == nil || (result.Play.MineHits == 1) != (id == "p1") {
 			t.Fatalf("bad result for %s: %+v", id, result)
 		}
 	}

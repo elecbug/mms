@@ -17,20 +17,26 @@ function start(event) {
         callback:({credential}) => notify({type:"credential", credential})
       });
       const button = document.getElementById("button");
-      let lastWidth;
+      let lastWidth, ready = false;
       function render() {
         const width = Math.floor(button.clientWidth);
-        if (!width || width === lastWidth) return;
-        lastWidth = width;
-        button.replaceChildren();
-        google.renderButton(button, {
-          type:"standard", size:"large", theme:"outline", locale:language, width,
-          text:intent === "login" ? "signin_with" : "continue_with"
-        });
+        if (!width) return;
+        if (width !== lastWidth) {
+          lastWidth = width;
+          button.replaceChildren();
+          google.renderButton(button, {
+            type:"standard", size:"large", theme:"outline", locale:language, width,
+            text:intent === "login" ? "signin_with" : "continue_with"
+          });
+        }
+        // A loaded script can still leave an empty button when blocked.
+        if (!ready && button.childElementCount && button.clientHeight > 0 && button.clientHeight <= innerHeight) {
+          ready = true;
+          notify({type:"ready"});
+        }
       }
       render();
       new ResizeObserver(render).observe(button);
-      notify({type:"ready"});
     } catch { notify({type:"failed"}); }
   };
   document.head.append(script);

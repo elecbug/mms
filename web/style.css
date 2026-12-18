@@ -103,6 +103,14 @@ main { flex: 1 }
 .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: -2 }
 .hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,#13143d66,transparent 56%); z-index: -1 }
 .hero-copy { padding: 30px 0 34px clamp(34px,4.1vw,60px) }
+#online {
+  position: absolute; top: 18px; right: 20px;
+  display: inline-flex; align-items: center; gap: 7px;
+  border-radius: 20px; border: 1px solid #90ffe34d; background: #10122be8;
+  color: #e6fef8; padding: 6px 12px; font-size: 13px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#online i { color: var(--mint) }
 .eyebrow { display: flex; align-items: center; gap: 9px; font: 700 15px/1.6 var(--pixel); color: var(--mint) }
 .dot, .connection::before { content: ""; display: inline-block; width: 8px; height: 8px; background: currentColor; box-shadow: 0 0 10px #61edc480 }
 .hero h1 { margin: 9px 0 12px; font-size: clamp(37px,4.25vw,56px); line-height: 1.35; letter-spacing: -.065em; text-shadow: 0 5px #100e36 }
@@ -194,8 +202,10 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 .language-options small { font-size: 12px }
 .language-options button[aria-pressed="true"] { background: #1b3746; border-color: var(--mint); color: var(--mint) }
 .language-options button[aria-pressed="true"]::after { content: "✓"; font-size: 18px; margin-left: auto }
-.google-control { margin-top: 18px; text-align: center }
-.google-control iframe { border: 0; width: 100%; height: 44px; display: block }
+.google-control { display: grid; align-items: center; margin-top: 18px; min-height: 44px; text-align: center }
+.google-control iframe { border: 0; width: 100%; height: 44px; display: block; grid-area: 1/1 }
+.google-control iframe.loading { visibility: hidden }
+.google-control [role=status] { grid-area: 1/1 }
 .google-control .plain { min-height: 36px; color: var(--mint); font-size: 14px }
 .verified, .binding { display: flex; align-items: center; gap: 10px; color: var(--mint); font-size: 13px; margin-top: 17px; padding: 8px 12px; border: 1px solid #395363; background: #162c3c; border-radius: 11px }
 .verified button, .binding button { flex-shrink: 0; min-height: 32px; color: #e3eeff; margin-left: auto; text-decoration: underline; text-underline-offset: 3px }
@@ -205,14 +215,35 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 .auth-links, .manage-links { display: flex; gap: 4px 18px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 14px }
 .auth-links .text-link { width: auto; margin-top: 15px }
 .auth-links:has(> button:not([hidden]) + button:not([hidden])) { justify-content: space-between }
-.auth-links:has(> button:not([hidden]) + button:not([hidden])) button:first-child { color: var(--mint) }
+.auth-links button:not([hidden]):has(+ button:not([hidden])) { color: var(--mint) }
 .manage-links { margin-top: 12px }
 .manage-links button { min-height: 36px }
 .note { font-size: 13px; margin-top: 16px }
-#open-match { margin: 18px 0 0; padding-bottom: 16px; border-bottom: 1px solid var(--edge) }
-#open-match button { margin-top: 0; min-height: 44px; color: var(--mint); border-color: #3e7278; background: #1d3746 }
+#open-match { margin-top: 17px; padding-bottom: 15px; border-bottom: 1px solid var(--edge) }
+#open-match button { margin: 0; min-height: 46px; color: var(--mint); border-color: #3e7278; background: #1d3746 }
 #open-match button:hover { background: #24475a }
-#open-match small { display: block; margin-top: 7px; font-size: 12px; text-align: center }
+#join-any-info { display: block; margin-top: 6px; font-size: 13px; text-align: center }
+#join-any-error:empty, #switch-status:empty { position: absolute; width: 0; height: 0; overflow: hidden }
+#open-match:has(#join-any-error:not(:empty)), #switch-status:not(:empty) {
+  display: flex; align-items: center; gap: 12px; padding: 12px;
+  background: #26284e; border: 1px solid #474c80; border-radius: 14px;
+}
+#join-any-error { display: flex; align-items: center; gap: 11px; flex: 1 }
+#join-any-error .avatar, #switch-status .avatar { width: 54px }
+#join-any-error strong, #switch-status strong { display: block; font-size: 15px; color: #fff1ba; text-wrap: balance }
+#join-any-error small, #switch-status small { display: block; margin-top: 2px; color: #c7cceb; font-size: 13px; text-wrap: balance }
+#join-any-error:not(:empty) + button { width: auto; padding: 8px 13px; min-height: 42px; gap: 6px; font-size: 14px }
+#open-match[data-status="failed"] { background: #36273f; border-color: #674263 }
+#open-match[data-status="failed"] :is(strong,i) { color: var(--red) }
+#switch-status:not(:empty) { width: fit-content; margin: 20px auto 0; padding: 10px 18px; text-align: left }
+#switch-any[data-status=empty] { color: var(--mint); border-color: #3e7278; background: #1d3746 }
+button[data-status=searching] { cursor: progress }
+button[data-status=searching] i { animation: searching 1s linear infinite }
+@keyframes searching { to { transform: rotate(1turn) } }
+#settings[open], #settings-form { display: flex; flex-direction: column; min-height: 0 }
+#settings-scroll { overflow: auto; margin-inline: -7px; padding: 0 7px 6px; scrollbar-width: thin; overscroll-behavior: contain }
+#settings #start { margin-top: 14px; flex: none }
+#join-any-error:not(:empty), #switch-status:not(:empty) { animation: enter .2s ease-out }
 #manage-submit.danger { background: #ff9cab; border-color: #ffb0bf; box-shadow: 0 4px #c54b69,0 7px #100f2b }
 #settings { width: min(542px,calc(100% - 28px)) }
 .options { padding: 0; border: 0; min-width: 0; margin-top: 18px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px }
@@ -234,39 +265,9 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 #rules small { font-size: 13px }
 
 .personal { display: flex; align-items: center; justify-content: center; gap: 5px 24px; flex-wrap: wrap; min-width: 0 }
-.avatar { display: block; flex: none; max-width: 100%; aspect-ratio: 26/17 }
+.avatar { display: block; flex: none; max-width: 100%; height: auto; image-rendering: pixelated }
 #cat-badge .avatar { width: 39px }
-#customizer { width: min(466px,calc(100% - 28px)) }
-#cat-preview {
-  display: grid; place-items: center; margin-top: 18px; min-height: 156px;
-  border: 1px solid #3e4372; border-radius: 14px;
-  background: url(/assets/stars.svg) center bottom, radial-gradient(ellipse at bottom,#3a347a,#131530 85%);
-}
-#cat-preview .avatar { width: 182px; filter: drop-shadow(0 6px 0 #0d0b2b80) }
-#hats { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px }
-#hats legend span { margin-left: 8px; color: var(--gold) }
-#hats label { padding: 5px }
-#hats label span {
-  display: block; aspect-ratio: 1; border-radius: 6px;
-  box-shadow: inset 0 -4px #0d0e222e,inset 0 3px #ffffff45;
-}
-#hats label:first-of-type span { background: conic-gradient(#7db9ff 25%,#ffca5e 25% 50%,#cc9bff 50% 75%,#62e6be 75%) }
-#glasses { grid-template-columns: repeat(4,minmax(0,1fr)) }
-#glasses label { display: grid; justify-items: center; gap: 4px; font-size: 13px }
-#glasses .avatar { width: 52px }
-#cat-save-info { display: block; margin-top: 16px; font-size: 13px }
-#cat-form .actions button { margin-top: 16px }
-#profile { width: min(485px,calc(100% - 28px)) }
-#summary { display: flex; text-align: center; margin-top: 18px; padding: 14px 0; background: #13162f; border-radius: 12px }
-#summary div { flex: 1; font-size: 13px; color: var(--muted) }
-#summary b { display: block; font: 700 19px/1.7 var(--pixel); color: white }
 ol { list-style: none; padding: 0 }
-#history { margin-top: 8px; max-height: 265px; overflow: auto }
-#history li { display: flex; align-items: center; gap: 13px; border-top: 1px solid var(--edge); padding: 12px 0; font-size: 14px }
-#history li b { flex: none }
-#history small { font-size: 12px }
-#history li > small { margin-left: auto; text-align: right; flex-shrink: 0; max-width: 55% }
-#history span small { display: block }
 .win { color: var(--mint) }
 .loss { color: var(--red) }
 .draw { color: var(--muted) }

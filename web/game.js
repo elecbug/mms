@@ -1,6 +1,7 @@
 import {avatar} from "./avatar.js";
+import {hasTrophy} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
-import {$, el, sound, toast} from "./ui.js";
+import {$, api, el, sound, toast} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
 
 let game, me, playerId, received, send;
@@ -118,7 +119,30 @@ window.addEventListener("mms-language", () => {
   if (game) render(game, playerId);
 });
 
+let streak;
+async function readStreak() {
+  streak = null;
+  if (game.mode !== "quick" || me.guest || game.result.reason === "abandoned") return;
+  const {roomId, round} = game;
+  try {
+    const profile = await api("profile");
+    if (game?.roomId !== roomId || game.round !== round || game.phase !== "ended") return;
+    streak = {current:profile.quickStreak, best:profile.bestQuickStreak,
+      awarded:hasTrophy(profile) && profile.inventory.quick10.grantedAt === profile.recent?.[0]?.at};
+    renderStreak();
+  } catch { /* The result remains available if the profile cannot be loaded. */ }
+}
+
+function renderStreak() {
+  $("result-streak").hidden = !streak;
+  if (!streak) return;
+  text("result-streak", streak.awarded
+    ? t("10연승! 금빛 #1 트로피를 획득했어요. 고양이 꾸미기에서 착용하세요.")
+    : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승",streak));
+}
+
 function renderResult() {
+  renderStreak();
   const practice = game.mode === "practice";
   const won = me.outcome === "win";
   text("result-title", practice ? won ? t("연습 성공!") : t("다시 도전!") : t(outcomes[me.outcome]));
@@ -173,6 +197,7 @@ export function render(state, id) {
     paintBoard(game,!ended && !spectating,action);
     const latest = game.events.at(-1);
     if (ended) {
+      if (fresh || previous?.phase !== "ended") readStreak();
       renderResult();
       if (previous?.phase === "playing") sound(me.outcome === "win" ? "win" : "loss");
     } else if (fresh) sound("start");

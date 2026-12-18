@@ -1,4 +1,5 @@
-import {customize, displayAvatar, guestAvatar} from "./avatar.js";
+import {customize, displayAvatar, guestAvatar, guestWardrobe} from "./closet.js";
+import {renderStats} from "./stats.js";
 import {$, api, confirmAction, el, setting, show, toast} from "./ui.js";
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
@@ -71,6 +72,7 @@ for (const choice of choices) choice.onclick = async () => {
 const authLabels = {
   login: ["로그인", "계정에 대전 결과와 전적을 저장하세요.", "로그인"],
   signup: ["회원가입", "먼저 Gmail 또는 Google Workspace 계정을 인증한 뒤 닉네임과 비밀번호를 정해 주세요.", "가입 완료"],
+  "link-login": ["기존 아이디에 Google 추가", "아직 연결되지 않은 Google 계정이에요. 연결할 게임 아이디의 닉네임과 현재 비밀번호를 입력하세요. 다른 기기에서는 로그아웃돼요.", "연결하고 로그인"],
   guest: ["게스트 닉네임", "게스트는 전적이 저장되지 않아요.", "닉네임 저장"]
 };
 
@@ -99,14 +101,14 @@ function clearAuth() {
 }
 $("auth").onclose = () => { if (!$("auth").open) clearAuth(); };
 
-function openAuth(mode, initial = "") {
+function openAuth(mode, initial = "", googleCheck = null) {
   if (!inLobby()) return toast(t("계정은 로비에서 변경할 수 있어요."));
   clearAuth();
   const [title, sub, label] = authLabels[mode];
-  const signup = mode === "signup", login = mode === "login";
+  const signup = mode === "signup", login = mode === "login", linking = mode === "link-login";
   const form = $("auth-form"), error = $("auth-error");
   const invite = signup && config.signupMode === "invite";
-  let proof;
+  let proof = googleCheck?.proof;
   $("auth-title").textContent = t(title);
   $("auth-sub").textContent = t(sub);
   $("auth-submit").textContent = t(label);
@@ -114,13 +116,15 @@ function openAuth(mode, initial = "") {
   error.textContent = "";
   form.hidden = signup;
   $("name").value = initial;
-  fields("password-row", login || signup);
+  fields("password-row", login || signup || linking);
   fields("repeat-row", signup);
   fields("invite-row", invite);
   $("invite-input").required = invite;
   $("password").autocomplete = signup ? "new-password" : "current-password";
   $("password").minLength = signup ? 10 : 1;
   $("password").placeholder = t(signup ? "10~128자" : "비밀번호 입력");
+  $("link-signup").hidden = !linking || config.signupMode === "closed";
+  $("link-signup").onclick = () => openAuth("signup");
   $("switch-auth").hidden = mode === "guest" || (login && (config.signupMode === "closed" || !googleAvailable()));
   $("switch-auth").textContent = t(login ? "새 계정 만들기" : "로그인으로 돌아가기");
   $("switch-auth").onclick = () => openAuth(login ? "signup" : "login");
@@ -130,24 +134,27 @@ function openAuth(mode, initial = "") {
 
   async function submit(action, data) {
     if ($("auth-submit").disabled) return;
-    $("auth-submit").disabled = $("switch-auth").disabled = $("forgot-password").disabled = true;
+    $("auth-submit").disabled = $("switch-auth").disabled = $("link-signup").disabled = $("forgot-password").disabled = true;
     error.textContent = "";
     try {
       const user = await api("auth/" + action, data);
       updateUser(user);
       setting("room", null, true);
       $("auth").close();
-      toast(t(user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
+      toast(t(linking ? "Google 계정을 연결했어요." : user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
     } catch (err) {
       if (action === "google") throw err;
-      if (signup && err.code === "google_expired") openAuth("signup", $("name").value);
+      if (err.code === "google_expired" && (signup || linking)) openAuth(signup ? "signup" : "login", $("name").value);
       error.textContent = err.message;
     } finally {
-      $("auth-submit").disabled = $("switch-auth").disabled = $("forgot-password").disabled = false;
+      $("auth-submit").disabled = $("switch-auth").disabled = $("link-signup").disabled = $("forgot-password").disabled = false;
     }
   }
-  if (mode !== "guest" && googleAvailable()) {
+  if (linking) {
+    verified("auth-verified", googleCheck, () => openAuth("login", $("name").value));
+  } else if (mode !== "guest" && googleAvailable()) {
     googleButton($("google"), config.googleClientId, mode, async check => {
+      if (login && check.unlinked) return openAuth("link-login", $("name").value, check);
       if (login) return submit("google", {proof:check.proof});
       proof = check.proof;
       verified("auth-verified", check, () => openAuth("signup", $("name").value));
@@ -158,60 +165,39 @@ function openAuth(mode, initial = "") {
   if (!signup) $("name").focus();
   form.onsubmit = e => {
     e.preventDefault();
-    if (signup && !proof) return;
+    if ((signup || linking) && !proof) return;
     if (signup && $("password").value !== $("repeat-password").value) {
       error.textContent = t("비밀번호가 일치하지 않아요.");
       return $("repeat-password").focus();
     }
     const data = Object.fromEntries(new FormData(form));
-    if (signup) Object.assign(data, {proof, language:preference, avatar:config.user?.avatar || guestAvatar()});
+    if (signup) Object.assign(data, {proof, language:preference, avatar:config.user?.avatar || guestAvatar(), wardrobe:guestWardrobe()});
+    if (linking) data.proof = proof;
     if (mode === "guest") Object.assign(data, {language, avatar:config.user?.avatar || guestAvatar()});
     submit(mode, data);
   };
 }
 
-function renderStats(stats) {
-  const total = stats.wins + stats.losses + stats.draws;
-  const groups = [[stats.wins, "승"], [stats.losses, "패"], [stats.draws, "무"], [total ? Math.round(stats.wins * 100 / total) + "%" : "–", "승률"]];
-  $("summary").replaceChildren(...groups.map(([value, label]) => {
-    const item = el("div", t(label));
-    item.prepend(el("b", value));
-    return item;
-  }));
-  const history = $("history");
-  history.replaceChildren();
-  history.hidden = !stats.recent?.length;
-  $("empty-history").hidden = !history.hidden;
-  history.scrollTop = 0;
-  for (const item of stats.recent || []) {
-    const row = el("li");
-    const outcome = {win:"승리", loss:"패배", draw:"무승부"}[item.outcome];
-    const date = new Date(item.at).toLocaleDateString(language, {month:"numeric", day:"numeric"});
-    const detail = {resign:"기권",score:"점수",disconnect:"연결 종료",mine:"지뢰",draw:"동점",survival:"최후 생존"}[item.reason];
-    const info = el("span", t(item.gameMode === "normal" ? "일반" : "하드코어") + " · " + t((item.capacity || 2) + "인"));
-    info.append(el("small", "vs " + item.opponent));
-    const score = item.capacity > 2 ? t("{score}점", {score:item.score.toFixed(1)}) : item.score.toFixed(1) + " : " + item.otherScore.toFixed(1);
-    row.append(el("b", t(outcome), item.outcome), info, el("small", [score,t(detail),date].join(" · ")));
-    history.append(row);
-  }
-}
-
-async function profile() {
+async function profile(panel = "overview") {
   try {
     if (!config) await loadSession();
     if (!isMember()) return openAuth("login");
     const stats = await api("profile");
     const user = config.user;
-    $("profile-name").textContent = t("{name} · 최고 점수 {score}", {name:user.name, score:stats.bestScore.toFixed(1)});
-    $("profile-actions").hidden = !inLobby();
+    $("account-tab").hidden = !inLobby();
     $("link-status").textContent = t(user.google ? "Google 연결됨" : "Google 미연결");
-    $("link-google").textContent = t(user.google ? "계정 교체" : "Google 연결");
-    $("link-google").hidden = !googleAvailable() || !user.hasPassword;
+    $("link-google").textContent = t(user.google ? "계정 교체" : "Google 계정 추가");
+    $("link-google").hidden = !user.hasPassword || !googleAvailable();
+    const hint = !googleAvailable() ? "현재 서버에서 Google 인증을 사용할 수 없어요." :
+      !user.google ? "Google 계정을 추가하면 기존 전적과 설정을 유지하고 Google로 로그인하거나 비밀번호를 재설정할 수 있어요." : "";
+    $("link-info").textContent = t(hint);
+    $("link-info").hidden = !hint;
+    $("profile-actions").classList.toggle("unlinked", !user.google);
     $("change-password").hidden = !user.hasPassword;
     $("reset-password").hidden = !googleAvailable() || !user.google;
     $("reset-password").textContent = t(user.hasPassword ? "비밀번호 재설정" : "비밀번호 설정");
     $("delete-account").hidden = !user.hasPassword && !googleAvailable();
-    renderStats(stats);
+    renderStats(stats, user, inLobby() ? panel : "overview");
     show("profile");
   } catch (err) {
     if (err.status === 401) {
@@ -227,7 +213,8 @@ $("nickname").onclick = async () => {
     openAuth("guest", config.user?.name || "");
   } catch (err) { toast(err.message); }
 };
-$("record").onclick = $("account").onclick = profile;
+$("record").onclick = () => profile();
+$("account").onclick = () => profile("profile-actions");
 
 function clearManage() {
   stopGoogle($("verify-google"));
@@ -256,7 +243,9 @@ function manage(operation, googleDelete = false) {
   error.textContent = "";
   $("manage-text").textContent = t(deleting
     ? "계정과 내 전적이 영구 삭제돼요. 상대의 전적에 남은 닉네임과 진행 중인 방 정보는 유지될 수 있어요."
-    : linking ? "연결할 Google 계정을 인증하고 현재 비밀번호를 입력하세요. 이전 연결은 해제되고 다른 기기에서 로그아웃돼요."
+    : linking ? (user.google
+      ? "연결할 Google 계정을 인증하고 현재 비밀번호를 입력하세요. 이전 연결은 해제되고 다른 기기에서 로그아웃돼요."
+      : "추가할 Google 계정을 인증하고 현재 비밀번호를 입력하세요. 기존 전적과 설정은 유지되고 다른 기기에서는 로그아웃돼요.")
     : resetting ? "연결된 Google 계정으로 본인 확인 후 새 비밀번호를 설정하세요. 모든 기기에서 로그아웃돼요."
     : "변경 후 모든 기기에서 로그아웃해요. 새 비밀번호로 다시 로그인하세요.");
   $("manage-name").value = member ? user.name : "";
@@ -267,7 +256,7 @@ function manage(operation, googleDelete = false) {
   $("delete-method").onclick = () => manage(operation, !googleDelete);
   $("manage-back").onclick = () => {
     $("manage").close();
-    if (member) profile();
+    if (member) profile("profile-actions");
     else openAuth("login");
   };
   form.hidden = google;
@@ -299,6 +288,7 @@ function manage(operation, googleDelete = false) {
       $("manage").close();
       if (linking) {
         await loadSession();
+        await profile("profile-actions");
         toast(t("Google 계정을 연결했어요."));
       } else {
         setting("room", null, true);
@@ -324,14 +314,20 @@ $("logout").onclick = async () => {
     toast(t("로그아웃했어요."));
   } catch (err) { $("profile-name").textContent = err.message; }
 };
-$("customize").onclick = async () => {
+async function dressUp(initial) {
   try {
     if (!config) await loadSession();
     const user = config.user;
-    customize(user?.avatar, isMember(), async avatar => {
+    const profile = isMember() ? await api("profile") : null;
+    customize(user, profile, async (avatar, wardrobe) => {
       if (!user) return;
-      await api("auth/avatar", {avatar});
+      await api("auth/avatar", {avatar, wardrobe:isMember() ? wardrobe : undefined});
       user.avatar = avatar;
-    });
+    }, initial);
   } catch (err) { toast(err.message); }
+}
+$("customize").onclick = () => dressUp("looks");
+$("streak-outfit").onclick = () => {
+  $("profile").close();
+  dressUp("head");
 };

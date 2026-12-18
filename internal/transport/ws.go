@@ -24,6 +24,7 @@ type outgoing struct {
 	State    *game.Snapshot `json:"state,omitempty"`
 	Error    string         `json:"error,omitempty"`
 	Code     string         `json:"code,omitempty"`
+	Reason   string         `json:"reason,omitempty"`
 }
 
 func write(c *websocket.Conn, msg outgoing) error {
@@ -44,6 +45,11 @@ func report(c *websocket.Conn, err error, joining bool) bool {
 	case errors.As(err, &rule):
 		if joining || err == game.ErrMissing {
 			msg.Code = "room"
+		}
+		// Keep the original room/rule distinction for older clients. An
+		// empty search leaves an existing matchmaking connection intact.
+		if errors.Is(err, game.ErrNoOpenRoom) {
+			msg.Reason = "no_open_room"
 		}
 	case errors.Is(err, context.Canceled):
 		return false

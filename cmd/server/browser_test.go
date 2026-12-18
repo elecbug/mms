@@ -1,11 +1,18 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/elecbug/mms/internal/account"
+	"github.com/elecbug/mms/internal/storage"
 	"github.com/elecbug/mms/tests/identity"
+	"golang.org/x/crypto/argon2"
 )
 
 // Compiled only into the Playwright test binary. Never use a real database,
@@ -27,7 +34,54 @@ func TestBrowserServer(t *testing.T) {
 	if cfg.server.Account.GoogleClientID != "" {
 		cfg.server.Account.VerifyGoogle = identity.Verify
 	}
+	if os.Getenv("MMS_BROWSER_LEGACY") == "1" {
+		seedLegacyPlayers(t, cfg)
+	}
 	if err := serve(cfg); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Exercise real password-only records from the pre-Google schema without
+// exposing a registration bypass or a test-only HTTP endpoint.
+func seedLegacyPlayers(t *testing.T, cfg config) {
+	t.Helper()
+	ctx := t.Context()
+	var db storage.DB
+	var err error
+	if cfg.backend == "file" {
+		db, err = storage.OpenFile(cfg.path)
+	} else {
+		db, err = storage.OpenFirestore(ctx, cfg.project, cfg.database)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, name := range []string{"LegacyCat", "OldPlayer"} {
+		id := rand.Text()
+		salt := make([]byte, 16)
+		rand.Read(salt)
+		user := struct {
+			ID, Name           string
+			Salt, PasswordHash []byte
+		}{id, name, salt, argon2.IDKey([]byte("legacy-cat-secret"), salt, 2, 19*1024, 1, 32)}
+		key := fmt.Sprintf("mms_names/%x", sha256.Sum256([]byte(strings.ToLower(name))))
+		stats := account.Stats{Wins: 12, Losses: 3, BestScore: 35145.6, Recent: []account.Match{
+			{At: time.Now().UnixMilli(), Opponent: "Tiger", Outcome: "win", Score: 26780.6, OtherScore: 33, Reason: "score"},
+			{At: time.Now().Add(-time.Hour).UnixMilli(), Opponent: "Blue", GameMode: "normal", Capacity: 2, Outcome: "loss", Score: -30, OtherScore: 17, Reason: "score"},
+		}}
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			var existing struct{ ID string }
+			if found, err := tx.Get(key, &existing); err != nil || found {
+				return err
+			}
+			if err := tx.Put(key, user, time.Time{}); err != nil {
+				return err
+			}
+			return tx.Put("mms_stats/"+id, stats, time.Time{})
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

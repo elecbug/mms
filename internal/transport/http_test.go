@@ -100,7 +100,8 @@ func signup(t *testing.T, server *httptest.Server, name, password string, sessio
 func TestPublicBundleAndSession(t *testing.T) {
 	_, server := testServer(t, game.DefaultConfig())
 	for _, path := range []string{"/", "/app.js", "/i18n.js", "/en.js", "/google.html", "/google-button.js", "/google-button.css",
-		"/avatar.js", "/game.css", "/assets/blue.svg", "/assets/duel.webp", "/livez", "/healthz",
+		"/avatar.js", "/cat-catalog.js", "/closet.js", "/closet.css", "/assets/cat-stage.svg",
+		"/game.css", "/stats.js", "/stats.css", "/presence.js", "/assets/blue.svg", "/assets/duel.webp", "/livez", "/healthz",
 	} {
 		request(t, server, path, "", nil, 200)
 	}
@@ -135,6 +136,9 @@ func TestPublicBundleAndSession(t *testing.T) {
 	request(t, server, "/api/auth/language", `{"language":"fr"}`, cookie, 400)
 	request(t, server, "/api/auth/language", `{"language":"en"}`, cookie, 200)
 	request(t, server, "/api/auth/avatar", `{"avatar":{"hat":"unsafe"}}`, cookie, 400)
+	request(t, server, "/api/auth/avatar", `{"avatar":{"head":"trophy"}}`, cookie, 403)
+	request(t, server, "/api/auth/avatar", `{"wardrobe":[null,{"head":"trophy"}]}`, cookie, 403)
+	request(t, server, "/api/auth/avatar", `{"inventory":{"quick10":{"grantedAt":1}}}`, cookie, 400)
 	request(t, server, "/api/auth/avatar", `{"avatar":{"hat":"mint","glasses":"round"}}`, cookie, 200)
 	b, _ = request(t, server, "/api/auth/session", "", cookie, 200)
 	if err := json.Unmarshal(b, &info); err != nil || info.User.Language != "en" || !info.User.Google || !info.User.HasPassword ||
@@ -147,6 +151,30 @@ func TestPublicBundleAndSession(t *testing.T) {
 	}
 	request(t, server, "/api/profile", "", cookie, 401)
 	request(t, server, "/api/auth/login", `{"name":"alice","password":"1234567890"}`, nil, 200)
+}
+
+func TestGoogleButtonPolicy(t *testing.T) {
+	s, _ := testServer(t, game.DefaultConfig())
+	for _, path := range []string{"/", "/google.html", "/google-button.js", "/api/auth/session"} {
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		csp := rec.Header().Get("Content-Security-Policy")
+		if path == "/google.html" {
+			for _, rule := range []string{
+				"frame-ancestors 'self'", "script-src 'self' https://accounts.google.com/gsi/client;",
+				"style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;", "img-src 'self' data:;",
+			} {
+				if !strings.Contains(csp, rule) {
+					t.Errorf("missing %s in Google frame", rule)
+				}
+			}
+			if rec.Header().Get("Referrer-Policy") != "strict-origin-when-cross-origin" || rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+				t.Error("incorrect Google frame headers")
+			}
+		} else if strings.Contains(csp, "'unsafe-inline'") || strings.Contains(csp, "data:") || strings.Contains(csp, "accounts.google.com") {
+			t.Errorf("Google permissions outside button document: %s", path)
+		}
+	}
 }
 
 func TestOriginAndCloudCookie(t *testing.T) {

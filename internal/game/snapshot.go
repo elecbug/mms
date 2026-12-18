@@ -71,7 +71,9 @@ func (r *Room) results() map[string]account.Match {
 		if p.Guest {
 			continue
 		}
-		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, At: r.Finished.UnixMilli(),
+		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, Level: r.Level, RoomType: r.Mode,
+			Play:  &account.Play{OpenedSafe: p.OpenedSafe, MineHits: p.mineHits(), DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
+			At:    r.Finished.UnixMilli(),
 			Score: p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
 		if p.Eliminated != "" {
 			m.Reason = p.Eliminated
@@ -94,4 +96,19 @@ func (r *Room) results() map[string]account.Match {
 		out[p.Owner] = m
 	}
 	return out
+}
+
+// Count only this player's confirmed hits, not flags or exposed mines on
+// another player's board. No coordinates are retained in match history.
+func (p *seat) mineHits() int {
+	if p.Eliminated == "mine" {
+		return 1
+	}
+	hits := 0
+	for _, mark := range p.Marks {
+		if mark == markHit {
+			hits++
+		}
+	}
+	return hits
 }

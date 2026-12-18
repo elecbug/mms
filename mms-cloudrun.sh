@@ -107,7 +107,7 @@ setup() {
     die "A Firestore Native database is required."
   fix_iam
   local group
-  for group in mms_sessions mms_attempts mms_nonces mms_rooms mms_queue; do
+  for group in mms_sessions mms_attempts mms_nonces mms_rooms mms_queue mms_presence; do
     cloud firestore fields ttls update expiresAt --collection-group="$group" --database="$DATABASE" --enable-ttl --async
   done
 }

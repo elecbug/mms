@@ -169,6 +169,27 @@ func TestSocketHandshakeAndPlay(t *testing.T) {
 	}
 }
 
+func TestEmptyRoomSearch(t *testing.T) {
+	_, server := testServer(t, game.DefaultConfig())
+	_, guest := request(t, server, "/api/auth/guest", `{"name":"Searcher"}`, nil, 200)
+	first := dial(t, server, guest, server.URL, "", 101)
+	send(t, first, `{"type":"join","mode":"any"}`)
+	if msg := message(t, first, "error"); msg.Code != "room" || msg.Reason != "no_open_room" {
+		t.Fatalf("empty search from lobby: %+v", msg)
+	}
+
+	c, _ := join(t, server, guest, "quick", "")
+	message(t, c, "state")
+	send(t, c, `{"type":"any"}`)
+	if msg := message(t, c, "error"); msg.Code != "rule" || msg.Reason != "no_open_room" {
+		t.Fatalf("empty search from waiting room: %+v", msg)
+	}
+	send(t, c, `{"type":"ready"}`)
+	if !message(t, c, "state").State.Players[0].Ready {
+		t.Fatal("could not ready up in the same room after an empty search")
+	}
+}
+
 func TestDeadlineAndShutdown(t *testing.T) {
 	cfg := game.DefaultConfig()
 	cfg.IdleAfter = time.Second

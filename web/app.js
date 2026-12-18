@@ -1,9 +1,11 @@
 import {t} from "./i18n.js";
+import "./presence.js";
 import {$, api, confirmAction, el, setting, show, sound, toast} from "./ui.js";
 import {config, ensurePlayer, loadSession} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
+import {lobbySearch, waitingSearch} from "./open-match.js";
 
-let socket, roomId, playerId, state;
+let socket, roomId, playerId, state, lookup;
 let connecting = false, leaving = false;
 let retryTimer, attempt = 0;
 let selectedMode = "create";
@@ -34,14 +36,17 @@ $("help").onclick = async () => {
 async function settings(mode) {
   try {
     if (!config) await loadSession();
+    if (lookup) finishLookup("idle");
     selectedMode = mode;
     const practice = mode === "practice";
     const quick = mode === "quick";
     $("settings-title").textContent = practice ? t("혼자 연습") : quick ? t("빠른 대전") : t("방 만들기");
+    $("settings-sub").hidden = quick;
     $("settings-sub").textContent = practice ? t("시간 제한 없이 연습해요. 전적에 반영되지 않아요.") : quick ? t("모드, 인원, 보드가 같은 사람끼리 매칭돼요.") : t("방을 만든 다음 초대 링크나 코드를 공유하세요.");
-    $("start").textContent = practice ? t("연습 시작") : quick ? t("상대 찾기") : t("방 만들기");
     $("open-match").hidden = !quick;
-    $("join-any-error").textContent = "";
+    $("start").disabled = false;
+    if (quick) lobbySearch();
+    else $("start").textContent = practice ? t("연습 시작") : t("방 만들기");
     $("party").hidden = $("party").disabled = practice;
     const form = $("settings-form").elements;
     form.gameMode.value = setting(mode+":rules") === "hardcore" ? "hardcore" : "normal";
@@ -64,6 +69,7 @@ async function settings(mode) {
       list.append(row);
     }
     show("settings");
+    $("settings-scroll").scrollTop = 0;
   } catch (e) { toast(e.message); }
 }
 
@@ -75,17 +81,42 @@ function joinDialog(code = "") {
 
 $("practice").onclick = () => settings("practice");
 $("create").onclick = () => settings("create");
-$("join-any").onclick = () => {
-  $("settings").close();
-  enter({mode:"any"});
+$("join-any").onclick = async () => {
+  if (lookup || connecting || !$("room").hidden) return;
+  // Leave the dialog in place until a seat is actually confirmed. Keeping
+  // the same form also preserves unsaved choices, scroll and keyboard focus.
+  const request = {mode:"any"};
+  lookup = request;
+  sound("click");
+  lobbySearch("searching");
+  try {
+    await ensurePlayer();
+    if (lookup === request && $("settings").open) connect(request);
+  } catch (err) {
+    if (lookup === request) finishLookup("failed",err.message);
+  }
 };
+$("settings").addEventListener("close", () => {
+  if (lookup && !$("settings").open) finishLookup("idle");
+});
+
+function finishLookup(status, message) {
+  lookup = null;
+  // The server might have assigned a seat while the user closed the
+  // dialog. Explicitly release it before disconnecting in that case.
+  if (status === "idle") send({type:"leave"});
+  disconnect();
+  lobbySearch(status,message);
+}
+
 $("switch-any").onclick = () => {
-  if (send({type:"any"})) $("switch-any").disabled = $("ready").disabled = true;
+  if ($("switch-any").dataset.status !== "searching" && send({type:"any"})) waitingSearch("searching");
 };
 $("quick").onclick = () => settings("quick");
 $("join").onclick = () => joinDialog();
 $("settings-form").onsubmit = e => {
   e.preventDefault();
+  if (lookup) return;
   const {gameMode,capacity,level} = Object.fromEntries(new FormData(e.currentTarget));
   setting(selectedMode+":rules",gameMode);
   setting(selectedMode+":level",level);
@@ -100,40 +131,60 @@ $("join-form").onsubmit = e => {
 };
 $("code").oninput = e => { e.target.value = e.target.value.toUpperCase(); };
 
+function showRoom(request) {
+  $("toast").hidden = true;
+  $("lobby").hidden = true;
+  $("room").hidden = false;
+  $("room-title").textContent = t("게임방");
+  roomId = request.mode === "resume" ? request.room : "";
+  state = null;
+  attempt = 0;
+  resetBoard(send);
+  window.scrollTo(0,0);
+}
+
 async function enter(request) {
-  if (connecting || !$("room").hidden) return;
+  if (lookup || connecting || !$("room").hidden) return;
   connecting = true;
   $("lobby").inert = true;
   sound("click");
   try {
     if (request.mode !== "resume") await ensurePlayer();
-    $("toast").hidden = true;
-    $("lobby").hidden = true;
-    $("room").hidden = false;
-    $("room-title").textContent = t("게임방");
-    roomId = request.mode === "resume" ? request.room : "";
-    state = null;
-    attempt = 0;
-    resetBoard(send);
+    showRoom(request);
     connect(request);
-    window.scrollTo(0,0);
   } catch (err) { lobby(err.message); }
   finally { connecting = false; $("lobby").inert = false; }
 }
 
 function connect(request) {
   clearTimeout(retryTimer);
-  setConnection(attempt ? "재접속 중" : "연결 중", false);
+  if (!lookup) setConnection(attempt ? "재접속 중" : "연결 중", false);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
   socket = ws;
   const timeout = setTimeout(() => ws.close(), 17000);
-  ws.onopen = () => ws.send(JSON.stringify({type:"join", ...request}));
+  ws.onopen = () => {
+    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request}));
+  };
   ws.onmessage = event => {
     if (socket !== ws) return;
     const msg = JSON.parse(event.data);
-    if (msg.type === "welcome" || msg.type === "error") $("switch-any").disabled = $("ready").disabled = false;
+    if (lookup === request) {
+      if (!$("settings").open) return finishLookup("idle");
+      if (msg.type === "error") {
+        if (msg.reason === "no_open_room") return finishLookup("empty");
+        if (msg.code === "session") loadSession().catch(() => {});
+        return finishLookup("failed",t(msg.code === "retry" ? "서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요." : msg.error));
+      }
+      if (msg.type === "welcome") {
+        lookup = null;
+        $("settings").close();
+        showRoom(request);
+        setConnection("연결 중", false);
+      }
+    }
     if (msg.type === "welcome") {
+      waitingSearch();
       roomId = msg.roomId;
       playerId = msg.playerId;
       setting("room",roomId,true);
@@ -141,22 +192,28 @@ function connect(request) {
       clearTimeout(timeout);
       attempt = 0;
       setConnection("연결됨", true);
+      if ($("switch-any").dataset.status === "empty" &&
+          (msg.state.phase !== "waiting" || msg.state.players.length !== state?.players.length)) waitingSearch();
       state = msg.state;
       render(state, playerId);
     } else if (msg.type === "left") {
       lobby();
     } else if (msg.type === "error") {
+      if (msg.reason === "no_open_room" && !$("switch-any").hidden) return waitingSearch("empty");
+      if ($("switch-any").dataset.status === "searching") waitingSearch();
       if (msg.code === "rule") toast(t(msg.error));
       else if (msg.code === "retry") ws.close();
-      else if (request.mode === "any" && msg.code === "room") {
-        lobby();
-        settings("quick").then(() => { $("join-any-error").textContent = t(msg.error); });
-      } else lobby(t(msg.error));
+      else lobby(t(msg.error));
     }
   };
   ws.onclose = async event => {
     clearTimeout(timeout);
     if (socket !== ws) return;
+    if (lookup === request) {
+      finishLookup("failed",t("방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."));
+      loadSession().catch(() => {});
+      return;
+    }
     if (leaving) return lobby();
     if (event.code === 1008) return lobby(t("입력 속도를 줄이고 다시 입장해 주세요."));
     setConnection("연결이 끊겨 재접속하고 있어요.", false);
@@ -180,11 +237,15 @@ function send(message) {
   return true;
 }
 
-function lobby(message) {
+function disconnect() {
   clearTimeout(retryTimer);
   const oldSocket = socket;
   socket = null;
   oldSocket?.close();
+}
+
+function lobby(message) {
+  disconnect();
   leaving = false;
   roomId = state = null;
   setting("room",null,true);
@@ -235,10 +296,8 @@ window.addEventListener("beforeunload", event => {
   event.returnValue = true;
 });
 window.addEventListener("pagehide", () => {
-  clearTimeout(retryTimer);
-  const oldSocket = socket;
-  socket = null;
-  oldSocket?.close();
+  if (lookup) finishLookup("idle");
+  else disconnect();
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted && roomId) connect({mode:"resume", room:roomId});

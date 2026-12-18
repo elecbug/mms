@@ -14,15 +14,17 @@ import (
 )
 
 type Input struct {
-	Avatar      Avatar `json:"avatar"`
-	Name        string `json:"name"`
-	Password    string `json:"password"`
-	NewPassword string `json:"newPassword"`
-	Invite      string `json:"invite"`
-	Credential  string `json:"credential"`
-	Intent      string `json:"intent"`
-	Proof       string `json:"proof"`
-	Language    string `json:"language"`
+	OfferLink   bool     `json:"offerLink,omitempty"`
+	Avatar      Avatar   `json:"avatar"`
+	Wardrobe    Wardrobe `json:"wardrobe,omitempty"`
+	Name        string   `json:"name"`
+	Password    string   `json:"password"`
+	NewPassword string   `json:"newPassword"`
+	Invite      string   `json:"invite"`
+	Credential  string   `json:"credential"`
+	Intent      string   `json:"intent"`
+	Proof       string   `json:"proof"`
+	Language    string   `json:"language"`
 }
 
 type Grant struct {
@@ -77,8 +79,8 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 	if method != "google" && !(method == "guest" && in.Name == "") && !validName.MatchString(in.Name) {
 		return Grant{}, ErrName
 	}
-	if !in.Avatar.valid() {
-		return Grant{}, ErrAvatar
+	if err := in.Wardrobe.check(in.Avatar, nil, time.Now().UnixMilli()); err != nil {
+		return Grant{}, err
 	}
 	base := credential{Identity: Identity{ID: randomID(), Name: in.Name, Avatar: in.Avatar}}
 	lifetime := 30 * 24 * time.Hour
@@ -113,7 +115,10 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		if err := s.setPassword(ctx, &base, in.Password); err != nil {
 			return Grant{}, err
 		}
-	case "login":
+	case "login", "link-login":
+		if method == "link-login" && (secret == "" || in.Proof == "") {
+			return Grant{}, ErrGoogle
+		}
 		c, err := s.checkPassword(ctx, in.Name, in.Password)
 		if err != nil {
 			return Grant{}, err
@@ -147,7 +152,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return err
 			}
 			c.ChangedAt = time.Now().UTC()
-			if err := tx.Put("mms_stats/"+c.ID, Stats{}, time.Time{}); err != nil {
+			if err := tx.Put("mms_stats/"+c.ID, Stats{Wardrobe: in.Wardrobe}, time.Time{}); err != nil {
 				return err
 			}
 		case "google":
@@ -159,7 +164,10 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			if err != nil {
 				return err
 			}
-		case "login":
+			if err := c.checkEquipment(tx.Get); err != nil {
+				return err
+			}
+		case "login", "link-login":
 			var current credential
 			ok, err := tx.Get(nameKey(base.Name), &current)
 			if err != nil {
@@ -169,11 +177,36 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return ErrLogin
 			}
 			c = current
+			if err := c.checkEquipment(tx.Get); err != nil {
+				return err
+			}
+			if method == "link-login" {
+				g, err := s.proof(tx, "link-login", oldToken, secret, in.Proof)
+				if err != nil {
+					return err
+				}
+				// Only an authenticated member can replace an existing binding.
+				if c.GoogleKey != "" {
+					return ErrGoogleLinked
+				}
+				if !g.Started.After(c.ChangedAt) {
+					return ErrGoogleExpired
+				}
+				if err := g.available(tx); err != nil {
+					return err
+				}
+				if err := c.bind(tx, g); err != nil {
+					return err
+				}
+				if err := c.revoke(tx, ""); err != nil {
+					return err
+				}
+			}
 			if err := tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(in.Name))); err != nil {
 				return err
 			}
 		}
-		if method == "signup" || method == "google" {
+		if method == "signup" || method == "google" || method == "link-login" {
 			if err := tx.Delete(nonceKey(secret)); err != nil {
 				return err
 			}

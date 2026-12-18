@@ -30,7 +30,7 @@ gcloud config get-value project > .PROJECT_ID
 ```
 
 - `mms-build`에 `roles/run.builder`를 부여합니다. `mms-run`에는 선택한 데이터베이스에 한해 `roles/datastore.user`를 부여합니다. 실행 계정의 기본 사용자 인증 정보를 사용하므로 서비스 계정 키 파일을 올리지 마세요. 브라우저가 Firestore를 직접 읽고 쓰는 권한은 필요 없습니다. [Firestore 데이터베이스 관리](https://firebase.google.com/docs/firestore/manage-databases) · [Firestore IAM](https://docs.cloud.google.com/firestore/native/docs/security/iam)
-- `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`의 `expiresAt`에 TTL을 설정합니다. 만료된 문서는 삭제 전에도 앱에서 거부합니다. 계정과 전적은 별도 컬렉션에 보관합니다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
+- `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, `mms_presence`의 `expiresAt`에 TTL을 설정합니다. 만료된 문서는 삭제 전에도 앱에서 거부합니다. 계정과 전적은 별도 컬렉션에 보관합니다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
 - 배포자에게는 Cloud Run 소스 배포 권한, Service Usage Consumer 역할, 두 서비스 계정을 사용할 권한이 필요합니다. 공개 서비스를 만들기 위해 호출자 IAM 검사를 해제할 권한과 이를 허용하는 조직 정책도 필요합니다. [소스 배포 권한](https://docs.cloud.google.com/run/docs/deploying-source-code) · [공개 접속](https://docs.cloud.google.com/run/docs/authenticating/public)
 
 ## 2. 로그인과 가입 정책 선택
@@ -58,7 +58,9 @@ export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 서버가 ID 토큰 서명, 발급자, 대상 클라이언트, 시간, 이메일 확인 여부 및 일회용 nonce를 검사합니다. 가입과 연결에는 Gmail 또는 Google이 관리하는 Workspace 계정이 필요합니다. Google 계정 식별자(`sub`)로 연결된 회원을 찾으며 이메일 주소로 기존 계정을 자동 연결하지 않습니다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
 - 가입·연결·로그인·복구·탈퇴의 인증 요청은 용도와 브라우저 세션에 묶이고 10분 뒤 만료됩니다. 같은 인증 결과를 두 번 사용할 수 없습니다. `mms_google`은 계정 ID와 이메일의 해시로 중복 연결을 막습니다.
-- 기존 사용자는 비밀번호로 로그인한 뒤 **내 전적 → Google 연결**에서 연결할 수 있습니다. 교체하면 다른 기기에서 로그아웃됩니다. **로그인 → 비밀번호 찾기**에서 연결된 Google 계정으로 재인증한 뒤 새 비밀번호를 설정하면 모든 세션이 종료됩니다.
+- 기존 Google 미연결 회원은 비밀번호로 로그인한 뒤 **상단 닉네임 → 계정 관리 → Google 계정 추가**에서 Google 인증과 현재 비밀번호를 확인합니다. 로그아웃 상태에서 Google 인증을 먼저 했다면 기존 게임 닉네임과 현재 비밀번호를 입력하고 **연결하고 로그인**을 누릅니다. 이 경로는 이미 연결된 계정의 교체나 신규 가입에 쓸 수 없습니다. 가입이 닫혀 있어도 기존 회원은 연결할 수 있습니다.
+- 이미 Google이 연결된 회원은 **계정 관리 → 계정 교체**를 사용합니다. 최초 연결과 교체 후 다른 기기에서는 로그아웃됩니다. **로그인 → 비밀번호 찾기**에서 연결된 Google 계정으로 재인증한 뒤 새 비밀번호를 설정하면 모든 세션이 종료됩니다.
+- [Google 로그인 버튼](google-login.png)은 같은 출처의 `/google.html` 프레임에서만 불러옵니다. 앞단에서 보안 헤더를 추가할 경우 이 문서의 Google 스크립트, 버튼 프레임, 인라인 스타일과 `data:` 로고 표시를 가로막지 않는지 확인하세요. 다른 페이지의 정책은 유지합니다. 흰 사각형만 보이면 브라우저 콘솔에서 스타일 차단 오류를 확인하고, 인증 창에서 오류가 발생하면 OAuth 클라이언트 ID와 허용된 원본을 확인하세요. [Google 버튼 설정](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 - 설정을 끄려면 `export MMS_GOOGLE_CLIENT_ID=''` 후 다시 배포하세요. 가입, Google 로그인·연결, 비밀번호 재설정이 비활성화됩니다. 기존 Google 전용 회원은 그 전에 비밀번호를 설정해야 계속 로그인할 수 있습니다.
 
 ## 3. 소스 배포와 확인
@@ -73,6 +75,21 @@ export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 `deploy`는 현재 체크아웃을 Cloud Build에서 [Dockerfile](../Dockerfile)로 빌드합니다. 로컬 DB, `.env`, `.PROJECT_ID`와 테스트 파일은 업로드에서 제외합니다. 기존 로컬 게임이나 계정이 자동으로 Firestore에 복사되지는 않습니다.
 
 서비스에는 CPU 1개와 메모리 512 MiB, 인스턴스 0~3개, 인스턴스당 동시 요청 80개를 설정합니다. `/healthz`에서 Firestore 읽기 권한까지 확인해야 새 인스턴스가 시작됩니다. `check`는 기본 `.run.app` 주소에서 로비, 상태 점검, 세션 조회가 HTTP 200을 반환하고 로그인하지 않은 전적 조회가 401을 반환하는지 검사합니다.
+
+### 접속자 수와 전적
+
+로비에는 최근 90초 안에 화면을 본 브라우저 수를 표시합니다. 페이지가 보이는 동안 30초마다 `POST /api/presence`로 갱신합니다. 같은 호스트의 여러 탭은 임시 쿠키를 공유합니다. 다른 기기나 브라우저 프로필은 별도로 잡힙니다. 게임 서버는 요청이 있을 때 인스턴스별 최대 10초에 한 번 `mms_presence/online`을 읽고 만료된 항목을 제외한 뒤 최근 접속 시각을 병합합니다. 한 문서에 임시 키의 해시와 시각을 최대 10,000개까지 보관하므로 실시간 이용자 분석에는 별도의 지표를 사용하세요.
+
+기존 프로젝트에서 이번 변경으로 추가된 TTL 정책만 적용하려면 대상 프로젝트와 데이터베이스를 확인한 뒤 다음 명령을 실행할 수 있습니다. 앱은 TTL 삭제를 기다리지 않고 집계에서 만료된 항목을 제외합니다. [Firestore TTL 설정](https://firebase.google.com/docs/firestore/ttl)
+
+```bash
+gcloud firestore fields ttls update expiresAt \
+  --project="${PROJECT_ID:-$(cat .PROJECT_ID)}" \
+  --database="${MMS_FIRESTORE_DATABASE:-mms-game}" \
+  --collection-group=mms_presence --enable-ttl --async
+```
+
+회원의 점수 요약, 최근 10경기, 빠른 대전 연승과 [특전 및 저장 코디](cosmetics.md)는 `mms_stats`에 유지됩니다. 해당 컬렉션에 문서 삭제용 TTL을 설정하지 마세요. 기존 점수는 조회 시 보관된 경기만 합산하고 다음 경기 결과와 함께 저장하므로 별도 일괄 작업이 필요 없습니다.
 
 ## 4. multiminesweeper.cloud.run 연결
 

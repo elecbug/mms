@@ -1,0 +1,161 @@
+#profile {
+  width: min(620px,calc(100% - 28px));
+  padding: 26px 29px 29px;
+  font-variant-numeric: tabular-nums;
+}
+.profile-heading, .profile-menu, .score-groups, .overall, #summary, .recent-heading, .trend-axis {
+  display: flex; align-items: center;
+}
+.profile-heading { gap: 10px; padding-right: 42px }
+.profile-heading h2 { padding: 0; margin-right: auto; flex: none }
+#profile-cat .avatar { width: 46px }
+#profile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700 }
+.profile-menu, .score-groups { background: #10122a; gap: 4px; padding: 4px; border-radius: 12px }
+.profile-menu { margin: 18px 0 20px }
+.profile-menu button, .score-groups button { flex: 1; border-radius: 9px; color: #c5c9ea; min-height: 40px; font-size: 14px }
+.profile-menu button:hover, .score-groups button:hover { background: #282c55 }
+.profile-menu [aria-pressed="true"] { color: var(--gold); background: #353966; box-shadow: inset 0 0 0 1px #515589 }
+.overall { text-align: center; font-size: 13px; color: var(--muted) }
+#summary { flex: 4 }
+#summary div, .games-played { flex: 1 }
+.games-played { border-right: 1px solid var(--edge) }
+.overall b, .overall strong { display: block; margin-bottom: 4px; color: white; font: 700 20px/1.45 var(--pixel) }
+#summary div:first-child b { color: var(--mint) }
+#summary div:nth-child(2) b { color: var(--red) }
+#summary div:last-child b { color: var(--gold) }
+.score-summary, .play-values {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+  text-align: center; margin-top: 16px; gap: 8px;
+}
+.score-summary div {
+  padding: 12px 4px; font-size: 13px; color: #c6caec; background: #24284d;
+  border-radius: 11px; border: 1px solid #373c6d;
+}
+.score-summary div:first-child { background: #16383f; border-color: #347575; color: var(--mint) }
+.score-summary strong { display: block; margin-top: 3px; font: 700 18px/1.45 var(--pixel); color: white }
+.score-summary div:first-child strong { color: var(--mint) }
+#profile #score-coverage { font-size: 12px; color: var(--muted) }
+#profile h3 { font-size: 15px; margin: 19px 0 9px; color: white }
+.score-groups button { min-height: 33px; font-size: 13px }
+.score-groups [aria-pressed="true"] { background: #244762; color: #a3ddff }
+.score-table-wrap { overflow-x: auto }
+#score-table { width: 100%; border-spacing: 0; font-size: 14px; text-align: right }
+#score-table th, #score-table td { padding: 8px 5px; border-bottom: 1px solid var(--edge); line-height: 1.4 }
+#score-table th { overflow-wrap: normal }
+#score-table td { white-space: nowrap }
+#score-table #rate-label { width: 14% }
+#score-table th:first-child { width: 29%; text-align: left }
+#score-table thead th { color: var(--muted); font-size: 12px; font-weight: 500; padding-top: 11px }
+#score-table small { display: block; font-size: 11px; font-weight: 500; margin-top: 2px }
+#score-table .setup-level { display: block; font-weight: 500; color: #d9def7 }
+#score-table .mean { color: var(--mint); font-weight: 700 }
+#score-table[data-field=byGameMode] tr[data-category=normal] th { color: var(--mint) }
+#score-table tr[data-category=hardcore] th { color: var(--red) }
+#play-averages h3 { display: inline-block }
+#play-count { font-size: 12px; margin-left: 10px }
+.play-values { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 0 }
+.play-values div { font-size: 13px; color: #c6caec; border-radius: 10px; background: #141731; padding: 10px 2px }
+.play-values i { vertical-align: middle; color: var(--blue); margin-right: 5px }
+.play-values strong { display: block; margin-top: 3px; font-size: 16px; color: white }
+#empty-history { margin: 24px 0 6px; text-align: center }
+#trend { border-radius: 14px; background: #131630; padding: 14px 16px 11px }
+.recent-heading, .trend-axis { justify-content: space-between; gap: 6px }
+#profile #history-title { margin: 0 }
+#recent-average { color: var(--mint); font-weight: 700; font-size: 14px }
+#score-trend { display: flex; position: relative; height: 93px; margin-block: 10px 6px; gap: 3px }
+#score-trend::before { content: ""; position: absolute; bottom: var(--zero); width: 100%; height: 1px; background: #666d9b }
+#score-trend button { flex: 1; position: relative; border-radius: 5px }
+#score-trend button:hover, #score-trend [aria-pressed="true"] { background: #8789c529 }
+#score-trend span {
+  position: absolute; bottom: var(--zero); width: min(25px,62%); min-height: 4px; background: currentColor;
+  border-radius: 3px; opacity: .72; box-shadow: inset 0 3px #ffffff3d;
+}
+#score-trend .negative { transform: translateY(100%) }
+#score-trend .zero { transform: translateY(50%) }
+#score-trend [aria-pressed="true"] span { opacity: 1; outline: 2px solid white; outline-offset: 1px }
+.trend-axis { font-size: 12px; color: var(--muted) }
+#trend-value { color: white; font-weight: 700 }
+#history { max-height: min(370px, 41svh); overflow: auto; position: relative; margin: 12px 0 0; scrollbar-width: thin }
+#history li {
+  display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) minmax(0,auto);
+  gap: 5px 14px; font-size: 14px; border-bottom: 1px solid var(--edge);
+  border-left: 3px solid transparent; padding: 12px 11px;
+}
+#history li.selected { background: #282d55; border-left-color: var(--gold); border-radius: 6px }
+#history small { display: block; color: #bdc2e4; font-size: 12px; font-weight: 400 }
+#history .match-detail { grid-column: 1/-1; display: flex; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap }
+.match-score { text-align: right; font-weight: 700 }
+.match-info { font-weight: 600 }
+.match-info small { overflow-wrap: anywhere }
+#profile-actions .binding { font-size: 14px }
+#profile-actions.unlinked .binding { color: #d8dbf8; background: #25284b; border-color: #464d79; flex-wrap: wrap }
+#profile-actions.unlinked .binding button {
+  background: var(--mint); color: #103433; padding: 8px 13px; border-radius: 8px; text-decoration: none;
+}
+#profile-actions.unlinked .binding button:hover { background: #8cffdf }
+#profile #link-info { font-size: 13px }
+#profile .manage-links { gap: 4px 22px }
+#profile .manage-links button { min-height: 40px }
+#profile #logout { margin-top: 12px }
+@media (max-width: 615px) {
+  .score-summary strong { font-size: 14px }
+}
+@media (max-width: 560px) {
+  #profile { padding: 22px 17px }
+  .profile-heading { gap: 6px }
+  #profile-cat .avatar { width: 36px }
+  #profile-name { font-size: 13px }
+  .profile-menu { margin: 14px 0 17px }
+  .profile-menu button { gap: 5px; font-size: 13px }
+  .overall { font-size: 12px }
+  .overall b, .overall strong { font-size: 16px }
+  .score-summary, .play-values { gap: 5px }
+  .score-summary div, .play-values div { font-size: 12px; padding: 9px 1px }
+  .score-groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px }
+  .score-groups button { font-size: 12px }
+  #score-table { font-size: clamp(11px,3.15vw,13px) }
+  #score-table td { letter-spacing: -.025em }
+  #score-table th, #score-table td { padding-inline: 2px }
+  #score-table th:first-child { width: 30% }
+  #score-table[data-field=bySetup] th:first-child { width: 35% }
+  #score-table thead th { font-size: 11px }
+  #history li { gap: 5px 8px; font-size: 13px; padding: 10px 6px }
+  #history small { font-size: 11px }
+  #trend { padding: 10px }
+}
+@media (max-width: 460px) {
+  .profile-menu button i, .play-values i { display: none }
+  .score-summary { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .score-summary div { text-align: left; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px; padding: 10px 8px }
+  .score-summary strong { margin: 0 }
+  #history li { grid-template-columns: auto minmax(0,1fr); gap: 4px 8px }
+  .match-score { grid-column: 2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; text-align: left }
+}
+@media (max-width: 360px) {
+  #profile { padding-inline: 13px }
+  .score-summary div { flex-direction: column; text-align: center; justify-content: center }
+  .profile-menu button[aria-controls=recent] { flex: 1.4 }
+  #profile-actions.unlinked .binding button { width: 100% }
+  .games-played { border: 0 }
+  .profile-menu button, .score-groups button, .play-values div { font-size: 11px }
+  .score-summary div { padding: 8px 6px; font-size: 11px }
+  #score-table, #score-table thead th { font-size: 11px }
+  #score-table th, #score-table td { padding-inline: 1px }
+  #score-table small { font-size: 10px }
+  #profile .recent-heading { flex-wrap: wrap }
+}
+
+#quick-progress {
+  display: flex; gap: 12px; align-items: center; color: var(--gold); background: #32294f;
+  margin-top: 16px; border: 1px solid #62466b; border-radius: 11px; padding: 12px; font-size: 13px;
+}
+#streak-cat .avatar { width: 53px }
+#quick-progress small { display: block; font-size: 12px; color: #d6cce7 }
+#quick-progress button { min-height: 36px; margin-left: auto; gap: 3px; flex: none }
+#result #result-streak { color: var(--gold); font-weight: 700 }
+@media (max-width:460px) {
+  #quick-progress { flex-wrap: wrap; gap: 5px 8px; font-size: 12px; padding: 9px }
+  #quick-progress div { flex: 1; min-width: 160px }
+  #streak-cat .avatar { width: 39px }
+  #quick-progress small { font-size: 11px }
+}

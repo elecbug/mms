@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {execFileSync, spawn} = require("node:child_process");
 const {randomBytes} = require("node:crypto");
 const {once} = require("node:events");
-const {mkdtempSync, rmSync} = require("node:fs");
+const {mkdtempSync, readFileSync, rmSync} = require("node:fs");
 const {createServer} = require("node:net");
 const {tmpdir} = require("node:os");
 const {join} = require("node:path");
@@ -33,6 +33,7 @@ async function startServer(previousBase, google = true) {
   const child = spawn(bin, ["-test.run=^TestBrowserServer$"], {
     cwd: tmp,
     env: {
+      MMS_BROWSER_LEGACY:servers.length ? "" : "1",
       MMS_BROWSER_FIXTURE:"1", MMS_DB_PATH:join(tmp,google ? "test.db" : "guest.db"),
       MMS_GOOGLE_CLIENT_ID:google ? "123-test.apps.googleusercontent.com" : "",
       ADDR:addr, MMS_DB_BACKEND:emulator ? "firestore" : "file", GOOGLE_CLOUD_PROJECT:project,
@@ -77,6 +78,11 @@ function fakeGoogle() {
     renderButton(container, opts) {
       const button = document.createElement("button");
       button.id = "fixture-google";
+      // GIS uses both injected CSS and inline styles. Exercise the frame CSP.
+      const style = document.createElement("style");
+      style.textContent = "#fixture-google { height: 40px; color: #222; background: white }";
+      document.head.append(style);
+      button.setAttribute("style", "width:" + opts.width + "px");
       button.textContent = opts.locale === "ko" ? "Google로 계속하기" : "Continue with Google";
       button.type = "button";
       button.onclick = () => this.options.callback({
@@ -92,9 +98,10 @@ async function verify(p, subject = "player") {
 }
 
 async function open(browser, base, mobile, locale = "ko-KR") {
-  const p = await browser.newPage({locale, ...(mobile
+  const context = await browser.newContext({locale, ...(mobile
     ? {isMobile:true, hasTouch:true, viewport:{width:390,height:844}}
     : {viewport:{width:1366,height:768}})});
+  const p = await context.newPage();
   await p.route("https://accounts.google.com/gsi/client**", route => route.fulfill({
     contentType:"text/javascript", body:"("+fakeGoogle.toString()+")()"
   }));
@@ -129,6 +136,13 @@ async function fits(p) {
 }
 async function login(p, signup, password) {
   await p.click("#account");
+  if (signup) {
+    const control = p.frameLocator("#google iframe").locator("#fixture-google");
+    await control.waitFor();
+    assert.equal(await control.evaluate(node => node.offsetHeight),40);
+    assert.ok(await control.evaluate(node => node.offsetWidth === node.parentElement.clientWidth));
+    assert.ok(await p.isHidden("#google [role=status]"));
+  }
   await audit(p,"login");
   if (signup) {
     await p.click("#switch-auth");
@@ -158,35 +172,129 @@ async function language(p, selection, expected = selection) {
 
 async function customize(p, hat, glasses) {
   await p.click("#customize");
+  await p.waitForSelector("#cat-preview canvas");
+  await audit(p,"cat outfits");
+  await p.click('#cat-menu [data-tab=head]');
   await p.check('#hats input[value="'+hat+'"]');
+  await p.click('#cat-menu [data-tab=face]');
   await p.check('#glasses input[value="'+glasses+'"]');
   const appearance = '.avatar[data-hat="'+hat+'"][data-glasses="'+glasses+'"]';
   await p.waitForSelector("#cat-preview " + appearance);
-  assert.ok(await p.locator("#cat-preview use").evaluate(el => el.getBBox().width > 20), "empty cat sprite");
+  assert.ok(await p.locator("#cat-preview canvas").evaluate(el => {
+    const pixels = el.getContext("2d").getImageData(0,0,el.width,el.height).data;
+    return new Set(new Uint32Array(pixels.buffer)).size > 7;
+  }), "empty cat sprite");
   await audit(p,"customize cat");
   await p.click("#cat-save");
   await p.waitForSelector("#customizer",{state:"hidden"});
   await p.waitForSelector("#cat-badge " + appearance);
 }
 
+async function wardrobe(page) {
+  const tab = name => page.click("#cat-menu [data-tab="+name+"]");
+  const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
+  const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-left="pick"][data-right="fish"]';
+  await page.click("#customize");
+  await page.click("#cat-stage");
+  assert.ok(await page.isVisible("#cat-speech"));
+  await page.click('.outfits button:nth-of-type(2)');
+  await tab("coat");
+  for (const fur of ["","tabby","ginger","siamese","calico","tortie"]) {
+    await choose("fur",fur);
+    await page.waitForSelector('#cat-preview [data-fur="'+fur+'"]');
+  }
+  await choose("mark","whiskers");
+  await audit(page,"fur and markings");
+  await tab("face");
+  await choose("mood","wink");
+  await choose("glasses","square");
+  await choose("frame","gold");
+  await tab("head");
+  await choose("head","beanie");
+  await choose("hat","mint");
+  assert.ok(await page.isDisabled("#cat-trophy"));
+  await audit(page,"guest hats");
+  await tab("extras");
+  await choose("neck","scarf");
+  await choose("accent","coral");
+  await choose("effect","snow");
+  await audit(page,"cat accessories");
+  await tab("hands");
+  await choose("left","fish");
+  await page.click("#right-hand");
+  await choose("right","pick");
+  await page.click(".which-hand .swap");
+  await page.waitForSelector("#cat-preview "+outfit);
+  await audit(page,"held items");
+  await tab("looks");
+  await page.click(".slot:first-of-type .look-card");
+  await page.click("#cat-random");
+  await page.click("#cat-undo");
+  await page.waitForSelector("#cat-preview "+outfit);
+  await page.click("#cat-redo");
+  await page.click("#cat-reset");
+  await page.click(".slot:first-of-type .look-card");
+  await page.waitForSelector("#cat-preview "+outfit);
+  await audit(page,"saved outfit");
+  const [sticker] = await Promise.all([page.waitForEvent("download"),page.click("#cat-png")]);
+  assert.equal(sticker.suggestedFilename(),"mms-cat.png");
+  const png = readFileSync(await sticker.path());
+  assert.equal(png.toString("ascii",1,4),"PNG");
+  assert.equal(png.readUInt32BE(16),960);
+  assert.equal(png.readUInt32BE(20),960);
+  await page.click("#cat-save");
+  await page.waitForSelector("#cat-badge "+outfit);
+  await page.reload();
+  await page.waitForSelector("#cat-badge "+outfit);
+  console.log("PASS layers, both paws, undo, saved outfits and sticker export");
+}
+
 async function preferences(browser, base, a, b) {
   const english = await open(browser,base,true,"en-GB");
   await english.setViewportSize({width:320,height:650});
   assert.equal(await english.getAttribute("html","lang"),"en");
+  await english.waitForSelector("#online");
+  assert.match(await english.textContent("#online-count"),/^~[0-9]+ online$/);
   await fits(english);
   await audit(english,"English mobile lobby");
   await english.tap("#quick");
   await english.waitForSelector("#open-match");
   await audit(english,"English quick match");
+  await english.check("#rules [value=hardcore]");
+  await english.check('#party [value="4"]');
+  await english.check("#levels [value=mega]");
+  await english.evaluate(() => {
+    const dialog = document.getElementById("settings");
+    dialog.addEventListener("close", () => dialog.dataset.closed = "yes", {once:true});
+  });
   await english.tap("#join-any");
   await english.getByText("No open rooms right now.").waitFor();
-  await english.keyboard.press("Escape");
+  assert.equal(await english.getAttribute("#settings","data-closed"),null);
+  assert.equal(await english.textContent("#join-any"),"Try again");
+  assert.ok(await english.isHidden("#room"));
+  assert.ok(await english.isEnabled("#start"));
+  assert.ok(await english.evaluate(() => {
+    const scroll = document.getElementById("settings-scroll");
+    const start = document.getElementById("start").getBoundingClientRect();
+    const top = document.getElementById("join-any-error").getBoundingClientRect().top;
+    return top >= scroll.getBoundingClientRect().top && start.top >= scroll.getBoundingClientRect().bottom &&
+      start.bottom <= innerHeight && scroll.clientWidth === scroll.scrollWidth;
+  }), "empty message and fallback should fit without overlapping choices");
+  await audit(english,"empty quick match on a small screen");
+  await english.tap("#start");
+  await english.waitForSelector("#ready");
+  assert.equal(await english.getAttribute("#room","data-rules"),"hardcore");
+  assert.equal(await english.getAttribute("#seats","data-count"),"4");
+  assert.match(await english.textContent("#waiting-info"),/100×100/);
+  await english.tap("#leave");
+  await english.waitForSelector("#lobby");
   await language(english,"ko");
   await english.reload();
   await english.waitForSelector('html[lang="ko"]');
   await language(english,"auto","en");
   await english.context().close();
   assert.equal(await a.getAttribute("html","lang"),"ko");
+  await wardrobe(a);
   await customize(a,"rose","shades");
   await customize(b,"mint","round");
   await b.reload();
@@ -238,7 +346,7 @@ async function play(a,b,secondBase) {
       return box.scrollHeight<=box.clientHeight+1 && box.scrollWidth<=box.clientWidth+1;
     }),"12×12 board clipped");
   }
-  await b.waitForSelector('#players .p1 [data-hat="rose"][data-glasses="shades"]');
+  await b.waitForSelector('#players .p1 [data-hat="rose"][data-glasses="shades"][data-fur="tortie"][data-right="fish"]');
   await a.waitForSelector('#players .p2 [data-hat="mint"][data-glasses="round"]');
   await cancelNavigation(a);
   await a.dblclick(".cell.zero.start[data-i='78']");
@@ -326,7 +434,20 @@ async function accountSync(p, browser, secondBase) {
   await remote.waitForSelector('html[lang="en"]');
   assert.equal(await remote.textContent("#account-label"),"테스트고양이");
   await remote.waitForSelector('#cat-badge [data-hat="violet"][data-glasses="square"]');
+  await remote.tap("#customize");
+  await remote.waitForSelector('.slot [data-fur="tortie"][data-right="fish"]');
+  await audit(remote,"English mobile wardrobe");
+  await remote.tap(".slot:first-of-type .slot-delete");
+  assert.equal(await remote.locator(".slot canvas").count(),0);
+  await remote.tap("#cat-undo");
+  assert.equal(await remote.locator(".slot canvas").count(),1);
+  await remote.keyboard.press("Escape");
   await remote.tap("#record");
+  await remote.waitForSelector("#average-score");
+  await audit(remote,"English score breakdown");
+  await remote.tap('[data-group="byLevel"]');
+  assert.match(await remote.textContent('#score-rows [data-category="normal"] th'),/Intermediate/);
+  await remote.tap('[aria-controls="recent"]');
   await remote.waitForSelector("#history li");
   await audit(remote,"English match history");
   await remote.keyboard.press("Escape");
@@ -365,10 +486,28 @@ async function accountSync(p, browser, secondBase) {
 async function accounts(p,browser,secondBase) {
   await p.click("#record");
   await p.waitForSelector("#profile");
+  await audit(p,"score breakdown");
+  assert.equal(await p.textContent("#total-games"),"2");
+  assert.equal(await p.textContent("#average-score"),"0.0");
+  assert.equal(await p.textContent("#lowest-score"),"0.0");
+  assert.equal(await p.textContent("#total-score"),"0.0");
+  assert.ok(await p.isHidden("#score-coverage"));
+  assert.ok(await p.isVisible("#average-duration"));
+  for (const [group,key] of [["byGameMode","normal"],["byCapacity","2"],["byLevel","normal"],["byRoomType","create"],["byOutcome","loss"],["bySetup","normal/2/normal"]]) {
+    await p.click('[data-group="'+group+'"]');
+    const row=p.locator('#score-rows [data-category="'+key+'"]');
+    assert.equal(await row.locator("small").textContent(),group==="byOutcome"?"1경기":"2경기");
+    assert.equal(await row.locator(".mean").textContent(),"0.0");
+  }
+  await p.click('[aria-controls="recent"]');
   await audit(p,"match history");
   assert.equal(await p.locator("#history li").count(),2);
+  assert.equal(await p.locator("#score-trend button").count(),2);
+  await p.click("#score-trend button:first-child");
+  assert.ok(await p.isVisible("#history li:last-child.selected"));
   assert.ok(await p.isHidden("#empty-history"));
   assert.deepEqual(await p.locator("#summary b").allTextContents(),["1","1","0","50%"]);
+  await p.click("#account-tab");
   await p.click("#change-password");
   await audit(p,"password change");
   await p.fill("#current-password","mms-temp-password");
@@ -411,6 +550,44 @@ async function resign(p) {
   await p.click("#confirm-submit");
 }
 
+async function interruptedSearch(browser, base) {
+  const p = await open(browser,base,true,"en-US");
+  const messages = [];
+  await p.exposeFunction("searchMessageCount", () => messages.length);
+  // Control only the reply timing here. Separate tests exercise actual rooms.
+  await p.routeWebSocket("**/ws", socket => {
+    socket.onMessage(data => {
+      messages.push(JSON.parse(data));
+      if (messages.length === 3) socket.close();
+    });
+  });
+  await p.tap("#quick");
+  await p.tap("#join-any");
+  await p.waitForSelector('#open-match[data-status=searching]');
+  await p.waitForFunction(async () => await window.searchMessageCount() >= 1);
+  assert.ok(await p.isDisabled("#start"));
+  assert.ok(await p.isDisabled("#join-any"));
+  assert.ok(await p.isHidden("#room"));
+  await p.evaluate(() => document.querySelector("#join-any").click());
+  await audit(p,"searching public rooms");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#settings",{state:"hidden"});
+  await p.waitForFunction(async () => await window.searchMessageCount() >= 2);
+  await p.tap("#quick");
+  await p.waitForSelector('#open-match[data-status=idle]');
+  assert.ok(await p.isEnabled("#start"));
+  assert.ok(await p.isHidden("#join-any-error"));
+  await p.tap("#join-any");
+  await p.waitForSelector('#open-match[data-status=failed]');
+  assert.match(await p.textContent("#join-any-error"),/Couldn't check for open rooms/);
+  assert.ok(await p.isEnabled("#start"));
+  assert.ok(await p.isEnabled("#join-any"));
+  assert.deepEqual(messages,[{type:"join",mode:"any"},{type:"leave"},{type:"join",mode:"any"}]);
+  await audit(p,"public room connection error");
+  await p.context().close();
+  console.log("PASS pending search, duplicate click, close, retry and connection failure");
+}
+
 async function joinAny(a,b,c) {
   await a.click("#create");
   await a.click("#start");
@@ -419,7 +596,9 @@ async function joinAny(a,b,c) {
   await c.click("#quick");
   await c.click("#join-any");
   await c.waitForSelector("#join-any-error");
-  await c.keyboard.press("Escape");
+  assert.equal(await c.textContent("#join-any"),"다시 찾기");
+  assert.equal(await c.evaluate(()=>document.activeElement.id),"join-any");
+  assert.equal(await c.textContent("#start"),"이 조건으로 상대 찾기");
   assert.equal(await a.locator("#seats .absent").count(),1,"joined a private room");
   await a.click("#leave");
   await a.waitForSelector("#lobby");
@@ -428,13 +607,17 @@ async function joinAny(a,b,c) {
   await a.click("#ready");
   await a.waitForSelector("#seats .p1 .win");
   await a.click("#switch-any");
-  await a.getByText("입장할 수 있는 대기방이 없어요.").waitFor();
+  await a.waitForSelector("#switch-status:not(:empty)");
+  assert.match(await a.textContent("#switch-status"),/이 방에서 계속/);
+  assert.equal(await a.textContent("#switch-any"),"열린 방 다시 찾기");
+  assert.ok(await a.isHidden("#toast"));
+  await audit(a,"waiting room after empty search");
   assert.ok(await a.isEnabled("#ready"));
   assert.equal(await a.textContent("#invite-code"),normal);
   assert.ok(await a.isVisible("#seats .p1 .win"), "failed transfer cleared ready");
 
   const hardcore = await queue(b,"hardcore",2,"easy");
-  await c.click("#quick");
+  // The original dialog is still open. Retry without reselecting any option.
   await c.click("#join-any");
   await c.waitForSelector("#seats .p2 .me");
   assert.equal(await c.textContent("#invite-code"),hardcore);
@@ -446,7 +629,10 @@ async function joinAny(a,b,c) {
   await b.waitForSelector("#seats .p2 .me");
   assert.equal(await b.textContent("#invite-code"),normal);
   await a.waitForSelector("#seats .p2:not(.absent)");
+  assert.ok(await a.isHidden("#switch-status"));
+  assert.equal(await a.textContent("#switch-any"),"열린 방 바로 입장");
   await c.click("#quick");
+  assert.ok(await c.isHidden("#join-any-error"));
   await c.click("#join-any");
   await c.waitForSelector("#seats .p3 .me");
   assert.equal(await c.textContent("#invite-code"),normal);
@@ -561,6 +747,163 @@ async function multi(browser,a,b,base,secondBase) {
   console.log("PASS 4-player 100×100, map, keyboard, private updates, resume and rematch");
 }
 
+async function legacyLinks(browser, base, secondBase) {
+  const a = await open(browser,base,false);
+  const b = await open(browser,secondBase,true,"en-US");
+  await b.setViewportSize({width:320,height:700});
+  for (const [page,name,sub] of [[a,"LegacyCat","firstcat"],[b,"OldPlayer","secondcat"]]) {
+    await page.click("#account");
+    if (page === b) {
+      // A Google sign-in using an unlinked identity must stop for consent.
+      await verify(page, sub);
+      await page.waitForSelector("#auth-verified");
+      assert.match(await page.textContent("#auth-verified"),/secondcat@gmail.com/);
+      assert.equal(await page.textContent("#auth-submit"),"Link and sign in");
+      assert.ok(await page.isVisible("#password"));
+      assert.ok(await page.isVisible("#link-signup"));
+      assert.ok(await page.isHidden("#repeat-password"));
+      await audit(page,"link an existing account");
+      await page.click("#link-signup");
+      assert.ok(await page.isHidden("#auth-verified"));
+      assert.ok(await page.isHidden("#auth-form"),"signup requires its own Google verification");
+      await page.click("#switch-auth");
+      await verify(page, sub);
+      await page.waitForSelector("#auth-verified");
+      assert.equal((await page.request.get(secondBase+"/api/profile")).status(),401);
+      await page.fill("#name",name);
+      await page.fill("#password","wrong-password");
+      await page.click("#auth-submit");
+      await page.waitForSelector("#auth-error");
+      assert.equal((await page.request.get(secondBase+"/api/profile")).status(),401);
+    }
+    await page.fill("#name",name);
+    await page.fill("#password","legacy-cat-secret");
+    await page.click("#auth-submit");
+    await page.waitForSelector("#auth",{state:"hidden"});
+    assert.equal(await page.textContent("#account-label"),name);
+    await page.click("#account");
+    await page.waitForSelector("#profile-actions");
+    if (page === a) {
+      await audit(page,"password-only account");
+      assert.ok(await page.isVisible("#link-info"));
+      assert.equal(await page.textContent("#link-google"),"Google 계정 추가");
+      await page.click("#link-google");
+      await verify(page, sub);
+      await page.waitForSelector("#manage-verified");
+      await page.fill("#current-password","legacy-cat-secret");
+      await page.click("#manage-submit");
+      await page.waitForSelector("#profile-actions");
+    }
+    assert.ok(await page.isVisible("#reset-password"));
+    assert.ok(await page.isHidden("#link-info"));
+    await page.click('[aria-controls="overview"]');
+    await page.waitForSelector("#score-coverage");
+    assert.equal(await page.textContent("#total-games"),"15");
+    assert.equal(await page.textContent("#average-score"),"13,375.3");
+    assert.equal(await page.textContent("#best-score"),"35,145.6");
+    assert.equal(await page.textContent("#lowest-score"),"-30.0");
+    assert.equal(await page.textContent("#total-score"),"26,750.6");
+    assert.ok(await page.locator("#score-rows td").evaluateAll(cells => cells.every(cell => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return range.getClientRects().length === 1;
+    })), "large board scores should stay on a single line");
+    assert.ok(await page.isHidden("#play-averages"));
+    await page.click('[data-group="byLevel"]');
+    assert.ok(await page.isVisible('#score-rows [data-category="unknown"]'));
+    await page.click('[data-group="bySetup"]');
+    assert.equal(await page.locator("#score-rows tr").count(),1);
+    assert.ok(await page.isVisible('#score-rows [data-category="unknown"]'));
+    await fits(page);
+    await audit(page, page === b ? "partial history mobile" : "partial history");
+    await page.click('[aria-controls="recent"]');
+    await page.click("#score-trend button:first-child");
+    assert.match(await page.textContent("#trend-value"),/-30.0/);
+    assert.ok(await page.isVisible("#history li:last-child.selected"));
+    await page.click("#account-tab");
+    await page.click("#logout");
+    await page.waitForSelector("#profile",{state:"hidden"});
+    await page.click("#account");
+    await verify(page, sub);
+    await page.waitForSelector("#auth",{state:"hidden"});
+    assert.equal(await page.textContent("#account-label"),name);
+    await page.context().close();
+  }
+  console.log("PASS first Google binding from account and login, legacy totals, score coverage and history");
+}
+
+async function quickReward(browser, base, secondBase) {
+  const a = await open(browser,base,false);
+  const b = await open(browser,secondBase,true);
+  await a.click("#account");
+  await verify(a,"firstcat");
+  await a.waitForSelector("#auth",{state:"hidden"});
+  await a.click("#record");
+  await a.click("#streak-outfit");
+  await a.waitForSelector("#cat-trophy");
+  assert.ok(await a.isDisabled("#cat-trophy"));
+  await audit(a,"unearned trophy");
+  await a.keyboard.press("Escape");
+  const code = await queue(a,"normal",2);
+  assert.equal(await queue(b,"normal",2),code);
+  for (let n=1; n<=11; n++) {
+    await Promise.all([a,b].map(async page=>{
+      await page.click(n===1 ? "#ready" : "#rematch");
+      await page.waitForSelector("#resign");
+    }));
+    await resign(n===11 ? a : b);
+    await a.waitForSelector("#result-streak");
+    await b.waitForSelector("#result");
+    const info = await (await a.request.get(base+"/api/profile")).json();
+    assert.equal(info.quickStreak,n===11 ? 0 : n);
+    assert.equal(info.bestQuickStreak,Math.min(10,n));
+    assert.equal(!!info.inventory?.quick10,n>=10);
+    if(n===10){
+      assert.match(await a.textContent("#result-streak"),/#1/);
+      await audit(a,"quick streak prize");
+    }
+  }
+  await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
+  await a.click("#customize");
+  await a.click("[data-tab=head]");
+  await a.waitForSelector("#cat-trophy:enabled");
+  await a.click("#cat-trophy");
+  await a.waitForSelector('#cat-preview [data-head="trophy"]');
+  await audit(a,"earned trophy");
+  await a.click("#cat-save");
+  await a.waitForSelector('#cat-badge [data-head="trophy"]');
+  await a.reload();
+  await a.waitForSelector('#cat-badge [data-head="trophy"]');
+  await queue(a,"hardcore",2);
+  await queue(b,"hardcore",2);
+  await b.waitForSelector('#seats [data-head="trophy"]');
+  await Promise.all([a,b].map(async page=>{await page.click("#leave");await page.waitForSelector("#lobby");await page.context().close()}));
+  console.log("PASS live 10-win streak, trophy ownership after loss, reload and remote appearance");
+}
+
+async function googleButtonRetry(browser,base) {
+  const p = await open(browser,base,true,"en-US");
+  await p.clock.install();
+  await p.route("https://accounts.google.com/gsi/client**", route => route.fulfill({
+    contentType:"text/javascript",
+    body:"window.google={accounts:{id:{initialize(){},renderButton(el){el.dataset.empty='yes'}}}}"
+  }),{times:1});
+  await p.click("#account");
+  await p.frameLocator("#google iframe").locator('#button[data-empty="yes"]').waitFor({state:"attached"});
+  assert.ok(await p.isVisible("#google [role=status]"));
+  assert.ok(await p.isHidden("#google iframe"));
+  await p.clock.fastForward(16000);
+  await p.waitForSelector("#google [role=alert]");
+  assert.ok(await p.isVisible("#password"));
+  assert.ok(await p.isHidden("#google iframe"));
+  await p.click("#google button");
+  await p.frameLocator("#google iframe").locator("#fixture-google").waitFor();
+  assert.ok(await p.isHidden("#google [role=status]"));
+  assert.equal(await p.locator("#google iframe").count(),1);
+  console.log("PASS empty Google button remains hidden, times out and retries");
+  await p.context().close();
+}
+
 async function withoutGoogle(browser) {
   const base = await startServer(undefined,false);
   const p = await open(browser,base,false,"fr-FR");
@@ -597,7 +940,17 @@ async function main() {
     const secondBase = emulator ? await startServer() : base;
     browser = await chromium.launch();
     const a = await open(browser,base,false);
+    await a.waitForSelector("#online");
+    assert.equal(await a.textContent("#online-count"),"약 1명 접속 중");
+    const dupe = await a.context().newPage();
+    await dupe.goto(secondBase);
+    await dupe.waitForSelector("#online");
+    assert.equal(await dupe.textContent("#online-count"),"약 1명 접속 중");
+    await dupe.close();
     const b = await open(browser,secondBase,true);
+    await b.waitForSelector("#online");
+    assert.equal(await b.textContent("#online-count"),"약 2명 접속 중");
+    console.log("PASS online visitors include guests, count a shared browser once");
     assert.equal(await a.getAttribute("footer a","href"),"https://github.com/elecbug/mms");
     await audit(a,"lobby");
     await audit(b,"mobile lobby");
@@ -629,6 +982,7 @@ async function main() {
     await play(a,b,secondBase);
     await practice(b);
     await accounts(a,browser,secondBase);
+    await interruptedSearch(browser,base);
     await multi(browser,a,b,base,secondBase);
     await a.click("#quick");
     await audit(a,"quick game settings");
@@ -643,6 +997,9 @@ async function main() {
     await a.click("#leave");
     await b.click("#leave");
     await Promise.all([a.waitForSelector("#lobby"),b.waitForSelector("#lobby")]);
+    await legacyLinks(browser,base,secondBase);
+    await quickReward(browser,base,secondBase);
+    await googleButtonRetry(browser,base);
     await withoutGoogle(browser);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");
