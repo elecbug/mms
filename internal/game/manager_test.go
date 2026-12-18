@@ -105,6 +105,111 @@ func TestConcurrentMatchmaking(t *testing.T) {
 	}
 }
 
+func TestIndependentQueues(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			var a, b storage.DB
+			if backend == "firestore" {
+				a, b = emulatorClients(t)
+			} else {
+				a = testDB(t)
+				b = a
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+			defer cancel()
+			accounts := account.New(a, account.Options{SignupMode: "open"})
+			serverA, serverB := NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())
+			join := func(m *Manager, s Settings) *Link {
+				t.Helper()
+				user, err := accounts.Authenticate(ctx, "guest", account.Input{}, "", "")
+				must(t, err)
+				link, err := m.Connect(ctx, user.Session, JoinRequest{Mode: "quick", GameMode: s.GameMode, Capacity: s.Capacity, Level: s.Level})
+				must(t, err)
+				return link
+			}
+			queues := []Settings{
+				{Normal, 2, "normal"}, {Hardcore, 2, "normal"},
+				{Normal, 3, "normal"}, {Hardcore, 3, "normal"},
+				{Normal, 4, "normal"}, {Hardcore, 4, "normal"},
+				{Normal, 4, "mega"},
+			}
+			hosts := make(map[Settings]*Link)
+			codes := make(map[string]bool)
+			for _, settings := range queues {
+				host := join(serverA, settings)
+				if codes[host.RoomID] {
+					t.Fatalf("mixed queue %+v", settings)
+				}
+				hosts[settings] = host
+				codes[host.RoomID] = true
+				must(t, host.Act(ctx, Action{Type: "ready"}))
+			}
+			for _, settings := range queues {
+				host := hosts[settings]
+				for i := 1; i < settings.Capacity; i++ {
+					l := join(serverB, settings)
+					if l.RoomID != host.RoomID || l.PlayerID != seatIDs[i] {
+						t.Fatalf("wrong pairing for %+v", settings)
+					}
+					if i == 2 && settings.Capacity == 4 {
+						// Free a seat in a partially populated queue and replace
+						// it on the other instance without dropping earlier seats.
+						must(t, l.Disconnect(ctx, true))
+						l = join(serverA, settings)
+						if l.RoomID != host.RoomID || l.PlayerID != seatIDs[i] {
+							t.Fatalf("lost partial room for %+v", settings)
+						}
+					}
+					must(t, l.Act(ctx, Action{Type: "ready"}))
+				}
+				var room Room
+				ok, err := a.Get(ctx, rooms+host.RoomID, &room)
+				must(t, err)
+				if !ok || room.Phase != PhasePlaying || room.Settings != settings || len(room.Players) != settings.Capacity {
+					t.Fatalf("incorrect game for %+v", settings)
+				}
+				if settings.Level == "mega" && len(room.Board) != 10000 {
+					t.Fatal("quick game ignored board choice")
+				}
+				var q queue
+				ok, err = b.Get(ctx, settings.queueKey(), &q)
+				must(t, err)
+				if ok {
+					t.Fatal("full table stayed in queue")
+				}
+				if settings.Level == "mega" {
+					for i, c := range room.Board {
+						if c.Mine {
+							must(t, host.Act(ctx, cellAction(&room, "reveal", i)))
+							break
+						}
+					}
+				}
+				resumed, err := serverB.Connect(ctx, host.session, JoinRequest{Mode: "resume", Room: host.RoomID})
+				must(t, err)
+				if resumed.PlayerID != host.PlayerID {
+					t.Fatal("resume lost seat")
+				}
+				ok, err = b.Get(ctx, rooms+host.RoomID, &room)
+				must(t, err)
+				if !ok || room.Settings != settings {
+					t.Fatal("resume changed the rules")
+				}
+				if settings.Level == "mega" {
+					for _, id := range room.ids() {
+						view := room.snapshot(time.Now(), id)
+						private := len(view.Revealed) - view.RevealedSafe
+						if (id == resumed.PlayerID && private != 1) || (id != resumed.PlayerID && private != 0) ||
+							view.Players[0].Score != -MinePenalty || view.Phase != PhasePlaying {
+							t.Fatalf("wrong mine view after resume for %s", id)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
 func testSharedGame(t *testing.T, a, b storage.DB) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()

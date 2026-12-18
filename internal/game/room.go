@@ -32,7 +32,7 @@ type Room struct {
 	Seq          uint64
 	Round        int
 	Players      map[string]*seat
-	Board        []Cell
+	Board        boardCells
 	RevealedSafe int
 	Started      time.Time
 	Finished     time.Time
@@ -63,6 +63,12 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 	}
 	if !r.Settings.valid(r.Mode) {
 		return fmt.Errorf("invalid stored room settings")
+	}
+	if r.Phase == PhasePlaying || r.Phase == PhaseEnded {
+		if !r.Config.validSize() || len(r.Board) != r.Config.Width*r.Config.Height ||
+			r.RevealedSafe < 0 || r.RevealedSafe > r.safeTotal() {
+			return fmt.Errorf("invalid stored board")
+		}
 	}
 	return nil
 }

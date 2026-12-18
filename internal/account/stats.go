@@ -35,7 +35,7 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	return stats, err
 }
 
-// Record stores both players' results in the transaction ending the round.
+// Record stores all participants' results in the transaction ending the round.
 func Record(tx storage.Tx, results map[string]Match) error {
 	updates := make(map[string]Stats, len(results))
 	for id, match := range results {
@@ -47,6 +47,10 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			// The account may have been deleted while a round was in progress.
 			continue
 		}
+		// A first normal-mode score can be negative.
+		if stats.Wins+stats.Losses+stats.Draws == 0 || stats.BestScore < match.Score {
+			stats.BestScore = match.Score
+		}
 		switch match.Outcome {
 		case "win":
 			stats.Wins++
@@ -55,7 +59,6 @@ func Record(tx storage.Tx, results map[string]Match) error {
 		case "draw":
 			stats.Draws++
 		}
-		stats.BestScore = max(stats.BestScore, match.Score)
 		stats.Recent = append([]Match{match}, stats.Recent...)
 		if len(stats.Recent) > 10 {
 			stats.Recent = stats.Recent[:10]

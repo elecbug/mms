@@ -264,6 +264,24 @@ func TestChangePasswordAndDelete(t *testing.T) {
 	}
 }
 
+func TestNegativeBestScore(t *testing.T) {
+	db, ctx := openTest(t), t.Context()
+	const key = "mms_stats/test"
+	if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, Stats{}, time.Time{}) }); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ score, best float64 }{{-30, -30}, {-60, -30}, {-2.5, -2.5}, {7, 7}} {
+		record := Match{GameMode: "normal", Capacity: 4, Score: test.score, Outcome: "loss"}
+		if err := db.Run(ctx, func(tx storage.Tx) error { return Record(tx, map[string]Match{"test": record}) }); err != nil {
+			t.Fatal(err)
+		}
+		var stats Stats
+		if ok, err := db.Get(ctx, key, &stats); err != nil || !ok || stats.BestScore != test.best {
+			t.Fatalf("expected %.1f as best score, got %+v (%v)", test.best, stats, err)
+		}
+	}
+}
+
 func TestExpiredSession(t *testing.T) {
 	ctx := t.Context()
 	db := openTest(t)

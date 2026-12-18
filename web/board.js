@@ -1,0 +1,334 @@
+import {$, el, picture, sound, toast} from "./ui.js";
+import {icon} from "./icons.js";
+
+const board = $("board"), view = $("viewport");
+const map = $("minimap"), ctx = map.getContext("2d");
+const tools = [...document.querySelectorAll("[data-tool]")];
+const opened = new Map(), marks = new Map(), buttons = new Map();
+let game, send, active, virtual, large, zoomed, focusIndex = 0;
+let tool = "reveal", lastTap, frame, pan;
+const index = c => c.y * game.width + c.x;
+const step = () => zoomed ? 48 : 32;
+
+function setTool(name) {
+  tool = name;
+  lastTap = null;
+  for (const btn of tools) btn.setAttribute("aria-pressed", String(btn.dataset.tool === name));
+}
+for (const btn of tools) btn.onclick = () => setTool(btn.dataset.tool);
+
+function activate(i, mode) {
+  if (!active) return;
+  const cell = opened.get(i), mark = marks.get(i);
+  const pos = {x: i % game.width, y: Math.floor(i / game.width)};
+  if (cell?.value === -1) return;
+  if (mode === "cycle" || mode === "flag" || mode === "question") {
+    if (cell) return;
+    const state = mode === "cycle" ? ({flag: "question", question: ""})[mark] ?? "flag" : mark === mode ? "" : mode;
+    send("mark", {...pos, state});
+    sound("flag");
+    return;
+  }
+  if (cell && (cell.value > 0 || mode === "chord")) {
+    send("chord", pos);
+  } else if (mode === "chord") {
+    toast("이미 열린 빈칸이나 숫자를 선택하세요.");
+  } else if (!cell) {
+    if (mark === "flag") return toast("먼저 깃발을 지워 주세요.");
+    send("reveal", pos);
+  }
+}
+
+function focusCell(i, focus = false) {
+  const old = buttons.get(focusIndex);
+  if (old) old.tabIndex = -1;
+  focusIndex = i;
+  const button = buttons.get(i) || mount(i);
+  button.tabIndex = 0;
+  if (focus) button.focus();
+}
+
+board.addEventListener("click", event => {
+  const cell = event.target.closest(".cell");
+  if (!cell) return;
+  const i = Number(cell.dataset.i);
+  focusCell(i);
+  const blank = opened.get(i)?.value === 0;
+  // Count taps on the same blank ourselves. A touch browser can report
+  // two single clicks or keep counting from a previous tap on this tile.
+  // Honor the OS double-click interval and keyboard activation as well.
+  if (tool === "reveal" && blank) {
+    if (event.detail === 0 || (lastTap?.i === i && (event.detail === 2 || event.timeStamp - lastTap.time < 380))) {
+      lastTap = null;
+      return activate(i, "chord");
+    }
+    lastTap = {i, time: event.timeStamp};
+    return;
+  }
+  lastTap = null;
+  if (event.detail <= 1) activate(i, tool);
+});
+board.addEventListener("contextmenu", event => {
+  event.preventDefault();
+  lastTap = null;
+  const cell = event.target.closest(".cell");
+  if (cell) activate(Number(cell.dataset.i), "cycle");
+});
+board.addEventListener("keydown", event => {
+  const i = Number(event.target.dataset.i);
+  if (!Number.isInteger(i)) return;
+  const w = game.width;
+  const next = {
+    ArrowLeft: i % w ? i - 1 : i,
+    ArrowRight: i % w < w - 1 ? i + 1 : i,
+    ArrowUp: i >= w ? i - w : i,
+    ArrowDown: i + w < w * game.height ? i + w : i,
+    Home: event.ctrlKey ? 0 : i - i % w,
+    End: event.ctrlKey ? w * game.height - 1 : i - i % w + w - 1
+  }[event.key];
+  if (next !== undefined) {
+    event.preventDefault();
+    focusCell(next, true);
+  } else if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    if (!event.repeat) activate(i, "cycle");
+  }
+});
+
+// Keep a normal click until a mouse has moved far enough to start panning.
+// Touch and trackpad gestures use the viewport's native scrolling.
+view.addEventListener("pointerdown", e => {
+  if (e.pointerType !== "mouse" || e.button !== 0 || !board.contains(e.target)) return;
+  if (view.scrollWidth <= view.clientWidth && view.scrollHeight <= view.clientHeight) return;
+  pan = {id:e.pointerId, x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop};
+});
+window.addEventListener("pointermove", e => {
+  if (pan?.id !== e.pointerId || !(e.buttons & 1)) return;
+  const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+  if (!pan.dragging) {
+    if (Math.hypot(dx,dy) < 6) return;
+    pan.dragging = true;
+    lastTap = null;
+    view.setPointerCapture(e.pointerId);
+    view.classList.add("panning");
+  }
+  view.scrollTo(pan.left - dx, pan.top - dy);
+});
+function stopPan(e) {
+  if (e && e.pointerId !== pan?.id) return;
+  pan = null;
+  view.classList.remove("panning");
+}
+window.addEventListener("pointerup", stopPan);
+window.addEventListener("pointercancel", stopPan);
+document.addEventListener("keydown", event => {
+  if (!active || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
+  if (/^[1-4]$/.test(event.key)) setTool(tools[Number(event.key)-1].dataset.tool);
+});
+
+function paintCell(cell, i) {
+  const c = opened.get(i), mark = marks.get(i);
+  const key = c ? c.value + ":" + c.openedBy : mark || "closed";
+  if (cell.dataset.view === key) return;
+  cell.dataset.view = key;
+  cell.className = "cell";
+  cell.replaceChildren();
+  let label = "닫힘";
+  if (c) {
+    cell.classList.add("open", c.openedBy || "unclaimed");
+    if (c.value === -1) {
+      label = c.openedBy ? "확인한 지뢰, 열 수 없음" : "지뢰";
+      cell.classList.add("mine");
+      cell.append(picture("mine"));
+    } else if (c.value > 0) {
+      label = c.value + " · 주변 지뢰 수";
+      cell.classList.add("n" + c.value);
+      cell.textContent = c.value;
+    } else {
+      label = "빈칸";
+      cell.classList.add("zero");
+    }
+  } else if (mark === "flag") {
+    cell.classList.add("flag");
+    cell.append(picture("flag"));
+    label = "깃발";
+  } else if (mark === "question") {
+    cell.classList.add("question");
+    cell.textContent = "?";
+    label = "? 물음표";
+  }
+  cell.setAttribute("aria-label", `${label}, ${Math.floor(i/game.width)+1}행 ${i%game.width+1}열`);
+}
+
+function mount(i) {
+  const button = el("button");
+  button.dataset.i = i;
+  button.tabIndex = i === focusIndex ? 0 : -1;
+  if (virtual) {
+    button.style.setProperty("--x", i % game.width);
+    button.style.setProperty("--y", Math.floor(i / game.width));
+  }
+  buttons.set(i, button);
+  paintCell(button, i);
+  board.append(button);
+  return button;
+}
+
+// Keep only the viewport, a two-cell buffer and the keyboard target mounted
+// on giant boards. Coordinates always refer to the authoritative full grid.
+function renderWindow() {
+  if (!game || board.closest("[hidden]")) return;
+  if (virtual) {
+    const w = game.width, unit = step();
+    const x0 = Math.max(0, Math.floor(view.scrollLeft / unit) - 2);
+    const y0 = Math.max(0, Math.floor(view.scrollTop / unit) - 2);
+    const x1 = Math.min(w, Math.ceil((view.scrollLeft + view.clientWidth) / unit) + 2);
+    const y1 = Math.min(game.height, Math.ceil((view.scrollTop + view.clientHeight) / unit) + 2);
+    for (const [i, button] of buttons) {
+      const x = i % w, y = Math.floor(i / w);
+      if (i !== focusIndex && (x < x0 || x >= x1 || y < y0 || y >= y1)) {
+        button.remove();
+        buttons.delete(i);
+      }
+    }
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = y*w+x;
+        if (!buttons.has(i)) mount(i);
+      }
+    }
+  }
+  if (large) drawMap();
+}
+function scheduleWindow() {
+  if (frame || !large) return;
+  frame = requestAnimationFrame(() => { frame = null; renderWindow(); });
+}
+view.addEventListener("scroll", scheduleWindow, {passive:true});
+new ResizeObserver(scheduleWindow).observe(view);
+
+const colors = {p1:"#9bcbff",p2:"#ffbf6b",p3:"#74ebbf",p4:"#d8a5ff",start:"#d8ddf5",auto:"#8be1cd"};
+// This image is derived solely from the local player's public view.
+const terrain = document.createElement("canvas");
+const ink = terrain.getContext("2d");
+function updateMap() {
+  const {width:w, height:h} = game;
+  if (!game.delta) {
+    terrain.width = w;
+    terrain.height = h;
+    map.width = w * 5;
+    map.height = h * 5;
+    ink.fillStyle = "#424a82";
+    ink.fillRect(0,0,w,h);
+  }
+  for (const m of game.marks) {
+    ink.fillStyle = m.state === "flag" ? "#ff788d" : m.state === "question" ? "#ffda59" : "#424a82";
+    ink.fillRect(m.x,m.y,1,1);
+  }
+  for (const c of game.revealed) {
+    ink.fillStyle = c.value === -1 ? "#e45973" : colors[c.openedBy];
+    ink.fillRect(c.x,c.y,1,1);
+  }
+}
+function drawMap() {
+  const w = map.width, h = map.height;
+  const fw = view.scrollWidth, fh = view.scrollHeight;
+  if (!fw || !fh) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(terrain,0,0,w,h);
+  ctx.lineWidth = Math.max(2,w/56);
+  ctx.strokeStyle = "#ffe568";
+  const edge = ctx.lineWidth / 2;
+  ctx.strokeRect(view.scrollLeft/fw*w + edge,view.scrollTop/fh*h + edge,
+    view.clientWidth/fw*w - edge*2,view.clientHeight/fh*h - edge*2);
+}
+function moveTo(x = .5, y = .5) {
+  view.scrollLeft = view.scrollWidth*x - view.clientWidth/2;
+  view.scrollTop = view.scrollHeight*y - view.clientHeight/2;
+  renderWindow();
+}
+function mapMove(event) {
+  const box = map.getBoundingClientRect();
+  moveTo((event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height);
+}
+$("map").onpointerdown = e => {
+  if (e.button !== 0) return;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  mapMove(e);
+};
+$("map").onpointermove = e => {
+  if (e.currentTarget.hasPointerCapture(e.pointerId)) mapMove(e);
+};
+$("map").onclick = e => { if (!e.detail) moveTo(); };
+$("recenter").onclick = () => moveTo();
+
+function zoom(value) {
+  zoomed = value;
+  board.classList.toggle("zoomed", value);
+  board.style.setProperty("--unit",step()+"px");
+  $("zoom").setAttribute("aria-pressed", String(value));
+  $("zoom").title = value ? "보드 축소" : "보드 확대";
+  $("zoom").setAttribute("aria-label", $("zoom").title);
+  icon($("zoom").firstElementChild, value ? "shrink" : "zoom");
+}
+$("zoom").onclick = () => {
+  const x = (view.scrollLeft + view.clientWidth/2)/view.scrollWidth;
+  const y = (view.scrollTop + view.clientHeight/2)/view.scrollHeight;
+  zoom(!zoomed);
+  moveTo(x,y);
+};
+
+export function resetGrid() {
+  stopPan();
+  game = null;
+  active = large = false;
+  buttons.clear();
+  board.replaceChildren();
+  opened.clear();
+  marks.clear();
+  lastTap = null;
+}
+
+export function paintBoard(state, canPlay, action) {
+  const fresh = !game || game.round !== state.round || game.roomId !== state.roomId;
+  game = state;
+  send = action;
+  active = canPlay;
+  const {width, height} = game;
+  if (!game.delta) {
+    opened.clear();
+    marks.clear();
+  }
+  for (const c of game.revealed) opened.set(index(c), c);
+  for (const m of game.marks) {
+    if (m.state) marks.set(index(m), m.state);
+    else marks.delete(index(m));
+  }
+  if (fresh) {
+    buttons.clear();
+    board.replaceChildren();
+    large = Math.max(width,height) > 16;
+    virtual = width * height >= 1024 || Math.max(width,height) > 30;
+    board.classList.toggle("virtual", virtual);
+    board.style.setProperty("--cols", width);
+    board.style.setProperty("--rows", height);
+    board.setAttribute("aria-label", `지뢰찾기 보드 ${width}열 ${height}행`);
+    focusIndex = Math.floor(height/2)*width + Math.floor(width/2);
+    setTool("reveal");
+    zoom(false);
+    $("map-panel").hidden = !large;
+    $("map-size").textContent = `${width} × ${height}`;
+    if (!virtual) for (let i = 0; i < width * height; i++) mount(i);
+  } else {
+    for (const [i, button] of buttons) paintCell(button, i);
+  }
+  if (large) updateMap();
+  board.classList.toggle("ended", !active);
+  $("tools").hidden = !active;
+  const flags = [...marks.values()].filter(m => m === "flag").length;
+  const known = opened.size - game.revealedSafe;
+  $("flags").textContent = Math.max(0, game.mineCount - known - flags);
+  $("opened").textContent = game.revealedSafe + " / " + game.safeTotal;
+  if (fresh) moveTo();
+  else if (large) renderWindow();
+}

@@ -19,6 +19,8 @@ const (
 	Normal      = "normal"
 	Hardcore    = "hardcore"
 	MinePenalty = 30
+	maxSide     = 100
+	maxCells    = maxSide * maxSide
 
 	// A missing close frame (e.g. a crashed instance) must not hold a seat forever.
 	lease = 60 * time.Second
@@ -49,9 +51,13 @@ func DefaultConfig() Config {
 	return Config{Width: 12, Height: 12, MineCount: 25, ScoreRate: 10, CellBonus: 1, IdleAfter: 8 * time.Second, DisconnectGrace: 30 * time.Second}
 }
 
+func (c Config) validSize() bool {
+	return c.Width >= 4 && c.Height >= 4 && c.Width <= maxSide && c.Height <= maxSide
+}
+
 func (c Config) Validate() error {
 	switch {
-	case c.Width < 4 || c.Height < 4 || c.Width > 100 || c.Height > 100:
+	case !c.validSize():
 		return errors.New("board dimensions must each be 4–100")
 	case c.MineCount < 1 || c.MineCount > c.Width*c.Height-10:
 		return errors.New("leave the central 3×3 area and at least one playable safe cell")
@@ -123,7 +129,7 @@ type seat struct {
 	Seen           time.Time
 	DisconnectedAt time.Time
 	Left           bool
-	Marks          map[int]string
+	Marks          cellMarks
 }
 
 type Result struct {

@@ -202,3 +202,36 @@ func TestDeadlineAndShutdown(t *testing.T) {
 		t.Fatal("socket left open by shutdown")
 	}
 }
+
+func TestBoardCursor(t *testing.T) {
+	first := func() game.Snapshot {
+		return game.Snapshot{Width: 100, Height: 100, Phase: game.PhasePlaying, Round: 1,
+			Revealed: []game.PublicCell{{X: 50, Y: 50, OpenedBy: "start"}},
+			Marks:    []game.PublicMark{{X: 2, Y: 3, State: game.MarkQuestion}}}
+	}
+	var cursor boardCursor
+	s := first()
+	cursor.reduce(&s)
+	if s.Delta || len(s.Revealed) != 1 || len(s.Marks) != 1 {
+		t.Fatal("first frame was incomplete")
+	}
+	s = first()
+	s.Revealed = append(s.Revealed, game.PublicCell{X: 2, Y: 3, Value: -1, OpenedBy: "p1"})
+	s.Marks = []game.PublicMark{{X: 1, Y: 1, State: game.MarkFlag}}
+	cursor.reduce(&s)
+	if !s.Delta || len(s.Revealed) != 1 || s.Revealed[0].Value != -1 || len(s.Marks) != 2 || s.Marks[1].State != "" {
+		t.Fatalf("lost hit or mark removal: %+v", s)
+	}
+	s = first()
+	s.Round = 2
+	cursor.reduce(&s)
+	if s.Delta || len(s.Revealed) != 1 {
+		t.Fatal("rematch retained prior cursor")
+	}
+	s = first()
+	s.Phase = game.PhaseEnded
+	cursor.reduce(&s)
+	if s.Delta || len(s.Revealed) != 1 {
+		t.Fatal("ended game needs full board")
+	}
+}

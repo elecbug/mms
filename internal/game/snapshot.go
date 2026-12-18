@@ -75,6 +75,8 @@ func (r *Room) results() map[string]account.Match {
 			Score: p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
 		if p.Eliminated != "" {
 			m.Reason = p.Eliminated
+		} else if m.Reason == "draw" && m.Outcome == "loss" {
+			m.Reason = "score"
 		} else if r.Capacity > 2 && m.Reason != "score" && m.Reason != "draw" {
 			m.Reason = "survival"
 		}

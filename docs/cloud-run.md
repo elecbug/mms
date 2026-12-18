@@ -81,7 +81,9 @@ export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 
 `domain-check`는 `--dry-run`으로 확인합니다. `domain`은 사전 검사를 다시 통과하면 실제 연결을 요청합니다. 연결이 준비된 뒤 `check-domain`은 대상 서비스가 맞는지 검사하고 공개 주소에서 HTTP 점검을 반복합니다. [도메인 연결 명령](https://docs.cloud.google.com/sdk/gcloud/reference/beta/run/domain-mappings/create)
 
-주소가 다르면 브라우저 쿠키도 분리됩니다. 두 개의 브라우저 프로필에서 같은 `multiminesweeper.cloud.run` 주소를 열고 회원 로그인, 방 초대, 두 사람의 준비, 새로고침 후 복귀, 전적 갱신을 확인하세요.
+주소가 다르면 브라우저 쿠키도 분리됩니다. 2~4개의 브라우저 프로필에서 같은 `multiminesweeper.cloud.run` 주소를 열고 회원 로그인, 방 초대, 전원 준비 후 시작, 새로고침 후 복귀, 전적 갱신을 확인하세요.
+
+빠른 대전은 Firestore의 `mms_queue`에서 모드·인원·보드 조합별로 대기열을 분리합니다. 일반과 하드코어에 한 명씩 접속해 서로 매칭되지 않는지 확인한 뒤 같은 조건으로 정원을 채워 보세요. [100×100 보드](large-board.jpg)에서는 지도로 모서리에 이동해 깃발을 꽂고 새로고침 후 본인에게만 표시가 남아 있는지도 확인하세요.
 
 ## 업데이트와 운영
 

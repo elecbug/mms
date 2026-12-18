@@ -36,7 +36,7 @@
         <div class="hero-copy">
           <div class="eyebrow"><span class="dot"></span>실시간 2~4인 대전</div>
           <h1>지뢰찾기 <em>대전</em></h1>
-          <p>일반과 하드코어, 나만의 전략으로 승리하세요!</p>
+          <p>안전한 칸을 열고 가장 높은 점수를 노리세요!</p>
           <button class="primary quick" id="quick"><i data-icon="swords"></i>빠른 대전</button>
         </div>
       </div>
@@ -78,7 +78,7 @@
         <div class="scores" id="players"></div>
         <section class="field">
           <div class="hud">
-            <span title="지뢰 수에서 깃발 수를 뺀 값"><img src="/assets/flag.svg" alt="남은 깃발"><b id="flags">0</b></span>
+            <span title="전체 지뢰에서 확인한 지뢰와 깃발을 뺀 값"><img src="/assets/flag.svg" alt="남은 지뢰 추정치"><b id="flags">0</b></span>
             <span title="열린 안전한 칸"><i data-icon="grid"></i><b id="opened"></b></span>
             <span title="경과 시간"><i data-icon="clock"></i><b id="clock"></b></span>
             <button class="plain icon-button" id="zoom" title="보드 확대" aria-label="보드 확대" aria-pressed="false"><i data-icon="zoom"></i></button>
@@ -228,13 +228,14 @@
     <p id="normal-guide"></p>
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
     <h3>칸을 여는 방법</h3>
-    <p>클릭이나 터치로 열고, 이미 열린 빈칸을 더블클릭하면 연결된 영역이 더 펼쳐져요. 우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
+    <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
+    <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
     <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
-    <p>큰 보드에서는 지도를 누르거나 스크롤해서 이동하세요. 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
+    <p>큰 보드에서는 드래그하거나 지도를 눌러 이동하세요. 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
     <h3>대기 보너스와 연속 점수</h3>
     <p id="score-rule"></p><p id="idle-rule"></p>
     <h3>키보드 조작</h3>
-    <p>방향키로 이동하고 Enter나 Space로 선택하세요. F로 표시를 바꾸고 숫자 1~4로 도구를 고를 수 있어요.</p>
+    <p>방향키로 이동하고 Enter나 Space로 선택하세요. F로 표시를 바꾸고 숫자 1~4로 도구를 고를 수 있어요. 큰 보드에서는 Ctrl+Home과 Ctrl+End로 처음과 끝을 오갈 수 있어요.</p>
     <button class="primary" data-close>확인</button>
   </dialog>
 

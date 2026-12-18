@@ -184,7 +184,7 @@ func (b *boardCursor) reduce(s *game.Snapshot) {
 	}
 	for i := range b.marks {
 		if current[i] == "" {
-			changed = append(changed, game.PublicMark{X:i%s.Width, Y:i/s.Width})
+			changed = append(changed, game.PublicMark{X: i % s.Width, Y: i / s.Width})
 		}
 	}
 	s.Marks = changed

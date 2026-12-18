@@ -48,7 +48,7 @@ async function startServer(previousBase) {
   throw Error("server startup timed out");
 }
 
-async function restartDuringPlay(a, b) {
+async function restartDuringPlay(a, b, flag, question) {
   // A terminated process cannot release seats. The replacement must be able to
   // resume the same game using only persisted data and the browser cookies.
   const base = new URL(a.url()).origin;
@@ -59,8 +59,8 @@ async function restartDuringPlay(a, b) {
   await Promise.all([offline, exited]);
   await startServer(base);
   for (const p of [a,b]) await p.waitForSelector("#connection.online");
-  await a.waitForSelector(".cell.flag[data-i='0']");
-  await b.waitForSelector(".cell.question[data-i='1']");
+  await a.waitForSelector(".cell.flag[data-i='"+flag+"']");
+  await b.waitForSelector(".cell.question[data-i='"+question+"']");
   assert.equal(await a.locator(".cell.question").count(),0);
   assert.equal(await b.locator(".cell.flag").count(),0);
   assert.equal(await a.textContent("#invite-code"),await b.textContent("#invite-code"));
@@ -129,7 +129,8 @@ async function play(a,b,secondBase) {
   for (const page of [a,b]){
     await page.waitForSelector("#arena .cell.start");
     assert.equal(await page.locator(".cell").count(),144);
-    assert.equal(await page.locator(".cell.open").count(),9);
+    assert.ok(await page.locator(".cell.open").count()>=9);
+    assert.ok(await page.isVisible(".cell.zero.start[data-i='78']"));
     assert.equal(await page.locator(".cell.mine").count(),0);
     await fits(page);
     await audit(page,page === a ? "desktop game" : "mobile game");
@@ -138,20 +139,27 @@ async function play(a,b,secondBase) {
       return box.scrollHeight<=box.clientHeight+1 && box.scrollWidth<=box.clientWidth+1;
     }),"12×12 board clipped");
   }
-  await a.click(".cell[data-i='0']",{button:"right"});
+  await a.dblclick(".cell.zero.start[data-i='78']");
+  await a.getByText("더 펼칠 수 있는 빈칸이 없어요.").waitFor();
+  await b.tap(".cell.zero.start[data-i='78']");
+  await b.tap(".cell.zero.start[data-i='78']");
+  await b.getByText("더 펼칠 수 있는 빈칸이 없어요.").waitFor();
+  const closed = await a.locator(".cell:not(.open)").evaluateAll(nodes=>nodes.map(n=>Number(n.dataset.i)));
+  const flag = closed[0], question = closed.find(i=>i!==flag && i%12!==0);
+  await a.click(".cell[data-i='"+flag+"']",{button:"right"});
   await a.waitForSelector(".cell.flag");
   await b.tap('[data-tool="question"]');
-  await b.tap(".cell[data-i='1']");
+  await b.tap(".cell[data-i='"+question+"']");
   await b.waitForSelector(".cell.question");
   assert.equal(await b.locator(".cell.flag").count(),0);
   assert.equal(await a.locator(".cell.question").count(),0);
-  await restartDuringPlay(a,b);
+  await restartDuringPlay(a,b,flag,question);
   await a.reload();
   await a.waitForSelector(".cell.flag");
-  await a.focus(".cell[data-i='0']");
+  await a.focus(".cell[data-i='"+(question-1)+"']");
   await a.keyboard.press("ArrowRight");
   await a.keyboard.press("f");
-  await a.waitForSelector(".cell.flag[data-i='1']");
+  await a.waitForSelector(".cell.flag[data-i='"+question+"']");
   await b.tap("#zoom");
   assert.ok(await b.evaluate(()=>{
     const box=document.getElementById("viewport");
@@ -186,8 +194,9 @@ async function practice(p) {
   await audit(p,"practice");
   assert.equal(await p.locator(".cell").count(),64);
   assert.ok(await p.isHidden("#pool-panel"));
-  await p.click(".cell[data-i='0']");
-  await p.waitForSelector(".cell.open[data-i='0']");
+  const target = await p.locator(".cell:not(.open)").first().getAttribute("data-i");
+  await p.click(".cell[data-i='"+target+"']");
+  await p.waitForSelector(".cell.open[data-i='"+target+"']");
   if (!await p.isVisible("#result")){
     await p.click("#resign");
     await p.click("#confirm-submit");
@@ -228,6 +237,126 @@ async function accounts(p) {
   console.log("PASS stats, password change, sign-out, sign-in, delete");
 }
 
+async function queue(p, mode, count, level="normal") {
+  await p.click("#quick");
+  await p.check("#rules input[value='"+mode+"']");
+  await p.check("#party input[value='"+count+"']");
+  await p.check("#levels input[value='"+level+"']");
+  await p.click("#start");
+  await p.waitForSelector("#ready");
+  return p.textContent("#invite-code");
+}
+
+async function resign(p) {
+  await p.click("#resign");
+  await p.click("#confirm-submit");
+}
+
+async function multi(browser,a,b,base,secondBase) {
+  const c=await open(browser,base,false);
+  const d=await open(browser,secondBase,true);
+  await c.setViewportSize({width:320,height:740});
+  const normal=await queue(a,"normal",3);
+  const hardcore=await queue(b,"hardcore",3);
+  const four=await queue(c,"normal",4);
+  assert.equal(new Set([normal,hardcore,four]).size,3);
+  assert.equal(await queue(d,"normal",3),normal);
+  await a.waitForSelector("#seats .p2:not(.absent)");
+  assert.equal(await b.locator("#seats .absent").count(),2);
+  assert.equal(await c.locator("#seats .absent").count(),3);
+  await fits(c);
+  await audit(c,"four-player waiting room");
+  await b.click("#leave");
+  await c.click("#leave");
+  await a.click("#ready");
+  await d.click("#ready");
+  assert.equal(await queue(b,"normal",3),normal);
+  await b.waitForSelector("#seats .p2 .win");
+  assert.ok(await a.isVisible("#waiting"));
+  await b.click("#ready");
+  for (const p of [a,b,d]) {
+    await p.waitForSelector("#players .p3");
+    assert.equal(await p.locator("#players .score").count(),3);
+    assert.ok(await p.isHidden("#idle"));
+    await fits(p);
+  }
+  await audit(b,"mobile three-player game");
+  await resign(a);
+  await a.waitForSelector("#spectator");
+  await audit(a,"spectator");
+  assert.ok(await a.isHidden("#tools"));
+  assert.ok(await b.isVisible("#tools"));
+  await resign(d);
+  await b.waitForSelector("#result-title.win");
+  for (const p of [a,d]) await p.waitForSelector("#result-title.loss");
+  await Promise.all([a,b,d].map(p=>p.click("#back")));
+  console.log("PASS independent mode and seat queues, 3-player game and spectator");
+
+  const group=[a,b,c,d];
+  const code=await queue(a,"hardcore",4,"mega");
+  for (const p of [b,c,d]) assert.equal(await queue(p,"hardcore",4,"mega"),code);
+  await Promise.all(group.map(p=>p.click("#ready")));
+  for (const p of group) {
+    await p.waitForSelector("#players .p4");
+    await p.waitForSelector(".cell.zero.start[data-i='5050']");
+    assert.ok(await p.isVisible("#idle"));
+    assert.ok(await p.isVisible("#map-panel"));
+    assert.ok(await p.locator(".cell").count() < 1500,"mounted the entire 10,000-cell board");
+    await fits(p);
+  }
+  await audit(c,"small four-player mega game");
+  await audit(a,"desktop four-player mega game");
+  const before=await a.locator("#viewport").evaluate(el=>[el.scrollLeft,el.scrollTop]);
+  const box=await a.locator("#viewport").boundingBox();
+  const x=box.x+box.width/2+95, y=box.y+box.height/2;
+  await a.mouse.move(x,y);
+  await a.mouse.down();
+  await a.mouse.move(x-96,y-64,{steps:8});
+  await a.mouse.up();
+  const after=await a.locator("#viewport").evaluate(el=>[el.scrollLeft,el.scrollTop]);
+  assert.ok(after[0]-before[0]>85 && after[1]-before[1]>55,"dragging the grid must scroll both axes");
+  await a.click("#recenter");
+  await a.waitForSelector(".cell.zero.start[data-i='5050']");
+  assert.equal(await a.locator(".cell.open.p1").count(),0,"panning opened a tile");
+  await a.click("#map",{position:{x:5,y:5}});
+  await a.waitForSelector(".cell[data-i='0']");
+  const cell = a.locator(".cell:not(.open)").first();
+  const i=await cell.getAttribute("data-i");
+  await cell.click({button:"right"});
+  await a.waitForSelector(".cell.flag");
+  await a.click("#recenter");
+  await a.waitForSelector(".cell[data-i='"+i+"']",{state:"detached"});
+  await a.click("#map",{position:{x:5,y:5}});
+  await a.waitForSelector(".cell.flag[data-i='"+i+"']");
+  await b.click("#map",{position:{x:5,y:5}});
+  await b.waitForSelector(".cell[data-i='"+i+"']");
+  assert.equal(await b.locator(".cell.flag").count(),0);
+  await a.reload();
+  await a.waitForSelector("#map-panel");
+  await a.click("#map",{position:{x:5,y:5}});
+  await a.waitForSelector(".cell.flag[data-i='"+i+"']");
+  await a.click(".cell.flag",{button:"right"});
+  await a.waitForSelector(".cell.question");
+  await a.click(".cell.question",{button:"right"});
+  await a.waitForSelector(".cell.question",{state:"detached"});
+  await a.focus(".cell[data-i='0']");
+  await a.keyboard.press("Control+End");
+  await a.waitForSelector(".cell[data-i='9999']:focus");
+  await a.click("#recenter");
+  await b.tap("#zoom");
+  await b.tap("#recenter");
+  await b.waitForSelector(".cell.zero.start[data-i='5050']");
+  for (const p of [a,b,c]) await resign(p);
+  await d.waitForSelector("#result-title.win");
+  await audit(d,"four-player result");
+  await Promise.all(group.map(p=>p.click("#rematch")));
+  for(const p of group) await p.waitForSelector("#tools");
+  await Promise.all(group.map(p=>p.click("#leave")));
+  await Promise.all(group.map(p=>p.click("#confirm-submit")));
+  for(const p of group) await p.waitForSelector("#lobby");
+  console.log("PASS 4-player 100×100, map, keyboard, private updates, resume and rematch");
+}
+
 async function main() {
   let browser;
   try{
@@ -237,6 +366,7 @@ async function main() {
     browser = await chromium.launch();
     const a = await open(browser,base,false);
     const b = await open(browser,secondBase,true);
+    assert.equal(await a.getAttribute("footer a","href"),"https://github.com/elecbug/mms");
     await audit(a,"lobby");
     await audit(b,"mobile lobby");
     for(const id of ["nickname","help","privacy"]){
@@ -258,9 +388,15 @@ async function main() {
     await play(a,b,secondBase);
     await practice(b);
     await accounts(a);
+    await multi(browser,a,b,base,secondBase);
     await a.click("#quick");
+    await audit(a,"quick game settings");
+    await a.check('#party [value="2"]');
+    await a.click("#start");
     await a.waitForSelector("#ready");
     await b.click("#quick");
+    await b.check('#party [value="2"]');
+    await b.click("#start");
     await a.waitForSelector(".rival.p2:not(.absent)");
     await b.waitForSelector(".rival.p1:not(.absent)");
     await a.click("#leave");

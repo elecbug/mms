@@ -1,3 +1,7 @@
+@media (min-width: 801px) {
+  #arena:has(.scores[data-count="4"]) #board { --size: clamp(310px,calc(100svh - 447px),610px) }
+  #arena:has(.scores[data-count="4"]) #viewport { max-height: max(320px,100svh - 431px) }
+}
 @media (max-width: 1040px) {
   .frame { width: calc(100% - 48px) }
   .hero { min-height: 295px }
@@ -47,6 +51,11 @@
   .timer-label b { min-width: 35px; text-align: right }
   progress { grid-column: 1/-1; grid-row: 2; height: 5px }
   #practice-panel { order: 4 }
+  #map-panel { order: 4; justify-content: center; gap: 22px; padding: 10px 14px }
+  #map { max-width: 112px }
+  .match-side #spectator { order: 2; display: flex; align-items: center; gap: 10px; padding: 12px }
+  #spectator p { margin: 0; font-size: 12px }
+  #bonus-info { font-size: 11px; margin: 0 }
   .match-side .result { order: 2; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px }
   .result h2 { grid-column: 1/-1; font-size: 22px }
   .result img { display: none }
@@ -57,7 +66,9 @@
   .hud { min-height: 42px }
   #tools { margin-top: 8px }
   #board { --size: clamp(315px,calc(100svh - 338px),560px) }
-  #viewport { max-height: max(360px,100svh - 325px) }
+  #viewport { max-height: max(300px,100svh - 374px) }
+  .solo #viewport { max-height: max(315px,100svh - 305px) }
+  #arena:has(.scores[data-count="4"]) #viewport { max-height: max(300px,100svh - 423px) }
 }
 @media (max-width: 735px) {
   .frame { width: min(540px,calc(100% - 32px)) }
@@ -98,6 +109,10 @@
   .waiting h2 { font-size: 21px }
   .waiting p { font-size: 14px; margin-bottom: 18px }
   .versus { gap: 8px }
+  .versus[data-count="3"], .versus[data-count="4"] { gap: 7px }
+  .versus[data-count="3"] .rival { padding: 12px 4px 8px; font-size: 12px }
+  .versus[data-count="3"] .avatar, .versus[data-count="3"] .unknown { margin: 17px auto 12px; height: 40px; line-height: 40px; font-size: 31px }
+  .versus[data-count="3"] small { min-height: 35px; font-size: 11px }
   .vs { font-size: 16px }
   .rival { padding: 20px 8px 13px; font-size: 14px; border-radius: 13px }
   .rival img, .unknown { width: 80px; height: 57px; line-height: 57px; font-size: 44px; margin: 8px auto 12px }
@@ -135,10 +150,11 @@
   .connection { font-size: 11px; gap: 5px }
   #arena { gap: 10px; margin-inline: -7px }
   .score, .field, .match-side > div { border-radius: 12px; box-shadow: 0 2px #0a0b20 }
-  .score { padding: 8px 10px; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 4px 7px }
+  .score { padding: 8px 10px; display: grid; grid-template-columns: minmax(32px,max-content) minmax(0,1fr); gap: 4px 7px }
   .score img { width: 32px }
   .score > div { display: contents }
-  .score .player-name { font-size: 13px; max-width: calc(100% - 20px) }
+  .score .player-name { font-size: 13px }
+  .score:has(.me) .player-name { max-width: calc(100% - 20px) }
   .score:has(.me) { position: relative }
   .score .me { position: absolute; right: 8px; top: 10px; font-size: 10px; padding: 1px 4px }
   .score small { font-size: 11px; grid-column: 2; text-align: right; margin-top: 7px; margin-right: -1px }
@@ -149,6 +165,19 @@
   .solo .score .me { position: static; margin: 0 }
   .scores { gap: 5px }
   .scores .vs { font-size: 12px }
+  .scores[data-count="3"], .scores[data-count="4"] { gap: 5px }
+  .multi .score { padding: 7px 8px; gap: 3px 5px }
+  .multi .score strong { font-size: 15px }
+  .multi .score img { width: 29px }
+  .multi .score .player-name { font-size: 12px }
+  .scores[data-count="3"] .score { grid-template-columns: 21px minmax(0,1fr); gap: 5px; padding: 7px 6px }
+  .scores[data-count="3"] img { width: 21px }
+  .scores[data-count="3"] strong { font-size: 14px; grid-column: 1/-1 }
+  .scores[data-count="3"] small { grid-row: 3; grid-column: 1/-1; text-align: left; font-size: 10px }
+  .scores[data-count="3"] .me { top: 8px; right: 6px }
+  #bonus-info { display: none }
+  #room[data-rules="normal"] .pool { justify-content: flex-end; grid-column: 2/-1 }
+  .hud span { white-space: nowrap }
   .field { padding: 0 5px 6px }
   #viewport { border-width: 3px }
   #board { gap: 1px }
@@ -179,6 +208,10 @@
   .room-head { gap: 7px }
   .invite { font-size: 12px; gap: 4px }
   .room-head h1 { font-size: 14px }
+  .room-head:has(#invite:not([hidden])) .connection.online { font-size: 0; gap: 0 }
+  .versus[data-count="4"] .rival { padding: 6px }
+  .versus[data-count="4"] .avatar, .versus[data-count="4"] .unknown { height: 34px; line-height: 34px; font-size: 30px }
+  .scores[data-count="3"] small, .scores .score small.loss, .scores .score small.win { visibility: visible }
   .score small { visibility: hidden }
   .timer-label span { display: none }
   .hud { gap: 2px }
