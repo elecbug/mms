@@ -1,0 +1,60 @@
+import {english} from "./en.js";
+
+export function browserLanguage() {
+  for (const tag of [...(navigator.languages || []), navigator.language]) {
+    const language = tag?.toLowerCase().split(/[-_]/)[0];
+    if (language === "en" || language === "ko") return language;
+  }
+  return "en";
+}
+
+export function localLanguage() {
+  try { return localStorage.getItem("mms:language") || "auto"; }
+  catch { return "auto"; }
+}
+export function saveLocalLanguage(value) {
+  try { localStorage.setItem("mms:language", value); }
+  catch { /* Use the selection for this page even if storage is blocked. */ }
+}
+
+export let preference, language;
+export function t(source, values) {
+  const template = language === "en" && Object.hasOwn(english, source) ? english[source] : source;
+  if (!values) return template;
+  return template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+}
+
+// Only capture strings from the original template. Usernames, chat-like game
+// events and form values must never be walked and translated as UI labels.
+const labels = [];
+const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+while (walker.nextNode()) {
+  const node = walker.currentNode;
+  if (/[가-힣]/.test(node.data)) labels.push([node, node.data]);
+}
+for (const element of document.querySelectorAll("[title],[aria-label],[alt],[placeholder],meta[name=description]")) {
+  for (const name of ["title", "aria-label", "alt", "placeholder", "content"]) {
+    const attr = element.getAttributeNode(name);
+    if (attr && /[가-힣]/.test(attr.value)) labels.push([attr,attr.value]);
+  }
+}
+
+export function useLanguage(value) {
+  const choice = ["ko","en"].includes(value) ? value : "auto";
+  const next = choice === "auto" ? browserLanguage() : choice;
+  if (preference === choice && next === language) return;
+  preference = choice;
+  language = next;
+  document.documentElement.lang = language;
+  for (const [node, original] of labels) {
+    if (node.isConnected || node.ownerElement?.isConnected) {
+      node.nodeValue = original.replace(original.trim(), t(original.trim()));
+    }
+  }
+  document.getElementById("language-label").textContent = language.toUpperCase();
+  document.getElementById("language").setAttribute("aria-label", language.toUpperCase() + " · " + t("언어 설정"));
+  window.dispatchEvent(new Event("mms-language"));
+}
+
+window.addEventListener("languagechange", () => useLanguage(preference));
+useLanguage(localLanguage());

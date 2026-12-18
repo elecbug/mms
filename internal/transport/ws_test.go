@@ -51,7 +51,7 @@ func TestTLSProxyLoginAndSocket(t *testing.T) {
 	}
 	edge := httptest.NewTLSServer(httputil.NewSingleHostReverseProxy(upstream))
 	t.Cleanup(edge.Close)
-	_, c := request(t, edge, "/api/auth/signup", `{"name":"TLSPlayer","password":"temporary-test"}`, nil, 200)
+	_, c := signup(t, edge, "TLSPlayer", "temporary-test", nil)
 	if c == nil || c.Name != "__Host-mms_session" || !c.Secure || !c.HttpOnly {
 		t.Fatal("invalid HTTPS session")
 	}

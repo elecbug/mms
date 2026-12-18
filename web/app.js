@@ -1,3 +1,4 @@
+import {t} from "./i18n.js";
 import {$, api, confirmAction, el, setting, show, sound, toast} from "./ui.js";
 import {config, ensurePlayer, loadSession} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
@@ -17,9 +18,10 @@ const tips = [
   "안전한 칸을 연속으로 열면 최대 1.5배 보너스를 받아요."
 ];
 let tipIndex = 0;
+window.addEventListener("mms-language", () => { $("tip-text").textContent = t(tips[tipIndex]); });
 $("tip").onclick = () => {
   tipIndex = (tipIndex + 1) % tips.length;
-  $("tip-text").textContent = tips[tipIndex];
+  $("tip-text").textContent = t(tips[tipIndex]);
 };
 $("privacy").onclick = () => show("policy");
 $("help").onclick = async () => {
@@ -35,19 +37,21 @@ async function settings(mode) {
     selectedMode = mode;
     const practice = mode === "practice";
     const quick = mode === "quick";
-    $("settings-title").textContent = practice ? "혼자 연습" : quick ? "빠른 대전" : "방 만들기";
-    $("settings-sub").textContent = practice ? "시간 제한 없이 연습해요. 전적에 반영되지 않아요." : quick ? "모드, 인원, 보드가 같은 사람끼리 매칭돼요." : "방을 만든 다음 초대 링크나 코드를 공유하세요.";
-    $("start").textContent = practice ? "연습 시작" : quick ? "상대 찾기" : "방 만들기";
+    $("settings-title").textContent = practice ? t("혼자 연습") : quick ? t("빠른 대전") : t("방 만들기");
+    $("settings-sub").textContent = practice ? t("시간 제한 없이 연습해요. 전적에 반영되지 않아요.") : quick ? t("모드, 인원, 보드가 같은 사람끼리 매칭돼요.") : t("방을 만든 다음 초대 링크나 코드를 공유하세요.");
+    $("start").textContent = practice ? t("연습 시작") : quick ? t("상대 찾기") : t("방 만들기");
+    $("open-match").hidden = !quick;
+    $("join-any-error").textContent = "";
     $("party").hidden = $("party").disabled = practice;
     const form = $("settings-form").elements;
     form.gameMode.value = setting(mode+":rules") === "hardcore" ? "hardcore" : "normal";
     const capacity = setting(mode+":players");
     form.capacity.value = ["2","3","4"].includes(capacity) ? capacity : "2";
-    const levels = {easy:"초급",normal:"중급",hard:"고급",expert:"전문가",giant:"대형",mega:"초대형"};
+    const levels = {easy:t("초급"),normal:t("중급"),hard:t("고급"),expert:t("전문가"),giant:t("대형"),mega:t("초대형")};
     const saved = setting(mode+":level");
     const selected = Object.hasOwn(levels,saved) ? saved : practice ? "easy" : "normal";
     const list = $("levels");
-    list.replaceChildren(el("legend", "보드 선택"));
+    list.replaceChildren(el("legend", t("보드 선택")));
     for (const [key, label] of Object.entries(levels)) {
       const rule = config.levels[key];
       const row = el("label");
@@ -56,7 +60,7 @@ async function settings(mode) {
       radio.name = "level";
       radio.value = key;
       radio.checked = key === selected;
-      row.append(radio, el("span", label), el("small", `${rule.width}×${rule.height} · 지뢰 ${rule.mines}`));
+      row.append(radio, el("span", label), el("small", t("{width}×{height} · 지뢰 {mines}", rule)));
       list.append(row);
     }
     show("settings");
@@ -71,6 +75,13 @@ function joinDialog(code = "") {
 
 $("practice").onclick = () => settings("practice");
 $("create").onclick = () => settings("create");
+$("join-any").onclick = () => {
+  $("settings").close();
+  enter({mode:"any"});
+};
+$("switch-any").onclick = () => {
+  if (send({type:"any"})) $("switch-any").disabled = $("ready").disabled = true;
+};
 $("quick").onclick = () => settings("quick");
 $("join").onclick = () => joinDialog();
 $("settings-form").onsubmit = e => {
@@ -99,7 +110,7 @@ async function enter(request) {
     $("toast").hidden = true;
     $("lobby").hidden = true;
     $("room").hidden = false;
-    $("room-title").textContent = "게임방";
+    $("room-title").textContent = t("게임방");
     roomId = request.mode === "resume" ? request.room : "";
     state = null;
     attempt = 0;
@@ -121,6 +132,7 @@ function connect(request) {
   ws.onmessage = event => {
     if (socket !== ws) return;
     const msg = JSON.parse(event.data);
+    if (msg.type === "welcome" || msg.type === "error") $("switch-any").disabled = $("ready").disabled = false;
     if (msg.type === "welcome") {
       roomId = msg.roomId;
       playerId = msg.playerId;
@@ -134,23 +146,26 @@ function connect(request) {
     } else if (msg.type === "left") {
       lobby();
     } else if (msg.type === "error") {
-      if (msg.code === "rule") toast(msg.error);
+      if (msg.code === "rule") toast(t(msg.error));
       else if (msg.code === "retry") ws.close();
-      else lobby(msg.error);
+      else if (request.mode === "any" && msg.code === "room") {
+        lobby();
+        settings("quick").then(() => { $("join-any-error").textContent = t(msg.error); });
+      } else lobby(t(msg.error));
     }
   };
   ws.onclose = async event => {
     clearTimeout(timeout);
     if (socket !== ws) return;
     if (leaving) return lobby();
-    if (event.code === 1008) return lobby("입력 속도를 줄이고 다시 입장해 주세요.");
+    if (event.code === 1008) return lobby(t("입력 속도를 줄이고 다시 입장해 주세요."));
     setConnection("연결이 끊겨 재접속하고 있어요.", false);
-    if (!roomId && attempt >= 2) return lobby("방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.");
+    if (!roomId && attempt >= 2) return lobby(t("방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."));
     if (!roomId || attempt > 0) {
       try {
         const info = await api("auth/session");
         if (socket !== ws) return;
-        if (!info.user) return lobby("세션이 만료됐어요. 다시 입장하세요.");
+        if (!info.user) return lobby(t("세션이 만료됐어요. 다시 입장하세요."));
       } catch { /* Network may still be offline. */ }
     }
     if (socket !== ws) return;
@@ -184,8 +199,8 @@ function lobby(message) {
 async function leave() {
   if ($("room").hidden || leaving) return;
   if (state?.phase === "playing" && !state.players.find(p=>p.id===playerId)?.eliminated) {
-    const warning = state.mode === "practice" ? "진행 중인 연습을 종료합니다." : "대전 중에 나가면 기권패로 기록돼요.";
-    if (!(await confirmAction("로비로 돌아갈까요?", warning, "나가기"))) return;
+    const warning = state.mode === "practice" ? t("진행 중인 연습을 종료합니다.") : t("대전 중에 나가면 기권패로 기록돼요.");
+    if (!(await confirmAction(t("로비로 돌아갈까요?"), warning, t("나가기")))) return;
   }
   if (state && send({type:"leave"})) {
     leaving = true;
@@ -198,7 +213,7 @@ $("leave").onclick = $("back").onclick = leave;
 $("home").onclick = e => { e.preventDefault(); leave(); };
 $("resign").onclick = async () => {
   const round = state?.round;
-  if (await confirmAction("기권할까요?", state?.mode === "practice" ? "지뢰 위치를 확인하고 다시 연습할 수 있어요." : "이번 대전은 패배로 기록돼요.", "기권하기")) {
+  if (await confirmAction(t("기권할까요?"), state?.mode === "practice" ? t("지뢰 위치를 확인하고 다시 연습할 수 있어요.") : t("이번 대전은 패배로 기록돼요."), t("기권하기"))) {
     if (state?.phase === "playing" && state.round === round) send({type:"resign", round});
   }
 };
@@ -208,12 +223,17 @@ $("invite").onclick = $("share").onclick = async () => {
   url.searchParams.set("room", roomId);
   try {
     await navigator.clipboard.writeText(url.toString());
-    toast("초대 링크를 복사했어요.");
+    toast(t("초대 링크를 복사했어요."));
   } catch {
-    window.prompt("초대 링크를 복사하세요.",url.toString());
+    window.prompt(t("초대 링크를 복사하세요."),url.toString());
   }
 };
 
+// Wait for pagehide to disconnect. Cancelling this browser prompt keeps the room intact.
+window.addEventListener("beforeunload", event => {
+  event.preventDefault();
+  event.returnValue = true;
+});
 window.addEventListener("pagehide", () => {
   clearTimeout(retryTimer);
   const oldSocket = socket;

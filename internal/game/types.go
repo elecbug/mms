@@ -6,6 +6,8 @@ import (
 	"errors"
 	"math"
 	"time"
+
+	"github.com/elecbug/mms/internal/account"
 )
 
 const (
@@ -108,18 +110,19 @@ type PublicMark struct {
 }
 
 type Player struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Guest       bool    `json:"guest"`
-	Score       float64 `json:"score"`
-	Combo       int     `json:"combo"`
-	Connected   bool    `json:"connected"`
-	Ready       bool    `json:"ready"`
-	Eliminated  string  `json:"eliminated,omitempty"`
-	Outcome     string  `json:"outcome,omitempty"`
-	OpenedSafe  int     `json:"openedSafe"`
-	SafeClicks  int     `json:"safeClicks"`
-	GraceMsLeft int64   `json:"graceMsLeft,omitempty"`
+	Avatar      account.Avatar `json:"avatar"`
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Guest       bool           `json:"guest"`
+	Score       float64        `json:"score"`
+	Combo       int            `json:"combo"`
+	Connected   bool           `json:"connected"`
+	Ready       bool           `json:"ready"`
+	Eliminated  string         `json:"eliminated,omitempty"`
+	Outcome     string         `json:"outcome,omitempty"`
+	OpenedSafe  int            `json:"openedSafe"`
+	SafeClicks  int            `json:"safeClicks"`
+	GraceMsLeft int64          `json:"graceMsLeft,omitempty"`
 }
 
 type seat struct {
@@ -141,10 +144,12 @@ type Result struct {
 }
 
 type Event struct {
-	AtUnixMs int64  `json:"atUnixMs"`
-	Type     string `json:"type"`
-	PlayerID string `json:"playerId,omitempty"`
-	Message  string `json:"message"`
+	AtUnixMs int64   `json:"atUnixMs"`
+	Type     string  `json:"type"`
+	PlayerID string  `json:"playerId,omitempty"`
+	Message  string  `json:"message"`
+	Tiles    int     `json:"tiles,omitempty"`
+	Points   float64 `json:"points,omitempty"`
 }
 
 type Snapshot struct {

@@ -1,5 +1,6 @@
 // Compact line icons for controls. The pixel illustrations live in assets/.
 const paths = {
+  globe: "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M2 12h20 M12 2c-5 5-5 15 0 20M12 2c5 5 5 15 0 20",
   user: "M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2 M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z",
   help: "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M9.2 9a2.9 2.9 0 1 1 5 2c-1.2 1.2-2.2 1.1-2.2 3 M12 17h.01",
   trophy: "M7 3h10v6a5 5 0 0 1-10 0Z M7 5H3v2a5 5 0 0 0 5 5 M17 5h4v2a5 5 0 0 1-5 5 M12 14v4 M8 21h8 M10 18h4l1 3H9Z",

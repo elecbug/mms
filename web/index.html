@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/game.css">
   <link rel="stylesheet" href="/responsive.css">
+  <link rel="modulepreload" href="/i18n.js">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
         <button class="plain" id="record" title="내 전적" aria-label="내 전적"><i data-icon="trophy"></i><span>내 전적</span></button>
         <button class="plain" id="help" title="게임 방법" aria-label="게임 방법"><i data-icon="help"></i><span>게임 방법</span></button>
         <button class="plain icon-button" id="sound" aria-label="효과음" aria-pressed="true"><i data-icon="volume"></i></button>
+        <button class="plain" id="language" title="언어 설정" aria-label="언어 설정" aria-haspopup="dialog"><i data-icon="globe"></i><span id="language-label">KO</span></button>
         <span class="divider"></span>
         <button id="account" class="account"><i data-icon="user"></i><span id="account-label">로그인</span></button>
       </nav>
@@ -53,7 +55,10 @@
       </div>
       <div class="lobby-info">
         <button id="tip" class="plain tip" title="다음 팁 보기"><b>TIP</b><span id="tip-text">깃발과 물음표는 나에게만 보여요.</span><i data-icon="refresh"></i></button>
-        <button class="plain nickname" id="nickname"><i data-icon="user"></i><span id="nickname-text">게스트 닉네임 설정</span><i data-icon="edit"></i></button>
+        <div class="personal">
+          <button class="plain" id="customize"><span id="cat-badge"></span>고양이 꾸미기</button>
+          <button class="plain nickname" id="nickname"><i data-icon="user"></i><span id="nickname-text">게스트 닉네임 설정</span><i data-icon="edit"></i></button>
+        </div>
       </div>
     </section>
 
@@ -71,6 +76,7 @@
         <div class="waiting-info" id="waiting-info"></div>
         <div class="actions">
           <button id="share" class="secondary"><i data-icon="link"></i>초대 링크 복사</button>
+          <button id="switch-any" class="secondary" hidden><i data-icon="bolt"></i>열린 방 바로 입장</button>
           <button class="primary" id="ready">준비 완료</button>
         </div>
       </div>
@@ -131,10 +137,43 @@
     <button class="plain" id="privacy">개인정보 안내</button>
   </footer>
 
+  <dialog id="customizer" aria-labelledby="customize-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="customize-title">고양이 꾸미기</h2>
+    <form id="cat-form">
+      <div id="cat-preview" role="img" aria-live="polite" aria-label="고양이 미리보기"></div>
+      <fieldset id="hats" class="options"><legend>모자 색</legend></fieldset>
+      <fieldset id="glasses" class="options"><legend>안경</legend></fieldset>
+      <small id="cat-save-info"></small>
+      <small class="error" id="cat-error" role="alert"></small>
+      <div class="actions">
+        <button class="secondary" id="cat-reset" type="button"><i data-icon="refresh"></i>기본으로</button>
+        <button class="primary" id="cat-save">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="languages" aria-labelledby="language-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="language-title">언어 설정</h2>
+    <p id="language-info"></p>
+    <div class="language-options" role="group" aria-labelledby="language-title">
+      <button class="secondary" data-language="auto"><i data-icon="globe"></i><span>브라우저 언어 사용</span><small id="browser-language"></small></button>
+      <button class="secondary" data-language="ko"><span lang="ko">한국어</span></button>
+      <button class="secondary" data-language="en"><span lang="en">English</span></button>
+    </div>
+    <small class="error" id="language-error" role="alert"></small>
+  </dialog>
+
   <dialog id="settings" aria-labelledby="settings-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="settings-title">방 만들기</h2>
     <p id="settings-sub"></p>
+    <div id="open-match" hidden>
+      <button id="join-any" class="secondary" aria-describedby="join-any-info"><i data-icon="bolt"></i>열린 방 바로 입장</button>
+      <small id="join-any-info">선택한 조건과 관계없이 빈자리가 있는 빠른 대전 방에 입장해요.</small>
+      <small class="error" id="join-any-error" role="alert"></small>
+    </div>
     <form id="settings-form">
       <fieldset id="rules" class="options">
         <legend>게임 모드</legend>
@@ -165,6 +204,9 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="auth-title">로그인</h2>
     <p id="auth-sub">계정에 대전 결과와 전적을 저장하세요.</p>
+    <div id="google" class="google-control" hidden></div>
+    <p id="auth-verified" class="verified" role="status" hidden></p>
+    <div id="or-password" class="or" hidden>또는 닉네임으로 로그인</div>
     <form id="auth-form">
       <label for="name">닉네임</label>
       <input id="name" name="name" minlength="2" maxlength="16" autocomplete="username" placeholder="한글, 영문, 숫자, _, -  2~16자" required>
@@ -172,15 +214,22 @@
         <label for="password">비밀번호</label>
         <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="비밀번호 입력" required>
       </div>
+      <div id="repeat-row" hidden>
+        <label for="repeat-password">비밀번호 확인</label>
+        <input id="repeat-password" type="password" maxlength="128" autocomplete="new-password" required>
+      </div>
       <div id="invite-row" hidden>
         <label for="invite-input">가입 초대 코드</label>
         <input id="invite-input" name="invite" autocomplete="off" minlength="8" maxlength="8" placeholder="영문, 숫자 8자리">
       </div>
-      <small class="error" role="alert" id="auth-error"></small>
       <button class="primary" id="auth-submit">로그인</button>
     </form>
-    <div id="google" hidden></div>
-    <button id="switch-auth" class="plain text-link">새 계정 만들기</button>
+    <small class="error" role="alert" id="auth-error"></small>
+    <div class="auth-links">
+      <button id="switch-auth" class="plain text-link">새 계정 만들기</button>
+      <button id="forgot-password" class="plain text-link">비밀번호 찾기</button>
+    </div>
+    <p id="auth-unavailable" class="note" hidden>현재 Google 인증을 사용할 수 없어 신규 가입과 비밀번호 재설정이 중지됐어요.</p>
   </dialog>
 
   <dialog id="profile" aria-labelledby="profile-title">
@@ -192,11 +241,16 @@
     <p id="empty-history" hidden>첫 대전을 마치면 여기에 기록돼요.</p>
     <ol id="history" aria-labelledby="history-title" tabindex="0"></ol>
     <div id="profile-actions">
-      <button class="secondary" id="logout">로그아웃</button>
+      <div class="binding">
+        <i data-icon="shield"></i><span id="link-status"></span>
+        <button class="plain" id="link-google"></button>
+      </div>
       <div class="manage-links">
         <button class="plain" id="change-password">비밀번호 변경</button>
+        <button class="plain" id="reset-password">비밀번호 재설정</button>
         <button class="plain loss" id="delete-account">회원 탈퇴</button>
       </div>
+      <button class="secondary" id="logout">로그아웃</button>
     </div>
   </dialog>
 
@@ -204,19 +258,27 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="manage-title">비밀번호 변경</h2>
     <p id="manage-text"></p>
+    <div id="verify-google" class="google-control" hidden></div>
+    <p id="manage-verified" class="verified" role="status" hidden></p>
     <form id="manage-form">
+      <input id="manage-name" type="text" hidden readonly autocomplete="username">
       <div id="manage-passwords">
         <label for="current-password">현재 비밀번호</label>
         <input id="current-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
-        <div id="new-row">
-          <label for="new-password">새 비밀번호</label>
-          <input id="new-password" name="newPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" placeholder="10~128자" required>
-        </div>
       </div>
-      <div id="verify-google" hidden></div>
-      <small class="error" id="manage-error" role="alert"></small>
+      <div id="new-row">
+        <label for="new-password">새 비밀번호</label>
+        <input id="new-password" name="newPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" placeholder="10~128자" required>
+        <label for="confirm-password">새 비밀번호 확인</label>
+        <input id="confirm-password" type="password" maxlength="128" autocomplete="new-password" required>
+      </div>
       <button class="primary" id="manage-submit">비밀번호 변경</button>
     </form>
+    <small class="error" id="manage-error" role="alert"></small>
+    <div class="auth-links">
+      <button class="plain text-link" id="manage-back">돌아가기</button>
+      <button class="plain text-link" id="delete-method" hidden></button>
+    </div>
   </dialog>
 
   <dialog id="guide" aria-labelledby="guide-title" class="reading">
@@ -242,8 +304,9 @@
   <dialog id="policy" class="reading" aria-labelledby="policy-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="policy-title">개인정보 안내</h2>
-    <p>닉네임과 플레이 기록은 대전 상대에게 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
-    <p>계정에는 닉네임, 비밀번호 검증값 또는 Google 계정 식별값의 해시, 누적 전적과 최근 대전 10개를 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
+    <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
+    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 누적 전적과 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
+    <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
     <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>
     <p>로비의 내 전적에서 회원 탈퇴를 선택하면 계정과 내 전적을 삭제하고 모든 기기에서 로그아웃해요.</p>
     <p>접속 시도 제한에는 IP 주소 등의 해시를 잠시 사용해요. 서버 운영 환경에 따라 요청 로그가 별도로 남을 수 있어요.</p>

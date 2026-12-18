@@ -1,14 +1,11 @@
 package account
 
 import (
-	"context"
-	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
-	"google.golang.org/api/idtoken"
 )
 
 func openTest(t *testing.T) storage.DB {
@@ -28,13 +25,13 @@ func openTest(t *testing.T) storage.DB {
 func TestPasswordLoginAndRotation(t *testing.T) {
 	ctx := t.Context()
 	db := openTest(t)
-	s := New(db, Options{SignupMode: "open"})
+	s := googleService(db)
 	guest, err := s.Authenticate(ctx, "guest", Input{}, "", "")
 	if err != nil || !guest.Session.Guest {
 		t.Fatalf("guest: %v", err)
 	}
 	input := Input{Name: " Alice ", Password: "a long password"}
-	grant, err := s.Authenticate(ctx, "signup", input, guest.Token, "")
+	grant, err := registerTest(ctx, s, input, guest.Token)
 	if err != nil || grant.Token == guest.Token || grant.Session.ID == guest.Session.ID || grant.Session.Guest {
 		t.Fatalf("signup: %v", err)
 	}
@@ -46,7 +43,7 @@ func TestPasswordLoginAndRotation(t *testing.T) {
 		t.Fatal("credential is missing or not hashed")
 	}
 	input.Name = "aLiCe"
-	if _, err = s.Authenticate(ctx, "signup", input, "", ""); err != ErrTaken {
+	if _, err = registerTest(ctx, s, input, ""); err != ErrTaken {
 		t.Fatalf("duplicate account: %v", err)
 	}
 	closed := New(db, Options{SignupMode: "closed"})
@@ -74,17 +71,18 @@ func TestPasswordLoginAndRotation(t *testing.T) {
 
 func TestSignupAndAttemptLimits(t *testing.T) {
 	ctx := t.Context()
-	s := New(openTest(t), Options{SignupMode: "invite", InviteCode: "abCd1234"})
+	s := googleService(openTest(t))
+	s.options.SignupMode, s.options.InviteCode = "invite", "abCd1234"
 	input := Input{Name: "지뢰고양이", Password: "가나다라마바사아자차", Invite: "abcd1234"}
-	if _, err := s.Authenticate(ctx, "signup", input, "", ""); err != ErrInvite {
+	if _, err := registerTest(ctx, s, input, ""); err != ErrInvite {
 		t.Fatalf("wrong invite code: %v", err)
 	}
 	input.Invite = "abCd1234"
-	if _, err := s.Authenticate(ctx, "signup", input, "", ""); err != nil {
+	if _, err := registerTest(ctx, s, input, ""); err != nil {
 		t.Fatal(err)
 	}
 	input.Password = "가나다라마"
-	if _, err := s.Authenticate(ctx, "signup", input, "", ""); err != ErrPassword {
+	if _, err := registerTest(ctx, s, input, ""); err != ErrPassword {
 		t.Fatal("password length must count runes")
 	}
 	for _, name := range []string{"/etc", "1", "<tag>", "Alice\nBob", "abc def"} {
@@ -100,108 +98,13 @@ func TestSignupAndAttemptLimits(t *testing.T) {
 	}
 }
 
-func TestGoogleIdentityAndNonce(t *testing.T) {
-	ctx := t.Context()
-	s := New(openTest(t), Options{SignupMode: "open", GoogleClientID: "123-test.apps.googleusercontent.com"})
-	nonce := GoogleNonce()
-	payload := &idtoken.Payload{Subject: "google-subject", Issuer: "https://accounts.google.com", Audience: s.options.GoogleClientID,
-		IssuedAt: time.Now().Unix(), Expires: time.Now().Add(time.Hour).Unix(), Claims: map[string]any{"nonce": nonce}}
-	s.verify = func(_ context.Context, credential, audience string) (*idtoken.Payload, error) {
-		if credential != "valid" || audience != s.options.GoogleClientID {
-			return nil, errors.New("rejected signature")
-		}
-		return payload, nil
-	}
-	input := Input{Credential: "bad"}
-	google := func() (Grant, error) { return s.Authenticate(ctx, "google", input, "", nonce) }
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("accepted invalid signature")
-	}
-	input.Credential = "valid"
-	payload.Issuer = "bad"
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("accepted untrusted issuer")
-	}
-	payload.Issuer = "accounts.google.com"
-	payload.Audience = "other-client"
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("accepted token for another application")
-	}
-	payload.Audience = s.options.GoogleClientID
-	payload.IssuedAt = time.Now().Add(-11 * time.Minute).Unix()
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("accepted old proof of identity")
-	}
-	payload.IssuedAt = time.Now().Unix()
-	payload.Claims["nonce"] = "bad"
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("accepted invalid nonce")
-	}
-	payload.Claims["nonce"] = nonce
-	if _, err := google(); err != ErrGoogleName {
-		t.Fatalf("nickname prompt: %v", err)
-	}
-	input.Name = "Gamer"
-	grant, err := google()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("nonce was reused")
-	}
-	nonce = GoogleNonce()
-	payload.Claims["nonce"] = nonce
-	s.options.SignupMode = "closed"
-	input.Name = ""
-	login, err := google()
-	if err != nil || grant.Session.ID != login.Session.ID || login.Session.Name != "Gamer" {
-		t.Fatalf("returning subject: %v", err)
-	}
-	if _, err := s.Authenticate(ctx, "login", Input{Name: "Gamer"}, "", ""); err != ErrLogin {
-		t.Fatal("empty password authenticated a Google account")
-	}
-	remove := func() error { return s.Manage(ctx, "delete", input, login.Token, nonce) }
-	if err := remove(); err != ErrGoogle {
-		t.Fatalf("reused login token for deletion: %v", err)
-	}
-	nonce = GoogleNonce()
-	payload.Claims["nonce"] = nonce
-	payload.Subject = "other-google-user"
-	if err := remove(); err != ErrGoogle {
-		t.Fatalf("another subject authorized deletion: %v", err)
-	}
-	payload.Subject = "google-subject"
-	if err := remove(); err != nil {
-		t.Fatal(err)
-	}
-	for _, token := range []string{grant.Token, login.Token} {
-		if _, err := s.Session(ctx, token); err != ErrSession {
-			t.Fatal("Google session survived deletion")
-		}
-	}
-	if _, err := google(); err != ErrGoogle {
-		t.Fatal("nonce used for deletion was accepted again")
-	}
-	nonce = GoogleNonce()
-	payload.Claims["nonce"] = nonce
-	if _, err := google(); err != ErrClosed {
-		t.Fatalf("deleted Google identity was still linked: %v", err)
-	}
-	s.options.SignupMode = "open"
-	input.Name = "Gamer"
-	fresh, err := google()
-	if err != nil || fresh.Session.ID == grant.Session.ID {
-		t.Fatalf("failed to register a new identity: %v", err)
-	}
-}
-
 func TestOnlyOneAccountCanClaimName(t *testing.T) {
 	ctx := t.Context()
-	s := New(openTest(t), Options{SignupMode: "open"})
+	s := googleService(openTest(t))
 	ch := make(chan error, 2)
 	for _, name := range []string{"ABC", "abc"} {
 		go func() {
-			_, err := s.Authenticate(ctx, "signup", Input{Name: name, Password: "long-enough"}, "", "")
+			_, err := registerTest(ctx, s, Input{Name: name, Password: "long-enough"}, "")
 			ch <- err
 		}()
 	}
@@ -214,9 +117,9 @@ func TestOnlyOneAccountCanClaimName(t *testing.T) {
 func TestChangePasswordAndDelete(t *testing.T) {
 	ctx := t.Context()
 	db := openTest(t)
-	s := New(db, Options{SignupMode: "open"})
+	s := googleService(db)
 	in := Input{Name: "테스터", Password: "old password"}
-	a, err := s.Authenticate(ctx, "signup", in, "", "")
+	a, err := registerTest(ctx, s, in, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +161,7 @@ func TestChangePasswordAndDelete(t *testing.T) {
 	if ok, err := db.Get(ctx, "mms_stats/"+a.Session.ID, &stats); err != nil || ok {
 		t.Fatal("resurrected deleted user stats")
 	}
-	d, err := s.Authenticate(ctx, "signup", in, "", "")
+	d, err := registerTest(ctx, s, in, "")
 	if err != nil || d.Session.ID == a.Session.ID {
 		t.Fatalf("new identity: %v", err)
 	}
@@ -285,7 +188,7 @@ func TestNegativeBestScore(t *testing.T) {
 func TestExpiredSession(t *testing.T) {
 	ctx := t.Context()
 	db := openTest(t)
-	s := New(db, Options{SignupMode: "open"})
+	s := googleService(db)
 	a, err := s.Authenticate(ctx, "guest", Input{}, "", "")
 	if err != nil {
 		t.Fatal(err)

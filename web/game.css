@@ -21,15 +21,13 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .p2 { --player: #ffbf6b; --tint: #382848 }
 .p3 { --player: #74ebbf; --tint: #153b3e }
 .p4 { --player: #d8a5ff; --tint: #362755 }
-.p3 .avatar { filter: hue-rotate(-62deg) }
-.p4 .avatar { filter: hue-rotate(64deg) }
 .versus[data-count="3"] { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px }
 .versus[data-count="4"] { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
 .versus[data-count="4"] .rival { padding: 10px }
 .versus[data-count="4"] .avatar, .versus[data-count="4"] .unknown { height: 50px; line-height: 50px; font-size: 42px; margin: 7px auto 10px }
 .rival { background: var(--tint); border: 2px solid var(--player); border-radius: 17px; padding: 22px 12px; font-weight: 700; position: relative }
-.rival img, .unknown { display: block; height: 76px; max-width: 90%; margin: 12px auto 22px }
-.rival img { filter: drop-shadow(0 4px 0 #09082560) }
+.rival .avatar, .unknown { display: block; height: 76px; max-width: 90%; margin: 12px auto 22px }
+.rival .avatar { width: auto; filter: drop-shadow(0 4px 0 #09082560) }
 .rival .me { position: absolute; right: 12px; top: 12px }
 .rival.absent { border: 2px dashed #565a88; background: #151732; color: #afb3da }
 .unknown { color: #676ca3; font: 700 60px/76px var(--pixel); animation: waiting 1.6s infinite alternate }
@@ -44,7 +42,7 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .scores { grid-column: 1; display: flex; align-items: center; gap: 10px; min-width: 0 }
 .scores .vs { font-size: 15px }
 .score { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 15px; min-width: 0; background: var(--tint); border-color: color-mix(in srgb,var(--player) 45%, var(--panel)); border-radius: 13px }
-.score img { width: 46px }
+.score .avatar { width: 46px }
 .score > div { flex: 1; min-width: 0; line-height: 1.5; font-size: 15px }
 .score .me { margin-left: 6px; vertical-align: middle }
 .player-name { display: inline-block; max-width: 100%; text-overflow: ellipsis; overflow: hidden; vertical-align: middle; white-space: nowrap; font-weight: 700 }
@@ -57,12 +55,12 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .scores[data-count="4"], .scores[data-count="3"] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
 .scores[data-count="3"] { grid-template-columns: repeat(3,minmax(0,1fr)) }
 .multi .score { padding: 9px 12px; gap: 9px }
-.multi .score img { width: 36px }
+.multi .score .avatar { width: 36px }
 .multi .score strong { font-size: 18px }
 .multi .score .player-name { font-size: 14px }
 .scores[data-count="3"] .score { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 8px; align-items: center; position: relative }
 .scores[data-count="3"] .score > div { display: contents }
-.scores[data-count="3"] img { width: 28px }
+.scores[data-count="3"] .avatar { width: 28px }
 .scores[data-count="3"] small { text-align: right; margin: 0; font-size: 11px }
 .scores[data-count="3"] strong { grid-row: 2; grid-column: 1; white-space: nowrap; font-size: 16px }
 .scores[data-count="3"] .me { position: absolute; top: 10px; right: 9px; margin: 0 }

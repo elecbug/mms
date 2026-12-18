@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -68,6 +69,22 @@ func (t *fileTx) Get(key string, dst any) (bool, error) {
 		return false, err
 	}
 	return decode(d, dst)
+}
+
+func (t *fileTx) List(collection string) (map[string]json.RawMessage, error) {
+	prefix := []byte(collection + "/")
+	out := make(map[string]json.RawMessage)
+	cursor := t.bucket.Cursor()
+	for k, buf := cursor.Seek(prefix); bytes.HasPrefix(k, prefix); k, buf = cursor.Next() {
+		var d document
+		if err := json.Unmarshal(buf, &d); err != nil {
+			return nil, err
+		}
+		if value := d.value(); value != nil {
+			out[string(k)] = value
+		}
+	}
+	return out, nil
 }
 
 func (t *fileTx) Put(key string, value any, expiresAt time.Time) error {

@@ -83,11 +83,12 @@ func newRoom(code, mode string, settings Settings, cfg Config) *Room {
 	return &Room{ID: code, Mode: mode, Settings: settings, Config: cfg, Phase: PhaseWaiting, Players: make(map[string]*seat)}
 }
 
-func (r *Room) log(now time.Time, kind, id, message string) {
+func (r *Room) log(now time.Time, kind, id, message string) *Event {
 	r.Events = append(r.Events, Event{AtUnixMs: now.UnixMilli(), Type: kind, PlayerID: id, Message: message})
 	if len(r.Events) > 12 {
 		r.Events = r.Events[len(r.Events)-12:]
 	}
+	return &r.Events[len(r.Events)-1]
 }
 
 func (r *Room) ids() []string { return seatIDs[:r.Capacity] }
@@ -96,6 +97,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	for id, p := range r.Players {
 		if p.Owner == user.ID && !p.Left {
 			p.Connection, p.Seen, p.Connected, p.DisconnectedAt = connection, now, true, time.Time{}
+			p.Avatar = user.Avatar
 			r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
 			r.Seq++
 			return id, nil
@@ -131,7 +133,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	if id == "" {
 		return "", ErrRoomFull
 	}
-	r.Players[id] = &seat{Player: Player{ID: id, Name: user.Name, Guest: user.Guest, Connected: true},
+	r.Players[id] = &seat{Player: Player{ID: id, Name: user.Name, Guest: user.Guest, Avatar: user.Avatar, Connected: true},
 		Owner: user.ID, Connection: connection, Seen: now, Marks: make(map[int]string)}
 	r.log(now, "join", id, user.Name+" 님이 입장했어요.")
 	if r.Mode == "practice" {
@@ -155,7 +157,7 @@ func (r *Room) start(now time.Time) {
 	r.Started, r.LastAction, r.Finished = now, now, time.Time{}
 	r.resetPlayers()
 	r.generateBoard()
-	r.log(now, "start", "", fmt.Sprintf("중앙에서 %d칸을 열고 시작합니다.", r.RevealedSafe))
+	r.log(now, "start", "", fmt.Sprintf("중앙에서 %d칸을 열고 시작합니다.", r.RevealedSafe)).Tiles = r.RevealedSafe
 }
 
 func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
@@ -285,7 +287,8 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		p.OpenedSafe += opened
 		p.SafeClicks++
 		r.LastAction = now
-		r.log(now, a.Type, p.ID, fmt.Sprintf("%s · %d칸  +%.1f", p.Name, opened, gain))
+		event := r.log(now, a.Type, p.ID, fmt.Sprintf("%s · %d칸  +%.1f", p.Name, opened, gain))
+		event.Tiles, event.Points = opened, gain
 		r.checkScore(now)
 	default:
 		return ErrRequest
@@ -301,7 +304,7 @@ func (r *Room) hitMine(now time.Time, p *seat, i int) {
 		p.Marks[i] = markHit
 		p.Combo = 0
 		p.Score = math.Round(10*(p.Score-MinePenalty)) / 10
-		r.log(now, "hit", p.ID, fmt.Sprintf("지뢰를 밟았어요. −%d점", MinePenalty))
+		r.log(now, "hit", p.ID, fmt.Sprintf("지뢰를 밟았어요. −%d점", MinePenalty)).Points = -MinePenalty
 		return
 	}
 	r.open(i, p.ID)

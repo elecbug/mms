@@ -31,10 +31,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	return serve(cfg)
+}
+
+func serve(cfg config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var db storage.DB
+	var err error
 	if cfg.backend == "firestore" {
 		db, err = storage.OpenFirestore(ctx, cfg.project, cfg.database)
 	} else {
@@ -44,6 +49,9 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	if cfg.server.Account.GoogleClientID == "" && cfg.server.Account.SignupMode != "closed" {
+		log.Print("New accounts are disabled until MMS_GOOGLE_CLIENT_ID is set")
+	}
 	handler := transport.New(db, cfg.server)
 	server := &http.Server{
 		Addr: cfg.addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,

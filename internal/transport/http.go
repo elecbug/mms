@@ -76,8 +76,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
 	csp := "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self';"
-	if s.options.Account.GoogleClientID != "" {
-		csp += " script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;"
+	if s.options.Account.GoogleClientID != "" && r.URL.Path == "/google.html" {
+		// Only the Google button document may be framed by this origin.
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		csp = "default-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self';" +
+			" script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;"
 	}
 	h.Set("Content-Security-Policy", csp)
 	if s.options.SecureCookies {
@@ -138,17 +141,39 @@ func jsonResponse(w http.ResponseWriter, status int, body any) {
 func apiError(w http.ResponseWriter, err error) {
 	code, status := "invalid", http.StatusBadRequest
 	switch err {
-	case account.ErrLogin, account.ErrGoogle, account.ErrSession:
-		code, status = "auth", http.StatusUnauthorized
+	case account.ErrLogin:
+		code, status = "login", http.StatusUnauthorized
+	case account.ErrSession:
+		code, status = "session", http.StatusUnauthorized
+	case account.ErrGoogle:
+		code, status = "google", http.StatusUnauthorized
+	case account.ErrGoogleDisabled:
+		code, status = "google_disabled", http.StatusForbidden
+	case account.ErrGoogleExpired:
+		code, status = "google_expired", http.StatusUnauthorized
+	case account.ErrGoogleEmail:
+		code, status = "google_email", http.StatusForbidden
+	case account.ErrGoogleTaken:
+		code, status = "google_taken", http.StatusConflict
+	case account.ErrGoogleUnknown:
+		code, status = "google_unknown", http.StatusConflict
 	case account.ErrTaken:
 		code, status = "taken", http.StatusConflict
-	case account.ErrGoogleName:
-		code, status = "google_signup", http.StatusConflict
-	case account.ErrInvite, account.ErrClosed:
-		code, status = "signup", http.StatusForbidden
+	case account.ErrInvite:
+		code, status = "invite", http.StatusForbidden
+	case account.ErrClosed:
+		code, status = "closed", http.StatusForbidden
 	case account.ErrLimit:
 		code, status = "limited", http.StatusTooManyRequests
-	case account.ErrName, account.ErrPassword, game.ErrRequest:
+	case account.ErrName:
+		code = "name"
+	case account.ErrPassword:
+		code = "password"
+	case account.ErrLanguage:
+		code = "language"
+	case account.ErrAvatar:
+		code = "avatar"
+	case game.ErrRequest:
 	default:
 		log.Printf("request failed: %v", err)
 		err = errors.New("서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.")
@@ -189,9 +214,16 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 }
 
 type publicUser struct {
-	Name   string `json:"name"`
-	Guest  bool   `json:"guest"`
-	Google bool   `json:"google"`
+	Avatar      account.Avatar `json:"avatar"`
+	Name        string         `json:"name"`
+	Guest       bool           `json:"guest"`
+	Google      bool           `json:"google"`
+	HasPassword bool           `json:"hasPassword"`
+	Language    string         `json:"language"`
+}
+
+func visibleUser(session account.Session) *publicUser {
+	return &publicUser{Name: session.Name, Guest: session.Guest, Google: session.Google, HasPassword: session.HasPassword, Language: session.Language, Avatar: session.Avatar}
 }
 
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +232,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	session, err := s.accounts.Session(ctx, s.cookie(r, "session"))
 	var user *publicUser
 	if err == nil {
-		user = &publicUser{session.Name, session.Guest, session.Google}
+		user = visibleUser(session)
 	} else if !errors.Is(err, account.ErrSession) {
 		apiError(w, err)
 		return
@@ -261,45 +293,84 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.setCookie(w, "session", "", time.Time{})
-		s.setCookie(w, "nonce", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "google-nonce":
-		if s.options.Account.GoogleClientID == "" {
-			apiError(w, account.ErrGoogle)
-			return
-		}
-		nonce := account.GoogleNonce()
-		s.setCookie(w, "nonce", nonce, time.Now().Add(10*time.Minute))
-		jsonResponse(w, 200, map[string]string{"nonce": nonce})
-		return
-	case "login", "signup", "google", "guest", "password", "delete":
+	case "login", "signup", "google", "guest", "password", "delete", "link", "reset", "language", "avatar", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.accounts.Limit(ctx, "auth:"+s.remoteIP(r), 60, 5*time.Minute); err != nil {
+	scope := "auth:"
+	if method == "google-nonce" || method == "google-verify" {
+		scope = "google:"
+	}
+	if err := s.accounts.Limit(ctx, scope+s.remoteIP(r), 60, 5*time.Minute); err != nil {
 		apiError(w, err)
 		return
 	}
-	if method == "password" || method == "delete" {
-		if err := s.accounts.Manage(ctx, method, in, token, s.cookie(r, "nonce")); err != nil {
+	ok := func() { jsonResponse(w, 200, map[string]bool{"ok": true}) }
+	switch method {
+	case "language":
+		if err := s.accounts.SetLanguage(ctx, token, in.Language); err != nil {
 			apiError(w, err)
 			return
 		}
-		s.setCookie(w, "session", "", time.Time{})
-		s.setCookie(w, "nonce", "", time.Time{})
-		jsonResponse(w, 200, map[string]bool{"ok": true})
+		ok()
+		return
+	case "avatar":
+		if err := s.accounts.SetAvatar(ctx, token, in.Avatar); err != nil {
+			apiError(w, err)
+			return
+		}
+		ok()
+		return
+	case "google-nonce":
+		secret, nonce, err := s.accounts.BeginGoogle(ctx, in.Intent, token)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		s.setCookie(w, "google_"+in.Intent, secret, time.Now().Add(account.GoogleLifetime))
+		jsonResponse(w, 200, map[string]string{"nonce": nonce})
+		return
+	case "google-verify":
+		check, err := s.accounts.VerifyGoogle(ctx, in, token, s.cookie(r, "google_"+in.Intent))
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, check)
 		return
 	}
-	grant, err := s.accounts.Authenticate(ctx, method, in, token, s.cookie(r, "nonce"))
+
+	intent := map[string]string{"google": "login", "signup": "signup", "link": "link", "reset": "recover", "delete": "delete"}[method]
+	var secret string
+	if intent != "" {
+		secret = s.cookie(r, "google_"+intent)
+	}
+	clearChallenge := func() {
+		if secret != "" {
+			s.setCookie(w, "google_"+intent, "", time.Time{})
+		}
+	}
+	if method == "password" || method == "delete" || method == "link" || method == "reset" {
+		if err := s.accounts.Manage(ctx, method, in, token, secret); err != nil {
+			apiError(w, err)
+			return
+		}
+		if method != "link" {
+			s.setCookie(w, "session", "", time.Time{})
+		}
+		clearChallenge()
+		ok()
+		return
+	}
+	grant, err := s.accounts.Authenticate(ctx, method, in, token, secret)
 	if err != nil {
 		apiError(w, err)
 		return
 	}
 	s.setCookie(w, "session", grant.Token, grant.Session.ExpiresAt)
-	if method == "google" {
-		s.setCookie(w, "nonce", "", time.Time{})
-	}
-	jsonResponse(w, 200, publicUser{grant.Session.Name, grant.Session.Guest, grant.Session.Google})
+	clearChallenge()
+	jsonResponse(w, 200, visibleUser(grant.Session))
 }

@@ -13,13 +13,21 @@
   .mode small { font-size: 12px }
   #arena { gap: 14px }
   .score { padding-inline: 10px; gap: 8px }
-  .score img { width: 36px }
+  .score .avatar { width: 36px }
   .score strong { font-size: 18px }
 }
-@media (max-width: 895px) {
-  nav { gap: 20px }
-  .logo { font-size: 21px }
+@media (max-width: 1000px) {
+  nav { gap: 16px }
+  #sound { margin-inline: 0 }
   .account span { max-width: 5.5em }
+}
+@media (max-width: 930px) {
+  nav { gap: 7px }
+  nav .plain span, nav .divider { display: none }
+  nav .plain { width: 38px }
+}
+@media (max-width: 895px) {
+  .logo { font-size: 21px }
   .hero { min-height: 260px }
   .art { object-position: 45% center }
   .hero p { max-width: 235px; line-height: 1.6 }
@@ -73,14 +81,12 @@
 @media (max-width: 735px) {
   .frame { width: min(540px,calc(100% - 32px)) }
   .nav { height: 66px }
-  .logo { font-size: 21px; gap: 7px }
-  .logo img { width: 32px; height: 32px }
-  nav { gap: 8px }
-  nav .plain span, nav .divider { display: none }
-  nav .plain { width: 38px }
-  .account { font-size: 14px; padding: 8px 13px; gap: 6px; min-height: 36px }
-  .account span { max-width: 6em }
-  #sound { margin: 0 6px 0 0 }
+  .logo { font-size: 18px; gap: 6px }
+  .logo img { width: 31px; height: 31px }
+  nav { gap: 4px; min-width: 0 }
+  nav .plain { width: 36px; flex: none }
+  .account { font-size: 14px; padding: 8px 10px; gap: 6px; min-height: 36px; min-width: 0 }
+  .account i { display: none }
   #lobby { padding: 22px 0 26px }
   .hero { aspect-ratio: auto; text-align: center; justify-content: center; border-radius: 18px; min-height: 0; background: linear-gradient(#242054,#181944) }
   .art { height: clamp(175px,51vw,255px); object-position: 91% center }
@@ -115,7 +121,7 @@
   .versus[data-count="3"] small { min-height: 35px; font-size: 11px }
   .vs { font-size: 16px }
   .rival { padding: 20px 8px 13px; font-size: 14px; border-radius: 13px }
-  .rival img, .unknown { width: 80px; height: 57px; line-height: 57px; font-size: 44px; margin: 8px auto 12px }
+  .rival .avatar, .unknown { width: 80px; height: 57px; line-height: 57px; font-size: 44px; margin: 8px auto 12px }
   .rival small { font-size: 12px }
   .rival .me { top: 6px; right: 6px }
   .waiting .actions { flex-direction: column-reverse }
@@ -142,8 +148,6 @@
   nav i { font-size: 15px }
   .account { font-size: 13px; padding: 6px 11px; border-radius: 8px }
   .account span { max-width: 4.3em }
-  .account i { display: none }
-  #sound { margin-right: 4px }
   .room-head { gap: 10px; margin: 0 3px 7px }
   .room-head h1 { font-size: 15px }
   #leave { font-size: 13px; gap: 0 }
@@ -151,7 +155,7 @@
   #arena { gap: 10px; margin-inline: -7px }
   .score, .field, .match-side > div { border-radius: 12px; box-shadow: 0 2px #0a0b20 }
   .score { padding: 8px 10px; display: grid; grid-template-columns: minmax(32px,max-content) minmax(0,1fr); gap: 4px 7px }
-  .score img { width: 32px }
+  .score .avatar { width: 32px }
   .score > div { display: contents }
   .score .player-name { font-size: 13px }
   .score:has(.me) .player-name { max-width: calc(100% - 20px) }
@@ -168,10 +172,10 @@
   .scores[data-count="3"], .scores[data-count="4"] { gap: 5px }
   .multi .score { padding: 7px 8px; gap: 3px 5px }
   .multi .score strong { font-size: 15px }
-  .multi .score img { width: 29px }
+  .multi .score .avatar { width: 29px }
   .multi .score .player-name { font-size: 12px }
   .scores[data-count="3"] .score { grid-template-columns: 21px minmax(0,1fr); gap: 5px; padding: 7px 6px }
-  .scores[data-count="3"] img { width: 21px }
+  .scores[data-count="3"] .avatar { width: 21px }
   .scores[data-count="3"] strong { font-size: 14px; grid-column: 1/-1 }
   .scores[data-count="3"] small { grid-row: 3; grid-column: 1/-1; text-align: left; font-size: 10px }
   .scores[data-count="3"] .me { top: 8px; right: 6px }
@@ -199,9 +203,9 @@
 @media (max-width: 380px) {
   nav .plain { width: 30px }
   .frame { width: calc(100% - 22px) }
-  .logo { font-size: 13px }
+  .logo { font-size: 12px; gap: 4px }
   .logo img { width: 23px; height: 23px }
-  .account { padding-inline: 8px }
+  .account { padding-inline: 6px }
   .account span { max-width: 3.5em }
   .hero p { display: none }
   .primary.quick { margin-top: 10px }
@@ -221,4 +225,54 @@
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
+}
+
+html:lang(en) { word-break: normal }
+html:lang(en) .hero h1 { font-size: clamp(25px,3.15vw,40px); letter-spacing: -.045em }
+html:lang(en) .eyebrow { font-size: 14px }
+html:lang(en) .options label { font-size: 14px }
+html:lang(en) #tools button { gap: 5px }
+html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
+@media (max-width: 735px) {
+  html:lang(en) .hero h1 { font-size: clamp(22px,5.5vw,34px) }
+  html:lang(en) .eyebrow { font-size: 12px }
+  .language-options button { font-size: 14px }
+  .auth-links { gap: 0 10px }
+  .auth-links button { font-size: 13px }
+}
+@media (max-width: 530px) {
+  html:lang(en) .options label { font-size: 13px }
+  html:lang(en) .options small { font-size: 11px }
+  html:lang(en) #tools button { flex-direction: column; gap: 2px; font-size: 11px }
+  html:lang(en) .room-head h1 { font-size: 14px }
+  html:lang(en) .room-head:has(#invite:not([hidden])) .connection.online { font-size: 0; gap: 0 }
+  html:lang(en) .score:has(.me) .player-name { max-width: calc(100% - 27px) }
+}
+@media (max-width: 380px) {
+  .language-options small { display: none }
+  html:lang(en) .hero h1 { font-size: clamp(19px,5.6vw,22px) }
+  html:lang(en) .room-head h1 { font-size: 13px }
+  html:lang(en) .room-head:has(#invite:not([hidden])) .connection { font-size: 0; gap: 0 }
+  html:lang(en) .auth-links { justify-content: center !important }
+  html:lang(en) .auth-links .text-link { margin-top: 8px }
+}
+@media (max-width: 735px) {
+  .personal { gap: 0 18px }
+  .personal button { gap: 6px }
+  #cat-badge .avatar { width: 33px }
+}
+@media (max-width: 440px), (max-height: 680px) {
+  #cat-preview { margin-top: 13px; min-height: 121px }
+  #cat-preview .avatar { width: 143px }
+  #hats { gap: 4px }
+  #hats label { padding: 3px; border-radius: 9px }
+  #glasses label { font-size: 12px }
+  #glasses .avatar { width: 45px }
+  #cat-save-info { font-size: 12px; margin-top: 12px }
+}
+@media (max-width: 365px) {
+  #customizer { padding-inline: 16px }
+  #cat-form .actions { gap: 8px }
+  #cat-form button { font-size: 14px; gap: 6px }
+  #cat-form button i { font-size: 12px }
 }

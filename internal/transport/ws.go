@@ -133,10 +133,21 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 			_ = write(c, outgoing{Type: "left"})
 		}
 	}()
-	if err = write(c, outgoing{Type: "welcome", RoomID: link.RoomID, PlayerID: link.PlayerID}); err != nil {
-		return
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	actions := make(chan game.Action, 8)
+	go readActions(ctx, c, actions)
+	for {
+		if err = write(c, outgoing{Type: "welcome", RoomID: link.RoomID, PlayerID: link.PlayerID}); err != nil {
+			return
+		}
+		var next *game.Link
+		left, next = s.play(c, link, session, actions)
+		if next == nil {
+			return
+		}
+		link = next
 	}
-	left = s.play(c, link, session)
 }
 
 type update struct {
@@ -220,12 +231,10 @@ func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action)
 // Use one JSON writer, a bounded reader and a cancellable snapshot stream.
 // A slow client can only block its own connection. The server schedules the
 // next real deadline instead of polling Firestore every frame.
-func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session) bool {
+func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session, actions <-chan game.Action) (bool, *game.Link) {
 	ctx, cancel := context.WithCancel(s.ctx)
-	actions := make(chan game.Action, 8)
 	updates := make(chan update, 1)
 	failed := make(chan error, 2)
-	go readActions(ctx, c, actions)
 	var watchers sync.WaitGroup
 	watchers.Go(func() { failed <- session.WatchRevocation(ctx, s.db) })
 	watchers.Go(func() {
@@ -249,10 +258,10 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 		var err error
 		select {
 		case <-ctx.Done():
-			return false
+			return false, nil
 		case err = <-failed:
 			report(c, err, false)
-			return false
+			return false, nil
 		case u := <-updates:
 			if u.due.IsZero() {
 				timer.Stop()
@@ -263,19 +272,32 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				seq = u.snapshot.Seq
 				cursor.reduce(&u.snapshot)
 				if write(c, outgoing{Type: "state", State: &u.snapshot}) != nil {
-					return false
+					return false, nil
 				}
 			}
 		case a, ok := <-actions:
 			if !ok {
-				return false
+				return false, nil
 			}
 			switch a.Type {
 			case "leave":
-				return true
+				return true, nil
+			case "any":
+				var next *game.Link
+				err = runWithTimeout(ctx, func(ctx context.Context) error {
+					if err := s.accounts.Limit(ctx, "switch:"+session.ID, 20, time.Minute); err != nil {
+						return err
+					}
+					var err error
+					next, err = s.games.SwitchOpen(ctx, link)
+					return err
+				})
+				if err == nil {
+					return false, next
+				}
 			case "ping":
 				if write(c, outgoing{Type: "pong"}) != nil {
-					return false
+					return false, nil
 				}
 			case "ready", "reveal", "chord", "mark", "resign":
 				err = runWithTimeout(ctx, func(ctx context.Context) error { return link.Act(ctx, a) })
@@ -286,12 +308,12 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			err = runWithTimeout(ctx, link.Tick)
 		case <-ping.C:
 			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
-				return false
+				return false, nil
 			}
 			err = runWithTimeout(ctx, link.Heartbeat)
 		}
 		if err != nil && !report(c, err, false) {
-			return false
+			return false, nil
 		}
 	}
 }

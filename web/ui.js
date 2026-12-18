@@ -1,3 +1,4 @@
+import {t} from "./i18n.js";
 import {icon} from "./icons.js";
 
 export const $ = id => document.getElementById(id);
@@ -66,7 +67,7 @@ let muted = setting("muted") === "true";
 function updateSound() {
   icon($("sound").firstElementChild, muted ? "mute" : "volume");
   $("sound").setAttribute("aria-pressed", String(!muted));
-  $("sound").title = muted ? "효과음 켜기" : "효과음 끄기";
+  $("sound").title = t(muted ? "효과음 켜기" : "효과음 끄기");
 }
 export function sound(kind) {
   if (muted || !window.AudioContext) return;
@@ -94,6 +95,7 @@ $("sound").onclick = () => {
   updateSound();
   sound("click");
 };
+window.addEventListener("mms-language", updateSound);
 updateSound();
 
 export async function api(path, data) {
@@ -103,10 +105,10 @@ export async function api(path, data) {
   });
   let response;
   try { response = await fetch("/api/" + path, options); }
-  catch { throw new Error("서버에 연결할 수 없어요. 네트워크를 확인해 주세요."); }
+  catch { throw new Error(t("서버에 연결할 수 없어요. 네트워크를 확인해 주세요.")); }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(result.error || "요청을 처리할 수 없어요. 다시 시도해 주세요.");
+    const error = new Error(t(result.error || "요청을 처리할 수 없어요. 다시 시도해 주세요."));
     error.code = result.code;
     error.status = response.status;
     throw error;

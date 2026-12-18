@@ -1,3 +1,4 @@
+import {language, t} from "./i18n.js";
 import {$, el, picture, sound, toast} from "./ui.js";
 import {icon} from "./icons.js";
 
@@ -32,9 +33,9 @@ function activate(i, mode) {
   if (cell && (cell.value > 0 || mode === "chord")) {
     send("chord", pos);
   } else if (mode === "chord") {
-    toast("이미 열린 빈칸이나 숫자를 선택하세요.");
+    toast(t("이미 열린 빈칸이나 숫자를 선택하세요."));
   } else if (!cell) {
-    if (mark === "flag") return toast("먼저 깃발을 지워 주세요.");
+    if (mark === "flag") return toast(t("먼저 깃발을 지워 주세요."));
     send("reveal", pos);
   }
 }
@@ -128,36 +129,36 @@ document.addEventListener("keydown", event => {
 
 function paintCell(cell, i) {
   const c = opened.get(i), mark = marks.get(i);
-  const key = c ? c.value + ":" + c.openedBy : mark || "closed";
+  const key = language + ":" + (c ? c.value + ":" + c.openedBy : mark || "closed");
   if (cell.dataset.view === key) return;
   cell.dataset.view = key;
   cell.className = "cell";
   cell.replaceChildren();
-  let label = "닫힘";
+  let label = t("닫힘");
   if (c) {
     cell.classList.add("open", c.openedBy || "unclaimed");
     if (c.value === -1) {
-      label = c.openedBy ? "확인한 지뢰, 열 수 없음" : "지뢰";
+      label = c.openedBy ? t("확인한 지뢰, 열 수 없음") : t("지뢰");
       cell.classList.add("mine");
       cell.append(picture("mine"));
     } else if (c.value > 0) {
-      label = c.value + " · 주변 지뢰 수";
+      label = t("주변 지뢰 수 {count}", {count:c.value});
       cell.classList.add("n" + c.value);
       cell.textContent = c.value;
     } else {
-      label = "빈칸";
+      label = t("빈칸");
       cell.classList.add("zero");
     }
   } else if (mark === "flag") {
     cell.classList.add("flag");
     cell.append(picture("flag"));
-    label = "깃발";
+    label = t("깃발");
   } else if (mark === "question") {
     cell.classList.add("question");
     cell.textContent = "?";
-    label = "? 물음표";
+    label = t("? 물음표");
   }
-  cell.setAttribute("aria-label", `${label}, ${Math.floor(i/game.width)+1}행 ${i%game.width+1}열`);
+  cell.setAttribute("aria-label", t("{label}, {row}행 {col}열", {label,row:Math.floor(i/game.width)+1,col:i%game.width+1}));
 }
 
 function mount(i) {
@@ -267,10 +268,11 @@ function zoom(value) {
   board.classList.toggle("zoomed", value);
   board.style.setProperty("--unit",step()+"px");
   $("zoom").setAttribute("aria-pressed", String(value));
-  $("zoom").title = value ? "보드 축소" : "보드 확대";
+  $("zoom").title = value ? t("보드 축소") : t("보드 확대");
   $("zoom").setAttribute("aria-label", $("zoom").title);
   icon($("zoom").firstElementChild, value ? "shrink" : "zoom");
 }
+window.addEventListener("mms-language", () => { if (game) zoom(zoomed); });
 $("zoom").onclick = () => {
   const x = (view.scrollLeft + view.clientWidth/2)/view.scrollWidth;
   const y = (view.scrollTop + view.clientHeight/2)/view.scrollHeight;
@@ -304,6 +306,7 @@ export function paintBoard(state, canPlay, action) {
     if (m.state) marks.set(index(m), m.state);
     else marks.delete(index(m));
   }
+  board.setAttribute("aria-label", t("지뢰찾기 보드 {width}열 {height}행", {width,height}));
   if (fresh) {
     buttons.clear();
     board.replaceChildren();
@@ -312,7 +315,6 @@ export function paintBoard(state, canPlay, action) {
     board.classList.toggle("virtual", virtual);
     board.style.setProperty("--cols", width);
     board.style.setProperty("--rows", height);
-    board.setAttribute("aria-label", `지뢰찾기 보드 ${width}열 ${height}행`);
     focusIndex = Math.floor(height/2)*width + Math.floor(width/2);
     setTool("reveal");
     zoom(false);

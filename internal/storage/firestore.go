@@ -71,6 +71,24 @@ func (t cloudTx) Get(key string, dst any) (bool, error) {
 	return decode(d, dst)
 }
 
+func (t cloudTx) List(collection string) (map[string]json.RawMessage, error) {
+	docs, err := t.tx.Documents(t.client.Collection(collection)).GetAll()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]json.RawMessage, len(docs))
+	for _, doc := range docs {
+		d, err := readRecord(doc, nil)
+		if err != nil {
+			return nil, err
+		}
+		if value := d.value(); value != nil {
+			out[collection+"/"+doc.Ref.ID] = value
+		}
+	}
+	return out, nil
+}
+
 func (t cloudTx) Put(key string, value any, expiresAt time.Time) error {
 	data, err := json.Marshal(value)
 	if err != nil {

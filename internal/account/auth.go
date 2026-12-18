@@ -14,11 +14,15 @@ import (
 )
 
 type Input struct {
+	Avatar      Avatar `json:"avatar"`
 	Name        string `json:"name"`
 	Password    string `json:"password"`
 	NewPassword string `json:"newPassword"`
 	Invite      string `json:"invite"`
 	Credential  string `json:"credential"`
+	Intent      string `json:"intent"`
+	Proof       string `json:"proof"`
+	Language    string `json:"language"`
 }
 
 type Grant struct {
@@ -66,26 +70,46 @@ func (s *Service) checkPassword(ctx context.Context, name, password string) (cre
 	return c, nil
 }
 
-// Authenticate always rotates the session. Password hashing and signature
-// verification stay outside retryable database transactions.
-func (s *Service) Authenticate(ctx context.Context, method string, in Input, oldToken, nonce string) (Grant, error) {
+// Password hashing stays outside retryable transactions. Re-read the account
+// in the transaction before rotating a session or making an account change.
+func (s *Service) Authenticate(ctx context.Context, method string, in Input, oldToken, secret string) (Grant, error) {
 	in.Name = norm.NFC.String(strings.TrimSpace(in.Name))
 	if method != "google" && !(method == "guest" && in.Name == "") && !validName.MatchString(in.Name) {
 		return Grant{}, ErrName
 	}
-	base := credential{Identity: Identity{ID: randomID(), Name: in.Name}}
+	if !in.Avatar.valid() {
+		return Grant{}, ErrAvatar
+	}
+	base := credential{Identity: Identity{ID: randomID(), Name: in.Name, Avatar: in.Avatar}}
 	lifetime := 30 * 24 * time.Hour
 	switch method {
 	case "guest":
 		base.Guest = true
 		if base.Name == "" {
-			base.Name = "탐험가" + strings.ToUpper(digest(base.ID)[:4])
+			prefix := "탐험가"
+			if in.Language == "en" {
+				prefix = "Explorer"
+			}
+			base.Name = prefix + strings.ToUpper(digest(base.ID)[:4])
 		}
 		lifetime = 24 * time.Hour
 	case "signup":
 		if err := s.allowSignup(in.Invite); err != nil {
 			return Grant{}, err
 		}
+		if s.options.GoogleClientID == "" {
+			return Grant{}, ErrGoogleDisabled
+		}
+		if in.Proof == "" || secret == "" {
+			return Grant{}, ErrGoogle
+		}
+		if in.Language == "" {
+			in.Language = "auto"
+		}
+		if !validLanguage(in.Language) {
+			return Grant{}, ErrLanguage
+		}
+		base.Language = in.Language
 		if err := s.setPassword(ctx, &base, in.Password); err != nil {
 			return Grant{}, err
 		}
@@ -96,50 +120,61 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		}
 		base = c
 	case "google":
-		sub, err := s.googleSubject(ctx, in.Credential, nonce)
-		if err != nil {
-			return Grant{}, err
-		}
-		base.GoogleKey = "mms_google/" + digest(sub)
+		// Login never registers or links an unknown Google subject.
 	default:
 		return Grant{}, ErrLogin
 	}
-
 	grant := Grant{Token: randomID()}
 	key := tokenKey(grant.Token)
 	err := s.db.Run(ctx, func(tx storage.Tx) error {
-		c, create := base, method == "signup"
-		if method == "google" {
-			if err := checkNonce(tx, nonce); err != nil {
-				return err
-			}
-			found, err := tx.Get(c.GoogleKey, &c.Identity)
+		c := base
+		switch method {
+		case "signup":
+			g, err := s.proof(tx, "signup", oldToken, secret, in.Proof)
 			if err != nil {
 				return err
 			}
-			if !found {
-				if s.options.SignupMode == "closed" {
-					return ErrClosed
-				}
-				if in.Name == "" {
-					return ErrGoogleName
-				}
-				if !validName.MatchString(in.Name) {
-					return ErrName
-				}
-				if err := s.allowSignup(in.Invite); err != nil {
-					return err
-				}
-				create = true
+			var existing credential
+			if ok, err := tx.Get(nameKey(c.Name), &existing); err != nil {
+				return err
+			} else if ok {
+				return ErrTaken
 			}
-		}
-		if !c.Guest {
-			if err := registerSession(tx, c, create, key, tokenKey(oldToken)); err != nil {
+			if err := g.available(tx); err != nil {
+				return err
+			}
+			if err := c.bind(tx, g); err != nil {
+				return err
+			}
+			c.ChangedAt = time.Now().UTC()
+			if err := tx.Put("mms_stats/"+c.ID, Stats{}, time.Time{}); err != nil {
+				return err
+			}
+		case "google":
+			g, err := s.proof(tx, "login", oldToken, secret, in.Proof)
+			if err != nil {
+				return err
+			}
+			c, err = g.member(tx)
+			if err != nil {
+				return err
+			}
+		case "login":
+			var current credential
+			ok, err := tx.Get(nameKey(base.Name), &current)
+			if err != nil {
+				return err
+			}
+			if !ok || !samePassword(base, current) {
+				return ErrLogin
+			}
+			c = current
+			if err := tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(in.Name))); err != nil {
 				return err
 			}
 		}
-		if method == "google" {
-			if err := consumeNonce(tx, nonce); err != nil {
+		if method == "signup" || method == "google" {
+			if err := tx.Delete(nonceKey(secret)); err != nil {
 				return err
 			}
 		}
@@ -148,12 +183,21 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return err
 			}
 		}
-		if method == "login" {
-			if err := tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(in.Name))); err != nil {
+		if !c.Guest {
+			keys := slices.DeleteFunc(c.SessionKeys, func(k string) bool { return k == tokenKey(oldToken) })
+			if len(keys) >= 10 {
+				if err := tx.Delete(keys[0]); err != nil {
+					return err
+				}
+				keys = keys[1:]
+			}
+			c.SessionKeys = append(keys, key)
+			if err := tx.Put(nameKey(c.Name), c, time.Time{}); err != nil {
 				return err
 			}
 		}
-		grant.Session = Session{Identity: c.Identity, Google: method == "google", ExpiresAt: time.Now().UTC().Add(lifetime), key: key}
+		grant.Session = Session{Identity: c.Identity, ExpiresAt: time.Now().UTC().Add(lifetime), key: key}
+		grant.Session.apply(c)
 		return tx.Put(key, grant.Session, grant.Session.ExpiresAt)
 	})
 	if err != nil {
@@ -162,130 +206,141 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 	return grant, nil
 }
 
-// Keep a bounded index of hashed session keys to support atomic revocation.
-// Recheck the credential after hashing to reject a concurrent password change.
-func registerSession(tx storage.Tx, c credential, create bool, key, oldKey string) error {
-	name := nameKey(c.Name)
-	var current credential
-	ok, err := tx.Get(name, &current)
-	if err != nil {
-		return err
-	}
-	if create {
-		if ok {
-			return ErrTaken
-		}
-		if c.GoogleKey != "" {
-			if err := tx.Put(c.GoogleKey, c.Identity, time.Time{}); err != nil {
+func samePassword(a, b credential) bool {
+	return a.ID == b.ID && len(a.PasswordHash) > 0 && subtle.ConstantTimeCompare(a.PasswordHash, b.PasswordHash) == 1
+}
+
+func (c *credential) revoke(tx storage.Tx, keep string) error {
+	for _, key := range c.SessionKeys {
+		if key != keep {
+			if err := tx.Delete(key); err != nil {
 				return err
 			}
 		}
-		if err := tx.Put("mms_stats/"+c.ID, Stats{}, time.Time{}); err != nil {
-			return err
-		}
-	} else {
-		if !ok || current.ID != c.ID || current.GoogleKey != c.GoogleKey ||
-			subtle.ConstantTimeCompare(c.PasswordHash, current.PasswordHash) != 1 {
-			return ErrLogin
-		}
-		c = current
 	}
-	keys := slices.DeleteFunc(c.SessionKeys, func(k string) bool { return k == oldKey })
-	if len(keys) >= 10 {
-		if err := tx.Delete(keys[0]); err != nil {
-			return err
-		}
-		keys = keys[1:]
+	c.SessionKeys = nil
+	if keep != "" {
+		c.SessionKeys = []string{keep}
 	}
-	c.SessionKeys = append(keys, key)
-	return tx.Put(name, c, time.Time{})
-}
-
-func checkNonce(tx storage.Tx, nonce string) error {
-	var used bool
-	if found, err := tx.Get("mms_nonces/"+digest(nonce), &used); err != nil {
-		return err
-	} else if found {
-		return ErrGoogle
-	}
+	c.ChangedAt = time.Now().UTC()
 	return nil
 }
 
-func consumeNonce(tx storage.Tx, nonce string) error {
-	return tx.Put("mms_nonces/"+digest(nonce), true, time.Now().Add(2*time.Hour))
-}
-
-// Manage requires fresh proof of control. Both operations revoke every device.
-func (s *Service) Manage(ctx context.Context, method string, in Input, token, nonce string) error {
+// Manage requires current credentials. A first link and a replacement need
+// the account password AND fresh Google proof. A recovered password can also
+// be the first password of a legacy Google-only account.
+func (s *Service) Manage(ctx context.Context, method string, in Input, token, secret string) error {
+	if method == "reset" {
+		return s.resetPassword(ctx, in, token, secret)
+	}
 	session, err := s.Session(ctx, token)
 	if err != nil {
 		return err
 	}
-	if session.Guest || (method != "delete" && method != "password") || method == "password" && session.Google {
+	if session.Guest || (method != "link" && method != "password" && method != "delete") {
 		return ErrSession
 	}
-	var proof credential
-	if session.Google {
-		sub, err := s.googleSubject(ctx, in.Credential, nonce)
-		if err != nil {
-			return err
-		}
-		proof.GoogleKey = "mms_google/" + digest(sub)
-	} else {
+	googleDelete := method == "delete" && in.Proof != ""
+	var proof, replacement credential
+	if !googleDelete {
 		proof, err = s.checkPassword(ctx, session.Name, in.Password)
 		if err != nil {
 			return err
 		}
 	}
-	var replacement credential
 	if method == "password" {
 		if err := s.setPassword(ctx, &replacement, in.NewPassword); err != nil {
 			return err
 		}
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
-		if err := session.Check(tx); err != nil {
-			return err
-		}
-		name := nameKey(session.Name)
-		var c credential
-		ok, err := tx.Get(name, &c)
+		c, err := session.account(tx)
 		if err != nil {
 			return err
 		}
-		if !ok || c.ID != session.ID {
-			return ErrSession
-		}
-		if session.Google {
-			if c.GoogleKey != proof.GoogleKey {
-				return ErrGoogle
-			}
-			if err := checkNonce(tx, nonce); err != nil {
-				return err
-			}
-			if err := consumeNonce(tx, nonce); err != nil {
-				return err
-			}
-		} else if proof.ID != c.ID || subtle.ConstantTimeCompare(proof.PasswordHash, c.PasswordHash) != 1 {
+		if !googleDelete && !samePassword(proof, c) {
 			return ErrLogin
 		}
-		for _, key := range c.SessionKeys {
-			if err := tx.Delete(key); err != nil {
+		if method == "link" || googleDelete {
+			g, err := s.proof(tx, method, token, secret, in.Proof)
+			if err != nil {
+				return err
+			}
+			if g.Owner != c.ID || !g.Started.After(c.ChangedAt) {
+				return ErrGoogleExpired
+			}
+			if googleDelete {
+				if _, err := g.member(tx); err != nil {
+					return err
+				}
+			} else {
+				if err := g.available(tx); err != nil {
+					return err
+				}
+				if err := c.bind(tx, g); err != nil {
+					return err
+				}
+			}
+			if err := tx.Delete(nonceKey(secret)); err != nil {
 				return err
 			}
 		}
-		if method == "password" {
-			c.Salt, c.PasswordHash, c.SessionKeys = replacement.Salt, replacement.PasswordHash, nil
-			return tx.Put(name, c, time.Time{})
+		var keep string
+		if method == "link" {
+			keep = session.key
 		}
-		if c.GoogleKey != "" {
-			if err := tx.Delete(c.GoogleKey); err != nil {
-				return err
-			}
-		}
-		if err := tx.Delete("mms_stats/" + c.ID); err != nil {
+		if err := c.revoke(tx, keep); err != nil {
 			return err
 		}
-		return tx.Delete(name)
+		if method == "delete" {
+			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, nameKey(c.Name)} {
+				if key != "" {
+					if err := tx.Delete(key); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}
+		if method == "password" {
+			c.Salt, c.PasswordHash = replacement.Salt, replacement.PasswordHash
+		}
+		return tx.Put(nameKey(c.Name), c, time.Time{})
+	})
+}
+
+func (s *Service) resetPassword(ctx context.Context, in Input, token, secret string) error {
+	if secret == "" || in.Proof == "" {
+		return ErrGoogleExpired
+	}
+	var replacement credential
+	if err := s.setPassword(ctx, &replacement, in.NewPassword); err != nil {
+		return err
+	}
+	return s.db.Run(ctx, func(tx storage.Tx) error {
+		g, err := s.proof(tx, "recover", token, secret, in.Proof)
+		if err != nil {
+			return err
+		}
+		c, err := g.member(tx)
+		if err != nil {
+			return err
+		}
+		if err := c.revoke(tx, ""); err != nil {
+			return err
+		}
+		c.Salt, c.PasswordHash = replacement.Salt, replacement.PasswordHash
+		if err := tx.Delete(nonceKey(secret)); err != nil {
+			return err
+		}
+		if token != "" && g.Owner == "" {
+			if err := tx.Delete(tokenKey(token)); err != nil {
+				return err
+			}
+		}
+		if err := tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(c.Name))); err != nil {
+			return err
+		}
+		return tx.Put(nameKey(c.Name), c, time.Time{})
 	})
 }

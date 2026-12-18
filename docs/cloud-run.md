@@ -35,11 +35,11 @@ gcloud config get-value project > .PROJECT_ID
 
 ## 2. 로그인과 가입 정책 선택
 
-첫 배포의 기본값은 자유 가입, 닉네임과 비밀번호 로그인, 게스트 플레이입니다. 스크립트는 로컬 `.env`를 읽지 않습니다. 아래 설정은 필요한 경우 배포할 셸에서 지정하세요. `closed`와 `invite`는 신규 회원 가입에 적용됩니다. 기존 회원과 게스트는 계속 플레이할 수 있습니다.
+신규 가입에는 **Google 웹 클라이언트 ID가 필요합니다**. 기본 정책인 `open`에서도 Gmail 또는 Google Workspace 인증 후 닉네임과 비밀번호를 정합니다. `invite`는 가입 코드도 확인하고, `closed`는 신규 가입을 막습니다. 클라이언트 ID가 없으면 게스트 플레이와 기존 비밀번호 로그인만 사용할 수 있습니다. 배포 스크립트는 로컬 `.env`를 읽지 않으므로 배포할 셸에서 값을 설정하세요.
 
 | 목적 | 배포 전에 실행할 명령 |
 | --- | --- |
-| 자유 가입 | `export MMS_SIGNUP_MODE=open` |
+| Google 인증 후 가입 | `export MMS_SIGNUP_MODE=open` |
 | 신규 가입 중단 | `export MMS_SIGNUP_MODE=closed` |
 | 초대 가입 | `./mms-cloudrun.sh invite` 실행 후 출력된 `export` 명령 실행 |
 
@@ -47,7 +47,7 @@ gcloud config get-value project > .PROJECT_ID
 
 ### Google 로그인
 
-1. Google Auth Platform에서 동의 화면을 구성하고 **웹 애플리케이션** OAuth 클라이언트를 만드세요. [Google 웹 클라이언트 설정](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+1. Google Auth Platform에서 동의 화면을 구성하고 **웹 애플리케이션** OAuth 클라이언트를 만드세요. 앱이 테스트 상태라면 사용할 Google 계정을 테스트 사용자에 추가하세요. [Google 웹 클라이언트 설정](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 2. 승인된 JavaScript 원본에 `https://multiminesweeper.cloud.run`을 등록하세요. 기본 주소에서도 시험하려면 `./mms-cloudrun.sh url`이 출력한 HTTPS 원본을 추가합니다. 로컬에서는 `http://localhost:8080`을 사용합니다. 경로나 쿼리는 붙이지 않습니다.
 3. 클라이언트 ID를 설정하고 일반 `deploy`를 실행합니다. 클라이언트 보안 비밀은 필요 없습니다.
 
@@ -55,7 +55,11 @@ gcloud config get-value project > .PROJECT_ID
 export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 ```
 
-서버는 ID 토큰의 서명, 대상, 발급자, 시간과 일회용 nonce를 확인합니다. 첫 Google 로그인에서 닉네임을 정합니다. 이미 등록된 비밀번호 계정과 자동으로 연결되지 않습니다. 설정을 끄려면 `export MMS_GOOGLE_CLIENT_ID=''` 후 다시 배포하세요. 기존 Google 회원은 이 설정이 꺼진 동안 다시 로그인할 수 없습니다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+서버가 ID 토큰 서명, 발급자, 대상 클라이언트, 시간, 이메일 확인 여부 및 일회용 nonce를 검사합니다. 가입과 연결에는 Gmail 또는 Google이 관리하는 Workspace 계정이 필요합니다. Google 계정 식별자(`sub`)로 연결된 회원을 찾으며 이메일 주소로 기존 계정을 자동 연결하지 않습니다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+
+- 가입·연결·로그인·복구·탈퇴의 인증 요청은 용도와 브라우저 세션에 묶이고 10분 뒤 만료됩니다. 같은 인증 결과를 두 번 사용할 수 없습니다. `mms_google`은 계정 ID와 이메일의 해시로 중복 연결을 막습니다.
+- 기존 사용자는 비밀번호로 로그인한 뒤 **내 전적 → Google 연결**에서 연결할 수 있습니다. 교체하면 다른 기기에서 로그아웃됩니다. **로그인 → 비밀번호 찾기**에서 연결된 Google 계정으로 재인증한 뒤 새 비밀번호를 설정하면 모든 세션이 종료됩니다.
+- 설정을 끄려면 `export MMS_GOOGLE_CLIENT_ID=''` 후 다시 배포하세요. 가입, Google 로그인·연결, 비밀번호 재설정이 비활성화됩니다. 기존 Google 전용 회원은 그 전에 비밀번호를 설정해야 계속 로그인할 수 있습니다.
 
 ## 3. 소스 배포와 확인
 
@@ -81,9 +85,9 @@ export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 
 `domain-check`는 `--dry-run`으로 확인합니다. `domain`은 사전 검사를 다시 통과하면 실제 연결을 요청합니다. 연결이 준비된 뒤 `check-domain`은 대상 서비스가 맞는지 검사하고 공개 주소에서 HTTP 점검을 반복합니다. [도메인 연결 명령](https://docs.cloud.google.com/sdk/gcloud/reference/beta/run/domain-mappings/create)
 
-주소가 다르면 브라우저 쿠키도 분리됩니다. 2~4개의 브라우저 프로필에서 같은 `multiminesweeper.cloud.run` 주소를 열고 회원 로그인, 방 초대, 전원 준비 후 시작, 새로고침 후 복귀, 전적 갱신을 확인하세요.
+주소가 다르면 브라우저 쿠키도 분리됩니다. 2~4개의 브라우저 프로필에서 같은 `multiminesweeper.cloud.run` 주소를 열고 회원 로그인, 방 초대, 전원 준비 후 시작, 새로고침 후 복귀, 전적 갱신을 확인하세요. Google 인증이 허용된 두 브라우저에서 같은 계정으로 로그인한 뒤 언어와 고양이 모습이 다른 기기에서도 새로고침 후 반영되는지 확인하세요.
 
-빠른 대전은 Firestore의 `mms_queue`에서 모드·인원·보드 조합별로 대기열을 분리합니다. 일반과 하드코어에 한 명씩 접속해 서로 매칭되지 않는지 확인한 뒤 같은 조건으로 정원을 채워 보세요. [100×100 보드](large-board.jpg)에서는 지도로 모서리에 이동해 깃발을 꽂고 새로고침 후 본인에게만 표시가 남아 있는지도 확인하세요.
+빠른 대전은 Firestore의 `mms_queue`에서 모드·인원·보드 조합별로 대기열을 분리합니다. 일반과 하드코어에 한 명씩 접속해 서로 매칭되지 않는지 확인한 뒤 한쪽에서 **열린 방 바로 입장**을 눌러 상대의 방으로 옮겨지는지 확인하세요. 이 버튼을 눌렀을 때만 조건을 무시하고 공개 대기방을 찾습니다. [100×100 보드](large-board.jpg)에서는 지도로 모서리에 이동해 깃발을 꽂고 새로고침 후 본인에게만 표시가 남아 있는지도 확인하세요.
 
 ## 업데이트와 운영
 

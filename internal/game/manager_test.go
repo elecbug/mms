@@ -12,6 +12,7 @@ import (
 
 	"github.com/elecbug/mms/internal/account"
 	"github.com/elecbug/mms/internal/storage"
+	"github.com/elecbug/mms/tests/identity"
 )
 
 func testDB(t *testing.T) storage.DB {
@@ -213,10 +214,10 @@ func TestIndependentQueues(t *testing.T) {
 func testSharedGame(t *testing.T, a, b storage.DB) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	service := account.New(a, account.Options{SignupMode: "open"})
-	alice, err := service.Authenticate(ctx, "signup", account.Input{Name: "Alice", Password: "a-long-password"}, "", "")
+	service := account.New(a, identity.Options())
+	alice, err := identity.Signup(ctx, service, "alice", account.Input{Name: "Alice", Password: "a-long-password"}, "")
 	must(t, err)
-	bob, err := service.Authenticate(ctx, "signup", account.Input{Name: "Bob", Password: "another-password"}, "", "")
+	bob, err := identity.Signup(ctx, service, "bob", account.Input{Name: "Bob", Password: "another-password"}, "")
 	must(t, err)
 	m1, m2 := NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())
 	l1, err := m1.Connect(ctx, alice.Session, JoinRequest{Mode: "quick"})

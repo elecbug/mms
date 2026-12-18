@@ -21,6 +21,8 @@ type DB interface {
 
 type Tx interface {
 	Get(key string, dst any) (bool, error)
+	// List returns unexpired documents in a small, server-selected collection.
+	List(collection string) (map[string]json.RawMessage, error)
 	Put(key string, value any, expiresAt time.Time) error
 	Delete(key string) error
 }

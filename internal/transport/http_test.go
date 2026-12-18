@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elecbug/mms/internal/account"
 	"github.com/elecbug/mms/internal/game"
 	"github.com/elecbug/mms/internal/storage"
+	"github.com/elecbug/mms/tests/identity"
 )
 
 func testServer(t *testing.T, cfg game.Config) (*Server, *httptest.Server) {
@@ -22,7 +22,7 @@ func testServer(t *testing.T, cfg game.Config) (*Server, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db, Options{Game: cfg, Account: account.Options{SignupMode: "open"}})
+	s := New(db, Options{Game: cfg, Account: identity.Options()})
 	server := httptest.NewServer(s)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second*4)
@@ -38,7 +38,7 @@ func testServer(t *testing.T, cfg game.Config) (*Server, *httptest.Server) {
 	return s, server
 }
 
-func request(t *testing.T, server *httptest.Server, path, body string, cookie *http.Cookie, want int) ([]byte, *http.Cookie) {
+func request(t *testing.T, server *httptest.Server, path, body string, cookie *http.Cookie, want int, extra ...*http.Cookie) ([]byte, *http.Cookie) {
 	t.Helper()
 	method := http.MethodGet
 	if body != "" {
@@ -52,6 +52,9 @@ func request(t *testing.T, server *httptest.Server, path, body string, cookie *h
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != nil {
 		req.AddCookie(cookie)
+	}
+	for _, c := range extra {
+		req.AddCookie(c)
 	}
 	res, err := server.Client().Do(req)
 	if err != nil {
@@ -74,9 +77,31 @@ func request(t *testing.T, server *httptest.Server, path, body string, cookie *h
 	return b, nil
 }
 
+func signup(t *testing.T, server *httptest.Server, name, password string, session *http.Cookie) ([]byte, *http.Cookie) {
+	t.Helper()
+	body, cookie := request(t, server, "/api/auth/google-nonce", `{"intent":"signup"}`, session, 200)
+	var challenge struct{ Nonce string }
+	if err := json.Unmarshal(body, &challenge); err != nil || cookie == nil || !cookie.HttpOnly || cookie.Value == challenge.Nonce {
+		t.Fatal("unsafe Google challenge", err)
+	}
+	credentials, _ := json.Marshal(map[string]string{"intent": "signup", "credential": name + "|" + challenge.Nonce})
+	request(t, server, "/api/auth/google-verify", string(credentials), session, 401)
+	body, _ = request(t, server, "/api/auth/google-verify", string(credentials), session, 200, cookie)
+	var verified struct{ Proof string }
+	if err := json.Unmarshal(body, &verified); err != nil || len(verified.Proof) != 43 {
+		t.Fatal("expected proof", err)
+	}
+	data, _ := json.Marshal(map[string]string{"name": name, "password": password, "proof": verified.Proof})
+	user, auth := request(t, server, "/api/auth/signup", string(data), session, 200, cookie)
+	request(t, server, "/api/auth/signup", string(data), session, 401, cookie)
+	return user, auth
+}
+
 func TestPublicBundleAndSession(t *testing.T) {
 	_, server := testServer(t, game.DefaultConfig())
-	for _, path := range []string{"/", "/app.js", "/game.css", "/assets/duel.webp", "/livez", "/healthz"} {
+	for _, path := range []string{"/", "/app.js", "/i18n.js", "/en.js", "/google.html", "/google-button.js", "/google-button.css",
+		"/avatar.js", "/game.css", "/assets/blue.svg", "/assets/duel.webp", "/livez", "/healthz",
+	} {
 		request(t, server, path, "", nil, 200)
 	}
 	for _, path := range []string{"/.env", "/var/mms.db", "/assets/", "/go.mod", "/assets.go"} {
@@ -89,7 +114,9 @@ func TestPublicBundleAndSession(t *testing.T) {
 	request(t, server, "/api/auth/guest", `{"name":"`+strings.Repeat("a", 17000)+`"}`, nil, 400)
 	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
 	request(t, server, "/api/profile", "", guest, 401)
-	b, cookie := request(t, server, "/api/auth/signup", `{"name":"Alice","password":"1234567890"}`, guest, 200)
+	request(t, server, "/api/auth/signup", `{"name":"Alice","password":"1234567890"}`, guest, 401)
+	request(t, server, "/api/auth/language", `{"language":"en"}`, guest, 401)
+	b, cookie := signup(t, server, "Alice", "1234567890", guest)
 	if cookie == nil || !cookie.HttpOnly || cookie.Path != "/" || cookie.SameSite != http.SameSiteLaxMode || cookie.Value == guest.Value {
 		t.Fatal("invalid cookie flags or session was not rotated")
 	}
@@ -105,6 +132,15 @@ func TestPublicBundleAndSession(t *testing.T) {
 		t.Fatalf("session: %s", b)
 	}
 	request(t, server, "/api/profile", "", cookie, 200)
+	request(t, server, "/api/auth/language", `{"language":"fr"}`, cookie, 400)
+	request(t, server, "/api/auth/language", `{"language":"en"}`, cookie, 200)
+	request(t, server, "/api/auth/avatar", `{"avatar":{"hat":"unsafe"}}`, cookie, 400)
+	request(t, server, "/api/auth/avatar", `{"avatar":{"hat":"mint","glasses":"round"}}`, cookie, 200)
+	b, _ = request(t, server, "/api/auth/session", "", cookie, 200)
+	if err := json.Unmarshal(b, &info); err != nil || info.User.Language != "en" || !info.User.Google || !info.User.HasPassword ||
+		info.User.Avatar.Hat != "mint" || info.User.Avatar.Glasses != "round" || strings.Contains(string(b), "gmail.com") {
+		t.Fatalf("public settings: %s", b)
+	}
 	_, expired := request(t, server, "/api/auth/logout", "{}", cookie, 200)
 	if expired == nil || expired.MaxAge != -1 {
 		t.Fatal("client cookie not cleared")

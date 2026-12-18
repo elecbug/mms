@@ -92,6 +92,12 @@ func code() string {
 }
 
 func (m *Manager) Connect(ctx context.Context, session account.Session, req JoinRequest) (*Link, error) {
+	if req.Mode == "any" {
+		if req.GameMode != "" || req.Capacity != 0 || req.Level != "" || req.Room != "" {
+			return nil, ErrRequest
+		}
+		return m.joinOpen(ctx, session, nil)
+	}
 	settings := req.settings()
 	if !settings.valid(req.Mode) {
 		return nil, ErrRequest
@@ -212,6 +218,11 @@ func takeWaiting(tx storage.Tx, settings Settings, owner string, now time.Time) 
 }
 
 func (q queue) sync(tx storage.Tx, r *Room, now time.Time) error {
+	q.update(r)
+	return q.save(tx, r.queueKey(), now)
+}
+
+func (q *queue) update(r *Room) {
 	if len(r.Players) > 0 && len(r.Players) < r.Capacity {
 		if !slices.Contains(q.Codes, r.ID) {
 			q.Codes = append(q.Codes, r.ID)
@@ -219,10 +230,13 @@ func (q queue) sync(tx storage.Tx, r *Room, now time.Time) error {
 	} else {
 		q.Codes = slices.DeleteFunc(q.Codes, func(id string) bool { return id == r.ID })
 	}
+}
+
+func (q queue) save(tx storage.Tx, key string, now time.Time) error {
 	if len(q.Codes) == 0 {
-		return tx.Delete(r.queueKey())
+		return tx.Delete(key)
 	}
-	return tx.Put(r.queueKey(), q, now.Add(retention))
+	return tx.Put(key, q, now.Add(retention))
 }
 
 func (l *Link) player(r *Room) *seat {

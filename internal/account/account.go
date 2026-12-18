@@ -19,16 +19,21 @@ import (
 )
 
 var (
-	ErrSession    = errors.New("로그인이 만료됐어요. 다시 접속해 주세요.")
-	ErrName       = errors.New("닉네임은 한글, 영문, 숫자, _ 또는 -로 2~16자까지 쓸 수 있어요.")
-	ErrTaken      = errors.New("이미 사용 중인 닉네임이에요.")
-	ErrPassword   = errors.New("비밀번호는 10~128자로 입력해 주세요.")
-	ErrLogin      = errors.New("닉네임이나 비밀번호가 맞지 않아요.")
-	ErrGoogle     = errors.New("Google 인증을 다시 시도해 주세요.")
-	ErrGoogleName = errors.New("이 계정으로 사용할 닉네임을 정해 주세요.")
-	ErrClosed     = errors.New("지금은 신규 가입을 받지 않아요.")
-	ErrInvite     = errors.New("초대 코드를 확인해 주세요.")
-	ErrLimit      = errors.New("시도가 너무 많아요. 잠시 후 다시 시도해 주세요.")
+	ErrSession        = errors.New("로그인이 만료됐어요. 다시 접속해 주세요.")
+	ErrName           = errors.New("닉네임은 한글, 영문, 숫자, _ 또는 -로 2~16자까지 쓸 수 있어요.")
+	ErrTaken          = errors.New("이미 사용 중인 닉네임이에요.")
+	ErrPassword       = errors.New("비밀번호는 10~128자로 입력해 주세요.")
+	ErrLogin          = errors.New("닉네임이나 비밀번호가 맞지 않아요.")
+	ErrGoogle         = errors.New("Google 인증을 다시 시도해 주세요.")
+	ErrGoogleDisabled = errors.New("Google 인증이 설정되지 않았어요. 기존 비밀번호로 로그인하거나 게스트로 이용해 주세요.")
+	ErrGoogleUnknown  = errors.New("이 Google 계정과 연결된 회원을 찾을 수 없어요.")
+	ErrGoogleTaken    = errors.New("이미 다른 회원에게 연결된 Google 계정이에요.")
+	ErrGoogleEmail    = errors.New("인증된 Gmail 또는 Google Workspace 계정을 사용해 주세요.")
+	ErrGoogleExpired  = errors.New("Google 인증이 만료됐어요. 다시 인증해 주세요.")
+	ErrLanguage       = errors.New("지원하지 않는 언어 설정이에요.")
+	ErrClosed         = errors.New("지금은 신규 가입을 받지 않아요.")
+	ErrInvite         = errors.New("초대 코드를 확인해 주세요.")
+	ErrLimit          = errors.New("시도가 너무 많아요. 잠시 후 다시 시도해 주세요.")
 
 	validName   = regexp.MustCompile(`^[가-힣a-zA-Z0-9_-]{2,16}$`)
 	validInvite = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
@@ -39,6 +44,8 @@ type Options struct {
 	SignupMode     string
 	InviteCode     string
 	GoogleClientID string
+	// Production uses Google's verifier. Tests supply an isolated identity provider.
+	VerifyGoogle func(context.Context, string, string) (*idtoken.Payload, error)
 }
 
 func (o Options) Validate() error {
@@ -65,20 +72,27 @@ type Service struct {
 }
 
 func New(db storage.DB, options Options) *Service {
-	return &Service{db: db, options: options, hashSlots: make(chan struct{}, 4), verify: idtoken.Validate}
+	verify := options.VerifyGoogle
+	if verify == nil {
+		verify = idtoken.Validate
+	}
+	return &Service{db: db, options: options, hashSlots: make(chan struct{}, 4), verify: verify}
 }
 
 type Identity struct {
-	ID    string
-	Name  string
-	Guest bool
+	ID     string
+	Name   string
+	Guest  bool
+	Avatar Avatar
 }
 
 type Session struct {
 	Identity
-	Google    bool
-	ExpiresAt time.Time
-	key       string
+	Google      bool
+	HasPassword bool
+	Language    string
+	ExpiresAt   time.Time
+	key         string
 }
 
 // Credentials are never part of a session or profile response.
@@ -87,6 +101,9 @@ type credential struct {
 	Salt         []byte
 	PasswordHash []byte
 	GoogleKey    string
+	EmailKey     string
+	Language     string
+	ChangedAt    time.Time
 	SessionKeys  []string
 }
 
@@ -118,6 +135,19 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		return Session{}, ErrSession
 	}
 	session.key = key
+	// Read account settings from their source so all devices, including
+	// sessions issued before account linking, see the current preferences.
+	if !session.Guest {
+		var c credential
+		found, err := s.db.Get(ctx, nameKey(session.Name), &c)
+		if err != nil {
+			return Session{}, err
+		}
+		if !found || c.ID != session.ID {
+			return Session{}, ErrSession
+		}
+		session.apply(c)
+	}
 	return session, nil
 }
 
@@ -212,18 +242,53 @@ func (s *Service) Limit(ctx context.Context, scope string, max int, window time.
 	})
 }
 
-func GoogleNonce() string { return randomID() }
+func (s *Session) apply(c credential) {
+	s.Avatar = c.Avatar
+	s.Google = c.GoogleKey != ""
+	s.HasPassword = len(c.PasswordHash) > 0
+	s.Language = c.Language
+	if s.Language == "" {
+		s.Language = "auto"
+	}
+}
 
-func (s *Service) googleSubject(ctx context.Context, token, nonce string) (string, error) {
-	if s.options.GoogleClientID == "" || len(nonce) != 43 || token == "" {
-		return "", ErrGoogle
+func validLanguage(language string) bool {
+	return language == "auto" || language == "ko" || language == "en"
+}
+
+// SetLanguage changes only a member's preference. Guests use browser storage.
+func (s *Service) SetLanguage(ctx context.Context, token, language string) error {
+	if !validLanguage(language) {
+		return ErrLanguage
 	}
-	payload, err := s.verify(ctx, token, s.options.GoogleClientID)
-	if err != nil || payload.Subject == "" || payload.Audience != s.options.GoogleClientID ||
-		(payload.Issuer != "accounts.google.com" && payload.Issuer != "https://accounts.google.com") ||
-		payload.Claims["nonce"] != nonce || payload.Expires <= time.Now().Unix() || payload.IssuedAt > time.Now().Unix()+60 ||
-		payload.IssuedAt < time.Now().Add(-10*time.Minute).Unix() {
-		return "", ErrGoogle
+	session, err := s.Session(ctx, token)
+	if err != nil {
+		return err
 	}
-	return payload.Subject, nil
+	if session.Guest {
+		return ErrSession
+	}
+	return s.db.Run(ctx, func(tx storage.Tx) error {
+		c, err := session.account(tx)
+		if err != nil {
+			return err
+		}
+		c.Language = language
+		return tx.Put(nameKey(c.Name), c, time.Time{})
+	})
+}
+
+func (s Session) account(tx storage.Tx) (credential, error) {
+	if err := s.Check(tx); err != nil {
+		return credential{}, err
+	}
+	var c credential
+	ok, err := tx.Get(nameKey(s.Name), &c)
+	if err != nil {
+		return c, err
+	}
+	if !ok || s.Guest || s.ID != c.ID {
+		return credential{}, ErrSession
+	}
+	return c, nil
 }

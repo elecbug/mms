@@ -4,5 +4,5 @@ package web
 
 import "embed"
 
-//go:embed index.html *.js *.css assets/*.webp assets/*.woff2 assets/*.svg assets/LICENSE.txt
+//go:embed index.html google.html *.js *.css assets/*.webp assets/*.woff2 assets/*.svg assets/LICENSE.txt
 var Files embed.FS
