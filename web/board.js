@@ -3,6 +3,8 @@ import {$, el, picture, sound, toast} from "./ui.js";
 import {icon} from "./icons.js";
 
 const board = $("board"), view = $("viewport");
+const navigation = $("board-nav");
+const arrows = [...navigation.querySelectorAll("[data-pan]")];
 const map = $("minimap"), ctx = map.getContext("2d");
 const tools = [...document.querySelectorAll("[data-tool]")];
 const opened = new Map(), marks = new Map(), buttons = new Map();
@@ -10,6 +12,55 @@ let game, send, active, virtual, large, zoomed, focusIndex = 0;
 let tool = "reveal", lastTap, frame, pan;
 const index = c => c.y * game.width + c.x;
 const step = () => zoomed ? 48 : 32;
+
+// Include a partially clipped row or column in the remaining distance.
+// Measure the real grid so a zoomed small board gets the same controls.
+const directions = {
+  left:  [-1, 0, "왼쪽으로 이동 · 남은 열 {n}"],
+  right: [ 1, 0, "오른쪽으로 이동 · 남은 열 {n}"],
+  up:    [ 0,-1, "위로 이동 · 남은 행 {n}"],
+  down:  [ 0, 1, "아래로 이동 · 남은 행 {n}"]
+};
+for (const button of arrows) button.onclick = () => {
+  const [dx,dy] = directions[button.dataset.pan];
+  lastTap = null;
+  view.scrollBy({
+    left:dx * view.clientWidth * .7, top:dy * view.clientHeight * .7,
+    behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+  });
+};
+
+function fitNavigation() {
+  // Count the space occupied by the controls as available height when
+  // deciding whether the board would fit without them.
+  const hidden = view.scrollWidth <= view.clientWidth &&
+    view.scrollHeight <= view.clientHeight + navigation.offsetHeight;
+  if (navigation.hidden !== hidden) navigation.hidden = hidden;
+}
+
+function drawNavigation() {
+  const w = view.scrollWidth, h = view.scrollHeight;
+  const x = w - view.clientWidth, y = h - view.clientHeight;
+  const distances = {left:view.scrollLeft, right:x-view.scrollLeft, up:view.scrollTop, down:y-view.scrollTop};
+  for (const button of arrows) {
+    const dir = button.dataset.pan;
+    const [dx,,label] = directions[dir];
+    const n = Math.max(0, Math.ceil((distances[dir] - .5) * (dx ? game.width/w : game.height/h)));
+    view.classList.toggle("more-" + dir,n > 0);
+    if (navigation.hidden) continue;
+    const hidden = !(dx ? x : y);
+    if (button.hidden !== hidden) button.hidden = hidden;
+    const title = t(label,{n});
+    if (button.title !== title) {
+      button.disabled = n === 0;
+      button.querySelector("span").textContent = n;
+      button.title = title;
+      button.setAttribute("aria-label",title);
+    }
+  }
+  const hint = t(x && y ? "드래그로 이동" : x ? "좌우로 드래그" : "위아래로 드래그");
+  if ($("pan-hint").textContent !== hint) $("pan-hint").textContent = hint;
+}
 
 function setTool(name) {
   tool = name;
@@ -179,6 +230,8 @@ function mount(i) {
 // on giant boards. Coordinates always refer to the authoritative full grid.
 function renderWindow() {
   if (!game || board.closest("[hidden]")) return;
+  fitNavigation();
+  drawNavigation();
   if (virtual) {
     const w = game.width, unit = step();
     const x0 = Math.max(0, Math.floor(view.scrollLeft / unit) - 2);
@@ -202,11 +255,13 @@ function renderWindow() {
   if (large) drawMap();
 }
 function scheduleWindow() {
-  if (frame || !large) return;
+  if (frame || !game) return;
   frame = requestAnimationFrame(() => { frame = null; renderWindow(); });
 }
 view.addEventListener("scroll", scheduleWindow, {passive:true});
-new ResizeObserver(scheduleWindow).observe(view);
+const resize = new ResizeObserver(scheduleWindow);
+resize.observe(view);
+resize.observe(board);
 
 const colors = {p1:"#9bcbff",p2:"#ffbf6b",p3:"#74ebbf",p4:"#d8a5ff",start:"#d8ddf5",auto:"#8be1cd"};
 // This image is derived solely from the local player's public view.
@@ -244,6 +299,7 @@ function drawMap() {
     view.clientWidth/fw*w - edge*2,view.clientHeight/fh*h - edge*2);
 }
 function moveTo(x = .5, y = .5) {
+  fitNavigation();
   view.scrollLeft = view.scrollWidth*x - view.clientWidth/2;
   view.scrollTop = view.scrollHeight*y - view.clientHeight/2;
   renderWindow();
@@ -284,6 +340,7 @@ export function resetGrid() {
   stopPan();
   game = null;
   active = large = false;
+  navigation.hidden = true;
   buttons.clear();
   board.replaceChildren();
   opened.clear();
@@ -293,6 +350,7 @@ export function resetGrid() {
 
 export function paintBoard(state, canPlay, action) {
   const fresh = !game || game.round !== state.round || game.roomId !== state.roomId;
+  const incremental = state.delta && state !== game;
   game = state;
   send = action;
   active = canPlay;
@@ -321,6 +379,12 @@ export function paintBoard(state, canPlay, action) {
     $("map-panel").hidden = !large;
     $("map-size").textContent = `${width} × ${height}`;
     if (!virtual) for (let i = 0; i < width * height; i++) mount(i);
+  } else if (incremental) {
+    // Keep the other visible cells untouched on large-board updates.
+    for (const change of [...game.revealed, ...game.marks]) {
+      const i = index(change), button = buttons.get(i);
+      if (button) paintCell(button, i);
+    }
   } else {
     for (const [i, button] of buttons) paintCell(button, i);
   }
@@ -332,5 +396,5 @@ export function paintBoard(state, canPlay, action) {
   $("flags").textContent = Math.max(0, game.mineCount - known - flags);
   $("opened").textContent = game.revealedSafe + " / " + game.safeTotal;
   if (fresh) moveTo();
-  else if (large) renderWindow();
+  else renderWindow();
 }

@@ -38,17 +38,22 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .waiting-info { color: var(--muted); margin: 23px 0; font-size: 15px; font-weight: 600 }
 .waiting .actions { justify-content: center }
 .waiting .actions button { min-height: 54px; min-width: 190px }
-#arena { display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 32%); gap: 16px 22px; align-items: start; max-width: clamp(740px,calc(100svh + 12px),930px); margin-inline: auto }
+#arena {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 32%);
+  /* Growing the match log must never push the board away from the pointer. */
+  grid-template-rows: max-content 1fr; gap: 16px 22px; align-items: start;
+  max-width: clamp(740px,calc(100svh + 12px),930px); margin-inline: auto;
+}
 .scores { grid-column: 1; display: flex; align-items: center; gap: 10px; min-width: 0 }
 .scores .vs { font-size: 15px }
-.score { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 15px; min-width: 0; background: var(--tint); border-color: color-mix(in srgb,var(--player) 45%, var(--panel)); border-radius: 13px }
-.score .avatar { width: 46px }
-.score > div { flex: 1; min-width: 0; line-height: 1.5; font-size: 15px }
+.score { flex: 1; display: flex; align-items: center; gap: 8px; padding: 11px 10px; min-width: 0; background: var(--tint); border-color: color-mix(in srgb,var(--player) 45%, var(--panel)); border-radius: 13px }
+.score .avatar { width: 38px }
+.score > div { flex: 1; min-width: 0; white-space: nowrap; line-height: 1.5; font-size: 14px }
 .score .me { margin-left: 6px; vertical-align: middle }
 .player-name { display: inline-block; max-width: 100%; text-overflow: ellipsis; overflow: hidden; vertical-align: middle; white-space: nowrap; font-weight: 700 }
 .score:has(.me) .player-name { max-width: calc(100% - 27px) }
-.score small { display: block; font-size: 12px; margin-top: 3px; word-break: keep-all; overflow-wrap: anywhere }
-.score strong { font-size: 21px; letter-spacing: -.04em; color: var(--player); flex: none }
+.score small { display: block; font-size: 12px; margin-top: 3px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.score strong { font-size: 19px; letter-spacing: -.04em; color: var(--player); flex: none; white-space: nowrap }
 .score.out { background: #202138; border-color: var(--edge) }
 .score.out .avatar { opacity: .48 }
 .score.out strong { color: #b2b7d7 }
@@ -70,7 +75,26 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .hud img { height: 24px; width: 24px }
 .hud i { color: var(--muted); font-size: 15px }
 #zoom { margin-right: -9px }
-#viewport { overflow: auto; border-radius: 10px; background: #111329; border: 4px solid #111329; overscroll-behavior: contain; scrollbar-width: thin; max-height: max(400px,100svh - 350px) }
+#board-area { display: flex; flex-direction: column; max-height: max(400px,100svh - 350px) }
+#board-nav { flex: none; display: flex; align-items: center; gap: 5px; padding-bottom: 7px }
+#board-nav button {
+  flex: 1 0 42px; min-height: 34px; padding: 0 3px; gap: 3px; border-radius: 8px;
+  border: 1px solid #4a5080; background: #2d315b; color: #e9edff;
+  font: 700 14px/1 var(--pixel); touch-action: manipulation;
+}
+#board-nav i { color: var(--gold) }
+#board-nav button:disabled { opacity: .45 }
+#board-nav button:not(:disabled):hover { border-color: var(--gold); background: #3c406b }
+[data-pan=up] i, [data-pan=down] i { transform: rotate(90deg) }
+#pan-hint { flex: 2 0 auto; text-align: center; font-size: 13px; font-weight: 600; color: #d6dafb }
+#viewport {
+  overflow: auto; overflow-anchor: none; min-height: 0; border-radius: 10px;
+  background: #111329; border: 4px solid #111329; overscroll-behavior: contain; scrollbar-width: thin;
+}
+#viewport.more-left { border-left-color: #797fc4 }
+#viewport.more-right { border-right-color: #797fc4 }
+#viewport.more-up { border-top-color: #797fc4 }
+#viewport.more-down { border-bottom-color: #797fc4 }
 #board {
   --size: clamp(335px, calc(100svh - 370px), 610px);
   display: grid;
@@ -112,8 +136,11 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
   box-shadow: inset 0 2px #737bb6, inset 0 -4px #393f77;
   font: 700 clamp(13px,calc(53cqw / var(--cols)),27px)/1 var(--pixel);
   padding: 0 0 2px;
-  transition: background-color .08s;
+  transition: background-color .13s ease-out, box-shadow .13s ease-out;
 }
+/* Give press feedback without moving the tile or its hit target. */
+#board .cell:active { transform: none }
+#board:not(.ended) .cell:not(.open):active { box-shadow: inset 0 0 0 2px #cfdbff }
 .cell img { position: absolute; width: 77%; height: 77%; pointer-events: none; object-fit: contain }
 .cell.flag { background: #7c5782; box-shadow: inset 0 2px #ab729d,inset 0 -4px #563c64 }
 .cell.question { color: var(--gold) }
@@ -138,7 +165,7 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 #board:not(.ended) .cell.open:not(.mine) { cursor: pointer }
 @media (hover: hover) {
   #board:not(.ended) .cell:not(.open):hover { background: #787fca; box-shadow: inset 0 0 0 2px #b4c7ff,inset 0 -4px #565b9e }
-  #board:not(.ended) .cell.open:not(.mine):hover { filter: brightness(1.1) }
+  #board:not(.ended) .cell.open:not(.mine):hover { box-shadow: inset 0 0 0 2px #27376542 }
 }
 .cell:focus-visible { outline-offset: -2px; outline-color: #fff370; z-index: 1 }
 #viewport.panning, #viewport.panning .cell { cursor: grabbing }

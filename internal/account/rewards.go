@@ -4,8 +4,9 @@ import "time"
 
 // Millisecond timestamps are server times. A zero expiry is permanent.
 type Ownership struct {
-	GrantedAt int64 `json:"grantedAt"`
-	ExpiresAt int64 `json:"expiresAt,omitempty"`
+	GrantedAt int64  `json:"grantedAt"`
+	ExpiresAt int64  `json:"expiresAt,omitempty"`
+	Gift      string `json:"gift,omitempty"` // slot:value for a gift, empty for a match reward
 }
 
 type Inventory map[string]Ownership
@@ -17,29 +18,32 @@ func (o Ownership) active(now int64) bool {
 // The award window and the period of use are independent. A promotion may
 // end while an already earned item remains usable. No client grants items.
 type reward struct {
-	id, value        string
-	slot             func(*Avatar) *string
+	id, slot, value  string
 	quickWins        int
 	startsAt, endsAt int64
 	lifetime         time.Duration
 }
 
 var rewards = []reward{
-	{id: "quick10", value: "trophy", slot: func(a *Avatar) *string { return &a.Head }, quickWins: 10},
+	{id: "quick10", slot: "head", value: "trophy", quickWins: 10},
 }
 
-func (r reward) grant(s *Stats, now int64) {
-	if now < r.startsAt || (r.endsAt != 0 && now >= r.endsAt) || s.Inventory[r.id].active(now) {
-		return
+func (r reward) grant(s *Stats, now int64, gift string) error {
+	if now < r.startsAt || (r.endsAt != 0 && now >= r.endsAt) {
+		return ErrGiftUnavailable
+	}
+	if s.Inventory[r.id].active(now) {
+		return ErrGiftOwned
 	}
 	if s.Inventory == nil {
 		s.Inventory = make(Inventory)
 	}
-	item := Ownership{GrantedAt: now}
+	item := Ownership{GrantedAt: now, Gift: gift}
 	if r.lifetime > 0 {
 		item.ExpiresAt = now + r.lifetime.Milliseconds()
 	}
 	s.Inventory[r.id] = item
+	return nil
 }
 
 // Only a newly settled public match affects streaks. Private rooms,
@@ -56,14 +60,14 @@ func (s *Stats) recordStreak(m Match) {
 	s.BestQuickStreak = max(s.BestQuickStreak, s.QuickStreak)
 	for _, r := range rewards {
 		if r.quickWins > 0 && s.QuickStreak >= r.quickWins {
-			r.grant(s, m.At)
+			r.grant(s, m.At, "")
 		}
 	}
 }
 
 func (a Avatar) available(owned Inventory, now int64) Avatar {
 	for _, r := range rewards {
-		slot := r.slot(&a)
+		slot := a.slot(r.slot)
 		if *slot == r.value && !owned[r.id].active(now) {
 			*slot = ""
 		}
@@ -73,9 +77,9 @@ func (a Avatar) available(owned Inventory, now int64) Avatar {
 
 // Recheck equipped items on sign-in and room entry. Most outfits are free
 // and need no extra storage read.
-func (c *credential) checkEquipment(get func(string, any) (bool, error)) error {
+func (s *Service) checkEquipment(c *credential, get func(string, any) (bool, error)) error {
 	now := time.Now().UnixMilli()
-	if c.Avatar.available(nil, now) == c.Avatar {
+	if s.IsAdmin(c.Identity) || c.Avatar.available(nil, now) == c.Avatar {
 		return nil
 	}
 	var profile struct{ Inventory Inventory }

@@ -153,6 +153,9 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 		return Stats{}, err
 	}
 	stats.backfill()
+	if s.IsAdmin(session.Identity) {
+		return stats, nil
+	}
 	now := time.Now().UnixMilli()
 	for _, look := range stats.Wardrobe {
 		if look != nil {

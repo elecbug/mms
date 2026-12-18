@@ -184,6 +184,9 @@ async function profile(panel = "overview") {
     if (!isMember()) return openAuth("login");
     const stats = await api("profile");
     const user = config.user;
+    $("account-id").value = stats.accountId;
+    $("admin-badge").hidden = !stats.admin;
+    $("copy-status").textContent = "";
     $("account-tab").hidden = !inLobby();
     $("link-status").textContent = t(user.google ? "Google 연결됨" : "Google 미연결");
     $("link-google").textContent = t(user.google ? "계정 교체" : "Google 계정 추가");
@@ -215,6 +218,17 @@ $("nickname").onclick = async () => {
 };
 $("record").onclick = () => profile();
 $("account").onclick = () => profile("profile-actions");
+$("copy-account-id").onclick = async () => {
+  const input = $("account-id");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    $("copy-status").textContent = t("계정 ID를 복사했어요.");
+  } catch {
+    input.focus();
+    input.select();
+    $("copy-status").textContent = t("선택한 계정 ID를 복사해 주세요.");
+  }
+};
 
 function clearManage() {
   stopGoogle($("verify-google"));

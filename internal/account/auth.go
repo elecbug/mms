@@ -18,6 +18,7 @@ type Input struct {
 	Avatar      Avatar   `json:"avatar"`
 	Wardrobe    Wardrobe `json:"wardrobe,omitempty"`
 	Name        string   `json:"name"`
+	Item        string   `json:"item,omitempty"`
 	Password    string   `json:"password"`
 	NewPassword string   `json:"newPassword"`
 	Invite      string   `json:"invite"`
@@ -79,7 +80,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 	if method != "google" && !(method == "guest" && in.Name == "") && !validName.MatchString(in.Name) {
 		return Grant{}, ErrName
 	}
-	if err := in.Wardrobe.check(in.Avatar, nil, time.Now().UnixMilli()); err != nil {
+	if err := in.Wardrobe.check(in.Avatar, nil, false); err != nil {
 		return Grant{}, err
 	}
 	base := credential{Identity: Identity{ID: randomID(), Name: in.Name, Avatar: in.Avatar}}
@@ -164,7 +165,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			if err != nil {
 				return err
 			}
-			if err := c.checkEquipment(tx.Get); err != nil {
+			if err := s.checkEquipment(&c, tx.Get); err != nil {
 				return err
 			}
 		case "login", "link-login":
@@ -177,7 +178,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return ErrLogin
 			}
 			c = current
-			if err := c.checkEquipment(tx.Get); err != nil {
+			if err := s.checkEquipment(&c, tx.Get); err != nil {
 				return err
 			}
 			if method == "link-login" {

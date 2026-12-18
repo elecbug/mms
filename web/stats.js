@@ -164,7 +164,9 @@ export function renderStats(stats, user, initial) {
   $("streak-summary").textContent = t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승", {
     current:stats.quickStreak || 0, best:stats.bestQuickStreak || 0
   });
-  $("streak-target").textContent = t(hasTrophy(stats) ? "금빛 #1 트로피 획득" : "10연승하면 금빛 #1 트로피를 받아요.");
+  $("streak-target").textContent = t(hasTrophy(stats)
+    ? (stats.inventory.quick10.gift ? "금빛 #1 트로피를 선물로 받았어요." : "금빛 #1 트로피 획득")
+    : (stats.admin ? "관리자 권한으로 착용 가능" : "10연승하면 금빛 #1 트로피를 받아요."));
   $("streak-outfit").hidden = $("account-tab").hidden;
   overview(stats);
   history(stats.recent || []);

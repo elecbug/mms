@@ -67,6 +67,14 @@ The server validates the ID token’s signature, issuer, audience, timestamps, v
 - The [Google sign-in button](en/google-login.png) loads only in a same-origin frame at `/google.html`. If a proxy adds security headers, make sure this document can load the Google script, button frame, inline styles, and `data:` logo. Keep the policies for other pages intact. If a blank white rectangle appears, check the browser console for blocked styles. If the sign-in window reports an error, check the OAuth client ID and authorized origins. See [Google button setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 - To disable the integration, run `export MMS_GOOGLE_CLIENT_ID=''` and redeploy. This disables registration, Google sign-in, account linking, and password resets. Members who rely on Google alone must set a password first to keep access.
 
+### Optional administrator
+
+You can designate one administrator. Sign in and select **your nickname in the lobby → Account → Account ID**. Copy the immutable game account ID exactly. It contains 16–128 case-sensitive characters from `[A-Za-z0-9_-]`. Nicknames and Google IDs cannot be used.
+
+Set `export MMS_ADMIN_ID='YOUR_GAME_ACCOUNT_ID'` before a regular `deploy`. Omitting the variable keeps the current Cloud Run setting. To revoke access, run `export MMS_ADMIN_ID=''` and redeploy. A `deploy --source-only` always preserves the setting.
+
+The administrator can wear any cosmetic without earning the associated achievement. In **Customize cat → Gifts**, enter a recipient’s nickname to send one item at a time. Recipients keep their gifts after administrator access is revoked.
+
 ## 3. Deploy from source and verify the service
 
 ```bash

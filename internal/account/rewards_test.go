@@ -104,12 +104,12 @@ func TestTimedReward(t *testing.T) {
 	r := rewards[0]
 	r.startsAt, r.endsAt, r.lifetime = 2000, 3000, time.Second
 	var stats Stats
-	r.grant(&stats, 1999)
-	r.grant(&stats, 3000)
+	r.grant(&stats, 1999, "")
+	r.grant(&stats, 3000, "")
 	if len(stats.Inventory) > 0 {
 		t.Fatal("outside offer window")
 	}
-	r.grant(&stats, 2500)
+	r.grant(&stats, 2500, "")
 	look := Avatar{Fur: "tabby", Head: "trophy"}
 	if look.available(stats.Inventory, 3499) != look || look.available(stats.Inventory, 3500) != (Avatar{Fur: "tabby"}) {
 		t.Fatal("ownership expiration must be independent of the offer window")
@@ -150,5 +150,64 @@ func TestTimedReward(t *testing.T) {
 	login, err := s.Authenticate(ctx, "login", Input{Name: "TimedCat", Password: "timed-cat-secret"}, "", "")
 	if err != nil || login.Session.Avatar != current.Avatar {
 		t.Fatal("expired item on login", err)
+	}
+}
+
+func TestGiftCatalogAndValidity(t *testing.T) {
+	for _, item := range []string{"", "head:", "head:bare", "head:trophy:xxx", "fur:trophy", "frame:fish", "unknown:cap"} {
+		if _, err := giftItem(item); err != ErrAvatar {
+			t.Errorf("accepted invalid item %q", item)
+		}
+	}
+	for _, r := range rewards {
+		gift, err := giftItem(r.slot + ":" + r.value)
+		if err != nil || gift != r {
+			t.Fatalf("gift must use original reward rules: %+v %v", r, err)
+		}
+	}
+	r := rewards[0]
+	r.startsAt, r.endsAt, r.lifetime = 1000, 5000, time.Second
+	var stats Stats
+	const item = "head:trophy"
+	if err := r.grant(&stats, 999, item); err != ErrGiftUnavailable {
+		t.Fatal("gift before start", err)
+	}
+	if err := r.grant(&stats, 1000, item); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.grant(&stats, 1500, item); err != ErrGiftOwned || stats.Inventory[r.id].ExpiresAt != 2000 {
+		t.Fatal("duplicate gift extended the lifetime", err)
+	}
+	if err := r.grant(&stats, 2000, item); err != nil || stats.Inventory[r.id].ExpiresAt != 3000 {
+		t.Fatal("unable to replace expired gift", err)
+	}
+	if err := r.grant(&stats, 5000, item); err != ErrGiftUnavailable {
+		t.Fatal("gift at end", err)
+	}
+}
+
+func TestAdminIDCannotBeReclaimedByName(t *testing.T) {
+	ctx, s := t.Context(), googleService(openTest(t))
+	input := Input{Name: "AdminCat", Password: "long-password"}
+	original, err := registerTest(ctx, s, input, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.options.AdminID = original.Session.ID
+	if err := s.Manage(ctx, "delete", input, original.Token, ""); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := registerTest(ctx, s, input, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SendGift(ctx, original.Token, "Friend", "head:trophy"); err != ErrSession {
+		t.Fatal("deleted session retained access", err)
+	}
+	if err := s.SendGift(ctx, replacement.Token, "Friend", "head:trophy"); err != ErrAdmin {
+		t.Fatal("reused name inherited access", err)
+	}
+	if err := s.SetAvatar(ctx, replacement.Token, Avatar{Head: "trophy"}); err != ErrLocked {
+		t.Fatal("reused name inherited items", err)
 	}
 }

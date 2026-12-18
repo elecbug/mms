@@ -40,7 +40,12 @@ func loadConfig() (config, error) {
 		database: env("MMS_FIRESTORE_DATABASE", "mms-game"),
 		server: transport.Options{
 			CloudRun: cloud, Game: game.DefaultConfig(),
-			Account: account.Options{SignupMode: env("MMS_SIGNUP_MODE", "open"), InviteCode: os.Getenv("MMS_INVITE_CODE"), GoogleClientID: os.Getenv("MMS_GOOGLE_CLIENT_ID")},
+			Account: account.Options{
+				SignupMode:     env("MMS_SIGNUP_MODE", "open"),
+				InviteCode:     os.Getenv("MMS_INVITE_CODE"),
+				GoogleClientID: os.Getenv("MMS_GOOGLE_CLIENT_ID"),
+				AdminID:        os.Getenv("MMS_ADMIN_ID"),
+			},
 		},
 	}
 	if port := os.Getenv("PORT"); port != "" || cloud {

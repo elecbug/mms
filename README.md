@@ -61,7 +61,9 @@ A number counts the mines in the eight surrounding tiles. When your flags and co
 | Cycle marks | Right-click to cycle through flag → question mark → clear | F |
 | Choose a tool | Select Open, Flag, Mark ?, or Neighbors below the board | 1–4 |
 | Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
-| Navigate a large board | Scroll, drag, tap the map, or use Recenter and Zoom | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
+| Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter and Zoom | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
+
+When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
 
 ## Game rules
 
@@ -94,6 +96,12 @@ Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/
 - The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
 - Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. Private matches, practice, and abandoned rounds have no effect.
 - Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](docs/cosmetics.md).
+
+### Admin access and gifts
+
+Copy the game account ID from **your nickname → Account → Account ID**. Set `MMS_ADMIN_ID` to that value in the shell and restart the server or run a [regular Cloud Run deployment](docs/cloud-run.md). The designated account can wear all items without earning them.
+
+In [Customize cat → Gifts](docs/en/gifts.jpg), select an item, enter another member's nickname, and confirm. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it. [Sending a gift](docs/cosmetics.md#administrator-access-and-gifts) leaves the recipient's outfit and match stats unchanged.
 
 ## My stats
 
@@ -131,6 +139,7 @@ You can run the game with the defaults. To change them, copy [`.env.example`](.e
 | `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
 | `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, and password recovery |
+| `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for cosmetics administration. An empty value disables admin access. |
 | `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. |
 | `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
 | `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |

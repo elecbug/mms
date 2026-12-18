@@ -93,8 +93,17 @@
             <span title="경과 시간"><i data-icon="clock"></i><b id="clock"></b></span>
             <button class="plain icon-button" id="zoom" title="보드 확대" aria-label="보드 확대" aria-pressed="false"><i data-icon="zoom"></i></button>
           </div>
-          <div id="viewport">
-            <div id="board" role="group" aria-label="지뢰찾기 보드"></div>
+          <div id="board-area">
+            <div id="board-nav" role="group" aria-label="보드 이동 · 방향별로 더 볼 수 있는 칸 수" hidden>
+              <button type="button" data-pan="left"><i data-icon="left"></i><span></span></button>
+              <button type="button" data-pan="up"><i data-icon="left"></i><span></span></button>
+              <span id="pan-hint">드래그로 이동</span>
+              <button type="button" data-pan="down"><span></span><i data-icon="right"></i></button>
+              <button type="button" data-pan="right"><span></span><i data-icon="right"></i></button>
+            </div>
+            <div id="viewport">
+              <div id="board" role="group" aria-label="지뢰찾기 보드"></div>
+            </div>
           </div>
           <div id="tools" role="group" aria-label="입력 모드">
             <button data-tool="reveal" aria-pressed="true"><i data-icon="pointer"></i>열기</button>
@@ -123,7 +132,7 @@
           <div id="spectator" role="status" hidden><strong>관전 중</strong><p id="spectator-info"></p></div>
           <div id="map-panel" hidden>
             <button type="button" id="map" aria-label="보드 지도. 위치를 누르면 이동하고 키보드로 선택하면 중앙으로 돌아갑니다."><canvas id="minimap"></canvas></button>
-            <div><strong id="map-size"></strong><p>지도를 눌러 이동하세요.</p>
+            <div><strong id="map-size"></strong><p>노란 테두리가 현재 화면이에요. 지도를 눌러 이동하세요.</p>
               <button class="plain" id="recenter"><i data-icon="target"></i>중앙으로</button>
             </div>
           </div>
@@ -142,10 +151,39 @@
     <button class="plain" id="privacy">개인정보 안내</button>
   </footer>
 
+  <dialog id="gifts" aria-labelledby="gifts-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="gifts-title">꾸미기 선물</h2>
+    <form id="gift-form" hidden>
+      <div class="gift-feature">
+        <div id="gift-preview"></div>
+        <div>
+          <small id="gift-kind"></small>
+          <strong id="gift-title"></strong>
+        </div>
+      </div>
+      <div class="gift-picker">
+        <div><label for="gift-part">분류</label><select id="gift-part"></select></div>
+        <div><label for="gift-item">아이템</label><select id="gift-item"></select></div>
+      </div>
+      <label for="gift-name">받는 회원 닉네임</label>
+      <input id="gift-name" type="text" placeholder="닉네임" required minlength="2" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <small id="gift-error" class="error" role="alert"></small>
+      <small id="gift-status" role="status"></small>
+      <button class="primary" id="gift-send"><i data-icon="gift"></i>선물 보내기</button>
+    </form>
+    <section id="received" hidden>
+      <h3>받은 선물</h3>
+      <p>아이템을 눌러 입어 보고 꾸미기 화면에서 저장하세요.</p>
+      <div id="gift-list"></div>
+    </section>
+  </dialog>
+
   <dialog id="customizer" aria-labelledby="customize-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <div class="studio-title">
       <h2 id="customize-title">고양이 꾸미기</h2>
+      <button id="cat-gifts" class="plain" aria-haspopup="dialog" hidden><i data-icon="gift"></i>선물</button>
       <button id="cat-undo" class="plain" title="실행 취소" aria-label="실행 취소" disabled><i data-icon="undo"></i></button>
       <button id="cat-redo" class="plain" title="다시 실행" aria-label="다시 실행" disabled><i data-icon="redo"></i></button>
     </div>
@@ -343,6 +381,13 @@
         <button class="plain" id="link-google"></button>
       </div>
       <p class="note" id="link-info" hidden></p>
+      <div class="account-identifier">
+        <label for="account-id">계정 ID</label>
+        <span id="admin-badge" hidden>관리자</span>
+        <button class="plain" id="copy-account-id"><i data-icon="copy"></i>복사</button>
+        <input id="account-id" type="text" readonly autocomplete="off" spellcheck="false">
+        <small id="copy-status" role="status"></small>
+      </div>
       <div class="manage-links">
         <button class="plain" id="change-password">비밀번호 변경</button>
         <button class="plain" id="reset-password">비밀번호 재설정</button>
@@ -393,7 +438,7 @@
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
     <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
-    <p>큰 보드에서는 드래그하거나 지도를 눌러 이동하세요. 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
+    <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그해 이동하세요. 지도에서 원하는 위치를 누르거나 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
     <h3>대기 보너스와 연속 점수</h3>
     <p id="score-rule"></p><p id="idle-rule"></p>
     <h3>키보드 조작</h3>

@@ -8,6 +8,47 @@
 .studio-title h2 { margin-right: auto; padding-right: 0 }
 .studio-title button { width: 37px; height: 37px; border-radius: 9px; color: #e1e4ff; background: #2e325a }
 .studio-title button:disabled { opacity: .42 }
+#cat-gifts {
+  width: auto; padding: 0 11px; gap: 6px; font-size: 14px; color: var(--gold);
+  background: #423457; border: 1px solid #82607b;
+}
+#cat-gifts:hover { border-color: var(--gold) }
+#gifts { width: min(446px,calc(100% - 28px)) }
+.gift-feature {
+  display: flex; gap: 16px; align-items: center; margin-top: 16px; border-radius: 14px;
+  border: 1px solid #66537f; background: linear-gradient(115deg,#46356b,#2b2c54); overflow: hidden;
+}
+#gift-preview { background: #34316c url(/assets/cat-stage.svg) center / cover; padding: 8px 4px 13px; width: 32%; flex: none }
+#gift-preview .avatar { width: 100% }
+#gift-kind { color: #d1c6ef; font-size: 13px }
+#gift-title { display: block; color: var(--gold); font: 700 18px/1.5 var(--pixel); margin-right: 6px }
+.gift-picker { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+.gift-picker select {
+  width: 100%; height: 46px; font: inherit; color: inherit; padding: 0 8px;
+  border: 1px solid #525985; background: #10132c; border-radius: 10px;
+}
+.gift-picker select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+#gift-status:not(:empty) { display: block; color: var(--mint); margin-top: 12px }
+#gift-list { display: grid; gap: 9px; margin-top: 14px }
+#gift-list button {
+  background: #2c3055; border: 1px solid #4b507d; border-radius: 12px; padding: 9px 12px;
+  text-align: left; justify-content: start; font-size: 15px;
+}
+#gift-list button:hover { border-color: var(--mint) }
+#gift-list .avatar { width: 64px }
+#gift-list small { display: block; margin-top: 4px; color: #c5c9ea; font-size: 12px; font-weight: 500 }
+#gift-list span:last-child { margin-left: auto; flex: none; color: var(--mint); font-size: 13px }
+@media (max-width: 430px) {
+  #cat-gifts { padding: 0 7px; font-size: 12px; gap: 3px }
+  #gift-title { font-size: 16px }
+  .gift-picker { grid-template-columns: 1fr; gap: 0 }
+  #gift-form label { margin-top: 10px; margin-bottom: 4px }
+  #gift-list .avatar { width: 46px }
+}
+@media (max-width: 365px) {
+  #cat-gifts i { display: none }
+  .studio-title:has(#cat-gifts:not([hidden])) { gap: 4px; padding-right: 36px }
+}
 .studio { display: grid; grid-template-columns: minmax(250px, 37%) minmax(0,1fr); gap: 22px; height: clamp(420px,68svh,526px); min-height: 300px }
 .fitting {
   gap: 11px; background: #11132c; border: 1px solid #3d4273; padding: 9px 9px 12px;

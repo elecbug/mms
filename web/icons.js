@@ -1,5 +1,6 @@
 // Compact line icons for controls. The pixel illustrations live in assets/.
 const paths = {
+  gift: "M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C2 8 5 0 9 4c2 2 3 4 3 4ZM12 8c10 0 7-8 3-4-2 2-3 4-3 4Z",
   mine: "M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M9 11a3 3 0 0 1 2-2",
   globe: "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M2 12h20 M12 2c-5 5-5 15 0 20M12 2c5 5 5 15 0 20",
   undo: "M9 5 4 10l5 5M4 10h11a5 5 0 0 1 0 10h-4",

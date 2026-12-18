@@ -88,6 +88,13 @@
 .match-info { font-weight: 600 }
 .match-info small { overflow-wrap: anywhere }
 #profile-actions .binding { font-size: 14px }
+.account-identifier { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 14px 0 }
+.account-identifier label { margin: 0 }
+#copy-account-id { color: var(--blue); margin-left: auto; min-height: 33px; font-size: 13px; gap: 6px }
+#admin-badge { color: var(--gold); background: #443653; border-radius: 6px; padding: 1px 7px; font-size: 12px }
+#account-id { font: 13px/1.5 monospace; color: #d6daf7; height: 40px; padding: 7px 10px }
+#copy-status { color: var(--mint); font-size: 12px }
+#copy-status:empty { display: none }
 #profile-actions.unlinked .binding { color: #d8dbf8; background: #25284b; border-color: #464d79; flex-wrap: wrap }
 #profile-actions.unlinked .binding button {
   background: var(--mint); color: #103433; padding: 8px 13px; border-radius: 8px; text-decoration: none;

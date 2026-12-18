@@ -1,5 +1,6 @@
 import {avatar, downloadCat} from "./avatar.js";
 import {colors, hasTrophy, looks, normalize, parts} from "./cat-catalog.js";
+import {setupGifts} from "./gifts.js";
 import {icon} from "./icons.js";
 import {t} from "./i18n.js";
 import {$, el, setting, show, sound, toast} from "./ui.js";
@@ -50,7 +51,7 @@ function randomLook(trophy) {
 let speechTimer;
 export function customize(user, profile, save, initial = "looks") {
   const member = user && !user.guest;
-  const owned = hasTrophy(profile);
+  const owned = profile?.admin || hasTrophy(profile);
   const savedSlots = member ? slots(profile.wardrobe, owned) : guestWardrobe();
   const dialog = $("customizer"), form = $("cat-form"), options = $("cat-options");
   const tabs = [...$("cat-menu").children], seats = [...$("cat-seats").querySelectorAll("button")];
@@ -187,7 +188,9 @@ export function customize(user, profile, save, initial = "looks") {
     card.disabled = !owned;
     const art = el("span");
     const text = el("span");
-    const detail = owned ? t("10연승 달성 · 영구 소장") : member
+    const detail = profile?.admin ? t("관리자 권한으로 착용 가능") :
+      owned && profile.inventory.quick10.gift ? t("관리자 선물 · 영구 소장") :
+      owned ? t("10연승 달성 · 영구 소장") : member
       ? t("빠른 대전 10연승 · 현재 {n}/10", {n:profile.quickStreak || 0}) : t("로그인 후 빠른 대전 10연승");
     text.append(el("b",t("금빛 #1 트로피")),el("small",detail));
     card.removeAttribute("aria-label");
@@ -298,6 +301,7 @@ export function customize(user, profile, save, initial = "looks") {
       form.inert = false;
     }
   };
+  setupGifts(profile, wear);
   panel();
   show("customizer");
 }

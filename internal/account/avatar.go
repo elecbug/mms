@@ -31,6 +31,37 @@ type Avatar struct {
 	Effect  string `json:"effect,omitempty"`
 }
 
+// Use the same slot names for gifts, reward restrictions and the web catalog.
+func (a *Avatar) slot(name string) *string {
+	switch name {
+	case "fur":
+		return &a.Fur
+	case "mark":
+		return &a.Mark
+	case "mood":
+		return &a.Mood
+	case "head":
+		return &a.Head
+	case "hat":
+		return &a.Hat
+	case "glasses":
+		return &a.Glasses
+	case "frame":
+		return &a.Frame
+	case "neck":
+		return &a.Neck
+	case "accent":
+		return &a.Accent
+	case "left":
+		return &a.Left
+	case "right":
+		return &a.Right
+	case "effect":
+		return &a.Effect
+	}
+	return nil
+}
+
 func option(value string, allowed ...string) bool {
 	return value == "" || slices.Contains(allowed, value)
 }
@@ -57,11 +88,12 @@ func (a Avatar) valid() bool {
 // Empty slots stay in place. An omitted wardrobe preserves all saved looks.
 type Wardrobe []*Avatar
 
-func (w Wardrobe) check(a Avatar, owned Inventory, now int64) error {
+func (w Wardrobe) check(a Avatar, owned Inventory, admin bool) error {
+	now := time.Now().UnixMilli()
 	if !a.valid() || len(w) > 4 {
 		return ErrAvatar
 	}
-	if a.available(owned, now) != a {
+	if !admin && a.available(owned, now) != a {
 		return ErrLocked
 	}
 	for _, look := range w {
@@ -71,7 +103,7 @@ func (w Wardrobe) check(a Avatar, owned Inventory, now int64) error {
 		if !look.valid() {
 			return ErrAvatar
 		}
-		if look.available(owned, now) != *look {
+		if !admin && look.available(owned, now) != *look {
 			return ErrLocked
 		}
 	}
@@ -91,7 +123,7 @@ func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wa
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
 		if session.Guest {
-			if err := wardrobe.check(avatar, nil, time.Now().UnixMilli()); err != nil {
+			if err := wardrobe.check(avatar, nil, false); err != nil {
 				return err
 			}
 			if err := session.Check(tx); err != nil {
@@ -111,7 +143,7 @@ func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wa
 		} else if !found {
 			return ErrSession
 		}
-		if err := wardrobe.check(avatar, stats.Inventory, time.Now().UnixMilli()); err != nil {
+		if err := wardrobe.check(avatar, stats.Inventory, s.IsAdmin(c.Identity)); err != nil {
 			return err
 		}
 		if wardrobe != nil {

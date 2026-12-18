@@ -1,0 +1,110 @@
+package transport
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/elecbug/mms/internal/account"
+	"github.com/elecbug/mms/internal/game"
+	"github.com/elecbug/mms/internal/storage"
+)
+
+func TestAdminGifts(t *testing.T) {
+	s, plain := testServer(t, game.DefaultConfig())
+	_, admin := signup(t, plain, "Alice", "1234567890", nil)
+	_, member := signup(t, plain, "Bob", "1234567890", nil)
+	_, guest := request(t, plain, "/api/auth/guest", `{"name":"Alice"}`, nil, 200)
+
+	type profile struct {
+		account.Stats
+		AccountID string
+		Admin     bool
+	}
+	get := func(server *httptest.Server, cookie *http.Cookie) profile {
+		t.Helper()
+		b, _ := request(t, server, "/api/profile", "", cookie, 200)
+		var p profile
+		if err := json.Unmarshal(b, &p); err != nil || p.AccountID == "" {
+			t.Fatalf("missing private profile: %s", b)
+		}
+		return p
+	}
+	alice := get(plain, admin)
+	if alice.Admin {
+		t.Fatal("admin enabled without configuration")
+	}
+	// Both revisions share storage and session cookies. Only one grants admin rights.
+	opts := s.options
+	opts.Account.AdminID = alice.AccountID
+	configured := New(s.db, opts)
+	defer configured.Shutdown(t.Context())
+	server := httptest.NewServer(configured)
+	defer server.Close()
+
+	const gift, avatar = "/api/auth/gift", "/api/auth/avatar"
+	const trophy = `{"name":" bob ","item":"head:trophy"}`
+	const outfit = `{"avatar":{"head":"trophy"},"wardrobe":[{"head":"trophy"}]}`
+	request(t, server, gift, trophy, nil, 401)
+	for _, user := range []*http.Cookie{guest, member} {
+		request(t, server, gift, trophy, user, 403)
+		request(t, server, avatar, outfit, user, 403)
+	}
+	for _, bad := range []string{
+		`{`, `{"name":"Bob","item":"head:trophy","admin":true}`,
+		`{"name":"?","item":"head:trophy"}`, `{"name":"Bob","item":"head:unknown"}`,
+		`{"name":"Bob","item":"quick10"}`, `{"name":"ALICE","item":"head:trophy"}`,
+	} {
+		request(t, server, gift, bad, admin, 400)
+	}
+	request(t, server, gift, `{"name":"Missing","item":"head:trophy"}`, admin, 404)
+	request(t, server, avatar, `{"avatar":{"head":"unknown"}}`, admin, 400)
+	request(t, server, avatar, outfit, admin, 200)
+	_, admin = request(t, server, "/api/auth/login", `{"name":"alice","password":"1234567890"}`, admin, 200)
+
+	checkRole := func(server *httptest.Server, enabled bool, head string) {
+		t.Helper()
+		p := get(server, admin)
+		if p.AccountID != alice.AccountID || p.Admin != enabled || len(p.Inventory) != 0 ||
+			len(p.Wardrobe) != 1 || p.Wardrobe[0] == nil || p.Wardrobe[0].Head != head {
+			t.Fatalf("wrong admin access or stored wardrobe: %+v", p)
+		}
+		b, _ := request(t, server, "/api/auth/session", "", admin, 200)
+		var session struct{ User publicUser }
+		if err := json.Unmarshal(b, &session); err != nil || session.User.Avatar.Head != head || strings.Contains(string(b), p.AccountID) {
+			t.Fatalf("wrong equipment or leaked account ID: %s", b)
+		}
+	}
+	checkRole(server, true, "trophy")
+	checkRole(plain, false, "")
+	request(t, plain, gift, trophy, admin, 403)
+	request(t, plain, avatar, outfit, admin, 403)
+
+	id := get(server, member).AccountID
+	if err := s.db.Run(t.Context(), func(tx storage.Tx) error {
+		return account.Record(tx, map[string]account.Match{id: {RoomType: "quick", Outcome: "win", Score: 42}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, server, avatar, `{"wardrobe":[{"fur":"tabby"}]}`, member, 200)
+	before := get(server, member)
+	if before.Admin || len(before.Inventory) != 0 {
+		t.Fatal("unexpected admin access or grants before gifting")
+	}
+	for _, body := range []string{`{"name":"Bob","item":"left:fish"}`, trophy} {
+		request(t, server, gift, body, admin, 200)
+		request(t, server, gift, body, admin, 409)
+	}
+	after := get(plain, member)
+	if len(after.Inventory) != 2 || after.Inventory["left:fish"].Gift != "left:fish" || after.Inventory["quick10"].Gift != "head:trophy" {
+		t.Fatalf("wrong gifts: %+v", after.Inventory)
+	}
+	after.Inventory = nil
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("gifts changed stats, streaks, wardrobe or recipient identity")
+	}
+	request(t, plain, avatar, outfit, member, 200)
+}

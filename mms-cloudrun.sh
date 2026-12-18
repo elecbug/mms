@@ -33,6 +33,8 @@ Usage: ./mms-cloudrun.sh <command> [argument]
 Use PROJECT_ID or a single project ID in .PROJECT_ID. Defaults:
 SERVICE=multiminesweeper    REGION=asia-northeast3
 MMS_DOMAIN=multiminesweeper.cloud.run    MMS_FIRESTORE_DATABASE=mms-game
+To grant admin access, export MMS_ADMIN_ID with the ID from the Account tab.
+An empty value disables admin access. Omit it to keep the existing setting.
 See docs/cloud-run.md for permissions, login options and costs.
 HELP
 }
@@ -184,6 +186,11 @@ deploy() {
     [[ -z "$MMS_GOOGLE_CLIENT_ID" || "$MMS_GOOGLE_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] ||
       die "Invalid MMS_GOOGLE_CLIENT_ID."
     vars+=",MMS_GOOGLE_CLIENT_ID=$MMS_GOOGLE_CLIENT_ID"
+  fi
+  if [[ -v MMS_ADMIN_ID ]]; then
+    [[ -z "$MMS_ADMIN_ID" || "$MMS_ADMIN_ID" =~ ^[A-Za-z0-9_-]{16,128}$ ]] ||
+      die "Invalid MMS_ADMIN_ID. Copy the account ID from the Account tab."
+    vars+=",MMS_ADMIN_ID=$MMS_ADMIN_ID"
   fi
   for key in BOARD_WIDTH BOARD_HEIGHT MINE_COUNT SCORE_RATE CELL_BONUS IDLE_AFTER DISCONNECT_GRACE; do
     if [[ -v "$key" ]]; then

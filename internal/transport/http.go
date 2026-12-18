@@ -182,6 +182,16 @@ func apiError(w http.ResponseWriter, err error) {
 		code = "avatar"
 	case account.ErrLocked:
 		code, status = "locked", http.StatusForbidden
+	case account.ErrAdmin:
+		code, status = "admin_required", http.StatusForbidden
+	case account.ErrGiftSelf:
+		code = "gift_self"
+	case account.ErrGiftRecipient:
+		code, status = "gift_recipient", http.StatusNotFound
+	case account.ErrGiftOwned:
+		code, status = "gift_owned", http.StatusConflict
+	case account.ErrGiftUnavailable:
+		code, status = "gift_unavailable", http.StatusConflict
 	case game.ErrRequest:
 	default:
 		log.Printf("request failed: %v", err)
@@ -219,7 +229,12 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
-	jsonResponse(w, 200, stats)
+	// Only the signed-in member sees their own stable ID and current role.
+	jsonResponse(w, 200, struct {
+		account.Stats
+		AccountID string `json:"accountId"`
+		Admin     bool   `json:"admin"`
+	}{stats, session.ID, s.accounts.IsAdmin(session.Identity)})
 }
 
 type publicUser struct {
@@ -304,7 +319,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, "session", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "google-nonce", "google-verify":
+	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "gift", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
@@ -319,6 +334,13 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := func() { jsonResponse(w, 200, map[string]bool{"ok": true}) }
 	switch method {
+	case "gift":
+		if err := s.accounts.SendGift(ctx, token, in.Name, in.Item); err != nil {
+			apiError(w, err)
+			return
+		}
+		ok()
+		return
 	case "language":
 		if err := s.accounts.SetLanguage(ctx, token, in.Language); err != nil {
 			apiError(w, err)

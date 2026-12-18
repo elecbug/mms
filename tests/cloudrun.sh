@@ -7,7 +7,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 cp "$root/mms-cloudrun.sh" "$scratch/"
 cd "$scratch"
 export PATH="$scratch:$PATH"
-unset PROJECT_ID SERVICE REGION MMS_DOMAIN MMS_FIRESTORE_DATABASE MMS_SIGNUP_MODE MMS_INVITE_SECRET MMS_GOOGLE_CLIENT_ID
+unset PROJECT_ID SERVICE REGION MMS_DOMAIN MMS_FIRESTORE_DATABASE MMS_SIGNUP_MODE MMS_INVITE_SECRET MMS_GOOGLE_CLIENT_ID MMS_ADMIN_ID
 unset BOARD_WIDTH BOARD_HEIGHT MINE_COUNT SCORE_RATE CELL_BONUS IDLE_AFTER DISCONNECT_GRACE
 cat > gcloud <<'STUB'
 #!/usr/bin/env bash
@@ -64,6 +64,14 @@ called 'MMS_DB_BACKEND=firestore'
 called 'MMS_GOOGLE_CLIENT_ID=123-abc.apps.googleusercontent.com'
 called 'CELL_BONUS=0'
 grep -q NeverReadThis calls && exit 1
+grep -q MMS_ADMIN_ID calls && exit 1
+MMS_ADMIN_ID=AbC-deF_01234567 run deploy
+called 'MMS_ADMIN_ID=AbC-deF_01234567'
+: > calls
+MMS_ADMIN_ID='' run deploy
+grep -Eq ',MMS_ADMIN_ID=($|[ ,])' calls
+MMS_ADMIN_ID=admin expect_failure deploy
+MMS_ADMIN_ID='AbC-deF_01234567,other=oops' expect_failure deploy
 MMS_SIGNUP_MODE=invite expect_failure deploy
 MMS_GOOGLE_CLIENT_ID='bad,other=oops' expect_failure deploy
 BOARD_WIDTH=12.5 expect_failure deploy
@@ -80,7 +88,7 @@ called '--update-secrets=MMS_INVITE_CODE=mms-invite:12'
 run invite <<< 'Example1' | grep -q 'export MMS_SIGNUP_MODE=invite MMS_INVITE_SECRET=mms-invite:12'
 grep -q Example1 calls && exit 1
 : > calls
-run deploy --source-only
+MMS_ADMIN_ID=AbC-deF_01234567 run deploy --source-only
 called 'services describe multiminesweeper'
 called 'run deploy multiminesweeper'
 grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1

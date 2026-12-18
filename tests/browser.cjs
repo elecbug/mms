@@ -13,14 +13,14 @@ const {chromium} = require("playwright");
 
 const tmp = mkdtempSync(join(tmpdir(), "mms-browser-"));
 const bin = join(tmp, "mms");
-const servers = [];
+const servers = new Map();
 const project = "demo-mms-" + randomBytes(6).toString("hex");
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const errors = [];
 const accessibility = process.env.MMS_A11Y === "1";
 const audited = new Set();
 
-async function startServer(previousBase, google = true) {
+async function startServer(previousBase, google = true, adminID = "") {
   let addr;
   if (previousBase) {
     addr = new URL(previousBase).host;
@@ -33,7 +33,8 @@ async function startServer(previousBase, google = true) {
   const child = spawn(bin, ["-test.run=^TestBrowserServer$"], {
     cwd: tmp,
     env: {
-      MMS_BROWSER_LEGACY:servers.length ? "" : "1",
+      MMS_BROWSER_LEGACY:servers.size ? "" : "1",
+      MMS_ADMIN_ID:adminID,
       MMS_BROWSER_FIXTURE:"1", MMS_DB_PATH:join(tmp,google ? "test.db" : "guest.db"),
       MMS_GOOGLE_CLIENT_ID:google ? "123-test.apps.googleusercontent.com" : "",
       ADDR:addr, MMS_DB_BACKEND:emulator ? "firestore" : "file", GOOGLE_CLOUD_PROJECT:project,
@@ -41,8 +42,8 @@ async function startServer(previousBase, google = true) {
     },
     stdio:"inherit"
   });
-  servers.push(child);
   const base = "http://" + addr;
+  servers.set(base,child);
   for (let n=0;n<80;n++){
     if (child.exitCode !== null) throw Error("server failed");
     if (await fetch(base+"/healthz").then(r=>r.ok,()=>false)) return base;
@@ -55,7 +56,7 @@ async function restartDuringPlay(a, b, flag, question) {
   // A terminated process cannot release seats. The replacement must be able to
   // resume the same game using only persisted data and the browser cookies.
   const base = new URL(a.url()).origin;
-  const child = servers[0];
+  const child = servers.get(base);
   const exited = once(child, "exit");
   const offline = a.waitForSelector("#connection:not(.online)");
   child.kill("SIGKILL");
@@ -339,6 +340,7 @@ async function play(a,b,secondBase) {
     assert.ok(await page.locator(".cell.open").count()>=9);
     assert.ok(await page.isVisible(".cell.zero.start[data-i='78']"));
     assert.equal(await page.locator(".cell.mine").count(),0);
+    assert.ok(await page.isHidden("#board-nav"));
     await fits(page);
     await audit(page,page === a ? "desktop game" : "mobile game");
     assert.ok(await page.evaluate(()=>{
@@ -379,11 +381,13 @@ async function play(a,b,secondBase) {
   await a.keyboard.press("f");
   await a.waitForSelector(".cell.flag[data-i='"+question+"']");
   await b.tap("#zoom");
+  await b.waitForSelector("#board-nav");
   assert.ok(await b.evaluate(()=>{
     const box=document.getElementById("viewport");
     return box.scrollWidth>box.clientWidth;
   }));
   await b.tap("#zoom");
+  await b.waitForSelector("#board-nav",{state:"hidden"});
   await b.tap("#resign");
   await audit(b,"resign");
   await b.tap("#confirm-submit");
@@ -421,7 +425,49 @@ async function practice(p) {
   }
   await p.click("#back");
   await p.waitForSelector("#lobby");
-  console.log("PASS practice");
+  await p.click("#practice");
+  await p.check("#levels [value=expert]");
+  await p.click("#start");
+  await p.waitForSelector("[data-pan=right]:enabled");
+  assert.equal(await p.locator("#board-nav button:visible").count(),2);
+  const offset = () => p.locator("#viewport").evaluate(v=>v.scrollLeft);
+  const left = await offset();
+  await p.tap("[data-pan=right]");
+  await p.waitForSelector("[data-pan=right]:disabled");
+  assert.ok(await offset() > left);
+  assert.equal(await p.textContent("[data-pan=right]"),"0");
+  assert.equal(await p.locator(".cell.open.p1").count(),0,"navigation opened a cell");
+  await p.click("#recenter");
+
+  // Hold a press, then fill the side log. Neither action should displace
+  // the grid under the pointer, even when the sidebar becomes taller.
+  const original = p.viewportSize();
+  await p.setViewportSize({width:1280,height:768});
+  await p.click("#recenter");
+  const top = () => p.locator("#viewport").evaluate(v=>v.getBoundingClientRect().top);
+  const initial = await top();
+  for (let k = 0; k < 10; k++) {
+    const index = await p.evaluate(()=>{
+      const r = document.getElementById("viewport").getBoundingClientRect();
+      return [...document.querySelectorAll(".cell:not(.open)")].find(node=>{
+        const b = node.getBoundingClientRect();
+        return b.left>r.left+6 && b.right<r.right-6 && b.top>r.top+6 && b.bottom<r.bottom-6;
+      }).dataset.i;
+    });
+    const target = '.cell[data-i="'+index+'"]';
+    const box = await p.locator(target).boundingBox();
+    await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await p.mouse.down();
+    assert.deepEqual(await p.locator(target).boundingBox(),box,"tile shifted while pressed");
+    await p.mouse.up();
+    await p.waitForSelector(target+".open");
+    assert.equal(await top(),initial,"revealing a cell shifted the grid");
+  }
+  await resign(p);
+  await p.click("#back");
+  await p.waitForSelector("#lobby");
+  await p.setViewportSize(original);
+  console.log("PASS practice, horizontal board controls and stable grid while opening cells");
 }
 
 async function accountSync(p, browser, secondBase) {
@@ -691,6 +737,7 @@ async function multi(browser,a,b,base,secondBase) {
     await p.waitForSelector(".cell.zero.start[data-i='5050']");
     assert.ok(await p.isVisible("#idle"));
     assert.ok(await p.isVisible("#map-panel"));
+    assert.equal(await p.locator("#board-nav button:visible:enabled").count(),4);
     assert.ok(await p.locator(".cell").count() < 1500,"mounted the entire 10,000-cell board");
     await fits(p);
   }
@@ -708,8 +755,11 @@ async function multi(browser,a,b,base,secondBase) {
   await a.click("#recenter");
   await a.waitForSelector(".cell.zero.start[data-i='5050']");
   assert.equal(await a.locator(".cell.open.p1").count(),0,"panning opened a tile");
-  await a.click("#map",{position:{x:5,y:5}});
+  await a.click("#map",{position:{x:1,y:1}});
   await a.waitForSelector(".cell[data-i='0']");
+  await a.waitForSelector("[data-pan=left]:disabled");
+  assert.ok(await a.isDisabled("[data-pan=up]"));
+  assert.ok(await a.isEnabled("[data-pan=down]"));
   const cell = a.locator(".cell:not(.open)").first();
   const i=await cell.getAttribute("data-i");
   await cell.click({button:"right"});
@@ -732,6 +782,8 @@ async function multi(browser,a,b,base,secondBase) {
   await a.focus(".cell[data-i='0']");
   await a.keyboard.press("Control+End");
   await a.waitForSelector(".cell[data-i='9999']:focus");
+  await a.waitForSelector("[data-pan=right]:disabled");
+  assert.ok(await a.isDisabled("[data-pan=down]"));
   await a.click("#recenter");
   await b.tap("#zoom");
   await b.tap("#recenter");
@@ -881,6 +933,99 @@ async function quickReward(browser, base, secondBase) {
   console.log("PASS live 10-win streak, trophy ownership after loss, reload and remote appearance");
 }
 
+async function adminGifts(browser, base, secondBase) {
+  const admin = await open(browser,base,true,"en-US");
+  const member = await open(browser,secondBase,true);
+  for (const p of [admin,member]) await p.setViewportSize({width:320,height:700});
+  await login(member,true,"gift-password");
+  const name = await member.textContent("#account-label");
+  await admin.click("#account");
+  await admin.fill("#name","OldPlayer");
+  await admin.fill("#password","legacy-cat-secret");
+  await admin.click("#auth-submit");
+  await admin.waitForSelector("#auth",{state:"hidden"});
+  await admin.click("#account");
+  await admin.waitForSelector("#account-id");
+  const id = await admin.inputValue("#account-id");
+  assert.match(id,/^[A-Za-z0-9_-]{16,128}$/);
+  assert.ok(await admin.isHidden("#admin-badge"));
+  await admin.click("#copy-account-id");
+  await admin.waitForSelector("#copy-status");
+
+  // Restart on the same origin to keep both cookies and the existing database.
+  const child = servers.get(base);
+  const exited = once(child,"exit");
+  child.kill("SIGTERM");
+  await exited;
+  await startServer(base,true,id);
+  await admin.reload();
+  await admin.click("#account");
+  await admin.waitForSelector("#admin-badge");
+  assert.equal(await admin.inputValue("#account-id"),id);
+  await fits(admin);
+  await audit(admin,"admin account");
+  await admin.keyboard.press("Escape");
+  await admin.click("#customize");
+  await admin.click("[data-tab=head]");
+  assert.match(await admin.textContent("#cat-trophy"),/admin access/);
+  await admin.click("#cat-trophy");
+  await admin.click("#cat-save");
+  await admin.waitForSelector('#cat-badge [data-head="trophy"]');
+  await admin.reload();
+  await admin.waitForSelector('#cat-badge [data-head="trophy"]');
+  await admin.click("#customize");
+  await admin.click("#cat-gifts");
+  await admin.waitForSelector("#gift-form");
+  assert.ok(await admin.isHidden("#received"));
+  await fits(admin);
+  await audit(admin,"send cat gifts");
+
+  for (const [part,item] of [["head","trophy"],["left","fish"]]) {
+    await admin.selectOption("#gift-part",part);
+    await admin.selectOption("#gift-item",item);
+    await admin.waitForSelector('#gift-preview [data-'+part+'="'+item+'"]');
+    await admin.fill("#gift-name",name);
+    await admin.click("#gift-send");
+    const message = await admin.textContent("#confirm-text");
+    assert.ok(message.includes(name) && message.includes(await admin.textContent("#gift-title")));
+    if (item === "trophy") {
+      await audit(admin,"confirm cat gift");
+      await admin.click('#confirm [value="cancel"]');
+      await admin.waitForSelector("#gift-send:enabled");
+      await member.click("#customize");
+      await member.click("[data-tab=head]");
+      assert.ok(await member.isDisabled("#cat-trophy"));
+      assert.ok(await member.isHidden("#cat-gifts"));
+      await member.keyboard.press("Escape");
+      await admin.click("#gift-send");
+    }
+    await admin.click("#confirm-submit");
+    await admin.waitForSelector("#gift-status:not(:empty)");
+    assert.ok((await admin.textContent("#gift-status")).includes(name));
+  }
+  await member.click("#record");
+  await member.waitForSelector("#streak-target");
+  assert.match(await member.textContent("#streak-summary"),/현재 0연승 · 최고 0연승/);
+  assert.match(await member.textContent("#streak-target"),/선물/);
+  await member.click("#streak-outfit");
+  await member.click("#cat-gifts");
+  assert.ok(await member.isHidden("#gift-form"));
+  assert.equal(await member.locator("#gift-list button").count(),2);
+  await fits(member);
+  await audit(member,"received cat gifts");
+  await member.click('#gift-list [data-item="head:trophy"]');
+  await member.click("#cat-gifts");
+  await member.click('#gift-list [data-item="left:fish"]');
+  const look = '[data-head="trophy"][data-left="fish"]';
+  await member.waitForSelector("#cat-preview "+look);
+  await member.click("#cat-save");
+  await member.waitForSelector("#cat-badge "+look);
+  await member.reload();
+  await member.waitForSelector("#cat-badge "+look);
+  await Promise.all([admin.context().close(),member.context().close()]);
+  console.log("PASS admin role, gift confirmation, received items and trophy without match wins");
+}
+
 async function googleButtonRetry(browser,base) {
   const p = await open(browser,base,true,"en-US");
   await p.clock.install();
@@ -999,6 +1144,7 @@ async function main() {
     await Promise.all([a.waitForSelector("#lobby"),b.waitForSelector("#lobby")]);
     await legacyLinks(browser,base,secondBase);
     await quickReward(browser,base,secondBase);
+    await adminGifts(browser,base,secondBase);
     await googleButtonRetry(browser,base);
     await withoutGoogle(browser);
     assert.deepEqual(errors,[]);
@@ -1006,7 +1152,7 @@ async function main() {
     if (accessibility) console.log("PASS accessibility on",audited.size,"views");
   } finally {
     if(browser) await browser.close();
-    for (const child of servers){
+    for (const child of servers.values()){
       if(child.exitCode===null && child.signalCode===null){
         const exited = once(child, "exit");
         child.kill("SIGTERM");

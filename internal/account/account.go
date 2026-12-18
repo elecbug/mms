@@ -36,12 +36,14 @@ var (
 	ErrInvite         = errors.New("초대 코드를 확인해 주세요.")
 	ErrLimit          = errors.New("시도가 너무 많아요. 잠시 후 다시 시도해 주세요.")
 
-	validName   = regexp.MustCompile(`^[가-힣a-zA-Z0-9_-]{2,16}$`)
-	validInvite = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
-	validClient = regexp.MustCompile(`^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$`)
+	validName    = regexp.MustCompile(`^[가-힣a-zA-Z0-9_-]{2,16}$`)
+	validAdminID = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+	validInvite  = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
+	validClient  = regexp.MustCompile(`^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$`)
 )
 
 type Options struct {
+	AdminID        string
 	SignupMode     string
 	InviteCode     string
 	GoogleClientID string
@@ -61,6 +63,9 @@ func (o Options) Validate() error {
 	}
 	if o.GoogleClientID != "" && !validClient.MatchString(o.GoogleClientID) {
 		return errors.New("invalid MMS_GOOGLE_CLIENT_ID")
+	}
+	if o.AdminID != "" && !validAdminID.MatchString(o.AdminID) {
+		return errors.New("invalid MMS_ADMIN_ID")
 	}
 	return nil
 }
@@ -85,6 +90,12 @@ type Identity struct {
 	Name   string
 	Guest  bool
 	Avatar Avatar
+}
+
+// Resolve the role from the current server configuration, never from a
+// persisted session, a reusable display name, or an inventory record.
+func (s *Service) IsAdmin(user Identity) bool {
+	return !user.Guest && s.options.AdminID != "" && user.ID == s.options.AdminID
 }
 
 type Session struct {
@@ -147,7 +158,7 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		if !found || c.ID != session.ID {
 			return Session{}, ErrSession
 		}
-		if err := c.checkEquipment(func(key string, dst any) (bool, error) {
+		if err := s.checkEquipment(&c, func(key string, dst any) (bool, error) {
 			return s.db.Get(ctx, key, dst)
 		}); err != nil {
 			return Session{}, err
