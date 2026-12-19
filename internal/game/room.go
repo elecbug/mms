@@ -30,6 +30,7 @@ type Room struct {
 	Mode         string
 	Config       Config
 	Phase        string
+	WaitingSince time.Time `json:",omitzero"`
 	Seq          uint64
 	Round        int
 	Players      map[string]*seat
@@ -39,8 +40,11 @@ type Room struct {
 	Finished     time.Time
 	LastAction   time.Time
 	Result       *Result
-	Events       []Event
-	Chat         []ChatMessage `json:",omitempty"`
+	// A lone disconnected survivor must return before their own grace
+	// expires to claim the win. This is never a public result.
+	PendingDisconnect *Result `json:",omitempty"`
+	Events            []Event
+	Chat              []ChatMessage `json:",omitempty"`
 }
 
 // Rooms already in storage before game modes were added used one-hit rules.
@@ -62,6 +66,9 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 	}
 	if r.Level == "" {
 		r.Level = "normal"
+	}
+	if r.Mode == "quick" && r.Phase == PhaseWaiting && r.WaitingSince.IsZero() && len(r.Events) > 0 {
+		r.WaitingSince = time.UnixMilli(r.Events[0].AtUnixMs)
 	}
 	if !r.Settings.valid(r.Mode) {
 		return fmt.Errorf("invalid stored room settings")
@@ -101,6 +108,9 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 			p.Connection, p.Seen, p.Connected, p.DisconnectedAt = connection, now, true, time.Time{}
 			p.Avatar = user.Avatar
 			r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
+			if pending := r.PendingDisconnect; pending != nil && pending.WinnerID == id {
+				r.finish(now, *pending)
+			}
 			r.Seq++
 			return id, nil
 		}
@@ -136,6 +146,9 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	if id == "" {
 		return "", ErrRoomFull
 	}
+	if r.Mode == "quick" && len(r.Players) == 0 {
+		r.WaitingSince = now
+	}
 	r.Players[id] = &seat{Player: Player{ID: id, Name: user.Name, Guest: user.Guest, Avatar: user.Avatar, Connected: true},
 		Owner: user.ID, Connection: connection, Seen: now, Marks: make(map[int]string)}
 	r.log(now, "join", id, user.Name+" 님이 입장했어요.")
@@ -157,6 +170,7 @@ func (r *Room) resetPlayers() {
 
 func (r *Room) start(now time.Time) {
 	r.Round++
+	r.WaitingSince = time.Time{}
 	r.Phase, r.Result, r.Events = PhasePlaying, nil, nil
 	r.Started, r.LastAction, r.Finished = now, now, time.Time{}
 	r.resetPlayers()
@@ -215,6 +229,16 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 func (r *Room) act(now time.Time, p *seat, a Action) error {
 	if !p.Connected {
 		return ErrReplaced
+	}
+	// Switching quick rooms reuses the socket and can reuse round zero.
+	// Older clients didn't send a room ID for board actions or ready.
+	if a.RoomID != "" && a.RoomID != r.ID {
+		return ErrRequest
+	}
+	// Reopening a finished invitation resets the chat and ready flags
+	// without changing the room ID or incrementing the round.
+	if r.Phase == PhaseWaiting && a.Phase != "" && (a.Phase != PhaseWaiting || a.Round != r.Round) {
+		return ErrRequest
 	}
 	if a.Type == "chat" {
 		return r.chat(now, p, a)
@@ -349,15 +373,26 @@ func (r *Room) eliminate(now time.Time, p *seat, reason, message string) {
 	}
 	switch len(remaining) {
 	case 0:
+		if reason == "disconnect" {
+			r.finish(now, Result{Reason: "abandoned", Message: "플레이어들의 연결 시간이 초과됐어요."})
+			return
+		}
 		r.finish(now, Result{LoserID: p.ID, Reason: reason, Message: message})
 	case 1:
-		r.finish(now, Result{WinnerID: remaining[0], LoserID: p.ID, Reason: reason, Message: message})
+		result := Result{WinnerID: remaining[0], LoserID: p.ID, Reason: reason, Message: message}
+		if reason == "disconnect" && !r.Players[result.WinnerID].Connected {
+			r.PendingDisconnect = &result
+			r.log(now, reason, p.ID, message)
+			return
+		}
+		r.finish(now, result)
 	default:
 		r.log(now, reason, p.ID, message)
 	}
 }
 
 func (r *Room) finish(now time.Time, result Result) {
+	r.PendingDisconnect = nil
 	r.Result = &result
 	r.Phase, r.Finished = PhaseEnded, now
 	r.log(now, "end", "", result.Message)
@@ -425,12 +460,6 @@ func (r *Room) advance(now time.Time) {
 			r.disconnect(p.Seen.Add(lease), p, false)
 		}
 	}
-	activeOnline := false
-	for _, p := range r.Players {
-		if p.Connected && p.Eliminated == "" {
-			activeOnline = true
-		}
-	}
 	for _, id := range r.ids() {
 		p := r.Players[id]
 		if p == nil || p.Connected || now.Sub(p.DisconnectedAt) < r.Config.DisconnectGrace {
@@ -445,18 +474,14 @@ func (r *Room) advance(now time.Time) {
 			if p.Eliminated != "" {
 				continue
 			}
-			if !activeOnline {
-				r.finish(now, Result{Reason: "abandoned", Message: "플레이어들의 연결 시간이 초과됐어요."})
-			} else {
-				r.eliminate(now, p, "disconnect", p.Name+" 님의 재접속 시간이 지났어요.")
-			}
+			r.eliminate(now, p, "disconnect", p.Name+" 님의 재접속 시간이 지났어요.")
 			r.Seq++
 			if r.Phase == PhaseEnded {
 				return
 			}
 		}
 	}
-	if r.Phase != PhasePlaying || r.Config.IdleAfter <= 0 || now.Sub(r.LastAction) < r.Config.IdleAfter {
+	if !r.autoRevealEnabled() || now.Sub(r.LastAction) < r.Config.IdleAfter {
 		return
 	}
 	candidates := make([]int, 0, r.safeTotal()-r.RevealedSafe)
@@ -477,10 +502,14 @@ func (r *Room) advance(now time.Time) {
 	r.Seq++
 }
 
+func (r *Room) autoRevealEnabled() bool {
+	return r.Phase == PhasePlaying && r.PendingDisconnect == nil && r.Config.IdleAfter > 0
+}
+
 // No per-room ticker is kept after the last connection closes.
 func (r *Room) deadline() time.Time {
 	var next time.Time
-	if r.Phase == PhasePlaying && r.Config.IdleAfter > 0 {
+	if r.autoRevealEnabled() {
 		next = r.LastAction.Add(r.Config.IdleAfter)
 	}
 	for _, p := range r.Players {

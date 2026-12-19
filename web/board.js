@@ -388,6 +388,7 @@ export function resetGrid() {
   clearStun();
   stopPan();
   game = null;
+  if (large) map.width = terrain.width = 0;
   active = large = false;
   navigation.hidden = true;
   buttons.clear();

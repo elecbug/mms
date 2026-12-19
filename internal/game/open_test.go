@@ -113,3 +113,41 @@ func TestOpenMatch(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenRoomPriority(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	server := NewManager(db, DefaultConfig())
+	accounts := account.New(db, account.Options{SignupMode: "open"})
+	join := func(req JoinRequest) *Link {
+		t.Helper()
+		g, err := accounts.Authenticate(ctx, "guest", account.Input{}, "", "")
+		must(t, err)
+		l, err := server.Connect(ctx, g.Session, req)
+		must(t, err)
+		return l
+	}
+	q := JoinRequest{Mode: "quick", Capacity: 3}
+	// Two full waiting rooms of the same type reopen in queue order.
+	// The room with one empty seat should beat the room with two.
+	first := []*Link{join(q), join(q), join(q)}
+	second := []*Link{join(q), join(q), join(q)}
+	must(t, first[2].Disconnect(ctx, true))
+	must(t, first[1].Disconnect(ctx, true))
+	must(t, second[2].Disconnect(ctx, true))
+	if got := join(JoinRequest{Mode: "any"}); got.RoomID != second[0].RoomID {
+		t.Fatal("ignored a later room that could start immediately")
+	}
+
+	// An older waiting room stays older even when its initial join
+	// drops out of the rolling event history.
+	must(t, first[0].Disconnect(ctx, true))
+	older := join(JoinRequest{Mode: "quick"})
+	newer := join(JoinRequest{Mode: "quick", GameMode: Hardcore})
+	for i := range 14 {
+		ready := i%2 == 0
+		must(t, older.Act(ctx, Action{Type: "ready", Ready: &ready}))
+	}
+	if got := join(JoinRequest{Mode: "any"}); got.RoomID != older.RoomID {
+		t.Errorf("lost waiting priority after log rotation: chose %s over %s", newer.RoomID, older.RoomID)
+	}
+}

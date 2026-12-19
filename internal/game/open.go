@@ -20,7 +20,7 @@ func (m *Manager) SwitchOpen(ctx context.Context, from *Link) (*Link, error) {
 // Only an explicit "any" request can inspect other quick queues. There is
 // no wildcard queue, and private invitations are never candidates.
 func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *Link) (*Link, error) {
-	link := &Link{connection: rand.Text(), session: session, db: m.db}
+	link := &Link{connection: rand.Text(), session: session, manager: m}
 	err := m.db.Run(ctx, func(tx storage.Tx) error {
 		if err := session.Check(tx); err != nil {
 			return err
@@ -49,7 +49,7 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 		queues := make(map[string]*queue, len(raw))
 		var target *Room
 		var bestMissing int
-		var oldest int64
+		var oldest time.Time
 		for key, data := range raw {
 			q := new(queue)
 			if err := json.Unmarshal(data, q); err != nil {
@@ -81,17 +81,12 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 				if alreadyHere || active == 0 {
 					continue
 				}
-				// Respect FIFO within each queue. Favor a room that can start
-				// soonest, with the oldest waiting room first on a tie.
-				waiting := now.UnixMilli()
-				if len(r.Events) > 0 {
-					waiting = r.Events[0].AtUnixMs
-				}
+				// Several rooms can reopen in one queue. Compare their
+				// vacancies before using waiting time as the tiebreaker.
 				missing := r.Capacity - active
-				if target == nil || missing < bestMissing || missing == bestMissing && waiting < oldest {
-					target, bestMissing, oldest = &r, missing, waiting
+				if target == nil || missing < bestMissing || missing == bestMissing && r.WaitingSince.Before(oldest) {
+					target, bestMissing, oldest = &r, missing, r.WaitingSince
 				}
-				break
 			}
 		}
 		if target == nil {

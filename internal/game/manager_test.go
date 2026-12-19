@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elecbug/mms/internal/account"
@@ -28,6 +29,48 @@ func TestPersistentGame(t *testing.T) {
 	testSharedGame(t, db, db)
 }
 
+func TestReconnectAwardsSurvivorOnce(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	service := account.New(db, identity.Options())
+	alice, err := identity.Signup(ctx, service, "alice", account.Input{Name: "Alice", Password: "a-long-password"}, "")
+	must(t, err)
+	bob, err := identity.Signup(ctx, service, "bob", account.Input{Name: "Bob", Password: "another-password"}, "")
+	must(t, err)
+	server := NewManager(db, DefaultConfig())
+	a, err := server.Connect(ctx, alice.Session, JoinRequest{Mode: "quick"})
+	must(t, err)
+	b, err := server.Connect(ctx, bob.Session, JoinRequest{Mode: "quick"})
+	must(t, err)
+	must(t, a.Act(ctx, Action{Type: "ready"}))
+	must(t, b.Act(ctx, Action{Type: "ready"}))
+
+	// Both sockets disappeared. Alice's grace has expired while Bob's
+	// remains valid. Another process may be the first to notice either.
+	must(t, db.Run(ctx, func(tx storage.Tx) error {
+		var r Room
+		if _, err := tx.Get(rooms+a.RoomID, &r); err != nil {
+			return err
+		}
+		now := time.Now()
+		r.Started, r.LastAction = now.Add(-time.Minute), now.Add(-time.Minute)
+		r.disconnect(now.Add(-r.Config.DisconnectGrace-time.Second), r.Players[a.PlayerID], false)
+		r.disconnect(now, r.Players[b.PlayerID], false)
+		r.advance(now)
+		return tx.Put(rooms+r.ID, &r, now.Add(retention))
+	}))
+	for range 2 {
+		_, err = server.Connect(ctx, bob.Session, JoinRequest{Mode: "resume", Room: a.RoomID})
+		must(t, err)
+	}
+	lost, err := service.Stats(ctx, alice.Session)
+	must(t, err)
+	won, err := service.Stats(ctx, bob.Session)
+	must(t, err)
+	if won.Wins != 1 || won.QuickStreak != 1 || lost.Losses != 1 || len(won.Recent) != 1 || len(lost.Recent) != 1 {
+		t.Fatal("the reconnect must record one win and one loss")
+	}
+}
+
 func emulatorClients(t *testing.T) (storage.DB, storage.DB) {
 	t.Helper()
 	if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
@@ -46,6 +89,93 @@ func emulatorClients(t *testing.T) (storage.DB, storage.DB) {
 func TestFirestoreSharedGame(t *testing.T) {
 	a, b := emulatorClients(t)
 	testSharedGame(t, a, b)
+}
+
+type pausedDB struct {
+	storage.DB
+	calls int
+}
+
+func (db *pausedDB) Run(ctx context.Context, _ func(storage.Tx) error) error {
+	db.calls++
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRoomWriterCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &pausedDB{}
+		m := NewManager(db, DefaultConfig())
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		for _, step := range []struct {
+			room string
+			want int
+		}{{"ROOM01", 1}, {"ROOM01", 1}, {"ROOM02", 2}} {
+			l := &Link{RoomID: step.room, manager: m}
+			go func() {
+				if err := l.Disconnect(ctx, true); !errors.Is(err, context.Canceled) {
+					t.Errorf("disconnect returned %v", err)
+				}
+			}()
+			synctest.Wait()
+			if db.calls != step.want {
+				t.Errorf("after %s got %d concurrent writes, want %d", step.room, db.calls, step.want)
+			}
+		}
+		cancel()
+		synctest.Wait()
+		m.writers.Range(func(id, _ any) bool {
+			t.Errorf("leaked writer for %v", id)
+			return true
+		})
+	})
+}
+
+func TestConcurrentRoomDeparture(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			var a, b storage.DB
+			if backend == "firestore" {
+				a, b = emulatorClients(t)
+			} else {
+				a = testDB(t)
+				b = a
+			}
+			service := account.New(a, identity.Options())
+			servers := []*Manager{NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())}
+			req := JoinRequest{Mode: "quick", Capacity: 4}
+			links := make([]*Link, req.Capacity)
+			for i := range links {
+				guest, err := service.Authenticate(t.Context(), "guest", account.Input{}, "", "")
+				must(t, err)
+				links[i], err = servers[i%2].Connect(t.Context(), guest.Session, req)
+				must(t, err)
+				if links[i].RoomID != links[0].RoomID {
+					t.Fatal("guests did not join the same room")
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			done := make(chan error, len(links))
+			for _, link := range links {
+				go func() { done <- link.Disconnect(ctx, true) }()
+			}
+			for range links {
+				if err := <-done; err != nil {
+					t.Errorf("release player: %v", err)
+				}
+			}
+			for _, key := range []string{rooms + links[0].RoomID, req.settings().queueKey()} {
+				var record any
+				found, err := a.Get(t.Context(), key, &record)
+				must(t, err)
+				if found {
+					t.Errorf("still stored after all players left: %s", key)
+				}
+			}
+		})
+	}
 }
 
 func TestConcurrentMatchmaking(t *testing.T) {

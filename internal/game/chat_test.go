@@ -46,6 +46,15 @@ func TestChatAcrossRounds(t *testing.T) {
 	if len(r.Chat) != 0 {
 		t.Fatal("new opponent inherited a previous match's chat")
 	}
+	// The invite code and round number can both stay the same even
+	// though the recipient of a queued message has changed.
+	for _, kind := range []string{"chat", "ready"} {
+		stale := Action{Type: kind, RoomID: r.ID, Phase: PhaseEnded, Round: 2, Text: "previous opponent"}
+		if err := r.act(start.Add(10*time.Second), b, stale); err != ErrRequest || len(r.Chat) != 0 || b.Ready {
+			t.Errorf("accepted delayed %s after replacing an opponent", kind)
+		}
+	}
+	must(t, r.act(start.Add(11*time.Second), b, Action{Type: "chat", RoomID: r.ID, Phase: PhaseWaiting, Round: 2, Text: "hello"}))
 }
 
 func TestChatWhileSpectatingOrStunned(t *testing.T) {

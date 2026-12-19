@@ -460,8 +460,19 @@ async function play(a,b,secondBase) {
   await a.click("#confirm-submit");
   await a.waitForSelector("#lobby");
   await b.waitForSelector("#result-title.win");
-  await b.click("#back");
-  await b.waitForSelector("#lobby");
+  await b.fill("#chat-input","old opponent");
+  await a.click("#join");
+  await a.fill("#code",code);
+  await a.click("#join-form button");
+  for (const page of [a,b]) {
+    await page.waitForSelector("#ready");
+    assert.equal(await page.inputValue("#chat-input"),"");
+    assert.equal(await page.locator("#chat-log > div").count(),0);
+  }
+  for (const page of [a,b]) {
+    await page.click("#leave");
+    await page.waitForSelector("#lobby");
+  }
   console.log("PASS invitation, ready, private marks, reconnect, touch, keyboard, resign, rematch");
 }
 

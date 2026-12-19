@@ -192,6 +192,7 @@ type Snapshot struct {
 type Action struct {
 	Type   string `json:"type"`
 	RoomID string `json:"roomId,omitempty"`
+	Phase  string `json:"phase,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Round  int    `json:"round"`
 	X      *int   `json:"x,omitempty"`

@@ -69,6 +69,19 @@ func TestReadyStartsMatch(t *testing.T) {
 	}
 }
 
+func TestStaleRoomActions(t *testing.T) {
+	r := pair(t)
+	p := r.Players["p1"]
+	if err := r.act(start, p, Action{Type: "ready", RoomID: "OLD123"}); err != ErrRequest || p.Ready {
+		t.Fatal("a delayed ready action crossed rooms")
+	}
+	must(t, r.act(start, p, Action{Type: "ready", RoomID: r.ID}))
+	must(t, r.act(start, r.Players["p2"], Action{Type: "ready"})) // Legacy client.
+	if err := r.act(start, p, Action{Type: "resign", Round: r.Round, RoomID: "OLD123"}); err != ErrRequest || r.Phase != PhasePlaying {
+		t.Fatal("accepted another room's resignation")
+	}
+}
+
 func TestBoardInvariants(t *testing.T) {
 	for _, size := range [][3]int{{4, 4, 1}, {4, 4, 6}, {8, 8, 10}, {12, 12, 25}, {16, 16, 45}, {29, 9, 98}, {30, 30, 890}, {100, 100, 2000}, {100, 100, 1}} {
 		cfg := DefaultConfig()
@@ -229,5 +242,46 @@ func TestReclaimWaitingSlot(t *testing.T) {
 	must(t, err)
 	if id != "p1" || r.Players["p2"].Name != "Bob" {
 		t.Fatal("replaced wrong seat")
+	}
+}
+
+func TestOverlappingReconnectWindows(t *testing.T) {
+	for _, mode := range []string{Normal, Hardcore} {
+		for _, returns := range []bool{false, true} {
+			r := table(t, mode, 3)
+			p1, p2, spectator := r.Players["p1"], r.Players["p2"], r.Players["p3"]
+			must(t, r.act(start, spectator, Action{Type: "resign", Round: 1}))
+			r.disconnect(start, p1, false)
+			r.disconnect(start.Add(5*time.Second), p2, false)
+			first := start.Add(r.Config.DisconnectGrace)
+			last := first.Add(5 * time.Second)
+			r.advance(first)
+			if r.Phase != PhasePlaying || p1.Eliminated != "disconnect" || p2.Eliminated != "" {
+				t.Fatal("the first timeout ended the other player's grace period")
+			}
+			if due := r.deadline(); !due.Equal(last) {
+				t.Fatalf("expected the remaining player's deadline %v, got %v", last, due)
+			}
+			// A late player can spectate but cannot reclaim the board.
+			_, err := r.join(first, account.Identity{ID: p1.Owner}, "late", true)
+			must(t, err)
+			if err := r.act(first, p1, cellAction(r, "mark", 0)); err == nil || r.Result != nil {
+				t.Fatal("late reconnect changed the result")
+			}
+			if !returns {
+				r.advance(last)
+				if r.Result == nil || r.Result.Reason != "abandoned" || len(r.results()) != 0 {
+					t.Fatal("awarded a win despite both players missing their deadline")
+				}
+				continue
+			}
+			now := last.Add(-time.Millisecond)
+			r.advance(now)
+			_, err = r.join(now, account.Identity{ID: p2.Owner}, "on-time", true)
+			must(t, err)
+			if r.Result == nil || r.Result.WinnerID != p2.ID || r.Result.Reason != "disconnect" {
+				t.Fatal("the only player to reconnect on time should win")
+			}
+		}
 	}
 }

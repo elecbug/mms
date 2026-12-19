@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elecbug/mms/internal/account"
@@ -23,11 +24,12 @@ const (
 var validCode = regexp.MustCompile(`^[A-Z0-9]{6}$`)
 
 type Manager struct {
-	db     storage.DB
-	config Config
+	db      storage.DB
+	config  Config
+	writers sync.Map // room ID -> completion channel of the current local update
 }
 
-func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db, cfg} }
+func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db: db, config: cfg} }
 
 type JoinRequest struct {
 	Type     string `json:"type"`
@@ -78,7 +80,7 @@ type Link struct {
 	PlayerID   string
 	connection string
 	session    account.Session
-	db         storage.DB
+	manager    *Manager
 }
 
 func code() string {
@@ -116,7 +118,7 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 	default:
 		return nil, ErrRequest
 	}
-	link := &Link{connection: rand.Text(), session: session, db: m.db}
+	link := &Link{connection: rand.Text(), session: session, manager: m}
 	err = m.db.Run(ctx, func(tx storage.Tx) error {
 		if err := session.Check(tx); err != nil {
 			return err
@@ -163,9 +165,15 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 		if oldPhase == PhasePlaying && r.Phase == PhaseEnded {
 			results = r.results()
 		}
+		// A reconnect during overlapping grace periods can itself resolve
+		// the match. Preserve an earlier result if a new opponent joins.
+		beforeJoin := r.Phase
 		id, err := r.join(now, session.Identity, link.connection, req.Mode == "resume")
 		if err != nil {
 			return err
+		}
+		if beforeJoin == PhasePlaying && r.Phase == PhaseEnded {
+			results = r.results()
 		}
 		link.RoomID, link.PlayerID = r.ID, id
 		if r.Mode == "quick" && r.Phase == PhaseWaiting {
@@ -249,7 +257,7 @@ func (l *Link) player(r *Room) *seat {
 
 // Watch always projects the private room into this viewer's public state.
 func (l *Link) Watch(ctx context.Context, emit func(Snapshot, time.Time) error) error {
-	return l.db.Watch(ctx, rooms+l.RoomID, func(data []byte) error {
+	return l.manager.db.Watch(ctx, rooms+l.RoomID, func(data []byte) error {
 		if data == nil {
 			return ErrMissing
 		}
@@ -274,8 +282,29 @@ func (l *Link) Disconnect(ctx context.Context, leave bool) error {
 }
 
 func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, leave bool) error {
+	// Avoid competing transactions for the same room on this instance. In
+	// particular, simultaneous departures can otherwise all read the room
+	// and then time out trying to write it. Other rooms proceed independently.
+	// The database transaction still arbitrates between instances.
+	writers := &l.manager.writers
+	done := make(chan struct{})
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		active, busy := writers.LoadOrStore(l.RoomID, done)
+		if !busy {
+			break
+		}
+		select {
+		case <-active.(chan struct{}):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	defer func() { writers.Delete(l.RoomID); close(done) }()
 	var actionErr error
-	err := l.db.Run(ctx, func(tx storage.Tx) error {
+	err := l.manager.db.Run(ctx, func(tx storage.Tx) error {
 		actionErr = nil
 		if !disconnect {
 			if err := l.session.Check(tx); err != nil {

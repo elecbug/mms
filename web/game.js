@@ -13,10 +13,13 @@ const outcomes = {win:"승리", loss:"패배", draw:"무승부", abandoned:"중�
 
 export function resetBoard(sender) {
   send = sender;
-  game = null;
+  game = me = playerId = streak = null;
   notice = "";
   $("waiting").hidden = $("arena").hidden = $("disconnect").hidden = true;
   $("invite").hidden = true;
+  for (const id of ["invite-code","seats","players","events","result-message","result-streak","disconnect"]) {
+    $(id).replaceChildren();
+  }
   resetChat();
   resetGrid();
 }
@@ -25,7 +28,7 @@ function text(id, value) {
   if ($(id).textContent !== String(value)) $(id).textContent = value;
 }
 function action(type, extra = {}) {
-  if (game) send({type, round: game.round, ...extra});
+  if (game) send({type, roomId:game.roomId, phase:game.phase, round:game.round, ...extra});
 }
 function toggleReady() {
   if (game && me) action("ready", {ready: !me.ready});
@@ -177,6 +180,9 @@ export function render(state, id) {
   text("invite-code", game.roomId);
   $("waiting").hidden = !waiting;
   $("arena").hidden = waiting;
+  // A finished room can return to the waiting screen with different
+  // opponents under the same invite code. Do not carry over an old draft.
+  if (waiting && previous && previous.phase !== "waiting") resetChat();
   renderChat(game, playerId, send);
   if (waiting) {
     renderWaiting();
