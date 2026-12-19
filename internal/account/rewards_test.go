@@ -100,6 +100,18 @@ func TestQuickStreakAndWardrobe(t *testing.T) {
 	}
 }
 
+func TestDelayedWinKeepsTrophyGift(t *testing.T) {
+	s := Stats{QuickStreak: 9}
+	if err := rewards[0].grant(&s, 1001, "head:trophy"); err != nil {
+		t.Fatal(err)
+	}
+	gift := s.Inventory["quick10"]
+	s.recordStreak(Match{RoomType: "quick", Outcome: "win", At: 1000})
+	if s.QuickStreak != 10 || s.Inventory["quick10"] != gift {
+		t.Fatal("late match result replaced an existing gift", s.Inventory)
+	}
+}
+
 func TestTimedReward(t *testing.T) {
 	r := rewards[0]
 	r.startsAt, r.endsAt, r.lifetime = 2000, 3000, time.Second

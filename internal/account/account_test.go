@@ -205,3 +205,101 @@ func TestExpiredSession(t *testing.T) {
 		t.Fatal("expired websocket session")
 	}
 }
+
+func TestSessionLimitCountsOnlyLiveDevices(t *testing.T) {
+	ctx, s := t.Context(), googleService(openTest(t))
+	in := Input{Name: "Devices", Password: "several-devices"}
+	secret, proof, err := receipt(ctx, s, "signup", "devices", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Proof = proof
+	first, err := s.Authenticate(ctx, "signup", in, "", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := func() Grant {
+		t.Helper()
+		secret, proof, err := receipt(ctx, s, "login", "devices", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		device, err := s.Authenticate(ctx, "google", Input{Proof: proof}, "", secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return device
+	}
+	loggedOut := login()
+	if err := s.Logout(ctx, loggedOut.Token); err != nil {
+		t.Fatal(err)
+	}
+	replaced := login()
+	if _, err := s.Authenticate(ctx, "guest", Input{}, replaced.Token, ""); err != nil {
+		t.Fatal(err)
+	}
+	devices := []Grant{first}
+	for len(devices) < 10 {
+		devices = append(devices, login())
+	}
+	for _, device := range devices {
+		if _, err := s.Session(ctx, device.Token); err != nil {
+			t.Fatal("retired sessions displaced an active device", err)
+		}
+	}
+	if _, err := s.Authenticate(ctx, "login", in, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Session(ctx, first.Token); err != ErrSession {
+		t.Fatal("the eleventh active device must replace the oldest session", err)
+	}
+	for _, device := range devices[1:] {
+		if _, err := s.Session(ctx, device.Token); err != nil {
+			t.Fatal("more than one session evicted", err)
+		}
+	}
+}
+
+func TestPasswordChangeClearsLoginWindow(t *testing.T) {
+	ctx, s := t.Context(), googleService(openTest(t))
+	in := Input{Name: "ChangeMe", Password: "original password", NewPassword: "changed password"}
+	user, err := registerTest(ctx, s, in, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 11 {
+		if err := s.Limit(ctx, "login:changeme", 12, 5*time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Manage(ctx, "password", in, user.Token, ""); err != nil {
+		t.Fatal(err)
+	}
+	in.Password = in.NewPassword
+	if _, err := s.Authenticate(ctx, "login", in, "", ""); err != nil {
+		t.Fatal("could not sign in with a freshly changed password", err)
+	}
+}
+
+func TestSessionMustBelongToCurrentCredential(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	s := googleService(db)
+	in := Input{Name: "Refresh", Password: "original password", NewPassword: "changed password"}
+	user, err := registerTest(ctx, s, in, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Manage(ctx, "password", in, user.Token, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Model a request reading its session just before revocation and
+	// the credential just after. The persistent account ID is unchanged.
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put(tokenKey(user.Token), user.Session, user.Session.ExpiresAt)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Session(ctx, user.Token); err != ErrSession {
+		t.Fatal("stale session returned updated account information", err)
+	}
+}

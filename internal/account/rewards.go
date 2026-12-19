@@ -55,7 +55,9 @@ func (r reward) grant(s *Stats, now int64, gift string) error {
 	if now < r.startsAt || (r.endsAt != 0 && now >= r.endsAt) {
 		return ErrGiftUnavailable
 	}
-	if s.Inventory[r.id].active(now) {
+	// A match can finish before a gift but settle after it. An older
+	// award must not erase the recorded gift or shorten its lifetime.
+	if existing := s.Inventory[r.id]; existing.GrantedAt > now || existing.active(now) {
 		return ErrGiftOwned
 	}
 	if s.Inventory == nil {

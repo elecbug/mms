@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,7 +156,9 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		if err != nil {
 			return Session{}, err
 		}
-		if !found || c.ID != session.ID {
+		// A password reset or account link may have revoked this device
+		// between the two reads, while leaving the account ID unchanged.
+		if !found || c.ID != session.ID || !slices.Contains(c.SessionKeys, key) {
 			return Session{}, ErrSession
 		}
 		if err := s.checkEquipment(&c, func(key string, dst any) (bool, error) {

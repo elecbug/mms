@@ -73,6 +73,10 @@ func (s *Service) checkPassword(ctx context.Context, name, password string) (cre
 	return c, nil
 }
 
+func clearLoginAttempts(tx storage.Tx, name string) error {
+	return tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(name)))
+}
+
 // Password hashing stays outside retryable transactions. Re-read the account
 // in the transaction before rotating a session or making an account change.
 func (s *Service) Authenticate(ctx context.Context, method string, in Input, oldToken, secret string) (Grant, error) {
@@ -203,7 +207,19 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 					return err
 				}
 			}
-			if err := tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(in.Name))); err != nil {
+		}
+		if !c.Guest {
+			// This may read other sessions on login, before any writes.
+			// Signup and first links start with an empty session index.
+			if err := c.addSession(tx, tokenKey(oldToken), key); err != nil {
+				return err
+			}
+			if err := tx.Put(nameKey(c.Name), c, time.Time{}); err != nil {
+				return err
+			}
+		}
+		if method == "login" || method == "link-login" || method == "signup" {
+			if err := clearLoginAttempts(tx, c.Name); err != nil {
 				return err
 			}
 		}
@@ -217,19 +233,6 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return err
 			}
 		}
-		if !c.Guest {
-			keys := slices.DeleteFunc(c.SessionKeys, func(k string) bool { return k == tokenKey(oldToken) })
-			if len(keys) >= 10 {
-				if err := tx.Delete(keys[0]); err != nil {
-					return err
-				}
-				keys = keys[1:]
-			}
-			c.SessionKeys = append(keys, key)
-			if err := tx.Put(nameKey(c.Name), c, time.Time{}); err != nil {
-				return err
-			}
-		}
 		grant.Session = Session{Identity: c.Identity, ExpiresAt: time.Now().UTC().Add(lifetime), key: key}
 		grant.Session.apply(c)
 		return tx.Put(key, grant.Session, grant.Session.ExpiresAt)
@@ -238,6 +241,34 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		return Grant{}, err
 	}
 	return grant, nil
+}
+
+// Logout, expiry or switching accounts can leave inactive keys in the
+// bounded revocation index. Check for a vacant slot only at capacity.
+func (c *credential) addSession(tx storage.Tx, oldKey, key string) error {
+	const maxDevices = 10
+	keys := slices.DeleteFunc(c.SessionKeys, func(k string) bool { return k == oldKey })
+	if len(keys) >= maxDevices {
+		for i, k := range keys {
+			var device Session
+			found, err := tx.Get(k, &device)
+			if err != nil {
+				return err
+			}
+			if !found || device.ID != c.ID || !time.Now().Before(device.ExpiresAt) {
+				keys = slices.Delete(keys, i, i+1)
+				break
+			}
+		}
+		if len(keys) >= maxDevices {
+			if err := tx.Delete(keys[0]); err != nil {
+				return err
+			}
+			keys = keys[1:]
+		}
+	}
+	c.SessionKeys = append(keys, key)
+	return nil
 }
 
 func samePassword(a, b credential) bool {
@@ -326,6 +357,9 @@ func (s *Service) Manage(ctx context.Context, method string, in Input, token, se
 		if err := c.revoke(tx, keep); err != nil {
 			return err
 		}
+		if err := clearLoginAttempts(tx, c.Name); err != nil {
+			return err
+		}
 		if method == "delete" {
 			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, nameKey(c.Name)} {
 				if key != "" {
@@ -372,7 +406,7 @@ func (s *Service) resetPassword(ctx context.Context, in Input, token, secret str
 				return err
 			}
 		}
-		if err := tx.Delete("mms_attempts/" + digest("login:"+strings.ToLower(c.Name))); err != nil {
+		if err := clearLoginAttempts(tx, c.Name); err != nil {
 			return err
 		}
 		return tx.Put(nameKey(c.Name), c, time.Time{})
