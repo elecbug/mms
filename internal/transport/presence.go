@@ -37,8 +37,15 @@ func (p *presence) visit(ctx context.Context, db storage.DB, key string, now tim
 	if p.seen == nil {
 		p.seen = make(map[string]int64)
 	}
+	cutoff := now.Add(-onlineWindow).Unix()
+	expired := func(_ string, seen int64) bool { return seen <= cutoff }
+	// Make room for this visitor before checking the limit. Only sweep
+	// on sync so a full cache doesn't turn every heartbeat into a scan.
+	if len(p.seen) >= onlineLimit && !now.Before(p.nextSync) {
+		maps.DeleteFunc(p.seen, expired)
+	}
 	if _, known := p.seen[key]; known || len(p.seen) < onlineLimit {
-		p.seen[key] = now.Unix()
+		p.seen[key] = max(p.seen[key], now.Unix())
 	}
 	if now.Before(p.nextSync) {
 		return len(p.seen), p.lastErr
@@ -51,8 +58,7 @@ func (p *presence) visit(ctx context.Context, db storage.DB, key string, now tim
 		if _, err := tx.Get(onlineKey, &merged); err != nil {
 			return err
 		}
-		cutoff := now.Add(-onlineWindow).Unix()
-		maps.DeleteFunc(merged, func(_ string, seen int64) bool { return seen <= cutoff })
+		maps.DeleteFunc(merged, expired)
 		for id, seen := range p.seen {
 			if seen > cutoff && seen > merged[id] && (merged[id] != 0 || len(merged) < onlineLimit) {
 				merged[id] = seen

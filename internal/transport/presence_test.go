@@ -3,6 +3,7 @@ package transport
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,4 +70,17 @@ func TestOnlineMergesInstancesAndExpires(t *testing.T) {
 	observe(&b, "two", 70*time.Second, 3)
 	observe(&b, "two", onlineWindow+13*time.Second, 2)
 	observe(&a, "two", onlineWindow+40*time.Second, 1)
+}
+
+func TestOnlineAfterFullCacheExpires(t *testing.T) {
+	s, _ := testServer(t, game.DefaultConfig())
+	now := time.Now().Truncate(time.Second)
+	p := presence{seen: make(map[string]int64, onlineLimit)}
+	for i := range onlineLimit {
+		p.seen[strconv.Itoa(i)] = now.Add(-onlineWindow).Unix()
+	}
+	count, err := p.visit(t.Context(), s.db, "current", now)
+	if err != nil || count != 1 || p.seen["current"] != now.Unix() {
+		t.Fatalf("missed the first returning visitor after inactivity: count=%d err=%v", count, err)
+	}
 }
