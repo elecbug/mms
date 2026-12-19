@@ -25,6 +25,7 @@ export const english = {
   "깃발과 물음표는 나에게만 보여요.": "Only you can see your flags and question marks.",
   "게스트 닉네임 설정": "Set guest nickname",
   "게임방": "Game room",
+  "계정이 변경됐어요. 다시 시도해 주세요.": "Your account changed. Please try again.",
   "방 채팅": "Room chat",
   "채팅 내역": "Chat history",
   "이 방의 플레이어와 대화해 보세요.": "Say hello to the room!",

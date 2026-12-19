@@ -1,6 +1,6 @@
 import {t} from "./i18n.js";
 import "./presence.js";
-import {$, api, confirmAction, el, setting, show, sound, toast} from "./ui.js";
+import {$, api, confirmAction, el, sessionMarker, setting, show, sound, toast} from "./ui.js";
 import {config, ensurePlayer, loadSession} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
 import {lobbySearch, waitingSearch} from "./open-match.js";
@@ -164,7 +164,7 @@ function connect(request) {
   socket = ws;
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
-    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request}));
+    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -273,9 +273,9 @@ async function leave() {
 $("leave").onclick = $("back").onclick = leave;
 $("home").onclick = e => { e.preventDefault(); leave(); };
 $("resign").onclick = async () => {
-  const round = state?.round;
+  const round = state?.round, room = state?.roomId;
   if (await confirmAction(t("기권할까요?"), state?.mode === "practice" ? t("지뢰 위치를 확인하고 다시 연습할 수 있어요.") : t("이번 대전은 패배로 기록돼요."), t("기권하기"))) {
-    if (state?.phase === "playing" && state.round === round) send({type:"resign", round});
+    if (state?.phase === "playing" && state.roomId === room && state.round === round) send({type:"resign", roomId:room, round});
   }
 };
 $("invite").onclick = $("share").onclick = async () => {
@@ -302,8 +302,12 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", event => {
   if (event.persisted && roomId) connect({mode:"resume", room:roomId});
 });
+window.addEventListener("mms-session-changed", () => {
+  if (lookup) finishLookup("idle");
+  lobby(t("계정이 변경됐어요. 다시 시도해 주세요."));
+});
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && $("room").hidden && !document.querySelector("dialog[open]")) loadSession().catch(() => {});
+  if (!document.hidden && $("room").hidden) loadSession().catch(() => {});
 });
 
 async function boot() {

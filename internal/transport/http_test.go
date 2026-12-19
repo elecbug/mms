@@ -177,6 +177,30 @@ func TestGoogleButtonPolicy(t *testing.T) {
 	}
 }
 
+func TestRateLimitAddress(t *testing.T) {
+	for _, tc := range []struct {
+		cloud bool
+		chain []string
+		want  string
+	}{
+		{false, []string{"192.0.2.1"}, "127.0.0.1"},
+		{true, nil, "127.0.0.1"},
+		{true, []string{"192.0.2.1, 192.0.2.2"}, "192.0.2.2"},
+		{true, []string{"192.0.2.1", "192.0.2.2, 2001:db8::3 "}, "2001:db8::3"},
+		{true, []string{"192.0.2.1", "unknown"}, "127.0.0.1"},
+	} {
+		s := Server{options: Options{CloudRun: tc.cloud}}
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+		req.RemoteAddr = "127.0.0.1:8080"
+		for _, line := range tc.chain {
+			req.Header.Add("X-Forwarded-For", line)
+		}
+		if got := s.remoteIP(req); got != tc.want {
+			t.Errorf("cloud=%t chain=%v: got %q, want %q", tc.cloud, tc.chain, got, tc.want)
+		}
+	}
+}
+
 func TestOriginAndCloudCookie(t *testing.T) {
 	s, _ := testServer(t, game.DefaultConfig())
 	s.options.SecureCookies = true

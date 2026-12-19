@@ -1,6 +1,6 @@
 import {customize, displayAvatar, guestAvatar, guestWardrobe} from "./closet.js";
 import {renderStats} from "./stats.js";
-import {$, api, confirmAction, el, setting, show, toast} from "./ui.js";
+import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast} from "./ui.js";
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
 
@@ -25,16 +25,40 @@ function updateLabels() {
 }
 window.addEventListener("mms-language", updateLabels);
 
-function updateUser(user) {
+function clearAccount() {
+  discardAccountResponses();
+  stopGoogle();
+  for (const id of ["confirm","manage","auth","gifts","customizer","profile","languages"]) {
+    $(id).close("cancel");
+  }
+  $("account-id").value = $("gift-name").value = "";
+  $("admin-badge").hidden = true;
+  $("gift-form").hidden = $("cat-gifts").hidden = true;
+  for (const id of ["profile-name","profile-cat","history","score-trend","score-rows","gift-list","gift-status","cat-options",
+    "cat-preview","cat-look","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
+    "score-coverage","play-count","average-opened","average-mines","average-duration","streak-summary",
+    "streak-cat","streak-target","recent-average","trend-value","link-status","link-info"]) {
+    $(id).replaceChildren();
+  }
+}
+
+function updateUser(user, settings = config) {
+  if (config?.user && !user) clearAccount();
+  config = settings;
   config.user = user;
   displayAvatar(user?.avatar || guestAvatar());
   useLanguage(isMember() ? user.language : guestLanguage);
   updateLabels();
 }
 export async function loadSession() {
-  config = await api("auth/session");
-  updateUser(config.user);
+  const next = await api("auth/session");
+  updateUser(next.user, next);
 }
+window.addEventListener("mms-session-changed", () => {
+  if (config?.user) updateUser(null);
+  else clearAccount();
+  config = undefined;
+});
 export async function ensurePlayer() {
   if (!config) await loadSession();
   if (!config.user) updateUser(await api("auth/guest", {language, avatar:guestAvatar()}));
@@ -338,7 +362,7 @@ async function dressUp(initial) {
     customize(user, profile, async (avatar, wardrobe) => {
       if (!user) return;
       await api("auth/avatar", {avatar, wardrobe:isMember() ? wardrobe : undefined});
-      user.avatar = avatar;
+      config.user.avatar = avatar;
     }, initial);
   } catch (err) { toast(err.message); }
 }

@@ -328,14 +328,16 @@ export function customize(user, profile, save, initial = "looks") {
     speechTimer = setTimeout(() => speech.hidden = true, 1300);
   };
 
-  form.onsubmit = async event => {
+  form.inert = false;
+  form.onsubmit = async function submit(event) {
     event.preventDefault();
-    if (form.inert) return;
+    if (!dialog.open || form.inert) return;
     form.inert = true;
     $("cat-undo").disabled = $("cat-redo").disabled = true;
     $("cat-error").textContent = "";
     try {
       await save(state.cat, equal(savedSlots,state.slots) ? undefined : state.slots);
+      if (form.onsubmit !== submit) return;
       if (!member) {
         setting("avatar",JSON.stringify(state.cat));
         setting("wardrobe",JSON.stringify(state.slots));
@@ -344,10 +346,13 @@ export function customize(user, profile, save, initial = "looks") {
       dialog.close();
       toast(t("고양이 모습을 저장했어요."));
     } catch (err) {
+      // Session changes close and clear the editor before rejecting
+      // pending requests. Never repaint that draft into a new session.
+      if (!dialog.open || form.onsubmit !== submit) return;
       render();
       $("cat-error").textContent = err.message;
     } finally {
-      form.inert = false;
+      if (form.onsubmit === submit) form.inert = false;
     }
   };
   setupGifts(profile, wear);

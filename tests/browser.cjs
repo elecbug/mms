@@ -598,6 +598,50 @@ async function accountSync(p, browser, secondBase) {
   console.log("PASS Google login, cross-session preferences, rebinding, recovery and revocation");
 }
 
+async function logoutInAnotherTab(p) {
+  await p.click("#account");
+  await p.waitForSelector("#profile");
+  await p.click("#account-tab");
+  await p.waitForSelector("#account-id");
+  assert.ok(await p.inputValue("#account-id"));
+  const tab = await p.context().newPage();
+  const editor = await p.context().newPage();
+  editor.setDefaultTimeout(8000);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    // Delay a save response until after logout has closed both dialogs.
+    await editor.goto(p.url());
+    await editor.click("#customize");
+    await editor.waitForSelector("#cat-preview canvas");
+    await editor.route("**/api/auth/avatar", async route => {
+      await gate;
+      await route.fulfill({json:{ok:true}});
+    });
+    await Promise.all([editor.waitForRequest("**/api/auth/avatar"), editor.click("#cat-save")]);
+    await tab.goto(p.url());
+    await tab.click("#account");
+    await tab.waitForSelector("#profile");
+    await tab.click("#logout");
+    await tab.waitForSelector("#profile",{state:"hidden"});
+    await p.bringToFront();
+    await p.waitForSelector("#profile",{state:"hidden"});
+    await p.waitForFunction(()=>document.getElementById("account-label").textContent==="로그인");
+    assert.equal(await p.inputValue("#account-id"),"");
+    assert.equal(await p.evaluate(()=>sessionStorage.getItem("mms:room")),null);
+    await editor.waitForSelector("#customizer",{state:"hidden"});
+    release();
+    await editor.waitForFunction(()=>!document.getElementById("cat-form").inert);
+    assert.equal(await editor.locator("#cat-preview canvas").count(),0);
+    assert.equal(await editor.textContent("#cat-look"),"");
+  } finally {
+    release();
+    await editor.close();
+    await tab.close();
+  }
+  console.log("PASS signing out clears other tabs even when a wardrobe save is in flight");
+}
+
 async function accounts(p,browser,secondBase) {
   await p.click("#record");
   await p.waitForSelector("#profile");
@@ -631,9 +675,7 @@ async function accounts(p,browser,secondBase) {
   await p.click("#manage-submit");
   await p.waitForSelector("#manage",{state:"hidden"});
   await login(p,false,"a new password");
-  await p.click("#account");
-  await p.click("#logout");
-  await p.waitForSelector("#profile",{state:"hidden"});
+  await logoutInAnotherTab(p);
   await login(p,false,"a new password");
   await accountSync(p,browser,secondBase);
   await p.click("#account");
@@ -697,7 +739,9 @@ async function interruptedSearch(browser, base) {
   assert.match(await p.textContent("#join-any-error"),/Couldn't check for open rooms/);
   assert.ok(await p.isEnabled("#start"));
   assert.ok(await p.isEnabled("#join-any"));
-  assert.deepEqual(messages,[{type:"join",mode:"any"},{type:"leave"},{type:"join",mode:"any"}]);
+  const sessionMarker = messages[0].sessionMarker;
+  assert.ok(sessionMarker && sessionMarker !== "none");
+  assert.deepEqual(messages,[{type:"join",mode:"any",sessionMarker},{type:"leave"},{type:"join",mode:"any",sessionMarker}]);
   await audit(p,"public room connection error");
   await p.context().close();
   console.log("PASS pending search, duplicate click, close, retry and connection failure");

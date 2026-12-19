@@ -76,10 +76,11 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "expected a WebSocket upgrade", 400)
 		return
 	}
+	token := s.cookie(r, "session")
 	var session account.Session
 	err := runWithTimeout(r.Context(), func(ctx context.Context) error {
 		var err error
-		session, err = s.accounts.Session(ctx, s.cookie(r, "session"))
+		session, err = s.accounts.Session(ctx, token)
 		if err != nil {
 			return err
 		}
@@ -113,15 +114,22 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	// A failed handshake or an idle unauthenticated client cannot occupy a seat.
 	c.SetReadLimit(2048)
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
-	var req game.JoinRequest
+	var req struct {
+		game.JoinRequest
+		SessionMarker string `json:"sessionMarker"`
+	}
 	if err := c.ReadJSON(&req); err != nil || req.Type != "join" {
 		report(c, game.ErrRequest, true)
+		return
+	}
+	if req.SessionMarker != "" && req.SessionMarker != sessionMarker(token) {
+		_ = write(c, outgoing{Type: "error", Code: "session", Error: sessionChanged})
 		return
 	}
 	var link *game.Link
 	err = runWithTimeout(s.ctx, func(ctx context.Context) error {
 		var err error
-		link, err = s.games.Connect(ctx, session, req)
+		link, err = s.games.Connect(ctx, session, req.JoinRequest)
 		return err
 	})
 	if err != nil {

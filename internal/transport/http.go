@@ -2,6 +2,8 @@ package transport
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -127,7 +129,36 @@ func (s *Server) cookie(r *http.Request, name string) string {
 	return c.Value
 }
 
+const (
+	sessionHeader  = "X-MMS-Session"
+	sessionChanged = "계정이 변경됐어요. 다시 시도해 주세요."
+)
+
+// Cookies are shared across tabs, while a displayed profile belongs to the
+// session that loaded it. This version marker is neither a credential nor the
+// database key. Session authentication still requires the HttpOnly cookie.
+func sessionMarker(token string) string {
+	if token == "" {
+		return "none"
+	}
+	sum := sha256.Sum256([]byte("mms/browser-session/v1\x00" + token))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func (s *Server) sessionMatches(w http.ResponseWriter, r *http.Request) bool {
+	// Older clients omit this optional precondition.
+	values := r.Header.Values(sessionHeader)
+	if len(values) == 0 || len(values) == 1 && values[0] == sessionMarker(s.cookie(r, "session")) {
+		return true
+	}
+	jsonResponse(w, http.StatusConflict, map[string]string{"code": "session_changed", "error": sessionChanged})
+	return false
+}
+
 func (s *Server) setCookie(w http.ResponseWriter, name, value string, expires time.Time) {
+	if name == "session" {
+		w.Header().Set(sessionHeader, sessionMarker(value))
+	}
 	c := &http.Cookie{Name: s.cookieName(name), Value: value, Expires: expires, Path: "/", HttpOnly: true,
 		Secure: s.options.SecureCookies, SameSite: http.SameSiteLaxMode}
 	if value == "" {
@@ -213,6 +244,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
+	if !s.sessionMatches(w, r) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	session, err := s.accounts.Session(ctx, s.cookie(r, "session"))
@@ -255,7 +289,8 @@ func visibleUser(session account.Session) *publicUser {
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	session, err := s.accounts.Session(ctx, s.cookie(r, "session"))
+	token := s.cookie(r, "session")
+	session, err := s.accounts.Session(ctx, token)
 	var user *publicUser
 	if err == nil {
 		user = visibleUser(session)
@@ -263,6 +298,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
+	w.Header().Set(sessionHeader, sessionMarker(token))
 	cfg := s.options.Game
 	levels := map[string]map[string]int{}
 	for _, name := range game.Levels {
@@ -277,13 +313,15 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Cloud Run appends the connecting client to X-Forwarded-For. Ignore other
-// forwarded values and never trust this header on the direct local server.
+// Use only the last hop appended by our proxy, including when the chain is
+// split across several header fields. The local server has no trusted proxy.
 func (s *Server) remoteIP(r *http.Request) string {
 	if s.options.CloudRun {
-		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-		if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); ip != nil {
-			return ip.String()
+		if fields := r.Header.Values("X-Forwarded-For"); len(fields) > 0 {
+			last := fields[len(fields)-1]
+			if ip := net.ParseIP(strings.TrimSpace(last[strings.LastIndexByte(last, ',')+1:])); ip != nil {
+				return ip.String()
+			}
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -300,6 +338,9 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	if mimeType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mimeType != "application/json" {
 		http.Error(w, "expected application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+	if !s.sessionMatches(w, r) {
 		return
 	}
 	var in account.Input

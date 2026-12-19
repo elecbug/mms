@@ -113,15 +113,55 @@ $("sound").onclick = () => {
 window.addEventListener("mms-language", updateSound);
 updateSound();
 
+// Cookies are shared between tabs. Never put a credential in browser
+// storage or send one over the channel. The server checks the opaque
+// marker against the actual cookie on each account request and join.
+export let sessionMarker;
+let revision = 0, sessionChanges;
+// Also retire requests when a remote password change revokes the session
+// but this browser still has the original cookie.
+export function discardAccountResponses() {
+  revision++;
+}
+function invalidateSession() {
+  sessionMarker = null;
+  window.dispatchEvent(new Event("mms-session-changed"));
+}
+try {
+  sessionChanges = new BroadcastChannel("mms-session");
+  sessionChanges.onmessage = invalidateSession;
+} catch { /* Request markers still work where channels are unavailable. */ }
+
 export async function api(path, data) {
   const options = {signal: AbortSignal.timeout(15000)};
+  const current = revision, session = path === "auth/session", tracked = path !== "presence";
+  const changed = () => new Error(t("계정이 변경됐어요. 다시 시도해 주세요."));
   if (data !== undefined) Object.assign(options, {
     method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data)
   });
+  if (tracked && !session) {
+    if (sessionMarker === null) throw changed();
+    if (sessionMarker) (options.headers ??= {})["X-MMS-Session"] = sessionMarker;
+  }
   let response;
   try { response = await fetch("/api/" + path, options); }
   catch { throw new Error(t("서버에 연결할 수 없어요. 네트워크를 확인해 주세요.")); }
   const result = await response.json().catch(() => ({}));
+  if (tracked) {
+    const next = response.headers.get("X-MMS-Session");
+    if (current !== revision) throw changed();
+    if (result.code === "session_changed" || result.code === "session" || (session && sessionMarker && next && next !== sessionMarker)) {
+      invalidateSession();
+      throw changed();
+    }
+    if (response.ok && next && next !== sessionMarker) {
+      sessionMarker = next;
+      if (!session) {
+        discardAccountResponses();
+        sessionChanges?.postMessage("changed");
+      }
+    }
+  }
   if (!response.ok) {
     const error = new Error(t(result.error || "요청을 처리할 수 없어요. 다시 시도해 주세요."));
     error.code = result.code;
