@@ -44,7 +44,7 @@ Use the globe in the top bar to switch between English and [Korean](docs/lobby.j
 
 In quick and private matches, type a message under the [ready controls](docs/en/chat-waiting.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on desktop and [below it on mobile](docs/en/chat.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
 
-Each message can contain up to 120 characters. The room stores the latest 30 messages with nicknames, including through reconnects and rematches. Players joining the waiting room can see earlier messages, so keep personal information out of chat. Leaving the waiting room removes your messages. Switching rooms also clears your draft. Chat stays out of account stats and match history.
+Each message can contain up to 120 characters. The room keeps the latest 30 messages and sender nicknames through reconnects and rematches. Players joining the waiting room can see earlier messages, so keep personal information out of chat. Leaving the waiting room removes your messages. Switching rooms clears your draft. If a finished match returns to the waiting room with a new opponent, the chat history and your draft are cleared even when the invite code stays the same. Chat stays out of account stats and match history.
 
 ## Boards and controls
 
@@ -80,6 +80,7 @@ Compare the [desktop view](docs/en/match.jpg) and [another player's phone](docs/
 - **Hardcore** eliminates you immediately if you hit a mine. You can spectate for the rest of the round. After eight seconds without a safe tile opening, the server reveals a safe tile and resets the time bonus and all combos.
 - **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
 - **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically. If everyone selects **Rematch** after the round, a new round starts with the same settings.
+- **If everyone loses connection**, each player's grace period runs separately. If only one player still has time to reconnect, they must return before their own deadline to win. If all remaining players time out, the match is abandoned and doesn't count toward stats.
 - **Practice** disables automatic reveals, time bonuses, and match records.
 - **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
 
@@ -144,6 +145,7 @@ Guests have no personal match history. Practice rounds and matches abandoned aft
 - **Account → Switch account** is the only way to replace an existing Google link. Linking or switching preserves your stats, outfits, language, and rewards and signs you out on other devices. Each Google account can link to only one game account.
 - **Sign in → Forgot password?** lets you verify your linked Google account and enter a new password twice within 10 minutes. Players with older Google-only accounts can set a password this way too. Changing or resetting a password or deleting an account signs you out everywhere.
 - The server verifies passwords with Argon2id and a random salt per account. It stores session token hashes and sends the tokens in HttpOnly cookies. Member sessions last 30 days and guest sessions last 24 hours. Rooms expire 24 hours after the last activity.
+- You can have up to 10 active sessions. Signing in again at that limit signs out the oldest active session. Tabs in the same browser share a login. When you switch accounts, the other tabs close the previous account's dialogs and return to the lobby.
 - The server stores hashes of Google account IDs and email addresses. It never stores Google ID tokens, raw email addresses, or profile photos. Each document in `mms_names` uses the SHA-256 hash of the lowercase nickname as its key and includes the original nickname for display.
 - Without a [Google web client ID](docs/cloud-run.md#google-sign-in), registration, Google sign-in, linking, and account recovery are disabled. Guests can play and existing users can sign in with their passwords.
 
@@ -208,6 +210,8 @@ The browser connects to `/ws` using a guest or member session cookie. This reque
 ```
 
 Send `{"type":"join","mode":"any"}` to join any open room from the lobby or `{"type":"any"}` to switch rooms while waiting for a quick match. On success, the server sends `welcome` and `state` for the destination room.
+
+The web client echoes the `X-MMS-Session` response header from the session endpoint on account requests and as `sessionMarker` in the WebSocket join message. This lets the server reject requests from tabs that still show a previous login. Authentication still requires the session cookie. Send the latest `roomId`, `phase` and `round` with chat and ready actions so stale inputs can be rejected when opponents change.
 
 When no room is available, the server sends an `error` with `reason` set to `no_open_room`. A search from the lobby returns `code` set to `room` and closes the search connection. A search from a waiting room returns `code` set to `rule` and keeps the current connection open.
 
