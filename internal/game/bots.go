@@ -75,18 +75,14 @@ func (r *Room) startWithBots(tx storage.Tx, now time.Time) error {
 		average = total / float64(rated)
 	}
 	r.BotInterval = botInterval(average)
-	looks := [...]account.Avatar{
-		{Fur: "silver", Head: "beanie", Hat: "mint", Glasses: "visor", Right: "pick"},
-		{Fur: "ginger", Head: "cap", Hat: "blue", Glasses: "visor", Right: "shovel"},
-		{Fur: "tuxedo", Head: "sprout", Hat: "lime", Glasses: "visor", Right: "flag"},
-	}
+	// The Bot flag selects the robot cat. Player cosmetics stay empty.
 	n := 0
 	for _, id := range r.ids() {
 		if r.Players[id] != nil {
 			continue
 		}
 		r.Players[id] = &seat{Player: Player{
-			ID: id, Name: fmt.Sprintf("AI %d", n+1), Bot: true, Connected: true, Avatar: looks[n],
+			ID: id, Name: fmt.Sprintf("AI %d", n+1), Bot: true, Connected: true,
 		}}
 		n++
 	}

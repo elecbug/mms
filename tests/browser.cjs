@@ -708,6 +708,14 @@ async function resign(p) {
 }
 
 async function aiMatches(a,b) {
+  async function checkRobots(p, count) {
+    const robot = 'canvas.avatar[data-character="robot-cat"]';
+    await p.waitForSelector("#players .score.bot " + robot);
+    assert.equal(await p.locator("#players .score.bot").count(),count);
+    assert.equal(await p.locator("#players .score.bot " + robot).count(),count);
+    assert.equal(await p.locator("#players .score:not(.bot) " + robot).count(),0);
+  }
+
   async function acceptAI(p) {
     await p.click("#start-ai");
     await p.click("#confirm-submit");
@@ -722,10 +730,16 @@ async function aiMatches(a,b) {
   assert.ok(await b.isVisible("#waiting"));
   assert.equal(await b.locator("#seats .win, #seats .bot-ready").count(),0);
   await acceptAI(b);
-  await b.waitForSelector("#players .score.bot");
-  assert.equal(await b.locator("#players .score.bot").count(),1);
+  await checkRobots(b,1);
+  assert.ok(await b.evaluate(async () => {
+    const {playerAvatar} = await import("/avatar.js");
+    const human = playerAvatar({id:"p2", name:"AI 1", avatar:{bot:true,fur:"robot",decoration:"robot"}});
+    const bot = document.querySelector("#players .score.bot canvas");
+    return human.dataset.decoration === "robot" && !human.dataset.character &&
+      human.toDataURL() !== bot.toDataURL() && bot.toDataURL() === playerAvatar({id:"p2",bot:true}).toDataURL();
+  }),"only the AI seat should receive the robot cat");
   await b.reload();
-  await b.waitForSelector("#players .score.bot");
+  await checkRobots(b,1);
   await audit(b,"playing with AI");
   // A normal-mode move can also be a private mine hit with a score penalty.
   await b.waitForFunction(()=>{
@@ -736,7 +750,7 @@ async function aiMatches(a,b) {
   await b.waitForSelector("#result-title.loss");
   await b.click("#rematch");
   await b.waitForSelector("#tools");
-  assert.ok(await b.isVisible("#players .score.bot"));
+  await checkRobots(b,1);
   await b.click("#leave");
   await b.click("#confirm-submit");
   await b.waitForSelector("#lobby");
@@ -767,8 +781,7 @@ async function aiMatches(a,b) {
   await b.waitForSelector("#seats .bot-ready");
   await acceptAI(b);
   for (const p of [a,b]) {
-    await p.waitForSelector("#players .score.bot");
-    assert.equal(await p.locator("#players .score.bot").count(),2);
+    await checkRobots(p,2);
     await fits(p);
   }
   for (const p of [a,b]) {

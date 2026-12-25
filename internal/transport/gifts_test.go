@@ -46,6 +46,15 @@ func TestAdminGifts(t *testing.T) {
 	defer server.Close()
 
 	const gift, avatar = "/api/auth/gift", "/api/auth/avatar"
+	// The robot cat is a seat identity, never a wearable or a gift.
+	for _, user := range []*http.Cookie{guest, member, admin} {
+		request(t, server, avatar, `{"avatar":{"bot":true}}`, user, 400)
+		request(t, server, avatar, `{"avatar":{"fur":"robot"}}`, user, 400)
+		request(t, server, avatar, `{"wardrobe":[{"fur":"robot"}]}`, user, 400)
+	}
+	request(t, server, gift, `{"name":"Bob","item":"fur:robot"}`, admin, 400)
+	request(t, server, avatar, `{"avatar":{"decoration":"robot"}}`, admin, 200)
+
 	const trophy = `{"name":" bob ","item":"head:trophy"}`
 	const outfit = `{"avatar":{"head":"trophy"},"wardrobe":[{"head":"trophy"}]}`
 	request(t, server, gift, trophy, nil, 401)

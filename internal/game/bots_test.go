@@ -69,6 +69,9 @@ func TestBotTurnAndRematch(t *testing.T) {
 			if !p.Bot || !p.Connected || p.Owner != "" || p.Connection != "" || p.BotReady {
 				t.Fatalf("invalid bot seat %s", id)
 			}
+			if p.Avatar != (account.Avatar{}) {
+				t.Fatalf("bot %s uses player cosmetics", id)
+			}
 		}
 		due := r.deadlineFor(human.ID)
 		if !due.Equal(start.Add(r.BotInterval)) {
@@ -103,6 +106,23 @@ func TestBotTurnAndRematch(t *testing.T) {
 		if len(r.Players) != 2 || r.BotInterval != 0 || r.Phase != PhaseWaiting {
 			t.Fatal("replacement players inherited old bots")
 		}
+	}
+}
+
+func TestBotAppearanceInSavedRoom(t *testing.T) {
+	r := table(t, Normal, 2)
+	// Old AI seats wore outfits that were also available to people.
+	look := account.Avatar{Fur: "silver", Head: "beanie", Hat: "mint", Glasses: "visor", Right: "pick"}
+	r.Players["p1"].Avatar = look
+	r.Players["p2"].Avatar = look
+	r.Players["p2"].Bot = true
+	data, err := json.Marshal(r)
+	must(t, err)
+	var restored Room
+	must(t, json.Unmarshal(data, &restored))
+	players := restored.snapshot(start, "p1").Players
+	if players[0].Bot || players[0].Avatar != look || !players[1].Bot || players[1].Avatar != (account.Avatar{}) {
+		t.Fatal("only the server-assigned bot seat should use the robot cat")
 	}
 }
 

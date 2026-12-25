@@ -57,6 +57,12 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*r = Room(saved)
+	// Older rooms stored regular player outfits for bots.
+	for _, p := range r.Players {
+		if p != nil && p.Bot {
+			p.Avatar = account.Avatar{}
+		}
+	}
 	if r.GameMode == "" {
 		r.GameMode = Hardcore
 	}

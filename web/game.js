@@ -1,4 +1,4 @@
-import {avatar} from "./avatar.js";
+import {playerAvatar} from "./avatar.js";
 import {hasTrophy} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, confirmAction, el, sound} from "./ui.js";
@@ -92,7 +92,7 @@ function renderWaiting() {
     const slot = el("div",undefined,"rival " + id + (p ? "" : " absent"));
     slot.classList.toggle("bot-ready", !!p?.botReady);
     const state = !p ? t("입장 대기") : !p.connected ? t("연결 끊김") : p.botReady ? t("AI 동의 완료") : p.ready ? t("준비 완료") : t("준비 중");
-    slot.append(p ? avatar(p.avatar, id) : el("span", "?", "unknown"),
+    slot.append(p ? playerAvatar(p) : el("span", "?", "unknown"),
       p ? nameLabel(p) : el("span",t("플레이어 ") + n), el("small", (p?.guest ? t("게스트 · ") : "") + state, p?.ready ? "win" : ""));
     if (p?.id === playerId) slot.append(el("b",t("나"),"me"));
     seats.append(slot);
@@ -115,7 +115,7 @@ function renderScore() {
     const stat = p.outcome ? t(outcomes[p.outcome]) : p.eliminated ? t(eliminated[p.eliminated])+t(" · 탈락") :
       p.connected ? t("{openedSafe}칸 · {combo} 콤보", p) : t("연결 끊김");
     label.append(el("small", stat, p.outcome || (p.eliminated ? "loss" : "")));
-    box.append(avatar(p.avatar, p.id), label, el("strong", game.mode === "practice" ? t("{score}점",{score:p.score.toFixed(1)}) : p.score.toFixed(1)));
+    box.append(playerAvatar(p), label, el("strong", game.mode === "practice" ? t("{score}점",{score:p.score.toFixed(1)}) : p.score.toFixed(1)));
     return box;
   });
   if (game.capacity === 2) items.splice(1, 0, el("b", "VS", "vs"));

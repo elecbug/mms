@@ -44,6 +44,8 @@ Use the globe in the top bar to switch between English and [Korean](docs/lobby.j
 
 In a quick or private waiting room, select **Play with AI** and confirm the number of open seats to fill. If you're alone, the match starts immediately. With other people present, each person must confirm. For example, [two people can start a four-player match with two AI players](docs/en/ai-match.jpg). Select **Ready** to wait for human opponents or **Unready** to withdraw consent. A change in participants clears AI votes.
 
+Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
+
 The server uses each human player's saved average score once, regardless of games played. Players without a score history are skipped. If nobody has a history, AI players take about 2.7 seconds per move. Higher group averages mean faster moves. AI players use visible clues and their own mine hits, guess when necessary and follow the same penalties as people.
 
 AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. A rematch keeps the same AI players. A new person joining a finished private match removes the AI players and reopens the waiting room.

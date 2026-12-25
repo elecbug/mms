@@ -553,8 +553,60 @@ function draw(a, seat) {
 }
 
 
-// The scoreboard re-renders on incoming moves. Cache only a bounded number
-// of source rasters. Returned canvases remain independent DOM nodes.
+// The faceplate, ears and chassis share a centerline. Mirror the left
+// half on the same pixel grid as the regular cats, then add a jointed tail.
+function drawRobot(seat) {
+  const sprite = document.createElement("canvas");
+  sprite.width = WIDTH;
+  sprite.height = HEIGHT;
+  const ctx = sprite.getContext("2d");
+  const [,signal,shade,glow] = colors[seats[seat]];
+  const palette = {
+    "#":ink, W:"#ffffff", F:"#e0ebff", S:"#99aed1", B:"#506386",
+    V:"#101733", T:"#283b62", P:cheek, A:signal, D:shade, L:glow
+  };
+  const shell = [
+    "..................##", ".................#LL", "......##.........#WA",
+    ".....#WW#........#DD", ".....#WSW#........##", ".....#WAAW#.......#S",
+    ".....#WADAW#...#####", ".....#WADDAW###WWWWW", ".....#WAASWWWWWWFFFF",
+    ".....#WSWFFFFFSSSAAA", ".....#WWFFSSSSSSSSSS", "....#WFSS###########",
+    "....#WFS#VVVVVVVVVVV", "..###FS#VVVTTTTTTTTT", ".#WSSFS#VVVVVVVVVVVV",
+    ".#WAAFS#VVVVVLAAVVVV", ".#WADFS#VVVVVLAAVVVV", ".#WADFS#VVVVVAAAVVVV",
+    ".#SBBFS#VVVVVAAAVVVV", "..###FS#VPPPVVVVVVVL", "....#SFS#VVVVVVVLVLV",
+    "....#SFFS#VVVVVVVLVV", ".....#SFFS##########", "......#SFFFFFFFFFFFF",
+    ".......##SSSBBBSSSSS", ".........######BBB##", "........#WWWS#AAAAAA",
+    ".......#WFSSB#WWWWWW", ".......#FSS#B#FS#VVV", ".......#WAA#B#FS#VAA",
+    "........#DD#B#FS#VVV", ".........###B#FSSSSS", "..........#WWWF#BB##",
+    ".........#WFFFFS##..", ".........#SAAASS#...", "..........######....",
+  ];
+  const tail = [
+    ".####.", "#WLLA#", "#WAAA#", ".#DD#.", "..#S#.",
+    "..#B#.", "##SS#.", "BB##..", "##...."
+  ];
+  function paint(rows, x, y, mirror) {
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] === ".") continue;
+        ctx.fillStyle = palette[row[i]];
+        ctx.fillRect(x+i, y+j, 1, 1);
+        if (mirror) ctx.fillRect(WIDTH-1-i, y+j, 1, 1);
+      }
+    });
+  }
+  paint(tail, 31, 23, false);
+  paint(shell, 0, 0, true);
+  return sprite;
+}
+
+// Only the server's seat type selects this sprite. It isn't a cosmetic
+// and can't be chosen by the wardrobe, sticker exporter or gift catalog.
+export function playerAvatar(player) {
+  if (!player.bot) return avatar(player.avatar, player.id);
+  const cat = copySprite("bot/"+player.id, () => drawRobot(player.id), "full");
+  cat.dataset.character = "robot-cat";
+  return cat;
+}
+
 export function avatar(choice, seat = "p1", view = "full") {
   const a = normalize(choice);
   if (view !== "full") {
@@ -562,15 +614,22 @@ export function avatar(choice, seat = "p1", view = "full") {
     if (view !== "neck") a.neck = "";
   }
   const key = [seat,...Object.values(a)].join("/");
+  const cat = copySprite(key, () => draw(a,seat), view);
+  Object.assign(cat.dataset, a);
+  return cat;
+}
+
+// The scoreboard re-renders on incoming moves. Cache only a bounded number
+// of source rasters. Returned canvases remain independent DOM nodes.
+function copySprite(key, paint, view) {
   if (!cache.has(key)) {
     if (cache.size >= 96) cache.delete(cache.keys().next().value);
-    cache.set(key, draw(a,seat));
+    cache.set(key, paint());
   }
   const sprite = cache.get(key);
   const cat = document.createElement("canvas");
   cat.className = "avatar";
   cat.setAttribute("aria-hidden","true");
-  Object.assign(cat.dataset, a);
   const [x,y,w,h] = view === "face" ? [7,5,26,21] : view === "head" ? [5,0,30,25] :
     view === "neck" ? [7,16,26,19] : [0,0,WIDTH,HEIGHT];
   cat.width = w;
