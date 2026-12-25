@@ -124,10 +124,21 @@ func (s *Stats) addScore(m Match) {
 	}
 }
 
+// Older profiles can qualify for new rewards even with up-to-date score
+// summaries. Reads stay read-only. The next stats write saves the grants.
+func (s *Stats) backfill(now int64) {
+	s.backfillScores()
+	for _, r := range rewards {
+		// A profile read must never renew an expired grant.
+		if r.reachedQuickWins(s) && s.Inventory[r.id].GrantedAt == 0 {
+			r.grant(s, now, "")
+		}
+	}
+}
+
 // Old profiles kept lifetime outcomes and the high score, but only the last
 // ten actual scores. Reuse those once, preserving the original lifetime data.
-// Reads stay read-only. The next completed match persists the backfill.
-func (s *Stats) backfill() {
+func (s *Stats) backfillScores() {
 	if s.Scores.Games != 0 {
 		return
 	}
@@ -152,7 +163,7 @@ func PlayerAverage(tx storage.Tx, id string) (float64, bool, error) {
 	if _, err := tx.Get("mms_stats/"+id, &stats); err != nil {
 		return 0, false, err
 	}
-	stats.backfill()
+	stats.backfillScores()
 	return stats.Scores.AverageScore, stats.Scores.Games > 0, nil
 }
 
@@ -164,11 +175,11 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	if _, err := s.db.Get(ctx, "mms_stats/"+session.ID, &stats); err != nil {
 		return Stats{}, err
 	}
-	stats.backfill()
+	now := time.Now().UnixMilli()
+	stats.backfill(now)
 	if s.IsAdmin(session.Identity) {
 		return stats, nil
 	}
-	now := time.Now().UnixMilli()
 	for _, look := range stats.Wardrobe {
 		if look != nil {
 			*look = look.available(&stats, now)
@@ -189,7 +200,7 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			// The account may have been deleted while a round was in progress.
 			continue
 		}
-		stats.backfill()
+		stats.backfill(time.Now().UnixMilli())
 		stats.addScore(match)
 		stats.recordStreak(match)
 		// A first normal-mode score can be negative.

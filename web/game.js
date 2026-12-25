@@ -1,5 +1,5 @@
 import {playerAvatar} from "./avatar.js";
-import {hasTrophy} from "./cat-catalog.js";
+import {owns, parts, winRewards} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, confirmAction, el, sound} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
@@ -170,8 +170,11 @@ async function readStreak() {
   try {
     const profile = await api("profile");
     if (game?.roomId !== roomId || game.round !== round || game.phase !== "ended") return;
-    streak = {current:profile.quickStreak, best:profile.bestQuickStreak,
-      awarded:hasTrophy(profile) && profile.inventory.quick10.grantedAt === profile.recent?.[0]?.at};
+    const endedAt = game.events.find(e => e.type === "end")?.atUnixMs;
+    const earned = id => me.outcome === "win" && owns(profile,id) && !profile.inventory[id].gift &&
+      profile.inventory[id].grantedAt === endedAt;
+    streak = {current:profile.quickStreak, best:profile.bestQuickStreak, awarded:earned("quick10"),
+      reward:winRewards.find(r => r.wins === profile.byRoomType?.quick?.wins && earned(r.id))};
     renderStreak();
   } catch { /* The result remains available if the profile cannot be loaded. */ }
 }
@@ -184,9 +187,14 @@ function renderStreak() {
   }
   $("result-streak").hidden = !streak;
   if (!streak) return;
-  text("result-streak", streak.awarded
+  const messages = [streak.awarded
     ? t("10연승! 금빛 #1 트로피를 획득했어요. 고양이 꾸미기에서 착용하세요.")
-    : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승",streak));
+    : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승",streak)];
+  if (streak.reward) {
+    const {wins,part,value} = streak.reward;
+    messages.push(t("누적 {n}승 달성! {item} 획득",{n:wins.toLocaleString(language),item:t(parts[part][value])}));
+  }
+  text("result-streak",messages.join("\n"));
 }
 
 function renderResult() {

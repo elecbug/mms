@@ -1,4 +1,4 @@
-import {avatar} from "./avatar.js";
+import {avatar, liveAvatar} from "./avatar.js";
 import {colors, parts} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, confirmAction, el, show, sound} from "./ui.js";
@@ -15,10 +15,10 @@ function label(part, value) {
   return t(parts[part] === colors ? choice[0] : choice);
 }
 
-function preview(part, value) {
+function preview(part, value, draw = avatar) {
   // Show a color on its matching accessory, even on a plain cat.
   const sample = {frame:{glasses:"round"}, accent:{neck:"scarf"}};
-  return avatar({...sample[part], [part]:value});
+  return draw({...sample[part], [part]:value});
 }
 
 function sender() {
@@ -28,7 +28,7 @@ function sender() {
   function clear() { error.textContent = status.textContent = ""; }
   function render() {
     clear();
-    $("gift-preview").replaceChildren(preview(part.value,item.value));
+    $("gift-preview").replaceChildren(preview(part.value,item.value,liveAvatar));
     $("gift-kind").textContent = t(categories[part.value]);
     $("gift-title").textContent = label(part.value,item.value);
   }

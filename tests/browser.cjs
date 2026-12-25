@@ -195,7 +195,15 @@ async function wardrobe(page) {
   const tab = name => page.click("#cat-menu [data-tab="+name+"]");
   const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
   const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-left="pick"][data-right="fish"]';
+  await page.evaluate(() => localStorage.setItem("mms:avatar",JSON.stringify({
+    fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel"
+  })));
   await page.click("#customize");
+  await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""]');
+  await tab("wins");
+  assert.equal(await page.locator('[id^="cat-wins"]:disabled').count(),4);
+  await audit(page,"guest win rewards");
+  await tab("looks");
   await page.click("#cat-stage");
   assert.ok(await page.isVisible("#cat-speech"));
   await page.click('.outfits button:nth-of-type(2)');
@@ -253,6 +261,40 @@ async function wardrobe(page) {
   console.log("PASS layers, both paws, undo, saved outfits and sticker export");
 }
 
+async function checkCatIdle(page, selector, expected) {
+  const states = await page.locator(selector).evaluateAll(cats => cats.map(cat =>
+    cat.getAnimations({subtree:true}).some(animation => animation.animationName === "cat-idle")));
+  assert.ok(states.length && states.every(state => state === expected), selector+" idle animation expected "+expected);
+}
+
+async function accessoryMotion(page) {
+  await page.clock.install();
+  await page.reload();
+  await page.waitForSelector('#cat-badge canvas[data-head=""]');
+  await checkCatIdle(page,"#cat-badge canvas",true);
+  await page.click("#customize");
+  await page.click("[data-tab=head]");
+  await checkCatIdle(page,"#cat-preview",true);
+  await checkCatIdle(page,"#cat-options canvas",false);
+  await page.check('#head [value="sprout"]');
+  const preview = page.locator('#cat-preview canvas[data-head="sprout"]');
+  const frame = () => preview.evaluate(canvas => canvas.toDataURL());
+  const changes = image => page.waitForFunction(before => document.querySelector("#cat-preview canvas").toDataURL() !== before, image);
+  await changes(await frame());
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.clock.runFor(300);
+  await checkCatIdle(page,"#cat-preview",false);
+  const still = await frame();
+  for (let i=0;i<8;i++) {
+    await page.clock.runFor(250);
+    assert.equal(await frame(),still,"accessory moved with reduced motion enabled");
+  }
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await changes(still);
+  await checkCatIdle(page,"#cat-preview",true);
+  console.log("PASS idle cats, static thumbnails, accessory animation and live reduced motion preference");
+}
+
 async function preferences(browser, base, a, b) {
   const english = await open(browser,base,true,"en-GB");
   await english.setViewportSize({width:320,height:650});
@@ -296,6 +338,7 @@ async function preferences(browser, base, a, b) {
   await english.reload();
   await english.waitForSelector('html[lang="ko"]');
   await language(english,"auto","en");
+  await accessoryMotion(english);
   await english.context().close();
   assert.equal(await a.getAttribute("html","lang"),"ko");
   await wardrobe(a);
@@ -714,6 +757,7 @@ async function aiMatches(a,b) {
     assert.equal(await p.locator("#players .score.bot").count(),count);
     assert.equal(await p.locator("#players .score.bot " + robot).count(),count);
     assert.equal(await p.locator("#players .score:not(.bot) " + robot).count(),0);
+    await checkCatIdle(p,"#players .score canvas.avatar",true);
   }
 
   async function acceptAI(p) {
@@ -1144,13 +1188,23 @@ async function quickReward(browser, base, secondBase) {
   const a = await open(browser,base,false);
   const b = await open(browser,secondBase,true);
   await a.click("#account");
-  await verify(a,"firstcat");
+  await a.fill("#name","QuickCat");
+  await a.fill("#password","legacy-cat-secret");
+  await a.click("#auth-submit");
   await a.waitForSelector("#auth",{state:"hidden"});
   await a.click("#record");
   await a.click("#streak-outfit");
   await a.waitForSelector("#cat-trophy");
   assert.ok(await a.isDisabled("#cat-trophy"));
   await audit(a,"unearned trophy");
+  await a.click("[data-tab=wins]");
+  for (const n of [100,200,500]) assert.ok(await a.isEnabled("#cat-wins"+n));
+  assert.ok(await a.isDisabled("#cat-wins1000"));
+  assert.match(await a.textContent("#cat-wins1000"),/10승 남음/);
+  const set = '[data-neck="medal"][data-glasses="comet"][data-effect="fireworks"]';
+  await a.getByRole("button",{name:"모두 착용"}).click();
+  await a.waitForSelector('#cat-preview [data-head=""]'+set);
+  await audit(a,"existing quick win rewards");
   await a.keyboard.press("Escape");
   const code = await queue(a,"normal",2);
   assert.equal(await queue(b,"normal",2),code);
@@ -1166,13 +1220,30 @@ async function quickReward(browser, base, secondBase) {
     assert.equal(info.quickStreak,n===11 ? 0 : n);
     assert.equal(info.bestQuickStreak,Math.min(10,n));
     assert.equal(!!info.inventory?.quick10,n>=10);
+    assert.equal(info.byRoomType.quick.wins,990+Math.min(10,n));
+    assert.equal(info.wins,info.byRoomType.quick.wins+100);
+    assert.equal(!!info.inventory?.wins1000,n>=10);
     if(n===10){
       assert.match(await a.textContent("#result-streak"),/#1/);
+      assert.match(await a.textContent("#result-streak"),/황금 월계관/);
       await audit(a,"quick streak prize");
     }
   }
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
   await a.click("#customize");
+  await a.click("[data-tab=wins]");
+  for (const n of [100,200,500,1000]) await a.click("#cat-wins"+n);
+  const full = set+'[data-head="laurel"]';
+  await a.waitForSelector("#cat-preview "+full);
+  await audit(a,"all win rewards equipped");
+  await a.click("[data-tab=looks]");
+  await a.click(".slot:first-of-type .look-card");
+  await a.click("#cat-save");
+  await a.waitForSelector("#cat-badge "+full);
+  await a.reload();
+  await a.waitForSelector("#cat-badge "+full);
+  await a.click("#customize");
+  await a.waitForSelector(".slot:first-of-type "+full);
   await a.click("[data-tab=head]");
   await a.waitForSelector("#cat-trophy:enabled");
   await a.click("#cat-trophy");
@@ -1184,9 +1255,9 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector('#cat-badge [data-head="trophy"]');
   await queue(a,"hardcore",2);
   await queue(b,"hardcore",2);
-  await b.waitForSelector('#seats [data-head="trophy"]');
+  await b.waitForSelector('#seats [data-head="trophy"]'+set);
   await Promise.all([a,b].map(async page=>{await page.click("#leave");await page.waitForSelector("#lobby");await page.context().close()}));
-  console.log("PASS live 10-win streak, trophy ownership after loss, reload and remote appearance");
+  console.log("PASS quick-only win rewards, live 1,000th win and 10-win streak, outfit after loss, reload and remote appearance");
 }
 
 async function adminGifts(browser, base, secondBase) {
@@ -1239,6 +1310,10 @@ async function adminGifts(browser, base, secondBase) {
   await audit(admin,"admin account");
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
+  await admin.click("[data-tab=wins]");
+  assert.equal(await admin.locator('[id^="cat-wins"]:enabled').count(),4);
+  await fits(admin);
+  await audit(admin,"mobile win rewards");
   await admin.click("[data-tab=head]");
   assert.match(await admin.textContent("#cat-trophy"),/admin access/);
   await admin.click("#cat-trophy");
@@ -1257,7 +1332,7 @@ async function adminGifts(browser, base, secondBase) {
   await fits(admin);
   await audit(admin,"send cat gifts");
 
-  for (const [part,item] of [["head","trophy"],["left","fish"]]) {
+  for (const [part,item] of [["head","trophy"],["left","fish"],["neck","medal"]]) {
     await admin.selectOption("#gift-part",part);
     await admin.selectOption("#gift-item",item);
     await admin.waitForSelector('#gift-preview [data-'+part+'="'+item+'"]');
@@ -1287,13 +1362,17 @@ async function adminGifts(browser, base, secondBase) {
   await member.click("#streak-outfit");
   await member.click("#cat-gifts");
   assert.ok(await member.isHidden("#gift-form"));
-  assert.equal(await member.locator("#gift-list button").count(),2);
+  assert.equal(await member.locator("#gift-list button").count(),3);
   await fits(member);
   await audit(member,"received cat gifts");
   await member.click('#gift-list [data-item="head:trophy"]');
   await member.click("#cat-gifts");
   await member.click('#gift-list [data-item="left:fish"]');
-  const look = '[data-head="trophy"][data-left="fish"]';
+  await member.click("[data-tab=wins]");
+  assert.ok(await member.isEnabled("#cat-wins100"));
+  assert.ok(await member.isDisabled("#cat-wins200"));
+  await member.click("#cat-wins100");
+  const look = '[data-head="trophy"][data-left="fish"][data-neck="medal"]';
   await member.waitForSelector("#cat-preview "+look);
   await member.click("#cat-save");
   await member.waitForSelector("#cat-badge "+look);

@@ -82,10 +82,10 @@ func (a Avatar) valid() bool {
 		option(a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
 		option(a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
 		option(a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
-		option(a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy") &&
-		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch") &&
-		option(a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera") &&
-		option(a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves")
+		option(a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy", "laurel") &&
+		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch", "comet") &&
+		option(a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera", "medal") &&
+		option(a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves", "fireworks")
 }
 
 // Empty slots stay in place. An omitted wardrobe preserves all saved looks.
@@ -146,7 +146,7 @@ func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wa
 		} else if !found {
 			return ErrSession
 		}
-		stats.backfill()
+		stats.backfill(time.Now().UnixMilli())
 		if err := wardrobe.check(avatar, &stats, s.IsAdmin(c.Identity)); err != nil {
 			return err
 		}

@@ -1,5 +1,5 @@
-import {avatar, downloadCat} from "./avatar.js";
-import {colors, hasTrophy, looks, normalize, parts} from "./cat-catalog.js";
+import {avatar, downloadCat, liveAvatar} from "./avatar.js";
+import {colors, looks, normalize, owns, parts, winRewards} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
 import {icon} from "./icons.js";
 import {language, t} from "./i18n.js";
@@ -12,15 +12,17 @@ function local(key) {
 export function guestAvatar() { return wearable(local("avatar")); }
 export function guestWardrobe() { return slots(local("wardrobe")); }
 export function displayAvatar(choice) {
-  $("cat-badge").replaceChildren(avatar(choice));
+  $("cat-badge").replaceChildren(liveAvatar(choice));
 }
 
 // Only editor drafts use the local player's permissions. Remote sprites
 // and the locked item previews still render the full catalog.
 function allowed(part, value, profile) {
   if (part === "decoration" && value) return profile?.decorations?.includes(value);
-  if (part === "head" && value === "trophy") return profile?.admin || hasTrophy(profile);
-  return true;
+  if (profile?.admin) return true;
+  if (part === "head" && value === "trophy") return owns(profile,"quick10");
+  const reward = winRewards.find(item => item.part === part && item.value === value);
+  return !reward || owns(profile,reward.id);
 }
 function wearable(choice, profile) {
   const cat = normalize(choice);
@@ -77,7 +79,7 @@ export function customize(user, profile, save, initial = "looks") {
 
   function render(message) {
     const cat = state.cat;
-    $("cat-preview").replaceChildren(avatar(cat,seat));
+    $("cat-preview").replaceChildren(liveAvatar(cat,seat));
     $("cat-look").textContent = ["fur","mark","mood","head","hat","glasses","frame","neck","accent","left","right","effect","decoration"]
       .map(key => optionName(key,cat[key])).join(", ");
     $("cat-undo").disabled = !past.length;
@@ -131,7 +133,7 @@ export function customize(user, profile, save, initial = "looks") {
     legend.append(valueLabel);
     refreshers.push(() => valueLabel.textContent = optionName(part,state.cat[part]));
     for (const value of Object.keys(parts[part])) {
-      if (value === "trophy") continue;
+      if (value === "trophy" || !allowed(part,value,profile)) continue;
       const title = optionName(part,value);
       const label = el("label");
       label.title = title;
@@ -214,6 +216,49 @@ export function customize(user, profile, save, initial = "looks") {
       card.setAttribute("aria-pressed",String(state.cat.head === "trophy"));
       art.replaceChildren(avatar({...state.cat,head:"trophy",effect:""},"p1","head"));
     });
+  }
+
+  function victories() {
+    const wins = profile?.byRoomType?.quick?.wins || 0;
+    const heading = el("div",undefined,"decoration-heading");
+    const title = member ? t("빠른 대전 누적 {n}승",{n:wins.toLocaleString(language)}) :
+      t("로그인 후 빠른 대전에서 승리하세요.");
+    heading.append(el("strong",title));
+    const available = winRewards.filter(r => allowed(r.part,r.value,profile));
+    if (available.length > 1) {
+      const all = button(t("모두 착용"),"plain",() => {
+        const next = {...state.cat};
+        for (const {part,value} of available) next[part] = value;
+        change(next);
+      });
+      all.textContent = all.title;
+      heading.append(all);
+      refreshers.push(() => all.disabled = available.every(r => state.cat[r.part] === r.value));
+    }
+    const grid = el("div",undefined,"decoration-grid win-rewards");
+    options.append(heading,grid);
+    for (const reward of winRewards) {
+      const {part,value,id} = reward;
+      const unlocked = available.includes(reward);
+      const name = optionName(part,value);
+      const card = button(name,"decoration-card",() => wear(part,state.cat[part] === value ? "" : value));
+      card.id = "cat-" + id;
+      card.disabled = !unlocked;
+      card.removeAttribute("aria-label");
+      const art = el("span");
+      const threshold = t("{n}승",{n:reward.wins.toLocaleString(language)});
+      const status = !unlocked ? t("{n}승 남음",{n:(reward.wins-wins).toLocaleString(language)}) :
+        profile.inventory?.[id]?.gift ? t("관리자 선물") : owns(profile,id) ? t("영구 소장") : t("관리자 권한");
+      card.append(el("strong",threshold),art,el("b",name),el("small",status));
+      if (!unlocked) card.append(glyph("lock"));
+      grid.append(card);
+      refreshers.push(() => {
+        card.setAttribute("aria-pressed",String(state.cat[part] === value));
+        const {fur,mark,mood,frame,accent,hat} = state.cat;
+        art.replaceChildren(avatar({fur,mark,mood,frame,accent,hat,head:"bare",[part]:value},seat));
+      });
+    }
+    options.append(el("p",t("사람끼리 한 빠른 대전만 집계해요. 패배해도 승수는 유지돼요."),"decoration-note"));
   }
 
   function decorations() {
@@ -305,6 +350,7 @@ export function customize(user, profile, save, initial = "looks") {
         break;
       case "hands": paws(); break;
       case "decorations": decorations(); break;
+      case "wins": victories(); break;
     }
     render();
     options.scrollTop = 0;

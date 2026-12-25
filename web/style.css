@@ -266,6 +266,13 @@ button[data-status=searching] i { animation: searching 1s linear infinite }
 
 .personal { display: flex; align-items: center; justify-content: center; gap: 5px 24px; flex-wrap: wrap; min-width: 0 }
 .avatar { display: block; flex: none; max-width: 100%; height: auto; image-rendering: pixelated }
+@media (prefers-reduced-motion: no-preference) {
+  .avatar.live { animation: cat-idle 2.64s ease-in-out infinite }
+}
+@keyframes cat-idle {
+  0%, 100% { transform: translateY(0) }
+  50% { transform: translateY(clamp(-6px, -4%, -1px)) }
+}
 #cat-badge .avatar { width: 39px }
 ol { list-style: none; padding: 0 }
 .win { color: var(--mint) }

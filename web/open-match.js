@@ -1,4 +1,4 @@
-import {avatar} from "./avatar.js";
+import {liveAvatar} from "./avatar.js";
 import {t} from "./i18n.js";
 import {icon} from "./icons.js";
 import {$, el} from "./ui.js";
@@ -14,7 +14,7 @@ function searchButton(button, status, retry, compact = false) {
 }
 
 function result(title, hint, failed = false) {
-  const art = failed ? el("i") : avatar({fur:"ginger", head:"bare", mood:"doze", neck:"scarf", accent:"blue"});
+  const art = failed ? el("i") : liveAvatar({fur:"ginger", head:"bare", mood:"doze", neck:"scarf", accent:"blue"});
   if (failed) icon(art, "globe");
   art.setAttribute("aria-hidden","true");
   const copy = el("div");

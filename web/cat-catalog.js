@@ -15,15 +15,15 @@ export const mood = {
 export const head = {
   "":"광부 헬멧", "bare":"맨머리", "cap":"야구 모자", "beanie":"털모자",
   "wizard":"마법사", "crown":"왕관", "sprout":"새싹", "chef":"요리사",
-  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피"
+  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관"
 };
 export const glasses = {
   "":"없음", "round":"동그리", "square":"네모", "shades":"선글라스",
-  "heart":"하트", "visor":"고글", "mono":"외알 안경", "patch":"안대"
+  "heart":"하트", "visor":"고글", "mono":"외알 안경", "patch":"안대", "comet":"혜성 안경"
 };
 export const neck = {
   "":"없음", "scarf":"목도리", "bell":"방울", "bow":"나비넥타이",
-  "bandana":"반다나", "gem":"보석", "sailor":"세일러", "camera":"카메라"
+  "bandana":"반다나", "gem":"보석", "sailor":"세일러", "camera":"카메라", "medal":"승리 메달"
 };
 export const hand = {
   "":"빈손", "pick":"곡괭이", "flag":"깃발", "fish":"생선",
@@ -32,7 +32,7 @@ export const hand = {
 };
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
-  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎"
+  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포"
 };
 export const decoration = {
   "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지"
@@ -62,6 +62,13 @@ export const looks = [
 
 export const parts = {fur, mark, head, hat:colors, mood, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect, decoration};
 
+export const winRewards = [
+  {wins:100, id:"wins100", part:"neck", value:"medal"},
+  {wins:200, id:"wins200", part:"glasses", value:"comet"},
+  {wins:500, id:"wins500", part:"effect", value:"fireworks"},
+  {wins:1000, id:"wins1000", part:"head", value:"laurel"}
+];
+
 export function normalize(choice) {
   const result = {};
   for (const [key, options] of Object.entries(parts)) {
@@ -71,7 +78,7 @@ export function normalize(choice) {
   return result;
 }
 
-export function hasTrophy(profile) {
-  const item = profile?.inventory?.quick10;
+export function owns(profile, id) {
+  const item = profile?.inventory?.[id];
   return !!item && (!item.expiresAt || Date.now() < item.expiresAt);
 }

@@ -58,7 +58,7 @@ func seedLegacyPlayers(t *testing.T, cfg config) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, name := range []string{"LegacyCat", "OldPlayer"} {
+	for _, name := range []string{"LegacyCat", "OldPlayer", "QuickCat"} {
 		id := rand.Text()
 		salt := make([]byte, 16)
 		rand.Read(salt)
@@ -71,6 +71,18 @@ func seedLegacyPlayers(t *testing.T, cfg config) {
 			{At: time.Now().UnixMilli(), Opponent: "Tiger", Outcome: "win", Score: 26780.6, OtherScore: 33, Reason: "score"},
 			{At: time.Now().Add(-time.Hour).UnixMilli(), Opponent: "Blue", GameMode: "normal", Capacity: 2, Outcome: "loss", Score: -30, OtherScore: 17, Reason: "score"},
 		}}
+		if name == "QuickCat" {
+			// Private wins put the lifetime total above 1,000. The tenth live
+			// quick win should earn both the final win reward and the trophy.
+			stats = account.Stats{
+				Wins: 1090, Losses: 1,
+				Scores: account.ScoreSummary{Games: 1091, Wins: 1090, Losses: 1},
+				ByRoomType: map[string]account.ScoreSummary{
+					"quick":  {Games: 991, Wins: 990, Losses: 1},
+					"create": {Games: 100, Wins: 100},
+				},
+			}
+		}
 		if err := db.Run(ctx, func(tx storage.Tx) error {
 			var existing struct{ ID string }
 			if found, err := tx.Get(key, &existing); err != nil || found {

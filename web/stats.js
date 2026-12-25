@@ -1,5 +1,5 @@
-import {avatar} from "./avatar.js";
-import {hasTrophy} from "./cat-catalog.js";
+import {avatar, liveAvatar} from "./avatar.js";
+import {owns, parts, winRewards} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, el} from "./ui.js";
 
@@ -158,16 +158,24 @@ function history(matches) {
 }
 
 export function renderStats(stats, user, initial) {
-  $("profile-cat").replaceChildren(avatar(user.avatar));
+  $("profile-cat").replaceChildren(liveAvatar(user.avatar));
   $("profile-name").textContent = user.name;
   $("streak-cat").replaceChildren(avatar({...user.avatar,head:"trophy"},"p1","head"));
   $("streak-summary").textContent = t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승", {
     current:stats.quickStreak || 0, best:stats.bestQuickStreak || 0
   });
-  $("streak-target").textContent = t(hasTrophy(stats)
+  $("streak-target").textContent = t(owns(stats,"quick10")
     ? (stats.inventory.quick10.gift ? "금빛 #1 트로피를 선물로 받았어요." : "금빛 #1 트로피 획득")
     : (stats.admin ? "관리자 권한으로 착용 가능" : "10연승하면 금빛 #1 트로피를 받아요."));
-  $("streak-outfit").hidden = $("account-tab").hidden;
+  const wins = stats.byRoomType?.quick?.wins || 0;
+  const next = winRewards.find(r => !owns(stats,r.id));
+  const {part,value} = next || winRewards.at(-1);
+  $("wins-cat").replaceChildren(avatar({fur:user.avatar?.fur,head:"bare",[part]:value}));
+  $("wins-summary").textContent = t("빠른 대전 누적 {n}승",{n:wins.toLocaleString(language)});
+  $("wins-target").textContent = next ? t("다음 보상 · {n}승에 {item}",{
+    n:next.wins.toLocaleString(language),item:t(parts[part][value])
+  }) : t("승리 보상을 모두 모았어요!");
+  $("wins-outfit").hidden = $("streak-outfit").hidden = $("account-tab").hidden;
   overview(stats);
   history(stats.recent || []);
 

@@ -112,6 +112,146 @@ func TestDelayedWinKeepsTrophyGift(t *testing.T) {
 	}
 }
 
+func TestCumulativeQuickWinRewards(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	for i, tc := range []struct {
+		wins int
+		id   string
+		look Avatar
+	}{
+		{100, "wins100", Avatar{Neck: "medal"}},
+		{200, "wins200", Avatar{Glasses: "comet"}},
+		{500, "wins500", Avatar{Effect: "fireworks"}},
+		{1000, "wins1000", Avatar{Head: "laurel"}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			key := "mms_stats/" + tc.id
+			// Older, unclassified wins must not make the player eligible.
+			quick := ScoreSummary{Games: tc.wins - 1, Wins: tc.wins - 1}
+			stats := Stats{Wins: 2000, Scores: quick, ByRoomType: breakdown{"quick": quick}}
+			if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, stats, time.Time{}) }); err != nil {
+				t.Fatal(err)
+			}
+			play := func(room, outcome string, at int64) Stats {
+				t.Helper()
+				match := Match{RoomType: room, Outcome: outcome, At: at}
+				if err := db.Run(ctx, func(tx storage.Tx) error { return Record(tx, map[string]Match{tc.id: match}) }); err != nil {
+					t.Fatal(err)
+				}
+				var got Stats
+				if found, err := db.Get(ctx, key, &got); err != nil || !found {
+					t.Fatal("missing stored result", err)
+				}
+				return got
+			}
+			play("create", "win", 500)
+			play("quick", "loss", 1000)
+			before := play("quick", "draw", 2000)
+			if before.ByRoomType["quick"].Wins != tc.wins-1 || len(before.Inventory) != i {
+				t.Fatal("private win, loss, draw or unclassified record counted", before.Inventory)
+			}
+			if err := (Wardrobe{&tc.look}).check(Avatar{}, &before, false); err != ErrLocked {
+				t.Fatal("saved a locked reward", err)
+			}
+			if err := (Wardrobe{}).check(tc.look, nil, false); err != ErrLocked {
+				t.Fatal("guest equipped a locked reward", err)
+			}
+			after := play("quick", "win", 3000)
+			if after.ByRoomType["quick"].Wins != tc.wins || after.QuickStreak != 1 ||
+				len(after.Inventory) != i+1 || after.Inventory[tc.id] != (Ownership{GrantedAt: 3000}) {
+				t.Fatal("missing award on winning match", after.Inventory)
+			}
+			if err := (Wardrobe{&tc.look}).check(tc.look, &after, false); err != nil {
+				t.Fatal("could not equip or save earned reward", err)
+			}
+			play("quick", "win", 4000)
+			if got := play("quick", "loss", 5000); got.Inventory[tc.id] != after.Inventory[tc.id] {
+				t.Fatal("later results changed permanent ownership", got.Inventory)
+			}
+		})
+	}
+}
+
+func TestQuickWinBackfill(t *testing.T) {
+	legacy := Stats{Wins: 2000, Recent: []Match{{Outcome: "win"}, {RoomType: "create", Outcome: "win"}}}
+	legacy.backfill(3000)
+	if len(legacy.Inventory) != 0 {
+		t.Fatal("unclassified or private win counted as a quick win", legacy.Inventory)
+	}
+	legacy.ByRoomType["quick"] = ScoreSummary{Games: 100, Wins: 100}
+	expired := Ownership{GrantedAt: 1000, ExpiresAt: 2000}
+	legacy.Inventory = Inventory{"wins100": expired}
+	legacy.backfill(3000)
+	if legacy.Inventory["wins100"] != expired {
+		t.Fatal("read renewed an expired grant", legacy.Inventory)
+	}
+}
+
+func TestLegacyWinRewardsAndGifts(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	s := googleService(db)
+	admin, err := registerTest(ctx, s, Input{Name: "Sender", Password: "admin-secret"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.options.AdminID = admin.Session.ID
+	in := Input{Name: "Champion", Password: "winner-secret"}
+	user, err := registerTest(ctx, s, in, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	look := Avatar{Neck: "medal", Glasses: "comet", Effect: "fireworks", Head: "laurel"}
+	if err := s.SetAvatar(ctx, admin.Token, look); err != nil {
+		t.Fatal("admin cannot wear rewards", err)
+	}
+	key := "mms_stats/" + user.Session.ID
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		quick := ScoreSummary{Games: 999, Wins: 999}
+		stats := Stats{Wins: 999, QuickStreak: 9, Scores: quick, ByRoomType: breakdown{"quick": quick}}
+		return tx.Put(key, stats, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Stats(ctx, user.Session)
+	if err != nil || len(before.Inventory) != 3 || before.Inventory["wins500"].GrantedAt == 0 {
+		t.Fatal("legacy wins ignored on profile read", before.Inventory, err)
+	}
+	if err := s.SetAvatar(ctx, user.Token, look); err != ErrLocked {
+		t.Fatal("equipped all four awards before 1,000 wins", err)
+	}
+	earned := look
+	earned.Head = ""
+	if err := s.SetAvatar(ctx, user.Token, earned); err != nil {
+		t.Fatal("legacy wins ignored on equip", err)
+	}
+	if session, err := s.Session(ctx, user.Token); err != nil || session.Avatar != earned {
+		t.Fatal("legacy wins ignored on reconnect", err)
+	}
+	if err := s.SendGift(ctx, admin.Token, in.Name, "effect:fireworks"); err != ErrGiftOwned {
+		t.Fatal("accepted gift for previously earned item", err)
+	}
+	if err := s.SendGift(ctx, admin.Token, in.Name, "head:laurel"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOutfit(ctx, user.Token, look, Wardrobe{&look}); err != nil {
+		t.Fatal("could not combine earned and gifted items", err)
+	}
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		win := Match{RoomType: "quick", Outcome: "win", At: time.Now().UnixMilli()}
+		return Record(tx, map[string]Match{user.Session.ID: win})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.Stats(ctx, user.Session)
+	if err != nil || after.Wins != 1000 || after.Inventory["wins1000"].Gift != "head:laurel" ||
+		after.Inventory["quick10"].GrantedAt == 0 || len(after.Wardrobe) != 1 || *after.Wardrobe[0] != look {
+		t.Fatal("lost gift, streak prize or saved look at 1,000 wins", after.Inventory, err)
+	}
+	if login, err := s.Authenticate(ctx, "login", in, "", ""); err != nil || login.Session.Avatar != look {
+		t.Fatal("combined rewards missing on login", err)
+	}
+}
+
 func TestTimedReward(t *testing.T) {
 	r := rewards[0]
 	r.startsAt, r.endsAt, r.lifetime = 2000, 3000, time.Second

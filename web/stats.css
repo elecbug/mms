@@ -152,17 +152,18 @@
   #profile .recent-heading { flex-wrap: wrap }
 }
 
-#quick-progress {
+.reward-progress {
   display: flex; gap: 12px; align-items: center; color: var(--gold); background: #32294f;
   margin-top: 16px; border: 1px solid #62466b; border-radius: 11px; padding: 12px; font-size: 13px;
 }
-#streak-cat .avatar { width: 53px }
-#quick-progress small { display: block; font-size: 12px; color: #d6cce7 }
-#quick-progress button { min-height: 36px; margin-left: auto; gap: 3px; flex: none }
-#result #result-streak { color: var(--gold); font-weight: 700 }
+.reward-progress + .reward-progress { margin-top: 8px; color: var(--mint); background: #1b3348; border-color: #355578 }
+.reward-progress .avatar { width: 53px }
+.reward-progress small { display: block; font-size: 12px; color: #d6cce7 }
+.reward-progress button { min-height: 36px; margin-left: auto; gap: 3px; flex: none }
+#result #result-streak { white-space: pre-line; color: var(--gold); font-weight: 700 }
 @media (max-width:460px) {
-  #quick-progress { flex-wrap: wrap; gap: 5px 8px; font-size: 12px; padding: 9px }
-  #quick-progress div { flex: 1; min-width: 160px }
-  #streak-cat .avatar { width: 39px }
-  #quick-progress small { font-size: 11px }
+  .reward-progress { flex-wrap: wrap; gap: 5px 8px; font-size: 12px; padding: 9px }
+  .reward-progress div { flex: 1; min-width: 160px }
+  .reward-progress .avatar { width: 39px }
+  .reward-progress small { font-size: 11px }
 }

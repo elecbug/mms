@@ -22,11 +22,12 @@ const ink = "#15132f", white = "#fffdf4", cheek = "#ff8d9f", gold = "#ffce50";
 const WIDTH = 40, HEIGHT = 36;
 const cache = new Map();
 
-function draw(a, seat) {
+function draw(a, seat, step = 0) {
   const sprite = document.createElement("canvas");
   sprite.width = WIDTH;
   sprite.height = HEIGHT;
   const ctx = sprite.getContext("2d");
+  const sway = [0,1,1,0,0,-1,-1,0][step];
   const [fur, shade, stripe, muzzle, eye] = coats[a.fur];
   const [,hat, dark, light] = colors[a.hat || seats[seat] || "blue"];
   const [,accent, trim, spark] = colors[a.accent || a.hat || seats[seat] || "blue"];
@@ -65,7 +66,7 @@ function draw(a, seat) {
     if (a.decoration === "admin") {
       // A gilt shield and laurel. Leave room for the trophy handles.
       const metal = {"#":ink,W:white,Y:"#fff4a5",G:gold,O:"#d87b26",A:"#5f1831"};
-      stamp(0,0,a.head === "trophy" ? [
+      stamp(0,0,a.head === "trophy" || a.head === "laurel" ? [
         ".#####.", "#WWWWW#", "#GYAYG#", "#GAYAG#", "#GAAAG#",
         "#GAGAG#", "#GAGAG#", ".#OGO#.", "..###.."
       ] : [
@@ -206,6 +207,19 @@ function draw(a, seat) {
   function headwear() {
     switch (a.head) {
       case "bare": return;
+      case "laurel": {
+        const metal = {"#":ink,W:white,Y:"#fff9a4",G:gold,O:"#ce6725"};
+        pair(() => stamp(7,1,[
+          "....###......", "....#WY#.....", "....#YGG#....",
+          ".###.#GO#.##.", ".#WY##GO##W#.", ".#YGG#OG#YG#.",
+          "..#OGG#GGGO#.", "##.##GOOGO#..", "#WYY##GOG#...",
+          ".#YGGGG#OG###", "..##OOOGGGGOO", "....#########"
+        ],metal));
+        stamp(16,6,["...##...","..#LL#..",".#LWAA#.","#LWAADD#",".#AADD#.","..#DD#..","...##..."],
+          {"#":ink,W:white,A:hat,L:light,D:dark});
+        if (step === 2 || step === 6) stamp(step === 2 ? 9 : 28,1,[".W.","WYW",".W."],metal);
+        return;
+      }
       case "trophy": {
         // The #1 is lettering drawn in pixels, independent of device fonts.
         const bronze="#bc6324", shine="#fff4a0";
@@ -239,7 +253,8 @@ function draw(a, seat) {
         ],{"#":ink,H:hat,D:dark,L:light,R:"#ff517e"});
         return;
       case "sprout":
-        stamp(13,2,["..###.........",".#LLH#...####.","#HHHHH#.#LLLH#",".#DHHH##HHHH#.","..####HD####..",".....#H#......",".....#D#......",".....#D#......"],
+        stamp(18,7,["#H#","#D#","#D#"],{"#":ink,H:hat,D:dark});
+        stamp(13+sway,2,["..###.........",".#LLH#...####.","#HHHHH#.#LLLH#",".#DHHH##HHHH#.","..####HD####..",".....#H#......"],
           {"#":ink,L:light,H:hat,D:dark});
         return;
       case "ribbon":
@@ -379,6 +394,16 @@ function draw(a, seat) {
 
   function glasses() {
     if (!a.glasses) return;
+    if (a.glasses === "comet") {
+      // A pair of star lenses with swept-back tails.
+      box(18,17,4,1,ink);
+      pair(() => stamp(6,13,[
+        "BB.....##....","..CW..#YY#...",".B..##YWWY###",
+        "...#YYVBWVYY#","..CC#VBWWWV#.",".....#VVWVV#.",
+        ".....#YPVVY#.",".....#Y#YY#Y#",".....##.##.##"
+      ],{"#":ink,W:white,Y:a.frame ? frame : gold,V:"#3a3379",B:"#59c8ff",C:"#a3fffa",P:"#f994ff"}));
+      return;
+    }
     if (a.glasses === "patch") {
       for (let i=0; i<5; i++) box(10+i*3,16+i,4,1,ink);
       tile(11,15,7,6,frame);
@@ -428,6 +453,13 @@ function draw(a, seat) {
     tile(12,23,16,4,accent);
     box(13,25,14,1,trim);
     switch (a.neck) {
+      case "medal":
+        pair(() => stamp(13,23,["#SAA#..",".#SAA#.","..#SAT#","...#AT#"],
+          {"#":ink,S:spark,A:accent,T:trim}));
+        // The paw print swings from the ribbon while the collar stays fixed.
+        stamp(16+sway,26,["..####..",".#WYYG#.","#YBYYBG#","#BYYGGB#","#YGBBGG#","#GBBBBO#",".#GOOO#.","..####.."],
+          {"#":ink,W:white,Y:"#fff7a5",G:gold,O:"#d67625",B:"#a94827"});
+        break;
       case "scarf":
         tile(13,24,5,7,trim); box(14,25,3,4,accent);
         box(13,24,14,1,accent); box(14,28,3,1,spark);
@@ -479,8 +511,9 @@ function draw(a, seat) {
         stamp(1,12,["....D....","...DGD...","...DWD...","DDDWWGDDD","DGGWGGGGD",".DGWGGGD.","..DGGGD..","..DGDGD..",".DD...DD."],palette);
         break;
       case "balloon":
-        box(5,18,1,10,white);
-        stamp(1,10,["..DDDDD..",".DWWAAAD.","DWWAAAAAD","DWAAAAAAD","DAAAAAAAD","DAAAAAATD",".DAAAATD.","..DAATD..","...DDD...","....A...."],palette);
+        box(5,22,1,6,white);
+        box(5+sway,18,1,5,white);
+        stamp(1+sway,10,["..DDDDD..",".DWWAAAD.","DWWAAAAAD","DWAAAAAAD","DAAAAAAAD","DAAAAAATD",".DAAAATD.","..DAATD..","...DDD...","....A...."],palette);
         break;
       case "flower":
         stamp(1,15,["...DDD...","..DRRRD..",".DDRRRDD.","DRRGGGRRD","DRRGGGRRD",".DDRRRDD.","..DRRRD..","...DDD...","LLL..L.LL",".LLLLLLL."],palette);
@@ -508,6 +541,31 @@ function draw(a, seat) {
   }
 
   function effects() {
+    const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    if (a.effect === "fireworks") {
+      // Stagger two bursts. Leave the badge and the center of the face clear.
+      function burst(x, y, color, phase) {
+        const age = (step + phase) % 8;
+        const r = [3,4,4,4,1,1,2,2][age];
+        for (const sign of [-1,1]) {
+          dot(x+sign*r,y,color);
+          dot(x,y+sign*r,color);
+          if (r > 1) {
+            dot(x+sign*(r-1),y-r+1,gold);
+            dot(x+sign*(r-1),y+r-1,gold);
+          }
+        }
+        if (age !== 3) dot(x,y,white);
+        if (age === 0 || age === 1) {
+          box(x-1,y,3,1,white);
+          box(x,y-1,1,3,white);
+        }
+      }
+      if (a.decoration !== "admin") burst(4,4,"#ff829d",0);
+      burst(35,4,"#64f5ff",a.decoration === "admin" ? 0 : 2);
+      pair(() => stamp(1,30+sway,["..P..","B.G..",".G.G.","..G.B","..P.."],palette));
+      return;
+    }
     const shapes = {
       stars:["..G..","..G..","GGWGG","..G..","..G.."],
       hearts:[".P.P.","PWPPP","PPPPP",".PPP.","..P.."],
@@ -518,7 +576,6 @@ function draw(a, seat) {
       leaves:["..LLL",".LLGL","LLGLL","LGLL.","LL..."]
     };
     if (!a.effect) return;
-    const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
     if (a.decoration) {
       // Keep the selected effect visible above wing tips and away from the badge.
       if (a.decoration !== "admin") stamp(0,0,shapes[a.effect],palette);
@@ -598,13 +655,69 @@ function drawRobot(seat) {
   return sprite;
 }
 
+// A move replaces the scoreboard nodes. Start each new canvas at the same
+// point in its seat's idle cycle so a click never resets the motion.
+function idle(cat, seat) {
+  const offset = {p1:0,p2:660,p3:1320,p4:1980};
+  cat.classList.add("live");
+  cat.style.animationDelay = -(performance.now() + (offset[seat] || 0)) + "ms";
+  return cat;
+}
+
 // Only the server's seat type selects this sprite. It isn't a cosmetic
 // and can't be chosen by the wardrobe, sticker exporter or gift catalog.
 export function playerAvatar(player) {
-  if (!player.bot) return avatar(player.avatar, player.id);
-  const cat = copySprite("bot/"+player.id, () => drawRobot(player.id), "full");
+  if (!player.bot) return liveAvatar(player.avatar, player.id);
+  const cat = copySprite(raster("bot/"+player.id, () => drawRobot(player.id)), "full");
   cat.dataset.character = "robot-cat";
-  return cat;
+  return idle(cat,player.id);
+}
+
+// Only equipped cats and the large fitting preview move. Keep thumbnails
+// and sticker exports on frame zero. One clock survives scoreboard redraws.
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const frameMs = 220;
+const currentStep = () => reduced.matches ? 0 : Math.floor(performance.now()/frameMs) % 8;
+const visible = new Set();
+const motion = new IntersectionObserver(entries => {
+  for (const {target,isIntersecting} of entries) {
+    if (isIntersecting && target.isConnected) visible.add(target);
+    else visible.delete(target);
+    if (!target.isConnected) motion.unobserve(target);
+  }
+  updateMotion();
+});
+let timer;
+function updateMotion() {
+  if (reduced.matches || document.hidden || !visible.size) {
+    clearInterval(timer);
+    timer = null;
+  } else if (!timer) {
+    timer = setInterval(updateMotion, frameMs);
+  }
+  if (document.hidden) return;
+  const step = currentStep();
+  for (const cat of visible) {
+    const a = normalize(cat.dataset), seat = cat.dataset.motion;
+    const ctx = cat.getContext("2d");
+    ctx.clearRect(0,0,WIDTH,HEIGHT);
+    ctx.drawImage(catSprite(a,seat,step),0,0);
+  }
+}
+reduced.addEventListener("change",updateMotion);
+document.addEventListener("visibilitychange",updateMotion);
+
+export function liveAvatar(choice,seat = "p1") {
+  const a = normalize(choice);
+  const moving = a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
+    a.left === "balloon" || a.right === "balloon";
+  const cat = copySprite(catSprite(a,seat,moving ? currentStep() : 0),"full");
+  Object.assign(cat.dataset,a);
+  if (moving) {
+    cat.dataset.motion = seat;
+    motion.observe(cat);
+  }
+  return idle(cat,seat);
 }
 
 export function avatar(choice, seat = "p1", view = "full") {
@@ -613,20 +726,27 @@ export function avatar(choice, seat = "p1", view = "full") {
     a.left = a.right = a.effect = a.decoration = "";
     if (view !== "neck") a.neck = "";
   }
-  const key = [seat,...Object.values(a)].join("/");
-  const cat = copySprite(key, () => draw(a,seat), view);
+  const cat = copySprite(catSprite(a,seat,0), view);
   Object.assign(cat.dataset, a);
   return cat;
 }
 
 // The scoreboard re-renders on incoming moves. Cache only a bounded number
 // of source rasters. Returned canvases remain independent DOM nodes.
-function copySprite(key, paint, view) {
+function catSprite(a,seat,step) {
+  const key = [seat,step,...Object.values(a)].join("/");
+  return raster(key, () => draw(a,seat,step));
+}
+
+function raster(key, paint) {
   if (!cache.has(key)) {
     if (cache.size >= 96) cache.delete(cache.keys().next().value);
     cache.set(key, paint());
   }
-  const sprite = cache.get(key);
+  return cache.get(key);
+}
+
+function copySprite(sprite, view) {
   const cat = document.createElement("canvas");
   cat.className = "avatar";
   cat.setAttribute("aria-hidden","true");

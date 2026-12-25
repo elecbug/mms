@@ -107,8 +107,26 @@ Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eigh
 | Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
 | [Decorations](docs/cosmetics.md#decorations) | Wear one badge or pair of wings alongside the rest of your outfit. |
 | [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
+| [Win rewards](#win-rewards) | Check your progress and equip items earned with quick match wins. |
 
-Preview your cat in seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. **PNG** downloads a 960 × 960 sticker with a transparent background. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
+Preview your cat in seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
+
+Cats bob gently in the lobby, fitting preview, waiting room, and scoreboard. Sprouts sway, medals swing, and fireworks sparkle. Enable **Reduce motion** on your device to keep everything still. **PNG** downloads a static 960 × 960 sticker with a transparent background.
+
+### Win rewards
+
+Sign in and win quick matches against other people. Wins in Normal and Hardcore add up, even across losses and draws. Earlier wins count if the match type was recorded as a quick match. AI matches, private matches, and practice are excluded.
+
+| Total quick match wins | Reward | Slot |
+| ---: | --- | --- |
+| 100 | Victory medal | Neckwear |
+| 200 | Comet glasses | Glasses |
+| 500 | Fireworks | Effects |
+| 1,000 | Golden laurel | Headwear |
+
+Open **Customize cat → Win rewards**, choose your items, and press **Save**. Once you unlock two or more, **Equip all** puts them on together. Each reward is permanent and uses a different slot. [See all four rewards in motion](docs/win-rewards.gif).
+
+### Quick match streak
 
 Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/en/trophy.jpg) permanently. Equip it under **Customize cat → Hats → Gold #1 trophy → Save**.
 

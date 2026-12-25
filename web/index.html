@@ -250,6 +250,7 @@
             <button type="button" data-tab="extras">액세서리</button>
             <button type="button" data-tab="hands">소품</button>
             <button type="button" data-tab="decorations">장식</button>
+            <button type="button" data-tab="wins">승리 보상</button>
           </div>
           <div id="cat-options" tabindex="0" role="group" aria-label="꾸미기 항목"></div>
         </div>
@@ -392,10 +393,15 @@
           <div><i data-icon="clock"></i>경기 시간<strong id="average-duration"></strong></div>
         </div>
       </section>
-      <div id="quick-progress">
+      <div id="quick-progress" class="reward-progress">
         <span id="streak-cat"></span>
         <div><b id="streak-summary"></b><small id="streak-target"></small></div>
         <button class="plain" id="streak-outfit">모자 보기<i data-icon="right"></i></button>
+      </div>
+      <div class="reward-progress">
+        <span id="wins-cat"></span>
+        <div><b id="wins-summary"></b><small id="wins-target"></small></div>
+        <button class="plain" id="wins-outfit">승리 보상<i data-icon="right"></i></button>
       </div>
     </section>
     <section id="recent" aria-label="최근 대전" hidden>
@@ -468,6 +474,8 @@
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
     <h3>빠른 대전 연승 특전</h3>
     <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 친구 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
+    <h3>승리 보상</h3>
+    <p>회원으로 사람끼리 플레이한 빠른 대전의 승리만 합산해요. 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. 고양이 꾸미기의 승리 보상에서 네 가지를 함께 착용할 수 있어요.</p>
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>

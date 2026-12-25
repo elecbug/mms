@@ -81,7 +81,9 @@ func (s *Service) SendGift(ctx context.Context, token, name, item string) error 
 		} else if !found {
 			return ErrGiftRecipient
 		}
-		if err := r.grant(&stats, time.Now().UnixMilli(), item); err != nil {
+		now := time.Now().UnixMilli()
+		stats.backfill(now)
+		if err := r.grant(&stats, now, item); err != nil {
 			return err
 		}
 		return tx.Put(key, stats, time.Time{})

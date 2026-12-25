@@ -37,7 +37,7 @@ function clearAccount() {
   for (const id of ["profile-name","profile-cat","history","score-trend","score-rows","gift-list","gift-status","cat-options",
     "cat-preview","cat-look","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
     "score-coverage","play-count","average-opened","average-mines","average-duration","streak-summary",
-    "streak-cat","streak-target","recent-average","trend-value","link-status","link-info"]) {
+    "streak-cat","streak-target","wins-summary","wins-cat","wins-target","recent-average","trend-value","link-status","link-info"]) {
     $(id).replaceChildren();
   }
 }
@@ -367,7 +367,9 @@ async function dressUp(initial) {
   } catch (err) { toast(err.message); }
 }
 $("customize").onclick = () => dressUp("looks");
-$("streak-outfit").onclick = () => {
-  $("profile").close();
-  dressUp("head");
-};
+for (const [id,tab] of [["streak-outfit","head"],["wins-outfit","wins"]]) {
+  $(id).onclick = () => {
+    $("profile").close();
+    dressUp(tab);
+  };
+}

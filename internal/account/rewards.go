@@ -42,13 +42,18 @@ func (o Ownership) active(now int64) bool {
 // end while an already earned item remains usable. No client grants items.
 type reward struct {
 	id, slot, value  string
-	quickWins        int
+	quickWins        int // Consecutive quick wins.
+	totalQuickWins   int
 	startsAt, endsAt int64
 	lifetime         time.Duration
 }
 
 var rewards = []reward{
 	{id: "quick10", slot: "head", value: "trophy", quickWins: 10},
+	{id: "wins100", slot: "neck", value: "medal", totalQuickWins: 100},
+	{id: "wins200", slot: "glasses", value: "comet", totalQuickWins: 200},
+	{id: "wins500", slot: "effect", value: "fireworks", totalQuickWins: 500},
+	{id: "wins1000", slot: "head", value: "laurel", totalQuickWins: 1000},
 }
 
 func (r reward) grant(s *Stats, now int64, gift string) error {
@@ -71,8 +76,14 @@ func (r reward) grant(s *Stats, now int64, gift string) error {
 	return nil
 }
 
-// Only a newly settled public match affects streaks. Private rooms,
-// abandoned matches, practice and legacy backfills cannot grant the prize.
+// Older lifetime totals include private matches and unlabeled results.
+// Only wins explicitly recorded as quick matches qualify.
+func (r reward) reachedQuickWins(s *Stats) bool {
+	return r.totalQuickWins > 0 && s.ByRoomType["quick"].Wins >= r.totalQuickWins
+}
+
+// addScore already counted this match toward cumulative wins. Only a
+// newly settled quick match may change the streak or grant its trophy.
 func (s *Stats) recordStreak(m Match) {
 	if m.RoomType != "quick" {
 		return
@@ -84,7 +95,7 @@ func (s *Stats) recordStreak(m Match) {
 	s.QuickStreak++
 	s.BestQuickStreak = max(s.BestQuickStreak, s.QuickStreak)
 	for _, r := range rewards {
-		if r.quickWins > 0 && s.QuickStreak >= r.quickWins {
+		if (r.quickWins > 0 && s.QuickStreak >= r.quickWins) || r.reachedQuickWins(s) {
 			r.grant(s, m.At, "")
 		}
 	}
@@ -117,7 +128,7 @@ func (s *Service) checkEquipment(c *credential, get func(string, any) (bool, err
 	if _, err := get("mms_stats/"+c.ID, &profile); err != nil {
 		return err
 	}
-	profile.backfill()
+	profile.backfill(now)
 	c.Avatar = c.Avatar.available(&profile, now)
 	return nil
 }
