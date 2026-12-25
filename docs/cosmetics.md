@@ -8,7 +8,7 @@ Sign in and win 10 quick matches in a row to earn the **Gold #1 trophy** permane
 
 ## How players earn and equip rewards
 
-- [At the end of a match](../internal/game/snapshot.go), the server builds a result for each signed-in player. [The stats service](../internal/account/stats.go) updates streaks only for newly completed public quick matches. A win extends the streak. A loss or draw resets it. Private matches, practice, abandoned games, and imports of old scores have no effect.
+- [At the end of a match](../internal/game/snapshot.go), the server builds a result for each signed-in player in eligible games. [The stats service](../internal/account/stats.go) updates streaks only for newly completed public quick matches between humans. A win extends the streak. A loss or draw resets it. AI matches, private matches, practice, abandoned games, and imports of old scores have no effect.
 - The [reward rule](../internal/account/rewards.go) named `quick10` lets the player equip `trophy` in the `head` slot. The server records the first award time in the same transaction as the match result. An eleventh win or another 10-win streak leaves that timestamp unchanged.
 - The server tracks ownership. The client submits [approved appearance IDs](../internal/account/avatar.go) and up to four saved looks. The server checks access when a player equips an item or saves a look. Guests and players signing up can select only free items. Opponents see the equipped look. Saved looks and reward records stay private.
 - After an item expires, its slot reverts to the default the next time the player signs in, the server checks the session, the player enters a new room, or the player loads a saved look. In an existing room, the cat keeps the appearance it had on entry.

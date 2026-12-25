@@ -9,7 +9,7 @@ import (
 
 func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	c := r.Config
-	s := Snapshot{Settings: r.Settings, RoomID: r.ID, Mode: r.Mode, Seq: r.Seq, Phase: r.Phase, Round: r.Round,
+	s := Snapshot{Settings: r.Settings, RoomID: r.ID, Roster: r.Roster, Mode: r.Mode, Seq: r.Seq, Phase: r.Phase, Round: r.Round,
 		Width: c.Width, Height: c.Height, MineCount: c.MineCount, SafeTotal: r.safeTotal(),
 		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRate: c.ScoreRate,
 		IdleMs: c.IdleAfter.Milliseconds(), Result: r.Result,
@@ -69,7 +69,7 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 }
 
 func (r *Room) results() map[string]account.Match {
-	if r.Mode == "practice" || r.Result.Reason == "abandoned" {
+	if r.Mode == "practice" || r.BotInterval > 0 || r.Result.Reason == "abandoned" {
 		return nil
 	}
 	out := make(map[string]account.Match, r.Capacity)

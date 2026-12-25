@@ -707,6 +707,78 @@ async function resign(p) {
   await p.click("#confirm-submit");
 }
 
+async function aiMatches(a,b) {
+  async function acceptAI(p) {
+    await p.click("#start-ai");
+    await p.click("#confirm-submit");
+  }
+
+  await queue(b,"normal",2,"hard");
+  await b.click("#start-ai");
+  await b.waitForSelector("#confirm");
+  await audit(b,"AI match confirmation");
+  await b.keyboard.press("Escape");
+  await b.waitForSelector("#confirm",{state:"hidden"});
+  assert.ok(await b.isVisible("#waiting"));
+  assert.equal(await b.locator("#seats .win, #seats .bot-ready").count(),0);
+  await acceptAI(b);
+  await b.waitForSelector("#players .score.bot");
+  assert.equal(await b.locator("#players .score.bot").count(),1);
+  await b.reload();
+  await b.waitForSelector("#players .score.bot");
+  await audit(b,"playing with AI");
+  // A normal-mode move can also be a private mine hit with a score penalty.
+  await b.waitForFunction(()=>{
+    const score = Number(document.querySelector("#players .score.bot strong")?.textContent);
+    return Number.isFinite(score) && score !== 0;
+  },undefined,{timeout:15000});
+  await resign(b);
+  await b.waitForSelector("#result-title.loss");
+  await b.click("#rematch");
+  await b.waitForSelector("#tools");
+  assert.ok(await b.isVisible("#players .score.bot"));
+  await b.click("#leave");
+  await b.click("#confirm-submit");
+  await b.waitForSelector("#lobby");
+
+  await a.click("#create");
+  await a.check('#party input[value="4"]');
+  await a.check('#rules input[value="normal"]');
+  await a.click("#start");
+  await a.waitForSelector("#start-ai");
+  await a.click("#start-ai");
+  await a.waitForSelector("#confirm");
+  await b.click("#join");
+  await b.fill("#code",await a.textContent("#invite-code"));
+  await b.click("#join-form button");
+  await a.waitForSelector("#seats .p2:not(.absent)");
+  await a.waitForSelector("#confirm",{state:"hidden"});
+  await acceptAI(a);
+  await b.waitForSelector("#seats .bot-ready");
+  await b.waitForSelector("#ai-status");
+  await audit(b,"AI consent in a group");
+  await fits(b);
+  await b.click("#ready");
+  await b.waitForSelector("#seats .p2 .win");
+  assert.ok(await b.isVisible("#waiting"),"ordinary ready counted as AI consent");
+  await a.click("#ready");
+  await b.waitForSelector("#seats .bot-ready",{state:"hidden"});
+  await acceptAI(a);
+  await b.waitForSelector("#seats .bot-ready");
+  await acceptAI(b);
+  for (const p of [a,b]) {
+    await p.waitForSelector("#players .score.bot");
+    assert.equal(await p.locator("#players .score.bot").count(),2);
+    await fits(p);
+  }
+  for (const p of [a,b]) {
+    await p.click("#leave");
+    await p.click("#confirm-submit");
+    await p.waitForSelector("#lobby");
+  }
+  console.log("PASS AI consent, cancellation, automatic moves, rematch and private room fill");
+}
+
 async function interruptedSearch(browser, base) {
   const p = await open(browser,base,true,"en-US");
   const messages = [];
@@ -1331,9 +1403,11 @@ async function main() {
     await b.click("#start");
     await a.waitForSelector(".rival.p2:not(.absent)");
     await b.waitForSelector(".rival.p1:not(.absent)");
+    assert.ok(await a.isHidden("#start-ai"));
     await a.click("#leave");
     await b.click("#leave");
     await Promise.all([a.waitForSelector("#lobby"),b.waitForSelector("#lobby")]);
+    await aiMatches(a,b);
     await legacyLinks(browser,base,secondBase);
     await quickReward(browser,base,secondBase);
     await adminGifts(browser,base,secondBase);

@@ -1,7 +1,7 @@
 import {avatar} from "./avatar.js";
 import {hasTrophy} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
-import {$, api, el, sound} from "./ui.js";
+import {$, api, confirmAction, el, sound} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat} from "./chat.js";
 
@@ -12,6 +12,7 @@ const eliminated = {mine:"지뢰", resign:"기권", disconnect:"연결 종료"};
 const outcomes = {win:"승리", loss:"패배", draw:"무승부", abandoned:"중단"};
 
 export function resetBoard(sender) {
+  cancelAIPrompt();
   send = sender;
   game = me = playerId = streak = null;
   notice = "";
@@ -35,9 +36,32 @@ function toggleReady() {
 }
 $("ready").onclick = $("rematch").onclick = toggleReady;
 
+let aiPrompt;
+function cancelAIPrompt() {
+  if (!aiPrompt) return;
+  aiPrompt = null;
+  $("confirm").close("cancel");
+}
+
+$("start-ai").onclick = async () => {
+  if (game?.phase !== "waiting" || $("start-ai").inert || aiPrompt) return;
+  const prompt = aiPrompt = game;
+  const botCount = game.capacity - game.players.length;
+  const title = botCount === 1 ? t("빈자리에 AI 1명을 추가할까요?") : t("빈자리에 AI {n}명을 추가할까요?", {n:botCount});
+  const details = [
+    t("AI는 참가자들의 평균 점수에 맞춰 플레이 속도를 조절해요."),
+    t("AI 대전은 전적과 연승에 반영되지 않아요.")
+  ];
+  if (game.players.length > 1) details.unshift(t("현재 참가자 모두가 동의하면 시작해요."));
+  const accepted = await confirmAction(title, details.join(" "), t(game.players.length > 1 ? "동의하기" : "시작하기"));
+  if (aiPrompt !== prompt) return;
+  aiPrompt = null;
+  if (accepted) action("startAI", {botCount, roster:prompt.roster});
+};
+
 function nameLabel(p) {
   const label = el("span", p.name, "player-name");
-  label.title = p.name + (p.guest ? t(" (게스트)") : "");
+  label.title = p.name + (p.guest && !p.bot ? t(" (게스트)") : "");
   return label;
 }
 
@@ -47,6 +71,18 @@ function renderWaiting() {
   text("waiting-text", full ? t("모두 준비를 마치면 시작해요.") : quick ? t("같은 모드, 인원, 보드를 선택한 상대를 찾아요.") : t("친구에게 방 코드나 초대 링크를 보내세요."));
   $("share").hidden = quick;
   $("switch-any").hidden = !quick || full;
+  const offline = game.players.some(p => !p.connected);
+  const votes = game.players.filter(p => p.botReady).length;
+  $("start-ai").hidden = full;
+  $("start-ai").disabled = offline || !!me.botReady;
+  text("ai-label", t(me.botReady ? "AI 동의 완료" : "AI와 시작"));
+  let status = "";
+  if (!full && offline) status = t("연결이 끊긴 플레이어를 기다린 후 AI를 추가할 수 있어요.");
+  else if (!full && votes) {
+    const count = t("AI 대전 동의 {votes}/{total}명", {votes, total:game.players.length});
+    status = count + " · " + t(me.botReady ? "모두 동의하면 시작해요. 준비 취소로 동의를 철회할 수 있어요." : "동의하려면 ‘AI와 시작’을 눌러 주세요.");
+  }
+  text("ai-status", status);
   const seats = $("seats");
   seats.dataset.count = game.capacity;
   seats.replaceChildren();
@@ -54,7 +90,8 @@ function renderWaiting() {
     const id = "p"+n;
     const p = game.players.find(item => item.id === id);
     const slot = el("div",undefined,"rival " + id + (p ? "" : " absent"));
-    const state = !p ? t("입장 대기") : !p.connected ? t("연결 끊김") : p.ready ? t("준비 완료") : t("준비 중");
+    slot.classList.toggle("bot-ready", !!p?.botReady);
+    const state = !p ? t("입장 대기") : !p.connected ? t("연결 끊김") : p.botReady ? t("AI 동의 완료") : p.ready ? t("준비 완료") : t("준비 중");
     slot.append(p ? avatar(p.avatar, id) : el("span", "?", "unknown"),
       p ? nameLabel(p) : el("span",t("플레이어 ") + n), el("small", (p?.guest ? t("게스트 · ") : "") + state, p?.ready ? "win" : ""));
     if (p?.id === playerId) slot.append(el("b",t("나"),"me"));
@@ -70,6 +107,7 @@ function renderScore() {
   scores.dataset.count = game.capacity;
   const items = game.players.map(p => {
     const box = el("div", undefined, "score " + p.id);
+    box.classList.toggle("bot", !!p.bot);
     box.classList.toggle("out", !!p.eliminated);
     const label = el("div");
     label.append(nameLabel(p));
@@ -92,7 +130,7 @@ function resultMessage() {
   const results = {
     clear:"All safe tiles cleared!", score:"All safe tiles are open.", draw:"The top scores are tied.",
     mine:"{name} hit a mine.", resign:"{name} resigned.", disconnect:"{name} ran out of time to reconnect.",
-    abandoned:"All remaining players disconnected."
+    abandoned:"All remaining players disconnected.", bots:"Only AI players remain."
   };
   return t(results[reason] || "Match over.", {name});
 }
@@ -127,7 +165,7 @@ window.addEventListener("mms-language", () => {
 let streak;
 async function readStreak() {
   streak = null;
-  if (game.mode !== "quick" || me.guest || game.result.reason === "abandoned") return;
+  if (game.mode !== "quick" || me.guest || game.result.reason === "abandoned" || game.players.some(p => p.bot)) return;
   const {roomId, round} = game;
   try {
     const profile = await api("profile");
@@ -139,6 +177,11 @@ async function readStreak() {
 }
 
 function renderStreak() {
+  if (game.players.some(p => p.bot)) {
+    $("result-streak").hidden = false;
+    text("result-streak", t("AI 대전은 전적과 연승에 반영되지 않아요."));
+    return;
+  }
   $("result-streak").hidden = !streak;
   if (!streak) return;
   text("result-streak", streak.awarded
@@ -159,11 +202,12 @@ function renderResult() {
   text("result-message", message);
   $("result-art").src = "/assets/" + (won ? "trophy" : "mine") + ".svg";
   text("rematch", practice ? t("다시 연습") : me.ready ? t("준비 취소") : t("다시 대전"));
-  const absent = game.players.some(p => !p.connected);
-  const count = game.players.filter(p => p.ready).length;
+  const humans = game.players.filter(p => !p.bot);
+  const absent = humans.some(p => !p.connected);
+  const count = humans.filter(p => p.ready).length;
   $("rematch").disabled = absent;
   text("rematch-message", practice ? "" : absent ? t("자리를 비운 플레이어가 있어요.") :
-    count ? t("다시 대전 준비 · {count}/{capacity}명", {count,capacity:game.capacity}) : t("모두 선택하면 시작해요."));
+    count ? t("다시 대전 준비 · {count}/{capacity}명", {count,capacity:humans.length}) : humans.length === 1 ? "" : t("모두 선택하면 시작해요."));
 }
 
 export function render(state, id) {
@@ -173,6 +217,10 @@ export function render(state, id) {
   if (previous !== state) received = performance.now();
   me = game.players.find(p => p.id === playerId);
   const waiting = game.phase === "waiting", ended = game.phase === "ended", practice = game.mode === "practice";
+  // Keep the prompt through chat updates, but never approve a new lineup.
+  if (aiPrompt && (!waiting || aiPrompt.roomId !== game.roomId || aiPrompt.round !== game.round ||
+      aiPrompt.roster !== game.roster || aiPrompt.players.length !== game.players.length ||
+      game.players.some(p => !p.connected))) cancelAIPrompt();
   const spectating = !ended && !!me.eliminated;
   text("room-title", t(practice ? "{mode} 연습" : "{mode} {capacity}인전", {mode:t(rules[game.gameMode]), capacity:game.capacity}));
   $("room").dataset.rules = game.gameMode;
@@ -215,6 +263,7 @@ export function render(state, id) {
 }
 
 export function setConnection(message, online) {
+  if (!online) cancelAIPrompt();
   connection = message;
   text("connection", t(message));
   $("connection").classList.toggle("online", online);

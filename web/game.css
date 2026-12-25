@@ -38,6 +38,16 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .waiting-info { color: var(--muted); margin: 23px 0; font-size: 15px; font-weight: 600 }
 .waiting .actions { justify-content: center }
 .waiting .actions button { min-height: 54px; min-width: 190px }
+#start-ai { color: #d9c6ff; background: #372e60; border-color: #7860ac }
+#start-ai:hover:enabled { background: #473c77; border-color: #ab8eeb }
+#start-ai[inert] { opacity: .6 }
+#ai-status:not(:empty) { margin-top: 16px; font-size: 14px; color: #d9c6ff; text-wrap: balance }
+.rival.bot-ready small { color: var(--mint) }
+.score.bot .player-name { justify-self: start; padding: 0 5px; border-radius: 5px; background: var(--player); color: var(--page) }
+@media (min-width: 736px) {
+  .waiting .actions:has(#start-ai:not([hidden])) button { min-width: 0; padding-inline: 10px; flex: 1 }
+  .waiting .actions:has(#start-ai:not([hidden])) #switch-any { flex: 1.3 }
+}
 #arena {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 32%);
   /* Growing the match log must never push the board away from the pointer. */

@@ -119,6 +119,8 @@ type Player struct {
 	Combo       int            `json:"combo"`
 	Connected   bool           `json:"connected"`
 	Ready       bool           `json:"ready"`
+	Bot         bool           `json:"bot,omitempty"`
+	BotReady    bool           `json:"botReady,omitempty"`
 	Eliminated  string         `json:"eliminated,omitempty"`
 	Outcome     string         `json:"outcome,omitempty"`
 	OpenedSafe  int            `json:"openedSafe"`
@@ -134,6 +136,7 @@ type seat struct {
 	DisconnectedAt time.Time
 	StunnedUntil   time.Time `json:",omitzero"`
 	ChatRefill     time.Time `json:",omitzero"`
+	NextMove       time.Time `json:",omitzero"`
 	Left           bool
 	Marks          cellMarks
 }
@@ -167,6 +170,7 @@ type Snapshot struct {
 	Delta        bool          `json:"delta,omitempty"`
 	Seq          uint64        `json:"seq"`
 	RoomID       string        `json:"roomId"`
+	Roster       uint64        `json:"roster"`
 	Mode         string        `json:"mode"`
 	Phase        string        `json:"phase"`
 	Round        int           `json:"round"`
@@ -190,15 +194,17 @@ type Snapshot struct {
 }
 
 type Action struct {
-	Type   string `json:"type"`
-	RoomID string `json:"roomId,omitempty"`
-	Phase  string `json:"phase,omitempty"`
-	Text   string `json:"text,omitempty"`
-	Round  int    `json:"round"`
-	X      *int   `json:"x,omitempty"`
-	Y      *int   `json:"y,omitempty"`
-	Ready  *bool  `json:"ready,omitempty"`
-	State  string `json:"state,omitempty"`
+	Type     string `json:"type"`
+	RoomID   string `json:"roomId,omitempty"`
+	Phase    string `json:"phase,omitempty"`
+	Roster   uint64 `json:"roster,omitempty"`
+	BotCount int    `json:"botCount,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Round    int    `json:"round"`
+	X        *int   `json:"x,omitempty"`
+	Y        *int   `json:"y,omitempty"`
+	Ready    *bool  `json:"ready,omitempty"`
+	State    string `json:"state,omitempty"`
 }
 
 func comboMultiplier(combo int) float64 { return math.Min(1.5, 1+float64(combo)*0.1) }

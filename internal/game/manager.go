@@ -268,7 +268,7 @@ func (l *Link) Watch(ctx context.Context, emit func(Snapshot, time.Time) error) 
 		if l.player(&r) == nil {
 			return ErrReplaced
 		}
-		return emit(r.snapshot(time.Now(), l.PlayerID), r.deadline())
+		return emit(r.snapshot(time.Now(), l.PlayerID), r.deadlineFor(l.PlayerID))
 	})
 }
 
@@ -331,6 +331,14 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 			actionErr = ErrReplaced
 		case disconnect:
 			r.disconnect(now, p, leave)
+		case a != nil && a.Type == "startAI":
+			var fill bool
+			fill, actionErr = r.confirmBots(p, *a)
+			if fill {
+				if err := r.startWithBots(tx, now); err != nil {
+					return err
+				}
+			}
 		case a != nil && (phase == r.Phase || a.Type == "chat"):
 			actionErr = r.act(now, p, *a)
 		}
@@ -340,7 +348,7 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 		if p.Connected {
 			p.Seen = now
 		}
-		if r.Mode == "quick" && r.Phase == PhaseWaiting && count != len(r.Players) {
+		if r.Mode == "quick" && phase == PhaseWaiting && count != len(r.Players) {
 			var q queue
 			if _, err := tx.Get(r.queueKey(), &q); err != nil {
 				return err

@@ -51,6 +51,7 @@ export function waitingSearch(status = "idle") {
   const feedback = $("switch-status");
   searchButton($("switch-any"), status, "열린 방 다시 찾기");
   $("ready").disabled = status === "searching";
+  $("start-ai").inert = status === "searching";
   if (status === "empty") {
     feedback.replaceChildren(...result(t("다른 열린 방이 없어요."),t("이 방에서 계속 상대를 찾고 있어요.")));
     feedback.scrollIntoView({block:"nearest"});

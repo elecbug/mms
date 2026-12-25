@@ -325,7 +325,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				if write(c, outgoing{Type: "pong"}) != nil {
 					return false, nil
 				}
-			case "ready", "reveal", "chord", "mark", "resign", "chat":
+			case "ready", "startAI", "reveal", "chord", "mark", "resign", "chat":
 				err = runWithTimeout(ctx, func(ctx context.Context) error { return link.Act(ctx, a) })
 			default:
 				err = game.ErrRequest

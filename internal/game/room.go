@@ -30,7 +30,9 @@ type Room struct {
 	Mode         string
 	Config       Config
 	Phase        string
-	WaitingSince time.Time `json:",omitzero"`
+	WaitingSince time.Time     `json:",omitzero"`
+	Roster       uint64        `json:",omitempty"`
+	BotInterval  time.Duration `json:",omitempty"`
 	Seq          uint64
 	Round        int
 	Players      map[string]*seat
@@ -104,7 +106,7 @@ func (r *Room) ids() []string { return seatIDs[:r.Capacity] }
 
 func (r *Room) join(now time.Time, user account.Identity, connection string, resume bool) (string, error) {
 	for id, p := range r.Players {
-		if p.Owner == user.ID && !p.Left {
+		if !p.Bot && p.Owner == user.ID && !p.Left {
 			p.Connection, p.Seen, p.Connected, p.DisconnectedAt = connection, now, true, time.Time{}
 			p.Avatar = user.Avatar
 			r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
@@ -124,7 +126,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	// Keep the final scorecard until a different opponent joins.
 	if r.Phase == PhaseEnded {
 		for id, p := range r.Players {
-			if p.Left || !p.Connected && now.Sub(p.DisconnectedAt) >= r.Config.DisconnectGrace {
+			if p.Bot || p.Left || !p.Connected && now.Sub(p.DisconnectedAt) >= r.Config.DisconnectGrace {
 				delete(r.Players, id)
 			}
 		}
@@ -133,6 +135,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 		}
 		r.Phase, r.Result, r.Board, r.Events, r.RevealedSafe = PhaseWaiting, nil, nil, nil, 0
 		r.Chat = nil
+		r.BotInterval = 0
 		r.Started, r.Finished = time.Time{}, time.Time{}
 		r.resetPlayers()
 	}
@@ -151,6 +154,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	}
 	r.Players[id] = &seat{Player: Player{ID: id, Name: user.Name, Guest: user.Guest, Avatar: user.Avatar, Connected: true},
 		Owner: user.ID, Connection: connection, Seen: now, Marks: make(map[int]string)}
+	r.rosterChanged()
 	r.log(now, "join", id, user.Name+" 님이 입장했어요.")
 	if r.Mode == "practice" {
 		r.start(now)
@@ -163,6 +167,8 @@ func (r *Room) resetPlayers() {
 	for _, p := range r.Players {
 		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
 		p.Eliminated = ""
+		p.BotReady = false
+		p.NextMove = time.Time{}
 		p.StunnedUntil = time.Time{}
 		p.Marks = make(map[int]string)
 	}
@@ -175,6 +181,7 @@ func (r *Room) start(now time.Time) {
 	r.Started, r.LastAction, r.Finished = now, now, time.Time{}
 	r.resetPlayers()
 	r.generateBoard()
+	r.scheduleBots(now)
 	r.log(now, "start", "", fmt.Sprintf("중앙에서 %d칸을 열고 시작합니다.", r.RevealedSafe)).Tiles = r.RevealedSafe
 }
 
@@ -189,6 +196,9 @@ func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
 		}
 		r.log(now, "leave", p.ID, p.Name+" 님이 나갔어요.")
 	} else {
+		if r.Phase == PhaseWaiting {
+			r.rosterChanged()
+		}
 		r.log(now, "disconnect", p.ID, p.Name+" 님의 연결이 끊겼어요.")
 	}
 	r.Seq++
@@ -196,6 +206,7 @@ func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
 
 func (r *Room) releaseSeat(id string) {
 	delete(r.Players, id)
+	r.rosterChanged()
 	// A replacement must never inherit another player's messages.
 	r.Chat = slices.DeleteFunc(r.Chat, func(m ChatMessage) bool { return m.PlayerID == id })
 }
@@ -211,6 +222,7 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 	if ready {
 		r.log(now, "ready", p.ID, p.Name+" 님이 준비됐어요.")
 	} else {
+		p.BotReady = false
 		r.log(now, "unready", p.ID, p.Name+" 님이 준비를 취소했어요.")
 	}
 	r.Seq++
@@ -218,7 +230,7 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 		return nil
 	}
 	for _, peer := range r.Players {
-		if !peer.Connected || !peer.Ready {
+		if !peer.Bot && (!peer.Connected || !peer.Ready) {
 			return nil
 		}
 	}
@@ -387,6 +399,12 @@ func (r *Room) eliminate(now time.Time, p *seat, reason, message string) {
 		}
 		r.finish(now, result)
 	default:
+		// Do not keep a spectator waiting for several bots to finish
+		// a large board once every human has been eliminated.
+		if r.BotInterval > 0 && !slices.ContainsFunc(remaining, func(id string) bool { return !r.Players[id].Bot }) {
+			r.finishByScore(now, "bots", "AI만 남아 현재 점수로 승패를 결정했어요.")
+			return
+		}
 		r.log(now, reason, p.ID, message)
 	}
 }
@@ -408,6 +426,10 @@ func (r *Room) checkScore(now time.Time) {
 		r.finish(now, Result{WinnerID: "p1", Reason: "clear", Message: "모든 안전한 칸을 열었어요!"})
 		return
 	}
+	r.finishByScore(now, "score", "안전한 칸을 모두 열었어요.")
+}
+
+func (r *Room) finishByScore(now time.Time, reason, message string) {
 	best := math.Inf(-1)
 	var leaders []string
 	for _, id := range r.ids() {
@@ -426,7 +448,7 @@ func (r *Room) checkScore(now time.Time) {
 		return
 	}
 	winner := leaders[0]
-	result := Result{WinnerID: winner, Reason: "score", Message: "안전한 칸을 모두 열었어요."}
+	result := Result{WinnerID: winner, Reason: reason, Message: message}
 	if r.Capacity == 2 {
 		for id := range r.Players {
 			if id != winner {
@@ -456,7 +478,7 @@ func (r *Room) outcome(id string) string {
 // server to commit a deadline transition can record the result.
 func (r *Room) advance(now time.Time) {
 	for _, p := range r.Players {
-		if p.Connected && now.Sub(p.Seen) >= lease {
+		if !p.Bot && p.Connected && now.Sub(p.Seen) >= lease {
 			r.disconnect(p.Seen.Add(lease), p, false)
 		}
 	}
@@ -482,6 +504,7 @@ func (r *Room) advance(now time.Time) {
 		}
 	}
 	if !r.autoRevealEnabled() || now.Sub(r.LastAction) < r.Config.IdleAfter {
+		r.playBot(now)
 		return
 	}
 	candidates := make([]int, 0, r.safeTotal()-r.RevealedSafe)
@@ -513,6 +536,9 @@ func (r *Room) deadline() time.Time {
 		next = r.LastAction.Add(r.Config.IdleAfter)
 	}
 	for _, p := range r.Players {
+		if p.Bot {
+			continue
+		}
 		due := p.Seen.Add(lease)
 		if !p.Connected {
 			if r.Phase == PhaseEnded || p.Eliminated != "" {

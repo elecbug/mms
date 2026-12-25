@@ -144,6 +144,18 @@ func (s *Stats) backfill() {
 	}
 }
 
+// PlayerAverage gives a match one sample per player, regardless of how
+// many games they have played. Older profiles use the same backfill as
+// the profile screen. No history is distinct from a real zero score.
+func PlayerAverage(tx storage.Tx, id string) (float64, bool, error) {
+	var stats Stats
+	if _, err := tx.Get("mms_stats/"+id, &stats); err != nil {
+		return 0, false, err
+	}
+	stats.backfill()
+	return stats.Scores.AverageScore, stats.Scores.Games > 0, nil
+}
+
 func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	var stats Stats
 	if session.Guest {

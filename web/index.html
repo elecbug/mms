@@ -82,8 +82,10 @@
         <div class="actions">
           <button id="share" class="secondary"><i data-icon="link"></i>초대 링크 복사</button>
           <button id="switch-any" class="secondary" aria-describedby="switch-status" hidden><i data-icon="bolt"></i><span aria-live="polite">열린 방 바로 입장</span></button>
+          <button id="start-ai" class="secondary" aria-haspopup="dialog" aria-describedby="ai-status" hidden><i data-icon="bot"></i><span id="ai-label">AI와 시작</span></button>
           <button class="primary" id="ready">준비 완료</button>
         </div>
+        <div id="ai-status" role="status" aria-atomic="true"></div>
         <div id="switch-status" role="status" aria-atomic="true"></div>
         <div id="chat" hidden>
           <button id="chat-toggle" type="button" aria-expanded="true" aria-controls="chat-body">
@@ -459,11 +461,13 @@
     <h2 id="guide-title">게임 방법</h2>
     <h3>2~4명이 한 보드에서 대결해요</h3>
     <p>모두 준비하면 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
+    <h3>AI와 시작</h3>
+    <p>대기실에 빈자리가 있으면 ‘AI와 시작’을 눌러 보세요. 현재 참가자 모두가 동의하면 AI가 빈자리를 채워요. AI는 참가자들의 평균 점수에 맞춰 속도를 조절해요. AI 대전은 전적과 연승에 반영되지 않아요.</p>
     <h3>일반과 하드코어</h3>
     <p id="normal-guide"></p>
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
     <h3>빠른 대전 연승 특전</h3>
-    <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. 친구 대전과 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
+    <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 친구 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
@@ -483,7 +487,7 @@
     <h2 id="policy-title">개인정보 안내</h2>
     <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
     <p>방 채팅은 닉네임과 함께 최근 30개까지 방에 저장해요. 나중에 대기실에 들어온 사람도 볼 수 있으니 개인정보를 보내지 마세요.</p>
-    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 종목별 누적 통계와 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트와 연습 모드는 내 전적을 저장하지 않아요.</p>
+    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 종목별 누적 통계와 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트, 연습, AI 대전은 내 전적에 남지 않아요.</p>
     <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
     <p>접속자 수를 추정할 때는 90초 동안 유효한 임시 쿠키를 사용해요. 같은 브라우저의 탭은 한 번만 세고, 집계에 닉네임이나 IP 주소는 저장하지 않아요.</p>
     <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>
@@ -492,7 +496,7 @@
     <button class="primary" data-close>확인</button>
   </dialog>
 
-  <dialog id="confirm" aria-labelledby="confirm-title">
+  <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title"></h2><p id="confirm-text"></p>
     <form method="dialog" class="actions"><button class="secondary" value="cancel" autofocus>취소</button><button class="primary" id="confirm-submit" value="ok">확인</button></form>
   </dialog>

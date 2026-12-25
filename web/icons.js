@@ -1,5 +1,6 @@
 // Compact line icons for controls. The pixel illustrations live in assets/.
 const paths = {
+  bot: "M12 3v4M10 3h4M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 12v3m20-3v3M9 11v2m6-2v2m-5 3h4",
   chat: "M6 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-5 4zM7 9h10M7 13h6",
   send: "M21 3 3 10l8 3 3 8zM11 13 21 3",
   gift: "M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C2 8 5 0 9 4c2 2 3 4 3 4ZM12 8c10 0 7-8 3-4-2 2-3 4-3 4Z",

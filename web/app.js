@@ -260,7 +260,8 @@ function lobby(message) {
 async function leave() {
   if ($("room").hidden || leaving) return;
   if (state?.phase === "playing" && !state.players.find(p=>p.id===playerId)?.eliminated) {
-    const warning = state.mode === "practice" ? t("진행 중인 연습을 종료합니다.") : t("대전 중에 나가면 기권패로 기록돼요.");
+    const warning = state.mode === "practice" ? t("진행 중인 연습을 종료합니다.") :
+      state.players.some(p => p.bot) ? t("AI 대전은 전적과 연승에 반영되지 않아요.") : t("대전 중에 나가면 기권패로 기록돼요.");
     if (!(await confirmAction(t("로비로 돌아갈까요?"), warning, t("나가기")))) return;
   }
   if (state && send({type:"leave"})) {
@@ -274,7 +275,9 @@ $("leave").onclick = $("back").onclick = leave;
 $("home").onclick = e => { e.preventDefault(); leave(); };
 $("resign").onclick = async () => {
   const round = state?.round, room = state?.roomId;
-  if (await confirmAction(t("기권할까요?"), state?.mode === "practice" ? t("지뢰 위치를 확인하고 다시 연습할 수 있어요.") : t("이번 대전은 패배로 기록돼요."), t("기권하기"))) {
+  const warning = state?.mode === "practice" ? t("지뢰 위치를 확인하고 다시 연습할 수 있어요.") :
+    state?.players.some(p => p.bot) ? t("AI 대전은 전적과 연승에 반영되지 않아요.") : t("이번 대전은 패배로 기록돼요.");
+  if (await confirmAction(t("기권할까요?"), warning, t("기권하기"))) {
     if (state?.phase === "playing" && state.roomId === room && state.round === round) send({type:"resign", roomId:room, round});
   }
 };

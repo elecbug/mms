@@ -40,6 +40,14 @@ Use the globe in the top bar to switch between English and [Korean](docs/lobby.j
 - **Create room** lets you choose the settings and share an invite link or a six-character room code. Friends can follow the link or use **Join by code**. Everyone plays with the host's settings.
 - A match starts when every seat is filled and everyone selects **Ready**. For solo **Practice**, just pick a mode and a board.
 
+### Play with AI
+
+In a quick or private waiting room, select **Play with AI** and confirm the number of open seats to fill. If you're alone, the match starts immediately. With other people present, each person must confirm. For example, [two people can start a four-player match with two AI players](docs/en/ai-match.jpg). Select **Ready** to wait for human opponents or **Unready** to withdraw consent. A change in participants clears AI votes.
+
+The server uses each human player's saved average score once, regardless of games played. Players without a score history are skipped. If nobody has a history, AI players take about 2.7 seconds per move. Higher group averages mean faster moves. AI players use visible clues and their own mine hits, guess when necessary and follow the same penalties as people.
+
+AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. A rematch keeps the same AI players. A new person joining a finished private match removes the AI players and reopens the waiting room.
+
 ### Room chat
 
 In quick and private matches, type a message under the [ready controls](docs/en/chat-waiting.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on desktop and [below it on mobile](docs/en/chat.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
@@ -103,7 +111,7 @@ Preview your cat in seats **1P–4P**, try **Shuffle**, or compare changes with 
 Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/en/trophy.jpg) permanently. Equip it under **Customize cat → Hats → Gold #1 trophy → Save**.
 
 - The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
-- Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. Private matches, practice, and abandoned rounds have no effect.
+- Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
 - Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](docs/cosmetics.md).
 
 ### Decorations
@@ -135,7 +143,7 @@ Compare scores by mode, player count, board, match type, or result. **Setup** gr
 
 Older accounts keep their lifetime results and best score. Score summaries start with up to 10 retained matches and accumulate each new score. Missing board and match type data appear as **Unrecorded**. The screen shows how many games each average covers when the counts differ.
 
-Guests have no personal match history. Practice rounds and matches abandoned after all remaining players disconnect are excluded. Your nickname may still appear in an opponent's recent matches.
+Guests have no personal match history. Practice rounds, AI matches and matches abandoned after all remaining players disconnect are excluded. Your nickname may still appear in an opponent's recent matches.
 
 ## Accounts and data
 
