@@ -109,6 +109,24 @@ function draw(a, seat, step = 0) {
         "..##BGGYGG#",  ".#WWGWWGBB#",   ".#BWWWBBWB#",   "..#BBBWBBW#",
         "...###WWBB#",  ".....#BBBB#",   "......####"
       ],{"#":ink,W:white,B:"#b8ddff",S:"#8296d8",G:gold,Y:"#fff3a0"}));
+    } else if (a.decoration === "early") {
+      // Crystal feathers with gold filigree and a glint on each wingtip.
+      const crystal = {"#":ink,W:white,Y:"#fff8ae",G:gold,O:"#cb7429",
+        M:"#81ffe1",T:"#10cfba",B:"#2c85ce",V:"#7043bf",L:"#c59eff"};
+      pair(() => {
+        stamp(0,3,[
+          "....##",        "...#WY#",       "...#YMG#",      "...#WMT#",
+          "...#YMMG#",     ".###GMMT#",     "#WY##MTB#",     "#YMG#GTTB#",
+          "#WMMG#TBG#",    "#YMTMGBB#",     ".#GTTMBV#",     ".#BTBBGB#",
+          "..#GBBBV#",     ".###GVV##",     "#WYYG#VYG#",    ".#MMBGYWYG#",
+          "..#TTBGYGOB#",  "...#BBBGOBT#",  "..##GVV#BTM#",  ".#YL#G#VTMM#",
+          ".#LVVGVBTTG#",  ".#V#VBBBGG#",   "..#.#GGO##",    ".....##"
+        ],crystal);
+        if (!a.effect) {
+          if (step === 2 || step === 3) dot(1,5,white);
+          else stamp(0,4,[".Y.","YWY",".Y."],crystal);
+        }
+      });
     }
   }
 
@@ -710,7 +728,7 @@ document.addEventListener("visibilitychange",updateMotion);
 export function liveAvatar(choice,seat = "p1") {
   const a = normalize(choice);
   const moving = a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
-    a.left === "balloon" || a.right === "balloon";
+    a.left === "balloon" || a.right === "balloon" || (a.decoration === "early" && !a.effect);
   const cat = copySprite(catSprite(a,seat,moving ? currentStep() : 0),"full");
   Object.assign(cat.dataset,a);
   if (moving) {

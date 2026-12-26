@@ -273,10 +273,13 @@ export function customize(user, profile, save, initial = "looks") {
     refreshers.push(() => clear.disabled = !state.cat.decoration);
     const grid = el("div",undefined,"decoration-grid");
     options.append(heading,grid);
-    for (const [value,threshold] of Object.entries({robot:1000,demon:2000,angel:5000,admin:0})) {
+    for (const [value,threshold] of Object.entries({robot:1000,demon:2000,angel:5000,admin:0,early:0})) {
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
-      const condition = threshold ? t("평균 {score}점 이상",{score:threshold.toLocaleString(language)}) : t("관리자 전용");
+      let condition = threshold ? t("평균 {score}점 이상",{score:threshold.toLocaleString(language)}) : t("관리자 전용");
+      if (value === "early") {
+        condition = t(unlocked && !profile.admin ? "관리자 선물 · 영구 소장" : "관리자 지급 전용");
+      }
       const card = button(name,"decoration-card",() => wear("decoration",value));
       card.dataset.decoration = value;
       card.disabled = !unlocked;
@@ -290,8 +293,8 @@ export function customize(user, profile, save, initial = "looks") {
         art.replaceChildren(avatar({...state.cat,decoration:value,effect:"",left:"",right:""},seat));
       });
     }
-    const note = profile?.admin ? "관리자 배지와 날개는 선물할 수 없어요." :
-      "전체 평균 점수가 기준보다 낮아지면 해당 날개를 착용할 수 없어요.";
+    const note = profile?.admin ? "장식 중에서는 얼리어답터 날개만 선물할 수 있어요." :
+      "로봇·악마·천사 날개는 전체 평균 점수가 기준 이상일 때 착용할 수 있어요.";
     options.append(el("p",t(note),"decoration-note"));
   }
 

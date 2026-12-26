@@ -7,18 +7,35 @@ import (
 
 type decoration struct {
 	id         string
-	minAverage float64 // Zero reserves the item for the administrator.
+	minAverage float64
+	gift       string
 }
+
+const earlyWingsGift = "decoration:early"
 
 var decorations = []decoration{
-	{"admin", 0}, {"robot", 1000}, {"demon", 2000}, {"angel", 5000},
+	{id: "admin"},
+	{id: "robot", minAverage: 1000},
+	{id: "demon", minAverage: 2000},
+	{id: "angel", minAverage: 5000},
+	{id: "early", gift: earlyWingsGift},
 }
 
-// Decorations returns current access, never a permanent inventory grant.
+// A decoration without a score threshold or a gift is admin-only.
+func (d decoration) unlocked(s *Stats, now int64) bool {
+	if d.gift != "" {
+		item := s.Inventory[d.gift]
+		return item.Gift == d.gift && item.active(now)
+	}
+	return d.minAverage > 0 && s.Scores.AverageScore >= d.minAverage
+}
+
+// Decorations reports access without changing inventory.
 func (s *Stats) Decorations(admin bool) []string {
+	now := time.Now().UnixMilli()
 	allowed := make([]string, 0, len(decorations))
 	for _, d := range decorations {
-		if admin || (d.minAverage > 0 && s.Scores.AverageScore >= d.minAverage) {
+		if admin || d.unlocked(s, now) {
 			allowed = append(allowed, d.id)
 		}
 	}
@@ -105,7 +122,9 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 	if stats == nil {
 		stats = &Stats{}
 	}
-	if a.Decoration != "" && !slices.Contains(stats.Decorations(false), a.Decoration) {
+	if a.Decoration != "" && !slices.ContainsFunc(decorations, func(d decoration) bool {
+		return d.id == a.Decoration && d.unlocked(stats, now)
+	}) {
 		a.Decoration = ""
 	}
 	for _, r := range rewards {

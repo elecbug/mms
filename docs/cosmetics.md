@@ -4,7 +4,7 @@
 
 [How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
 
-Signed-in players can earn four permanent [win rewards](../README.md#win-rewards) for total quick match wins and a **Gold #1 trophy** for a quick match streak. [Decorations](#decorations) depend on your current average score or administrator role. The server also supports limited-time offers and items that expire after a set period. The game has no storefront, payment system, or item management dashboard.
+Signed-in players can earn four permanent [win rewards](../README.md#win-rewards) for total quick match wins and a **Gold #1 trophy** for a quick match streak. [Decorations](#decorations) depend on your current average score, administrator role or a gift. The server also supports limited-time offers and items that expire after a set period. The game has no storefront, payment system, or item management dashboard.
 
 ## How players earn and equip rewards
 
@@ -30,7 +30,9 @@ Choose items in **Customize cat → Win rewards** and press **Save**. The four i
 
 The server checks the current overall average shown in [My stats](../README.md#my-stats). Robot wings require at least **1,000** points, Demon wings at least **2,000**, and Angel wings at least **5,000**. Only the account matching `MMS_ADMIN_ID` can wear the Admin badge. That administrator can also wear any wings regardless of score.
 
-The server rechecks eligibility when players equip a decoration, sign in, or load a saved look. Wings become inactive if the average falls below the required score and become available again once it recovers. None of the four decorations can be gifted.
+The server rechecks eligibility when players equip a decoration, sign in, or load a saved look. Score-based wings become inactive if the average falls below the required score and become available again once it recovers.
+
+[Early adopter wings](en/decorations.jpg) are the only giftable decoration. The administrator grants them in **Customize cat → Gifts → Decorations**. Members keep them permanently with the inventory key and gift value `decoration:early`. Match results and signup dates have no effect on this grant.
 
 ## Administrator access and gifts
 
@@ -41,6 +43,8 @@ To designate one administrator, have the player copy their permanent account ID 
 - You cannot send gifts to yourself or guests. The server also rejects rewards the recipient already owns and duplicates of active gifts.
 
 The [gift service](../internal/account/gifts.go) checks each `slot:value` pair and enforces the reward's grant window and lifetime. `Stats.Inventory` uses the reward ID (such as `quick10`) for rewards and the `slot:value` pair for free items. `Ownership.Gift` (JSON field `gift`) stores the pair, such as `head:trophy`, for gifts and stays empty for earned rewards.
+
+The server saves each grant and its [inbox notification](../README.md#inbox) in one transaction. A rejected or duplicate gift creates no notification. Gifts from before the inbox update remain in **Gifts** without triggering old alerts.
 
 ## Add an item
 

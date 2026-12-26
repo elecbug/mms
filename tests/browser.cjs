@@ -17,6 +17,7 @@ const servers = new Map();
 const project = "demo-mms-" + randomBytes(6).toString("hex");
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const errors = [];
+let interruptedInbox;
 const accessibility = process.env.MMS_A11Y === "1";
 const audited = new Set();
 
@@ -59,9 +60,13 @@ async function restartDuringPlay(a, b, flag, question) {
   const child = servers.get(base);
   const exited = once(child, "exit");
   const offline = a.waitForSelector("#connection:not(.online)");
+  interruptedInbox = a;
+  const reconnected = a.waitForResponse(r=>r.url()===base+"/api/inbox/events" && r.ok());
   child.kill("SIGKILL");
   await Promise.all([offline, exited]);
   await startServer(base);
+  await reconnected;
+  interruptedInbox = undefined;
   for (const p of [a,b]) await p.waitForSelector("#connection.online");
   await a.waitForSelector(".cell.flag[data-i='"+flag+"']");
   await b.waitForSelector(".cell.question[data-i='"+question+"']");
@@ -109,7 +114,13 @@ async function open(browser, base, mobile, locale = "ko-KR") {
   p.setDefaultTimeout(8000);
   if (accessibility) await p.addInitScript({path:require.resolve("axe-core/axe.min.js")});
   p.on("pageerror", e => errors.push(e.message));
-  p.on("console", e => {if(e.type()==="error" && !e.text().includes("401"))errors.push(e.text())});
+  p.on("console", e => {
+    if (e.type()!=="error" || e.text().includes("401")) return;
+    // The live inbox response is deliberately cut short by SIGKILL.
+    if (p===interruptedInbox && e.location().url===base+"/api/inbox/events" &&
+        e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
+    errors.push(e.text());
+  });
   await p.goto(base);
   await p.evaluate(() => document.fonts.ready);
   return p;
@@ -208,7 +219,7 @@ async function wardrobe(page) {
   assert.ok(await page.isVisible("#cat-speech"));
   await page.click('.outfits button:nth-of-type(2)');
   await tab("decorations");
-  assert.equal(await page.locator(".decoration-card:disabled").count(),4);
+  assert.equal(await page.locator(".decoration-card:disabled").count(),5);
   await audit(page,"locked decorations");
   await tab("coat");
   for (const fur of ["","tabby","ginger","siamese","calico","tortie"]) {
@@ -1546,10 +1557,83 @@ async function quickReward(browser, base, secondBase) {
   console.log("PASS quick-only win rewards, live 1,000th win and 10-win streak, outfit after loss, reload and remote appearance");
 }
 
+function notificationAck(member) {
+  return member.context().waitForEvent("response", {
+    predicate:r => r.url().endsWith("/api/inbox/ack") && r.ok(), timeout:8000
+  });
+}
+
+async function adminMail(admin, member, name) {
+  await admin.click("#mail");
+  await admin.waitForSelector("#inbox-empty");
+  await audit(admin,"empty admin inbox");
+  await admin.click("#message-compose");
+  await admin.waitForSelector("#message-text");
+  await fits(admin);
+  await audit(admin,"compose admin message");
+  async function send(text) {
+    await admin.fill("#message-name",name);
+    await admin.fill("#message-text",text);
+    await admin.click("#message-send");
+    await admin.click("#confirm-submit");
+    await admin.waitForSelector("#message-status:not(:empty)");
+  }
+
+  // A gift and a message arrived while signed out. Dismissing either popup
+  // must leave its entry unread but never replay it on the next page load.
+  const offline = "첫 접속을 환영해요!";
+  await send(offline);
+  assert.ok(await member.isHidden("#mail-alert"));
+  await Promise.all([notificationAck(member),login(member,false,"gift-password")]);
+  const first = await member.innerText("#mail-alert");
+  await fits(member);
+  await audit(member,"mobile inbox notification");
+  await Promise.all([notificationAck(member),member.click("#mail-dismiss")]);
+  const both = first + await member.innerText("#mail-alert");
+  assert.ok(both.includes(offline) && both.includes("얼리어답터 날개"));
+  await member.click("#mail-dismiss");
+  await member.reload();
+  await member.waitForSelector("#mail-unread");
+  assert.equal(await member.textContent("#mail-unread"),"5");
+  await member.click("#mail");
+  await member.waitForSelector('#inbox-list li[data-item="decoration:early"]');
+  assert.equal(await member.locator("#inbox-list li").count(),5);
+  assert.match(await member.textContent("#inbox-list"),/얼리어답터 날개/);
+  assert.ok((await member.textContent("#inbox-list")).includes(offline));
+  assert.ok(await member.isHidden("#message-compose"));
+  await member.waitForSelector("#mail-unread",{state:"hidden"});
+  await fits(member);
+  await audit(member,"received gifts and messages");
+  await member.keyboard.press("Escape");
+  assert.ok(await member.isHidden("#mail-alert"));
+
+  // Two live tabs see the same badge. Only the tab that displays the
+  // notification acknowledges it, and opening it clears both badges.
+  const tab = await member.context().newPage();
+  tab.setDefaultTimeout(8000);
+  await Promise.all([tab.waitForResponse("**/api/inbox/events"),tab.goto(member.url())]);
+  const online = "새 소식 <b>고양이</b>\n함께해요!";
+  const [ack] = await Promise.all([notificationAck(member),send(online)]);
+  const shown = ack.request().frame().page();
+  const tabs = [member,tab];
+  await Promise.all(tabs.map(p=>p.waitForSelector("#mail-unread")));
+  assert.ok((await shown.textContent("#mail-alert")).includes("<b>고양이</b>"));
+  assert.ok(await tabs.find(p=>p!==shown).isHidden("#mail-alert"));
+  await shown.click("#mail-open");
+  await shown.waitForSelector("#inbox-list li");
+  assert.equal(await shown.locator("#inbox-list li").count(),6);
+  assert.ok((await shown.textContent("#inbox-list li:first-child")).includes(online));
+  await Promise.all(tabs.map(p=>p.waitForSelector("#mail-unread",{state:"hidden"})));
+  await shown.keyboard.press("Escape");
+  await tab.close();
+  console.log("PASS queued gift and message notifications, unread history and a single alert across live tabs");
+}
+
 async function adminGifts(browser, base, secondBase) {
   const admin = await open(browser,base,true,"en-US");
   const member = await open(browser,secondBase,true);
   for (const p of [admin,member]) await p.setViewportSize({width:320,height:700});
+  assert.ok(await member.isHidden("#mail"));
   await login(member,true,"gift-password");
   const name = await member.textContent("#account-label");
   await admin.click("#account");
@@ -1569,6 +1653,7 @@ async function adminGifts(browser, base, secondBase) {
   await admin.click("[data-tab=decorations]");
   assert.equal(await admin.locator(".decoration-card:enabled").count(),3);
   assert.ok(await admin.isDisabled(".decoration-card[data-decoration=admin]"));
+  assert.ok(await admin.isDisabled(".decoration-card[data-decoration=early]"));
   assert.ok(await admin.locator("#cat-menu").evaluate(el=>el.scrollWidth<=el.clientWidth));
   await audit(admin,"decorations on a narrow screen");
   const sprites = new Set();
@@ -1612,14 +1697,19 @@ async function adminGifts(browser, base, secondBase) {
   await admin.waitForSelector('#cat-badge [data-head="trophy"][data-decoration="admin"]');
   await admin.click("#customize");
   await admin.click("#cat-gifts");
-  assert.equal(await admin.locator("#gift-part option[value=decoration]").count(),0);
   await admin.waitForSelector("#gift-form");
   assert.ok(await admin.isHidden("#received"));
   await fits(admin);
   await audit(admin,"send cat gifts");
 
-  for (const [part,item] of [["head","trophy"],["left","fish"],["neck","medal"]]) {
+  for (const [part,item] of [["head","trophy"],["left","fish"],["neck","medal"],["decoration","early"]]) {
     await admin.selectOption("#gift-part",part);
+    if (part === "decoration") {
+      assert.deepEqual(await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value)),["early"]);
+      await member.click("#account");
+      await member.click("#logout");
+      await member.waitForSelector("#mail",{state:"hidden"});
+    }
     await admin.selectOption("#gift-item",item);
     await admin.waitForSelector('#gift-preview [data-'+part+'="'+item+'"]');
     await admin.fill("#gift-name",name);
@@ -1637,10 +1727,18 @@ async function adminGifts(browser, base, secondBase) {
       await member.keyboard.press("Escape");
       await admin.click("#gift-send");
     }
-    await admin.click("#confirm-submit");
+    const online = part !== "decoration";
+    await Promise.all([online && notificationAck(member),admin.click("#confirm-submit")]);
     await admin.waitForSelector("#gift-status:not(:empty)");
     assert.ok((await admin.textContent("#gift-status")).includes(name));
+    if (online) {
+      await member.waitForSelector('#mail-alert [data-'+part+'="'+item+'"]');
+      await member.click("#mail-dismiss");
+    }
   }
+  await admin.keyboard.press("Escape");
+  await admin.keyboard.press("Escape");
+  await adminMail(admin,member,name);
   await member.click("#record");
   await member.waitForSelector("#streak-target");
   assert.match(await member.textContent("#streak-summary"),/현재 0연승 · 최고 0연승/);
@@ -1648,24 +1746,26 @@ async function adminGifts(browser, base, secondBase) {
   await member.click("#streak-outfit");
   await member.click("#cat-gifts");
   assert.ok(await member.isHidden("#gift-form"));
-  assert.equal(await member.locator("#gift-list button").count(),3);
+  assert.equal(await member.locator("#gift-list button").count(),4);
   await fits(member);
   await audit(member,"received cat gifts");
   await member.click('#gift-list [data-item="head:trophy"]');
   await member.click("#cat-gifts");
   await member.click('#gift-list [data-item="left:fish"]');
+  await member.click("[data-tab=decorations]");
+  await member.click(".decoration-card[data-decoration=early]");
   await member.click("[data-tab=wins]");
   assert.ok(await member.isEnabled("#cat-wins100"));
   assert.ok(await member.isDisabled("#cat-wins200"));
   await member.click("#cat-wins100");
-  const look = '[data-head="trophy"][data-left="fish"][data-neck="medal"]';
+  const look = '[data-head="trophy"][data-left="fish"][data-neck="medal"][data-decoration="early"]';
   await member.waitForSelector("#cat-preview "+look);
   await member.click("#cat-save");
   await member.waitForSelector("#cat-badge "+look);
   await member.reload();
   await member.waitForSelector("#cat-badge "+look);
   await Promise.all([admin.context().close(),member.context().close()]);
-  console.log("PASS admin role, gift confirmation, received items and trophy without match wins");
+  console.log("PASS admin role, gift confirmation, early adopter wings and trophy without match wins");
 }
 
 async function googleButtonRetry(browser,base) {

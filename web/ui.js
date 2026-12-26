@@ -132,8 +132,8 @@ try {
   sessionChanges.onmessage = invalidateSession;
 } catch { /* Request markers still work where channels are unavailable. */ }
 
-export async function api(path, data) {
-  const options = {signal: AbortSignal.timeout(15000)};
+export async function api(path, data, {keepalive = false} = {}) {
+  const options = {signal: AbortSignal.timeout(15000), keepalive};
   const current = revision, session = path === "auth/session", tracked = path !== "presence";
   const changed = () => new Error(t("계정이 변경됐어요. 다시 시도해 주세요."));
   if (data !== undefined) Object.assign(options, {

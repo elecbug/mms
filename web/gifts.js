@@ -6,8 +6,13 @@ import {$, api, confirmAction, el, show, sound} from "./ui.js";
 const categories = {
   head:"모자 디자인", hat:"모자 색", fur:"털색", mark:"얼굴 무늬", mood:"표정",
   glasses:"안경", frame:"안경 색", neck:"목 장식", accent:"장식 색",
-  left:"왼쪽에 들기", right:"오른쪽에 들기", effect:"주변 효과"
+  left:"왼쪽에 들기", right:"오른쪽에 들기", effect:"주변 효과", decoration:"장식"
 };
+
+function giftValues(part) {
+  if (part === "decoration") return ["early"];
+  return Object.keys(parts[part]).filter(id => id && id !== "bare");
+}
 
 function label(part, value) {
   if (value === "trophy") return t("금빛 #1 트로피");
@@ -19,6 +24,15 @@ function preview(part, value, draw = avatar) {
   // Show a color on its matching accessory, even on a plain cat.
   const sample = {frame:{glasses:"round"}, accent:{neck:"scarf"}};
   return draw({...sample[part], [part]:value});
+}
+
+const fullLabel = (part,value) => t(categories[part]) + " · " + label(part,value);
+
+export function giftDetails(item) {
+  if (typeof item !== "string") return null;
+  const [part,value,extra] = item.split(":");
+  if (extra !== undefined || !Object.hasOwn(categories,part) || !giftValues(part).includes(value)) return null;
+  return {part,value,label:fullLabel(part,value),preview:preview(part,value)};
 }
 
 function sender() {
@@ -34,7 +48,7 @@ function sender() {
   }
   function populate() {
     const key = part.value;
-    const values = Object.keys(parts[key]).filter(id => id && id !== "bare");
+    const values = giftValues(key);
     item.replaceChildren(...values.map(id => new Option(label(key,id),id)));
     if (key === "head") item.value = "trophy";
     render();
@@ -52,7 +66,7 @@ function sender() {
     clear();
     const name = recipient.value.trim();
     const key = part.value + ":" + item.value;
-    const details = {name, item:t(categories[part.value]) + " · " + label(part.value,item.value)};
+    const details = {name, item:fullLabel(part.value,item.value)};
     send.disabled = true;
     try {
       if (!await confirmAction(t("선물을 보낼까요?"),
@@ -85,8 +99,9 @@ export function setupGifts(profile, wear) {
     const list = $("gift-list");
     list.replaceChildren();
     for (const {gift,grantedAt,expiresAt} of gifts) {
-      const [part,value] = gift.split(":");
-      if (!Object.hasOwn(parts,part) || !Object.hasOwn(parts[part],value)) continue;
+      const details = giftDetails(gift);
+      if (!details) continue;
+      const {part,value} = details;
       const card = el("button");
       card.type = "button";
       card.dataset.item = gift;
@@ -94,7 +109,7 @@ export function setupGifts(profile, wear) {
       const date = new Date(expiresAt || grantedAt).toLocaleDateString(language);
       description.append(el("b",label(part,value)),el("small",t(categories[part]) + " · " +
         (expiresAt ? t("{date} 만료",{date}) : date)));
-      card.append(preview(part,value),description,el("span",t("입어 보기")));
+      card.append(details.preview,description,el("span",t("입어 보기")));
       card.onclick = () => {
         $("gifts").close();
         wear(part,value);

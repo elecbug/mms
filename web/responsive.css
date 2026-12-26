@@ -211,7 +211,15 @@
   .pool { gap: 2px; font-size: 11px }
   #multiplier { font-size: 11px; padding: 2px 3px }
 }
+@media (min-width: 381px) and (max-width: 430px) {
+  .nav:has(#mail:not([hidden])) .logo { font-size: 12px; gap: 4px }
+  .nav:has(#mail:not([hidden])) .logo img { width: 23px; height: 23px }
+  nav:has(#mail:not([hidden])) .plain { width: 30px }
+}
 @media (max-width: 380px) {
+  .nav:has(#mail:not([hidden])) .logo span { display: none }
+  .nav:has(#mail:not([hidden])) .logo img { width: 31px; height: 31px }
+  nav:has(#mail:not([hidden])) .plain { width: 36px }
   #join-any-error .avatar { display: none }
   #join-any-error:not(:empty) + button { padding-inline: 9px; gap: 4px }
   nav .plain { width: 30px }

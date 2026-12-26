@@ -3,6 +3,7 @@ import {renderStats} from "./stats.js";
 import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast} from "./ui.js";
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
+import {setupInbox} from "./inbox.js";
 
 export let config;
 let guestLanguage = localLanguage();
@@ -27,6 +28,7 @@ window.addEventListener("mms-language", updateLabels);
 
 function clearAccount() {
   discardAccountResponses();
+  setupInbox(false);
   stopGoogle();
   for (const id of ["confirm","manage","auth","gifts","customizer","profile","languages"]) {
     $(id).close("cancel");
@@ -48,6 +50,7 @@ function updateUser(user, settings = config) {
   config.user = user;
   displayAvatar(user?.avatar || guestAvatar());
   useLanguage(isMember() ? user.language : guestLanguage);
+  setupInbox(isMember());
   updateLabels();
 }
 export async function loadSession() {

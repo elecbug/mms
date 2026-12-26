@@ -168,22 +168,29 @@ Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/
 
 ### Decorations
 
-Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Your current overall average in [My stats](#my-stats) determines which wings you can wear.
+Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check your overall average in [My stats](#my-stats) for the three score requirements below.
 
 | Decoration | Requirement |
 | --- | --- |
 | Robot wings | At least 1,000 points on average |
 | Demon wings | At least 2,000 points on average |
 | Angel wings | At least 5,000 points on average |
+| Early adopter wings | Permanent gift from the administrator |
 | Admin badge | Your account ID matches `MMS_ADMIN_ID` |
 
-The server rechecks access when you equip a decoration, sign in, or load a saved look. If your average drops below a threshold, those wings become unavailable until your average recovers. The current administrator can choose any of the four decorations regardless of score. None can be sent as gifts.
+The server rechecks access when you equip a decoration, sign in, or load a saved look. If your average drops below a threshold, those wings become unavailable until your average recovers. Early adopter wings are the only decoration the administrator can gift. To send them, select **Customize cat → Gifts → Decorations → Early adopter wings**.
 
 ### Admin access and gifts
 
 Copy the game account ID from **your nickname → Account → Account ID**. Set `MMS_ADMIN_ID` to that value in the shell and restart the server or run a [regular Cloud Run deployment](docs/cloud-run.md). The designated account can wear all items without earning them.
 
 In [Customize cat → Gifts](docs/en/gifts.jpg), select an item, enter another member's nickname, and confirm. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it. [Sending a gift](docs/cosmetics.md#administrator-access-and-gifts) leaves the recipient's outfit and match stats unchanged.
+
+### Inbox
+
+Sign in and select the envelope in the top bar to open your [inbox](docs/en/inbox.png). It keeps the last 100 gifts and administrator messages. Opening it marks the entries you received as read. Dismissing a banner leaves them unread.
+
+Each new gift or message appears once in a visible tab, including during a match. If you are away, you will see it the next time you open the game while signed in. The administrator can choose **Inbox → Send message**, enter another member's nickname and up to 500 characters, then confirm.
 
 ## My stats
 
@@ -224,7 +231,7 @@ You can run the game with the defaults. To change them, copy [`.env.example`](.e
 | `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
 | `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, and password recovery |
-| `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for cosmetics administration. An empty value disables admin access. |
+| `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts and messages. An empty value disables admin access. |
 | `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. |
 | `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
 | `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |

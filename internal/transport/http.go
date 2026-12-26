@@ -49,6 +49,9 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /api/auth/session", s.session)
 	s.mux.HandleFunc("GET /api/profile", s.profile)
+	s.mux.HandleFunc("GET /api/inbox", s.inbox)
+	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
+	s.mux.HandleFunc("POST /api/inbox/{action}", s.updateInbox)
 	s.mux.HandleFunc("POST /api/presence", s.online)
 	s.mux.HandleFunc("POST /api/auth/{method}", s.auth)
 	s.mux.HandleFunc("GET /ws", s.socket)
@@ -215,6 +218,12 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "locked", http.StatusForbidden
 	case account.ErrAdmin:
 		code, status = "admin_required", http.StatusForbidden
+	case account.ErrMessage:
+		code = "message"
+	case account.ErrInboxFull:
+		code, status = "inbox_full", http.StatusConflict
+	case account.ErrNotice:
+		code, status = "notice", http.StatusConflict
 	case account.ErrGiftSelf:
 		code = "gift_self"
 	case account.ErrGiftRecipient:
@@ -249,13 +258,9 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	session, err := s.accounts.Session(ctx, s.cookie(r, "session"))
+	session, err := s.member(ctx, r)
 	if err != nil {
 		apiError(w, err)
-		return
-	}
-	if session.Guest {
-		apiError(w, account.ErrSession)
 		return
 	}
 	stats, err := s.accounts.Stats(ctx, session)
@@ -331,23 +336,30 @@ func (s *Server) remoteIP(r *http.Request) string {
 	return host
 }
 
-func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
+func (s *Server) jsonRequest(w http.ResponseWriter, r *http.Request, in any) bool {
 	if !s.origin(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+		return false
 	}
 	if mimeType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mimeType != "application/json" {
 		http.Error(w, "expected application/json", http.StatusUnsupportedMediaType)
-		return
+		return false
 	}
 	if !s.sessionMatches(w, r) {
-		return
+		return false
 	}
-	var in account.Input
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&in) != nil || decoder.Decode(&struct{}{}) != io.EOF {
+	if decoder.Decode(in) != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		apiError(w, game.ErrRequest)
+		return false
+	}
+	return true
+}
+
+func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
+	var in account.Input
+	if !s.jsonRequest(w, r, &in) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -363,7 +375,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, "session", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "gift", "google-nonce", "google-verify":
+	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "gift", "message", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
@@ -378,6 +390,13 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := func() { jsonResponse(w, 200, map[string]bool{"ok": true}) }
 	switch method {
+	case "message":
+		if err := s.accounts.SendMessage(ctx, token, in.Name, in.Text); err != nil {
+			apiError(w, err)
+			return
+		}
+		ok()
+		return
 	case "gift":
 		if err := s.accounts.SendGift(ctx, token, in.Name, in.Item); err != nil {
 			apiError(w, err)

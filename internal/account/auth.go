@@ -19,6 +19,7 @@ type Input struct {
 	Wardrobe    Wardrobe `json:"wardrobe,omitempty"`
 	Name        string   `json:"name"`
 	Item        string   `json:"item,omitempty"`
+	Text        string   `json:"text,omitempty"`
 	Password    string   `json:"password"`
 	NewPassword string   `json:"newPassword"`
 	Invite      string   `json:"invite"`
@@ -361,7 +362,7 @@ func (s *Service) Manage(ctx context.Context, method string, in Input, token, se
 			return err
 		}
 		if method == "delete" {
-			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, nameKey(c.Name)} {
+			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, inboxKey(c.ID), nameKey(c.Name)} {
 				if key != "" {
 					if err := tx.Delete(key); err != nil {
 						return err

@@ -32,8 +32,7 @@ type Avatar struct {
 	Decoration string `json:"decoration,omitempty"`
 }
 
-// Only inventory items can be gifted. Decorations depend on the current
-// role or average score, so they deliberately have no inventory slot.
+// giftItem applies the catalog's gift restrictions to these slots.
 func (a *Avatar) slot(name string) *string {
 	switch name {
 	case "fur":
@@ -60,6 +59,8 @@ func (a *Avatar) slot(name string) *string {
 		return &a.Right
 	case "effect":
 		return &a.Effect
+	case "decoration":
+		return &a.Decoration
 	}
 	return nil
 }

@@ -1,0 +1,163 @@
+package transport
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/elecbug/mms/internal/account"
+)
+
+// Like profiles, inboxes are private to the account in the current session.
+// No endpoint accepts an account ID from the browser.
+func (s *Server) member(ctx context.Context, r *http.Request) (account.Session, error) {
+	session, err := s.accounts.Session(ctx, s.cookie(r, "session"))
+	if err == nil && session.Guest {
+		return account.Session{}, account.ErrSession
+	}
+	return session, err
+}
+
+func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
+	if !s.sessionMatches(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	session, err := s.member(ctx, r)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	box, err := s.accounts.Inbox(ctx, session)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, 200, struct {
+		account.Inbox
+		Admin bool `json:"admin"`
+	}{box, s.accounts.IsAdmin(session.Identity)})
+}
+
+func (s *Server) updateInbox(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ID    int64  `json:"id"`
+		Token string `json:"token"`
+	}
+	if !s.jsonRequest(w, r, &in) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	session, err := s.member(ctx, r)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	var result any = map[string]bool{"ok": true}
+	switch r.PathValue("action") {
+	case "claim":
+		result, err = s.accounts.ClaimNotice(ctx, session)
+	case "ack":
+		err = s.accounts.AcknowledgeNotice(ctx, session, in.ID, in.Token)
+	case "read":
+		err = s.accounts.ReadInbox(ctx, session, in.ID)
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, 200, result)
+}
+
+// The initial snapshot covers missed events, including messages received
+// while offline or between Cloud Run connections. A blank line keeps idle
+// streams alive without polling the database or sending private text.
+func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "expected GET", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.sessionMatches(w, r) {
+		return
+	}
+	var session account.Session
+	err := runWithTimeout(r.Context(), func(ctx context.Context) error {
+		var err error
+		session, err = s.member(ctx, r)
+		if err != nil {
+			return err
+		}
+		return s.accounts.Limit(ctx, "inbox:"+session.ID, 60, time.Minute)
+	})
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+
+	ctx, cancel := context.WithCancel(r.Context())
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer stop()
+	var watchers sync.WaitGroup
+	defer watchers.Wait()
+	defer cancel()
+	watchers.Go(func() {
+		defer cancel()
+		session.WatchRevocation(ctx, s.db)
+	})
+	updates := make(chan account.InboxStatus)
+	watchers.Go(func() {
+		defer cancel()
+		err := s.accounts.WatchInbox(ctx, session, func(status account.InboxStatus) error {
+			select {
+			case updates <- status:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+		if err != nil && ctx.Err() == nil {
+			log.Printf("inbox watch: %v", err)
+		}
+	})
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	controller := http.NewResponseController(w)
+	controller.SetWriteDeadline(time.Time{})
+	encoder := json.NewEncoder(w)
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		var status account.InboxStatus
+		var update bool
+		select {
+		case <-ctx.Done():
+			return
+		case status = <-updates:
+			update = true
+		case <-heartbeat.C:
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		// Bound each write rather than the lifetime of this response.
+		controller.SetWriteDeadline(time.Now().Add(writeWait))
+		if update {
+			err = encoder.Encode(status)
+		} else {
+			_, err = io.WriteString(w, "\n")
+		}
+		if err != nil || controller.Flush() != nil {
+			return
+		}
+		controller.SetWriteDeadline(time.Time{})
+	}
+}
