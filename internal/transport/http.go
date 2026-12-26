@@ -34,6 +34,7 @@ type Server struct {
 	accounts *account.Service
 	games    *game.Manager
 	presence presence
+	guests   guestBroadcast
 	mux      *http.ServeMux
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -51,6 +52,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /api/profile", s.profile)
 	s.mux.HandleFunc("GET /api/inbox", s.inbox)
 	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
+	s.mux.HandleFunc("GET /api/announcements/events", s.guestEvents)
 	s.mux.HandleFunc("POST /api/inbox/{action}", s.updateInbox)
 	s.mux.HandleFunc("POST /api/presence", s.online)
 	s.mux.HandleFunc("POST /api/auth/{method}", s.auth)
@@ -366,6 +368,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	method := r.PathValue("method")
 	token := s.cookie(r, "session")
+	if in.IncludeGuests && method != "announcement" {
+		apiError(w, game.ErrRequest)
+		return
+	}
 	switch method {
 	case "logout":
 		if err := s.accounts.Logout(ctx, token); err != nil {
@@ -395,7 +401,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			apiError(w, game.ErrRequest)
 			return
 		}
-		if err := s.accounts.SendAnnouncement(ctx, token, in.Text); err != nil {
+		if err := s.accounts.SendAnnouncement(ctx, token, in.Text, in.IncludeGuests); err != nil {
 			apiError(w, err)
 			return
 		}

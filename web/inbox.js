@@ -4,6 +4,7 @@ import {icon} from "./icons.js";
 import {$, api, confirmAction, el, sessionMarker, show} from "./ui.js";
 
 const inbox = $("inbox"), list = $("inbox-list"), banner = $("mail-alert");
+const guestDialog = $("guest-announcement");
 const compose = $("compose"), broadcast = $("message-all");
 const form = $("message-form"), recipient = $("message-name"), message = $("message-text");
 let active;
@@ -74,6 +75,13 @@ async function refresh(state) {
 
 function openInbox() {
   if (!active) return;
+  if (!active.member) {
+    if (!active.shown) return;
+    $("guest-announcement-text").textContent = active.shown.text;
+    show("guest-announcement");
+    dismiss();
+    return;
+  }
   dismiss();
   // A posted announcement can arrive while its author is still composing.
   if (compose.open) {
@@ -96,7 +104,8 @@ $("mail").onclick = $("mail-open").onclick = openInbox;
 function updateForm() {
   const all = broadcast.checked;
   $("message-recipient").hidden = recipient.disabled = all;
-  $("message-scope-note").hidden = $("announcement-send").hidden = !all;
+  $("announcement-options").hidden = $("announcement-send").hidden = $("message-guests").disabled = !all;
+  if (!all) $("message-guests").checked = false;
   $("private-send").hidden = all;
   const length = [...message.value.trim()].length;
   $("message-count").textContent = length + " / 500";
@@ -117,21 +126,25 @@ compose.onclose = () => {
 form.onsubmit = async event => {
   event.preventDefault();
   const state = active, all = broadcast.checked, name = recipient.value.trim(), text = message.value.trim();
+  const includeGuests = all && $("message-guests").checked;
   if (!state || form.inert || $("message-send").disabled) return;
   form.inert = true;
   try {
     const confirmed = all
       ? await confirmAction(t("전체 공지를 보낼까요?"),
-          t("모든 회원에게 공지를 보내면 취소할 수 없어요.") + "\n\n" + text, t("전체 발송"))
+          t(includeGuests ? "모든 회원에게 공지를 보내고 활성 게스트에게는 실시간 알림만 표시해요. 발송 후에는 취소할 수 없어요."
+            : "모든 회원에게 공지를 보내면 취소할 수 없어요.") + "\n\n" + text, t("전체 발송"))
       : await confirmAction(t("메시지를 보낼까요?"),
           t("{name} 님에게 메시지를 보내면 취소할 수 없어요.",{name}),t("보내기"));
     if (!confirmed || !current(state)) return;
-    if (all) await api("auth/announcement",{text});
+    if (all) await api("auth/announcement",includeGuests ? {text,includeGuests} : {text});
     else await api("auth/message",{name,text});
     if (!current(state)) return;
     form.reset();
     updateForm();
-    $("message-status").textContent = all ? t("모든 회원에게 공지를 보냈어요.") : t("{name} 님에게 메시지를 보냈어요.",{name});
+    $("message-status").textContent = all
+      ? t(includeGuests ? "모든 회원과 활성 게스트에게 공지를 보냈어요." : "모든 회원에게 공지를 보냈어요.")
+      : t("{name} 님에게 메시지를 보냈어요.",{name});
   } catch (error) {
     if (current(state)) $("message-error").textContent = error.message;
   } finally {
@@ -158,9 +171,25 @@ function dismiss() {
   delete banner.dataset.announcement;
   $("mail-preview").replaceChildren();
   document.body.append(banner);
-  if (active) claim(active);
+  if (active?.member) claim(active);
+  else if (active) {
+    active.shown = null;
+    showNextGuestAlert(active);
+  }
 }
 $("mail-dismiss").onclick = dismiss;
+
+// Guest alerts exist only in this visible page. A full announcement can
+// stay open while additional live alerts wait their turn.
+function showNextGuestAlert(state) {
+  if (!document.hidden && banner.hidden && !guestDialog.open && state.queue.length) {
+    display(state,state.queue.shift());
+  }
+}
+guestDialog.onclose = () => {
+  $("guest-announcement-text").textContent = "";
+  if (active && !active.member) showNextGuestAlert(active);
+};
 
 function display(state, entry) {
   state.shown = entry;
@@ -209,6 +238,13 @@ async function claim(state) {
 }
 
 function receive(state, event) {
+  if (!state.member) {
+    if (document.hidden || !event.announcement || event.id <= state.lastGuestID) return;
+    state.lastGuestID = event.id;
+    state.queue.push(event);
+    showNextGuestAlert(state);
+    return;
+  }
   const changed = event.latest !== state.latest;
   Object.assign(state,{latest:event.latest,unread:event.unread,pending:event.pending});
   badge(state.unread);
@@ -220,8 +256,8 @@ function receive(state, event) {
   claim(state);
 }
 
-// The stream carries only counters. Inbox contents and popup leases go
-// through the usual authenticated API, including its session revision checks.
+// Members stream inbox counters and claim mail separately. The guest stream
+// carries only new announcements explicitly shared with active guests.
 async function watch(state) {
   if (!current(state) || document.hidden || state.controller) return;
   clearTimeout(state.reconnect);
@@ -232,16 +268,17 @@ async function watch(state) {
     clearTimeout(timeout);
     timeout = setTimeout(() => controller.abort(),45000);
   }
-  try {
+  async function connect() {
+    if (!valid() || document.hidden) return;
     keepAlive();
-    const response = await fetch("/api/inbox/events",{
+    const response = await fetch(state.member ? "/api/inbox/events" : "/api/announcements/events",{
       signal:controller.signal, headers:{"X-MMS-Session":state.marker}
     });
     if (!valid()) return;
     if (!response.ok) {
       // Confirm revocation through api() so a late stream failure cannot
       // invalidate a session that rotated during login or logout.
-      if (response.status === 401 || response.status === 409) await api("inbox");
+      if (response.status === 401 || response.status === 409) await api(state.member ? "inbox" : "auth/session");
       return;
     }
     const reader = response.body.getReader(), decoder = new TextDecoder();
@@ -258,6 +295,13 @@ async function watch(state) {
         receive(state,JSON.parse(line));
       }
     }
+  }
+  try {
+    // Only one visible tab needs the public stream. Hiding or unloading it
+    // aborts both an active fetch and a pending lock request.
+    if (!state.member && navigator.locks) {
+      await navigator.locks.request("mms-guest-announcements",{signal:controller.signal},connect);
+    } else await connect();
   } catch { /* Reconnect after a network interruption or server restart. */ }
   finally {
     controller.abort();
@@ -277,6 +321,10 @@ function stop() {
   active.retryTimer = null;
   active.controller?.abort();
   active.controller = null;
+  if (!active.member) {
+    active.queue.length = 0;
+    dismiss();
+  }
 }
 function resume() {
   if (active && !document.hidden) watch(active);
@@ -294,17 +342,20 @@ document.addEventListener("visibilitychange",() => {
 });
 window.addEventListener("mms-language",() => {
   if (!active) return;
+  $("mail-open").title = t(active.member ? "메시지함 열기" : "전체 공지 열기");
   badge(active.unread);
   if (!banner.hidden) render(banner,active.shown,true);
   if (inbox.open) refresh(active);
 });
 
 export function setupInbox(member) {
-  if (member && active && current(active)) return;
+  if (active?.member === member && current(active)) return;
   stop();
   clearTimeout(active?.dismissTimer);
   active = null;
   dismiss();
+  guestDialog.close();
+  $("guest-announcement-text").textContent = "";
   compose.close();
   inbox.close();
   list.replaceChildren();
@@ -315,8 +366,9 @@ export function setupInbox(member) {
   updateForm();
   badge(0);
   $("mail").hidden = !member;
-  if (member) {
-    active = {marker:sessionMarker,backoff:1000,request:0,unread:0};
+  $("mail-open").title = t(member ? "메시지함 열기" : "전체 공지 열기");
+  if (sessionMarker) {
+    active = {member,marker:sessionMarker,backoff:1000,request:0,unread:0,queue:[],lastGuestID:0};
     resume();
   }
 }

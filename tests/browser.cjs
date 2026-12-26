@@ -17,7 +17,7 @@ const servers = new Map();
 const project = "demo-mms-" + randomBytes(6).toString("hex");
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const errors = [];
-let interruptedInbox;
+const interruptedStreams = new Map();
 const accessibility = process.env.MMS_A11Y === "1";
 const audited = new Set();
 
@@ -60,13 +60,15 @@ async function restartDuringPlay(a, b, flag, question) {
   const child = servers.get(base);
   const exited = once(child, "exit");
   const offline = a.waitForSelector("#connection:not(.online)");
-  interruptedInbox = a;
-  const reconnected = a.waitForResponse(r=>r.url()===base+"/api/inbox/events" && r.ok());
+  interruptedStreams.set(a,base+"/api/inbox/events");
+  if (new URL(b.url()).origin===base) interruptedStreams.set(b,base+"/api/announcements/events");
+  const reconnected = Promise.all([...interruptedStreams].map(([p,url])=>
+    p.waitForResponse(r=>r.url()===url && r.ok())));
   child.kill("SIGKILL");
   await Promise.all([offline, exited]);
   await startServer(base);
   await reconnected;
-  interruptedInbox = undefined;
+  interruptedStreams.clear();
   for (const p of [a,b]) await p.waitForSelector("#connection.online");
   await a.waitForSelector(".cell.flag[data-i='"+flag+"']");
   await b.waitForSelector(".cell.question[data-i='"+question+"']");
@@ -116,8 +118,8 @@ async function open(browser, base, mobile, locale = "ko-KR") {
   p.on("pageerror", e => errors.push(e.message));
   p.on("console", e => {
     if (e.type()!=="error" || e.text().includes("401")) return;
-    // The live inbox response is deliberately cut short by SIGKILL.
-    if (p===interruptedInbox && e.location().url===base+"/api/inbox/events" &&
+    // The live member and guest responses are deliberately cut short by SIGKILL.
+    if (interruptedStreams.get(p)===e.location().url &&
         e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
     errors.push(e.text());
   });
@@ -1570,6 +1572,7 @@ async function adminMail(admin, member, name) {
   await admin.click("#message-compose");
   await admin.waitForSelector("#message-text");
   assert.ok(await admin.isChecked("#message-private"));
+  assert.ok(await admin.isHidden("#message-guests"));
   await fits(admin);
   await audit(admin,"compose admin message");
   async function send(text) {
@@ -1630,13 +1633,26 @@ async function adminMail(admin, member, name) {
   console.log("PASS queued gift and message notifications, unread history and a single alert across live tabs");
 }
 
-async function announcement(admin, member) {
+async function announcement(admin, member, browser, secondBase) {
+  const visitor = await open(browser,secondBase,true);
+  const guest = await open(browser,secondBase,false);
+  await guest.click("#nickname");
+  await guest.fill("#name","GuestCat");
+  await guest.click("#auth-submit");
+  await guest.waitForSelector("#auth",{state:"hidden"});
+  const reloadGuest = p => Promise.all([
+    p.waitForResponse(r=>r.url()===secondBase+"/api/announcements/events" && r.ok()),
+    p.reload()
+  ]);
+  await Promise.all([visitor,guest].map(reloadGuest));
+  assert.match(await guest.textContent("#nickname-text"),/GuestCat/);
   const text = "새로운 대회가 시작됩니다!";
   const sends = [];
   admin.on("request", request=>{
     if (request.url().endsWith("/api/auth/announcement")) sends.push(request.postDataJSON());
   });
   await admin.check("#message-all");
+  assert.ok(await admin.isVisible("#message-guests") && !await admin.isChecked("#message-guests"));
   assert.ok(await admin.isHidden("#message-name") && await admin.isDisabled("#message-name"));
   await admin.waitForSelector("#message-scope-note");
   await admin.fill("#message-text",text);
@@ -1655,6 +1671,7 @@ async function announcement(admin, member) {
   assert.deepEqual(sends,[{text}]);
   await admin.waitForSelector("#message-status:not(:empty)");
   assert.ok(await admin.isChecked("#message-private"));
+  for (const p of [visitor,guest]) assert.ok(await p.isHidden("#mail-alert"));
   for (const page of [admin,member]) {
     await page.waitForSelector("#mail-alert[data-announcement]");
     assert.equal(await page.textContent("#mail-alert .mail-body"),text);
@@ -1680,6 +1697,44 @@ async function announcement(admin, member) {
   await member.keyboard.press("Escape");
   assert.ok(await member.isHidden("#mail-alert"));
   console.log("PASS broadcast confirmation, sender and recipient alerts, private default and read state");
+
+  // Only explicitly shared announcements reach guests, including visitors
+  // who have not chosen a nickname. Guests can read the full text in place.
+  const shared = "게스트도 환영합니다!\n<b>대회 안내</b>를 확인하세요.";
+  await admin.click("#message-compose");
+  await admin.check("#message-all");
+  await admin.check("#message-guests");
+  await admin.check("#message-private");
+  assert.ok(await admin.isDisabled("#message-guests") && !await admin.isChecked("#message-guests"));
+  await admin.check("#message-all");
+  await admin.check("#message-guests");
+  await admin.fill("#message-text",shared);
+  await fits(admin);
+  await audit(admin,"include active guests");
+  await admin.click("#message-send");
+  assert.match(await admin.textContent("#confirm-text"),/active guests/i);
+  await Promise.all([notificationAck(admin),notificationAck(member),admin.click("#confirm-submit")]);
+  assert.deepEqual(sends,[{text},{text:shared,includeGuests:true}]);
+  await admin.waitForSelector("#message-status:not(:empty)");
+  assert.ok(await admin.isChecked("#message-private") && !await admin.isChecked("#message-guests"));
+  for (const p of [visitor,guest,member]) {
+    await p.waitForSelector("#mail-alert[data-announcement]");
+    assert.equal(await p.textContent("#mail-alert .mail-body"),shared);
+  }
+  await member.click("#mail-dismiss");
+  await visitor.click("#mail-open");
+  await visitor.waitForSelector("#guest-announcement");
+  assert.equal(await visitor.textContent("#guest-announcement-text"),shared);
+  assert.equal(await visitor.locator("#guest-announcement-text b").count(),0);
+  await fits(visitor);
+  await audit(visitor,"guest announcement");
+  await Promise.all([visitor,guest].map(async p=>{
+    assert.ok(await p.isHidden("#mail"));
+    await reloadGuest(p);
+    assert.ok(await p.isHidden("#mail-alert") && await p.isHidden("#guest-announcement"));
+    await p.context().close();
+  }));
+  console.log("PASS optional live guest announcements, full plain text and no guest replay");
 }
 
 async function adminGifts(browser, base, secondBase) {
@@ -1792,7 +1847,7 @@ async function adminGifts(browser, base, secondBase) {
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   await adminMail(admin,member,name);
-  await announcement(admin,member);
+  await announcement(admin,member,browser,secondBase);
   await member.click("#record");
   await member.waitForSelector("#streak-target");
   assert.match(await member.textContent("#streak-summary"),/현재 0연승 · 최고 0연승/);

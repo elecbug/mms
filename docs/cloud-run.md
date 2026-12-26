@@ -111,6 +111,8 @@ The server publishes each announcement once in a shared history of the last 100 
 
 Visible member tabs subscribe to `/api/inbox/events`. Each open stream uses one HTTP request and watches the inbox, session and latest announcement number. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
 
+Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener across its connected guests and stops it when the last guest disconnects. The server skips the initial history and sends only new posts marked **Include active guests**. This option makes the announcement public while it is being sent. Guest alerts have no personal inbox, read receipts or offline delivery.
+
 ## 4. Map multiminesweeper.cloud.run
 
 ```bash

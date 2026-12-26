@@ -64,6 +64,7 @@ func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
 		if entry.ID <= b.LastAnnouncement {
 			continue
 		}
+		entry.IncludeGuests = false // Only the shared log needs the audience flag.
 		if err := b.add(entry, entry.CreatedAt); err != nil {
 			if err == ErrInboxFull {
 				// Resume as soon as another notification is acknowledged.
@@ -74,6 +75,39 @@ func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
 		b.LastAnnouncement = entry.ID
 	}
 	return nil
+}
+
+// WatchGuestAnnouncements establishes a baseline without replaying history.
+// A single storage update can include several posts. Filter every entry on
+// the server and send only explicitly public announcements, in order.
+func (s *Service) WatchGuestAnnouncements(ctx context.Context, emit func([]InboxEntry)) error {
+	var cursor int64
+	ready := false
+	return s.db.Watch(ctx, announcementLog, func(raw []byte) error {
+		var history []InboxEntry
+		if raw != nil {
+			if err := json.Unmarshal(raw, &history); err != nil {
+				return err
+			}
+		}
+		var public []InboxEntry
+		for _, entry := range history {
+			if entry.ID <= cursor {
+				continue
+			}
+			cursor = entry.ID
+			if ready && entry.Announcement && entry.IncludeGuests {
+				public = append(public, InboxEntry{
+					ID: entry.ID, CreatedAt: entry.CreatedAt, Text: entry.Text, Announcement: true,
+				})
+			}
+		}
+		if !ready || len(public) > 0 {
+			emit(public)
+		}
+		ready = true
+		return nil
+	})
 }
 
 // WatchInbox combines the two initial snapshots and all later updates. The

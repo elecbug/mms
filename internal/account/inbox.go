@@ -28,8 +28,8 @@ func (s *Service) SendMessage(ctx context.Context, token, name, text string) err
 	return s.deliver(ctx, token, name, InboxEntry{Text: text})
 }
 
-func (s *Service) SendAnnouncement(ctx context.Context, token, text string) error {
-	return s.deliver(ctx, token, "", InboxEntry{Text: text, Announcement: true})
+func (s *Service) SendAnnouncement(ctx context.Context, token, text string, includeGuests bool) error {
+	return s.deliver(ctx, token, "", InboxEntry{Text: text, Announcement: true, IncludeGuests: includeGuests})
 }
 
 func cleanMessage(text string) string {
@@ -53,11 +53,12 @@ func validMessage(text string) bool {
 }
 
 type InboxEntry struct {
-	ID           int64  `json:"id"`
-	CreatedAt    int64  `json:"createdAt"`
-	Item         string `json:"item,omitempty"`
-	Text         string `json:"text,omitempty"`
-	Announcement bool   `json:"announcement,omitempty"`
+	ID            int64  `json:"id"`
+	CreatedAt     int64  `json:"createdAt"`
+	Item          string `json:"item,omitempty"`
+	Text          string `json:"text,omitempty"`
+	Announcement  bool   `json:"announcement,omitempty"`
+	IncludeGuests bool   `json:"includeGuests,omitempty"`
 }
 
 // Entries are newest first. Only this projection is returned to the reader.

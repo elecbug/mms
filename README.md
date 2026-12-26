@@ -195,7 +195,8 @@ Each new entry appears once in a visible tab, including during a match. If you a
 Administrators can open **Inbox → Send message** and enter up to 500 characters.
 
 - **Private** is the default. Enter one member’s nickname to send a personal message.
-- [**Announcement**](docs/en/announcement.png) reaches all current members, including the sender. Select **Send to all**, review the text, then select **Publish**. Guests and people who sign up later do not receive it. The form returns to **Private** after sending.
+- [**Announcement**](docs/en/announcement.png) reaches all current members, including the sender. People who sign up later won’t find it in their inbox. Select **Send to all**, review the audience and text, then select **Publish**. The form returns to **Private** after sending.
+- **Include active guests** is off by default. Check it to notify signed-out visitors currently viewing the lobby or playing, even if they haven’t chosen a nickname. Guests can tap the live banner to read the full announcement. They have no inbox or replay on reconnect.
 
 ## My stats
 

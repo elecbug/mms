@@ -14,19 +14,20 @@ import (
 )
 
 type Input struct {
-	OfferLink   bool     `json:"offerLink,omitempty"`
-	Avatar      Avatar   `json:"avatar"`
-	Wardrobe    Wardrobe `json:"wardrobe,omitempty"`
-	Name        string   `json:"name"`
-	Item        string   `json:"item,omitempty"`
-	Text        string   `json:"text,omitempty"`
-	Password    string   `json:"password"`
-	NewPassword string   `json:"newPassword"`
-	Invite      string   `json:"invite"`
-	Credential  string   `json:"credential"`
-	Intent      string   `json:"intent"`
-	Proof       string   `json:"proof"`
-	Language    string   `json:"language"`
+	OfferLink     bool     `json:"offerLink,omitempty"`
+	Avatar        Avatar   `json:"avatar"`
+	Wardrobe      Wardrobe `json:"wardrobe,omitempty"`
+	Name          string   `json:"name"`
+	Item          string   `json:"item,omitempty"`
+	Text          string   `json:"text,omitempty"`
+	IncludeGuests bool     `json:"includeGuests,omitempty"`
+	Password      string   `json:"password"`
+	NewPassword   string   `json:"newPassword"`
+	Invite        string   `json:"invite"`
+	Credential    string   `json:"credential"`
+	Intent        string   `json:"intent"`
+	Proof         string   `json:"proof"`
+	Language      string   `json:"language"`
 }
 
 type Grant struct {

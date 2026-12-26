@@ -20,7 +20,7 @@ func TestAnnouncementOrderAcrossDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SendAnnouncement(ctx, admin.Token, "First"); err != nil {
+	if err := s.SendAnnouncement(ctx, admin.Token, "First", false); err != nil {
 		t.Fatal(err)
 	}
 	var stored mailbox
@@ -34,7 +34,7 @@ func TestAnnouncementOrderAcrossDevices(t *testing.T) {
 	if err != nil || first.Entry == nil || !first.Entry.Announcement || first.Entry.Text != "First" {
 		t.Fatal("later gift jumped ahead of the announcement", first, err)
 	}
-	if err := s.SendAnnouncement(ctx, admin.Token, "Second"); err != nil {
+	if err := s.SendAnnouncement(ctx, admin.Token, "Second", true); err != nil {
 		t.Fatal(err)
 	}
 	// Other instances importing an announcement must preserve a live claim.

@@ -129,6 +129,10 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 
+	streamEvents(ctx, w, updates)
+}
+
+func streamEvents[T any](ctx context.Context, w http.ResponseWriter, updates <-chan T) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	controller := http.NewResponseController(w)
 	controller.SetWriteDeadline(time.Time{})
@@ -136,13 +140,16 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 	for {
-		var status account.InboxStatus
+		var status T
 		var update bool
+		var err error
 		select {
 		case <-ctx.Done():
 			return
-		case status = <-updates:
-			update = true
+		case status, update = <-updates:
+			if !update {
+				return
+			}
 		case <-heartbeat.C:
 		}
 		if ctx.Err() != nil {
