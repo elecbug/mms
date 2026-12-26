@@ -188,9 +188,14 @@ In [Customize cat → Gifts](docs/en/gifts.jpg), select an item, enter another m
 
 ### Inbox
 
-Sign in and select the envelope in the top bar to open your [inbox](docs/en/inbox.png). It keeps the last 100 gifts and administrator messages. Opening it marks the entries you received as read. Dismissing a banner leaves them unread.
+Sign in and select the envelope in the top bar to open your [inbox](docs/en/inbox.png). It keeps the last 100 gifts, private messages and announcements. A purple megaphone marks announcements. Opening the inbox marks the displayed entries as read. Dismissing a banner leaves them unread.
 
-Each new gift or message appears once in a visible tab, including during a match. If you are away, you will see it the next time you open the game while signed in. The administrator can choose **Inbox → Send message**, enter another member's nickname and up to 500 characters, then confirm.
+Each new entry appears once in a visible tab, including during a match. If you are away, you will see it the next time you open the game while signed in.
+
+Administrators can open **Inbox → Send message** and enter up to 500 characters.
+
+- **Private** is the default. Enter one member’s nickname to send a personal message.
+- [**Announcement**](docs/en/announcement.png) reaches all current members, including the sender. Select **Send to all**, review the text, then select **Publish**. Guests and people who sign up later do not receive it. The form returns to **Private** after sending.
 
 ## My stats
 
@@ -231,7 +236,7 @@ You can run the game with the defaults. To change them, copy [`.env.example`](.e
 | `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
 | `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, and password recovery |
-| `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts and messages. An empty value disables admin access. |
+| `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts, private messages and announcements. An empty value disables admin access. |
 | `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. |
 | `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
 | `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |

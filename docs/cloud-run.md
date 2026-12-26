@@ -73,7 +73,7 @@ You can designate one administrator. Sign in and select **your nickname in the l
 
 Set `export MMS_ADMIN_ID='YOUR_GAME_ACCOUNT_ID'` before a regular `deploy`. Omitting the variable keeps the current Cloud Run setting. To revoke access, run `export MMS_ADMIN_ID=''` and redeploy. A `deploy --source-only` always preserves the setting.
 
-The administrator can wear any cosmetic without earning the associated achievement. Use **Customize cat → Gifts** to send an item, including Early adopter wings, or **Inbox → Send message** for a private message. Both use the recipient's nickname. Recipients keep their gifts after administrator access is revoked.
+The administrator can wear any cosmetic without earning the associated achievement. Use **Customize cat → Gifts** to send an item, including Early adopter wings, or **Inbox → Send message** for a private message or [announcement](../README.md#inbox). Gifts and private messages require a nickname. Announcements reach all current members. Revoking administrator access leaves deliveries intact.
 
 ## 3. Deploy from source and verify the service
 
@@ -105,9 +105,11 @@ gcloud firestore fields ttls update expiresAt \
 
 The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, and [rewards and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
 
-The first gift or message creates an `mms_inbox` document for its recipient. Leave TTL disabled. The server stores the latest 100 entries, including message text, gift keys, timestamps, delivery and read status. Deleting an account removes its inbox. If all 100 alerts are waiting for display, new sends fail until the recipient reconnects.
+Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, gift keys, timestamps and individual delivery and read status. Deleting an account removes its inbox.
 
-Visible member tabs subscribe to `/api/inbox/events`. Each open stream uses one HTTP request and watches both the inbox and the session. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
+The server publishes each announcement once in a shared history of the last 100 announcements. Signup records the current announcement number to skip earlier posts. Each member's inbox imports newer announcements in order when connected or on the next visit. If all 100 inbox alerts are waiting for display, new gifts and private sends fail for that recipient. Pending announcements can still be imported as space opens while they remain in the shared history.
+
+Visible member tabs subscribe to `/api/inbox/events`. Each open stream uses one HTTP request and watches the inbox, session and latest announcement number. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
 
 ## 4. Map multiminesweeper.cloud.run
 

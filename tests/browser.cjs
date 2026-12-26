@@ -1569,6 +1569,7 @@ async function adminMail(admin, member, name) {
   await audit(admin,"empty admin inbox");
   await admin.click("#message-compose");
   await admin.waitForSelector("#message-text");
+  assert.ok(await admin.isChecked("#message-private"));
   await fits(admin);
   await audit(admin,"compose admin message");
   async function send(text) {
@@ -1627,6 +1628,58 @@ async function adminMail(admin, member, name) {
   await shown.keyboard.press("Escape");
   await tab.close();
   console.log("PASS queued gift and message notifications, unread history and a single alert across live tabs");
+}
+
+async function announcement(admin, member) {
+  const text = "새로운 대회가 시작됩니다!";
+  const sends = [];
+  admin.on("request", request=>{
+    if (request.url().endsWith("/api/auth/announcement")) sends.push(request.postDataJSON());
+  });
+  await admin.check("#message-all");
+  assert.ok(await admin.isHidden("#message-name") && await admin.isDisabled("#message-name"));
+  await admin.waitForSelector("#message-scope-note");
+  await admin.fill("#message-text",text);
+  await fits(admin);
+  await audit(admin,"compose announcement");
+  await admin.click("#message-send");
+  const confirmation = await admin.textContent("#confirm-text");
+  assert.match(confirmation,/all members/i);
+  assert.ok(confirmation.includes(text));
+  await audit(admin,"confirm announcement");
+  await admin.click('#confirm [value="cancel"]');
+  assert.equal(sends.length,0);
+  assert.equal(await admin.inputValue("#message-text"),text);
+  await admin.click("#message-send");
+  await Promise.all([notificationAck(admin),notificationAck(member),admin.click("#confirm-submit")]);
+  assert.deepEqual(sends,[{text}]);
+  await admin.waitForSelector("#message-status:not(:empty)");
+  assert.ok(await admin.isChecked("#message-private"));
+  for (const page of [admin,member]) {
+    await page.waitForSelector("#mail-alert[data-announcement]");
+    assert.equal(await page.textContent("#mail-alert .mail-body"),text);
+  }
+  assert.match(await admin.textContent("#mail-alert"),/Announcement/);
+  assert.match(await member.textContent("#mail-alert"),/전체 공지/);
+  await admin.click("#mail-open");
+  await admin.waitForSelector("#compose",{state:"hidden"});
+  await admin.waitForSelector("#inbox-list li[data-announcement]");
+  await member.click("#mail-dismiss");
+
+  // The same announcement should still be unread on reload without a second popup.
+  await member.reload();
+  await member.waitForSelector("#mail-unread");
+  assert.equal(await member.textContent("#mail-unread"),"1");
+  assert.ok(await member.isHidden("#mail-alert"));
+  await member.click("#mail");
+  await member.waitForSelector("#inbox-list li:first-child[data-announcement]");
+  assert.equal(await member.locator("#inbox-list li[data-announcement]").count(),1);
+  assert.equal(await member.textContent("#inbox-list li:first-child .mail-body"),text);
+  await member.waitForSelector("#mail-unread",{state:"hidden"});
+  await audit(member,"announcement in inbox");
+  await member.keyboard.press("Escape");
+  assert.ok(await member.isHidden("#mail-alert"));
+  console.log("PASS broadcast confirmation, sender and recipient alerts, private default and read state");
 }
 
 async function adminGifts(browser, base, secondBase) {
@@ -1739,6 +1792,7 @@ async function adminGifts(browser, base, secondBase) {
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   await adminMail(admin,member,name);
+  await announcement(admin,member);
   await member.click("#record");
   await member.waitForSelector("#streak-target");
   assert.match(await member.textContent("#streak-summary"),/현재 0연승 · 최고 0연승/);

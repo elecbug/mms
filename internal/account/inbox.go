@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -26,8 +25,15 @@ const (
 func inboxKey(id string) string { return "mms_inbox/" + id }
 
 func (s *Service) SendMessage(ctx context.Context, token, name, text string) error {
-	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
 	return s.deliver(ctx, token, name, InboxEntry{Text: text})
+}
+
+func (s *Service) SendAnnouncement(ctx context.Context, token, text string) error {
+	return s.deliver(ctx, token, "", InboxEntry{Text: text, Announcement: true})
+}
+
+func cleanMessage(text string) string {
+	return strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
 }
 
 func validMessage(text string) bool {
@@ -47,10 +53,11 @@ func validMessage(text string) bool {
 }
 
 type InboxEntry struct {
-	ID        int64  `json:"id"`
-	CreatedAt int64  `json:"createdAt"`
-	Item      string `json:"item,omitempty"`
-	Text      string `json:"text,omitempty"`
+	ID           int64  `json:"id"`
+	CreatedAt    int64  `json:"createdAt"`
+	Item         string `json:"item,omitempty"`
+	Text         string `json:"text,omitempty"`
+	Announcement bool   `json:"announcement,omitempty"`
 }
 
 // Entries are newest first. Only this projection is returned to the reader.
@@ -63,9 +70,10 @@ type Inbox struct {
 // visible client can hold the oldest unacknowledged entry at a time.
 type mailbox struct {
 	Inbox
-	ShownThrough int64
-	Claim        string `json:",omitempty"`
-	ClaimUntil   int64  `json:",omitempty"`
+	ShownThrough     int64
+	LastAnnouncement int64  `json:",omitempty"`
+	Claim            string `json:",omitempty"`
+	ClaimUntil       int64  `json:",omitempty"`
 }
 
 func (b *mailbox) latest() int64 {
@@ -89,11 +97,14 @@ func (b *mailbox) add(entry InboxEntry, now int64) error {
 }
 
 func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
-	if session.Guest || session.key == "" {
-		return Inbox{}, ErrSession
-	}
-	box := Inbox{Entries: []InboxEntry{}}
-	_, err := s.db.Get(ctx, inboxKey(session.ID), &box)
+	var box Inbox
+	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+		box = b.Inbox
+		if box.Entries == nil {
+			box.Entries = []InboxEntry{}
+		}
+		return false, nil
+	})
 	return box, err
 }
 
@@ -103,34 +114,8 @@ type InboxStatus struct {
 	Pending bool  `json:"pending"`
 }
 
-// Publish only counts and the latest ID. Message bodies and delivery tokens
-// require a separate authenticated request. Reconnects receive a full status.
-func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(InboxStatus) error) error {
-	if session.Guest || session.key == "" {
-		return ErrSession
-	}
-	var last *InboxStatus
-	return s.db.Watch(ctx, inboxKey(session.ID), func(raw []byte) error {
-		var b mailbox
-		if raw != nil {
-			if err := json.Unmarshal(raw, &b); err != nil {
-				return err
-			}
-		}
-		status := InboxStatus{
-			Latest: b.latest(), Pending: b.latest() > b.ShownThrough,
-			Unread: min(len(b.Entries), int(b.latest()-b.ReadThrough)),
-		}
-		if last != nil && *last == status {
-			return nil
-		}
-		last = &status
-		return emit(status)
-	})
-}
-
 func (s *Service) updateInbox(ctx context.Context, session Session, change func(*mailbox) (bool, error)) error {
-	if session.Guest {
+	if session.Guest || session.key == "" {
 		return ErrSession
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
@@ -142,7 +127,11 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 		if _, err := tx.Get(key, &b); err != nil {
 			return err
 		}
-		if write, err := change(&b); err != nil || !write {
+		cursor := b.LastAnnouncement
+		if err := b.collectAnnouncements(tx); err != nil {
+			return err
+		}
+		if write, err := change(&b); err != nil || (!write && cursor == b.LastAnnouncement) {
 			return err
 		}
 		return tx.Put(key, b, time.Time{})

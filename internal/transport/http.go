@@ -375,7 +375,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, "session", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "gift", "message", "google-nonce", "google-verify":
+	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "gift", "message", "announcement", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
@@ -390,6 +390,17 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := func() { jsonResponse(w, 200, map[string]bool{"ok": true}) }
 	switch method {
+	case "announcement":
+		if in.Name != "" || in.Item != "" {
+			apiError(w, game.ErrRequest)
+			return
+		}
+		if err := s.accounts.SendAnnouncement(ctx, token, in.Text); err != nil {
+			apiError(w, err)
+			return
+		}
+		ok()
+		return
 	case "message":
 		if err := s.accounts.SendMessage(ctx, token, in.Name, in.Text); err != nil {
 			apiError(w, err)

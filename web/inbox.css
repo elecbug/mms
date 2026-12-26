@@ -25,6 +25,8 @@
   width: 51px; aspect-ratio: 1; border-radius: 12px; font-size: 19px;
 }
 [data-item] > .mail-art, #mail-alert[data-item] .mail-art { background: #49374b; color: var(--gold) }
+[data-announcement] .mail-art { background: #46366c; color: #dbc3ff }
+[data-announcement] .mail-copy b { color: #dbc3ff }
 .mail-copy { min-width: 0; flex: 1; display: block }
 .mail-copy b { font: 700 14px/1.5 var(--pixel); color: var(--blue) }
 [data-item] .mail-copy b { color: var(--gold) }
@@ -33,6 +35,14 @@
 }
 .mail-body { display: block; white-space: pre-wrap; font-size: 15px; font-weight: 500; unicode-bidi: plaintext }
 .mail-copy time { display: block; color: var(--muted); font-size: 12px; margin-top: 4px }
+#message-scope { grid-template-columns: repeat(2,minmax(0,1fr)) }
+#message-scope label { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; --accent: var(--blue) }
+#message-scope label:last-child { --accent: #dbc3ff }
+#message-scope-note {
+  color: #e6d7ff; background: #352c54; border-radius: 9px;
+  padding: 10px 13px; font-size: 14px;
+}
+body:has(#compose[open] #message-all:checked) #confirm-text { white-space: pre-wrap }
 #message-text {
   display: block; width: 100%; font: inherit; color: inherit; resize: vertical;
   border-radius: 10px; background: #10132c; border: 1px solid #444975; padding: 10px 14px;
@@ -51,6 +61,7 @@
   #mail-alert { animation: enter .17s ease-out }
 }
 #mail-alert[data-item] { border-color: #a88752; background: #352942 }
+#mail-alert[data-announcement] { border-color: #a38adf; background: #30254e }
 #mail-open { text-align: left; border-radius: 12px; flex: 1; min-width: 0; padding: 10px 7px 10px 12px }
 #mail-open:hover { background: #ffffff0a }
 #mail-preview { flex: 1; min-width: 0; gap: 10px }
@@ -67,4 +78,8 @@ dialog #mail-alert, body:has(#room:not([hidden])) #mail-alert { top: max(8px,env
   #inbox-list li { align-items: start; gap: 10px; padding: 10px }
   #inbox-list .mail-art { width: 38px; font-size: 15px }
   .mail-body { font-size: 14px }
+}
+@media (max-width: 390px) {
+  html:lang(en) #message-scope { grid-template-columns: 2fr 3fr }
+  html:lang(en) #message-scope label { gap: 5px; font-size: 12px }
 }

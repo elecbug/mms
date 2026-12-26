@@ -154,6 +154,9 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			if err := g.available(tx); err != nil {
 				return err
 			}
+			if err := startInbox(tx, c.ID); err != nil {
+				return err
+			}
 			if err := c.bind(tx, g); err != nil {
 				return err
 			}

@@ -4,6 +4,7 @@ import {icon} from "./icons.js";
 import {$, api, confirmAction, el, sessionMarker, show} from "./ui.js";
 
 const inbox = $("inbox"), list = $("inbox-list"), banner = $("mail-alert");
+const compose = $("compose"), broadcast = $("message-all");
 const form = $("message-form"), recipient = $("message-name"), message = $("message-text");
 let active;
 const current = state => active === state && state.marker === sessionMarker;
@@ -16,6 +17,7 @@ function badge(count) {
 
 function render(container, entry, preview = false, unread = false) {
   container.dataset.id = entry.id;
+  container.toggleAttribute("data-announcement",!!entry.announcement);
   if (entry.item) container.dataset.item = entry.item;
   else delete container.dataset.item;
   const gift = entry.item && giftDetails(entry.item);
@@ -23,11 +25,12 @@ function render(container, entry, preview = false, unread = false) {
   if (gift) art.append(gift.preview);
   else {
     const glyph = el("i");
-    icon(glyph,entry.item ? "gift" : "mail");
+    icon(glyph,entry.announcement ? "announcement" : entry.item ? "gift" : "mail");
     art.append(glyph);
   }
   const copy = el("span",undefined,"mail-copy");
-  copy.append(el("b",t(entry.item ? (preview ? "선물이 도착했어요!" : "관리자 선물") : "관리자 메시지")));
+  const title = entry.announcement ? "전체 공지" : entry.item ? (preview ? "선물이 도착했어요!" : "관리자 선물") : "관리자 메시지";
+  copy.append(el("b",t(title)));
   if (unread) {
     container.classList.add("unread");
     copy.append(el("small",t("새 메시지")));
@@ -61,7 +64,7 @@ async function refresh(state) {
     }));
     const id = entries[0]?.id;
     // Mark only the entries that were fetched. A later arrival stays unread.
-    if (id > readThrough && !document.hidden) await api("inbox/read",{id});
+    if (id > readThrough && !document.hidden && !compose.open) await api("inbox/read",{id});
   } catch (error) {
     if (valid()) $("inbox-error").textContent = error.message;
   } finally {
@@ -72,6 +75,13 @@ async function refresh(state) {
 function openInbox() {
   if (!active) return;
   dismiss();
+  // A posted announcement can arrive while its author is still composing.
+  if (compose.open) {
+    $("confirm").close("cancel");
+    compose.close();
+    list.scrollTop = 0;
+    return;
+  }
   if (!inbox.open) {
     $("inbox-empty").hidden = $("message-compose").hidden = list.hidden = true;
     list.replaceChildren();
@@ -84,36 +94,50 @@ function openInbox() {
 $("mail").onclick = $("mail-open").onclick = openInbox;
 
 function updateForm() {
+  const all = broadcast.checked;
+  $("message-recipient").hidden = recipient.disabled = all;
+  $("message-scope-note").hidden = $("announcement-send").hidden = !all;
+  $("private-send").hidden = all;
   const length = [...message.value.trim()].length;
   $("message-count").textContent = length + " / 500";
   $("message-count").classList.toggle("loss",length > 500);
-  $("message-send").disabled = !length || length > 500 || !recipient.value.trim();
+  $("message-send").disabled = !length || length > 500 || (!all && !recipient.value.trim());
   $("message-status").textContent = $("message-error").textContent = "";
 }
 form.oninput = updateForm;
 $("message-compose").onclick = () => {
+  form.reset();
+  updateForm();
   show("compose");
   recipient.focus();
 };
+compose.onclose = () => {
+  if (active && inbox.open) refresh(active);
+};
 form.onsubmit = async event => {
   event.preventDefault();
-  const state = active, name = recipient.value.trim(), text = message.value.trim();
+  const state = active, all = broadcast.checked, name = recipient.value.trim(), text = message.value.trim();
   if (!state || form.inert || $("message-send").disabled) return;
   form.inert = true;
   try {
-    if (!await confirmAction(t("메시지를 보낼까요?"),
-      t("{name} 님에게 메시지를 보내면 취소할 수 없어요.",{name}),t("보내기")) || !current(state)) return;
-    await api("auth/message",{name,text});
+    const confirmed = all
+      ? await confirmAction(t("전체 공지를 보낼까요?"),
+          t("모든 회원에게 공지를 보내면 취소할 수 없어요.") + "\n\n" + text, t("전체 발송"))
+      : await confirmAction(t("메시지를 보낼까요?"),
+          t("{name} 님에게 메시지를 보내면 취소할 수 없어요.",{name}),t("보내기"));
+    if (!confirmed || !current(state)) return;
+    if (all) await api("auth/announcement",{text});
+    else await api("auth/message",{name,text});
     if (!current(state)) return;
     form.reset();
     updateForm();
-    $("message-status").textContent = t("{name} 님에게 메시지를 보냈어요.",{name});
+    $("message-status").textContent = all ? t("모든 회원에게 공지를 보냈어요.") : t("{name} 님에게 메시지를 보냈어요.",{name});
   } catch (error) {
     if (current(state)) $("message-error").textContent = error.message;
   } finally {
     if (current(state)) {
       form.inert = false;
-      if ($("compose").open) recipient.focus();
+      if (compose.open) (broadcast.checked ? message : recipient).focus();
     }
   }
 };
@@ -131,6 +155,7 @@ function dismiss() {
   banner.hidden = true;
   delete banner.dataset.id;
   delete banner.dataset.item;
+  delete banner.dataset.announcement;
   $("mail-preview").replaceChildren();
   document.body.append(banner);
   if (active) claim(active);
@@ -191,7 +216,7 @@ function receive(state, event) {
     clearTimeout(state.retryTimer);
     state.retryTimer = null;
   }
-  if (changed && inbox.open) refresh(state);
+  if (changed && inbox.open && !compose.open) refresh(state);
   claim(state);
 }
 
@@ -280,7 +305,7 @@ export function setupInbox(member) {
   clearTimeout(active?.dismissTimer);
   active = null;
   dismiss();
-  $("compose").close();
+  compose.close();
   inbox.close();
   list.replaceChildren();
   $("inbox-error").textContent = "";

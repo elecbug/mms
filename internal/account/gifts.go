@@ -60,7 +60,7 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		return ErrAdmin
 	}
 	name = norm.NFC.String(strings.TrimSpace(name))
-	if !validName.MatchString(name) {
+	if !entry.Announcement && !validName.MatchString(name) {
 		return ErrName
 	}
 	var gift reward
@@ -69,8 +69,11 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		if err != nil {
 			return err
 		}
-	} else if !validMessage(entry.Text) {
-		return ErrMessage
+	} else {
+		entry.Text = cleanMessage(entry.Text)
+		if !validMessage(entry.Text) {
+			return ErrMessage
+		}
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
 		sender, err := session.account(tx)
@@ -79,6 +82,9 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		}
 		if !s.IsAdmin(sender.Identity) {
 			return ErrAdmin
+		}
+		if entry.Announcement {
+			return publishAnnouncement(tx, entry)
 		}
 		var recipient Identity
 		if found, err := tx.Get(nameKey(name), &recipient); err != nil {
@@ -91,6 +97,10 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		}
 		var box mailbox
 		if _, err := tx.Get(inboxKey(recipient.ID), &box); err != nil {
+			return err
+		}
+		// Keep offline broadcasts ahead of later gifts and private messages.
+		if err := box.collectAnnouncements(tx); err != nil {
 			return err
 		}
 		now := time.Now().UnixMilli()
