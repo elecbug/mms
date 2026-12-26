@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"slices"
@@ -101,16 +102,19 @@ func (s *Service) IsAdmin(user Identity) bool {
 
 type Session struct {
 	Identity
-	Google      bool
-	HasPassword bool
-	Language    string
-	ExpiresAt   time.Time
-	key         string
+	restrictions      // Guest restrictions follow this session only.
+	GuestIndexed bool `json:",omitempty"`
+	Google       bool
+	HasPassword  bool
+	Language     string
+	ExpiresAt    time.Time
+	key          string
 }
 
 // Credentials are never part of a session or profile response.
 type credential struct {
 	Identity
+	restrictions
 	Salt         []byte
 	PasswordHash []byte
 	GoogleKey    string
@@ -144,10 +148,28 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	if !ok || !time.Now().Before(session.ExpiresAt) {
+	if !ok || !time.Now().Before(session.ExpiresAt) || session.suspended() {
 		return Session{}, ErrSession
 	}
 	session.key = key
+	if session.Guest && !session.GuestIndexed {
+		// A guest session issued before reporting was enabled may still
+		// have up to a day left. Never recreate a logged-out session.
+		err := s.db.Run(ctx, func(tx storage.Tx) error {
+			current, err := session.current(tx)
+			if err != nil {
+				return err
+			}
+			if err := current.save(tx); err != nil {
+				return err
+			}
+			session = current
+			return nil
+		})
+		if err != nil {
+			return Session{}, err
+		}
+	}
 	// Read account settings from their source so all devices, including
 	// sessions issued before account linking, see the current preferences.
 	if !session.Guest {
@@ -173,18 +195,24 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 
 // Check also invalidates already-open sockets after a logout on another tab.
 func (s Session) Check(tx storage.Tx) error {
+	_, err := s.current(tx)
+	return err
+}
+
+func (s Session) current(tx storage.Tx) (Session, error) {
 	var current Session
 	if s.key == "" {
-		return ErrSession
+		return current, ErrSession
 	}
 	ok, err := tx.Get(s.key, &current)
 	if err != nil {
-		return err
+		return Session{}, err
 	}
-	if !ok || s.ID != current.ID || !time.Now().Before(current.ExpiresAt) {
-		return ErrSession
+	if !ok || s.ID != current.ID || s.Guest != current.Guest || !time.Now().Before(current.ExpiresAt) || current.suspended() {
+		return Session{}, ErrSession
 	}
-	return nil
+	current.key = s.key
+	return current, nil
 }
 
 // WatchRevocation also observes logout and password changes made through a
@@ -196,6 +224,15 @@ func (s Session) WatchRevocation(ctx context.Context, db storage.DB) error {
 	err := db.Watch(ctx, s.key, func(data []byte) error {
 		if data == nil {
 			return ErrSession
+		}
+		if s.Guest {
+			var limits restrictions
+			if err := json.Unmarshal(data, &limits); err != nil {
+				return err
+			}
+			if limits.suspended() {
+				return ErrSession
+			}
 		}
 		return nil
 	})

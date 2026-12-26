@@ -50,7 +50,7 @@ called --project=demo-mms-test
 called 'databases create --database=mms-game --location=asia-northeast3 --type=firestore-native'
 called 'roles/run.builder'
 called "resource.name=='projects/demo-mms-test/databases/mms-game'"
-for group in sessions attempts rooms queue nonces presence; do called "ttls update expiresAt --collection-group=mms_$group"; done
+for group in sessions attempts rooms queue nonces presence chat_blocks reports moderation; do called "ttls update expiresAt --collection-group=mms_$group"; done
 MMS_FIRESTORE_DATABASE=mms expect_failure setup
 
 : > calls

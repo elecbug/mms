@@ -176,6 +176,9 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 			results = r.results()
 		}
 		link.RoomID, link.PlayerID = r.ID, id
+		if err := link.loadBlocks(tx, r); err != nil {
+			return err
+		}
 		if r.Mode == "quick" && r.Phase == PhaseWaiting {
 			if req.Mode != "quick" {
 				if _, err := tx.Get(r.queueKey(), &q); err != nil {
@@ -333,7 +336,11 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 	var actionErr error
 	err := l.manager.db.Run(ctx, func(tx storage.Tx) error {
 		actionErr = nil
-		if !disconnect {
+		if a != nil && a.Type == "chat" {
+			if err := account.CheckChat(tx, l.session); err != nil {
+				return err
+			}
+		} else if !disconnect {
 			if err := l.session.Check(tx); err != nil {
 				return err
 			}

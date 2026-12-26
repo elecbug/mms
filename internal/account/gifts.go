@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	ErrAdmin           = errors.New("관리자만 선물이나 메시지를 보낼 수 있어요.")
+	ErrAdmin           = errors.New("관리자만 사용할 수 있는 기능이에요.")
 	ErrRecipientFormat = errors.New("올바른 닉네임이나 계정 ID를 입력해 주세요.")
 	ErrGiftSelf        = errors.New("다른 회원의 닉네임이나 계정 ID를 입력해 주세요.")
 	ErrGiftRecipient   = errors.New("해당 닉네임이나 계정 ID로 가입한 회원을 찾을 수 없어요.")

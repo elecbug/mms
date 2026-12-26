@@ -61,6 +61,9 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*r = Room(saved)
+	// Messages stored before per-seat history began have no reliable
+	// admission boundary. Never replay them or accept them as evidence.
+	r.Chat = slices.DeleteFunc(r.Chat, func(m ChatMessage) bool { return m.SentAt == 0 })
 	// Older rooms stored regular player outfits for bots.
 	for _, p := range r.Players {
 		if p != nil && p.Bot {
@@ -196,7 +199,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 		r.WaitingSince = now
 	}
 	r.Players[id] = &seat{Player: Player{ID: id, Name: user.Name, Guest: user.Guest, Avatar: user.Avatar, Connected: true},
-		Owner: user.ID, Connection: connection, Seen: now, Marks: make(map[int]string)}
+		Owner: user.ID, Connection: connection, Seen: now, ChatAfter: r.Seq, Marks: make(map[int]string)}
 	r.rosterChanged()
 	r.log(now, "join", id, user.Name+" 님이 입장했어요.")
 	if r.Mode == "practice" {

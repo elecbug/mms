@@ -32,7 +32,7 @@ gcloud config get-value project > .PROJECT_ID
 ```
 
 - `mms-build`에 `roles/run.builder`를 부여합니다. `mms-run`에는 선택한 데이터베이스에 한해 `roles/datastore.user`를 부여합니다. 실행 계정의 기본 사용자 인증 정보를 사용하므로 서비스 계정 키 파일을 올리지 마세요. 브라우저가 Firestore를 직접 읽고 쓰는 권한은 필요 없습니다. [Firestore 데이터베이스 관리](https://firebase.google.com/docs/firestore/manage-databases) · [Firestore IAM](https://docs.cloud.google.com/firestore/native/docs/security/iam)
-- `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, `mms_presence`의 `expiresAt`에 TTL을 설정합니다. 만료된 문서는 삭제 전에도 앱에서 거부합니다. 계정과 전적은 별도 컬렉션에 보관합니다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
+- `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, `mms_presence`, `mms_chat_blocks`, `mms_reports`, `mms_moderation`의 `expiresAt`에 TTL을 설정합니다. 만료된 문서는 삭제 전에도 앱에서 거부합니다. 계정과 전적은 별도 컬렉션에 보관합니다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
 - 배포자에게는 Cloud Run 소스 배포 권한, Service Usage Consumer 역할, 두 서비스 계정을 사용할 권한이 필요합니다. 공개 서비스를 만들기 위해 호출자 IAM 검사를 해제할 권한과 이를 허용하는 조직 정책도 필요합니다. [소스 배포 권한](https://docs.cloud.google.com/run/docs/deploying-source-code) · [공개 접속](https://docs.cloud.google.com/run/docs/authenticating/public)
 
 ## 2. 로그인과 가입 정책 선택
@@ -123,6 +123,21 @@ gcloud firestore fields ttls update expiresAt \
 주소가 다르면 브라우저 쿠키도 분리됩니다. 2–4개의 브라우저 프로필에서 같은 `multiminesweeper.cloud.run` 주소를 열고 회원 로그인, 방 초대, 전원 준비 후 시작, 새로고침 후 복귀, 전적 갱신을 확인하세요. Google 인증이 허용된 두 브라우저에서 같은 계정으로 로그인한 뒤 언어와 고양이 모습이 다른 기기에서도 새로고침 후 반영되는지 확인하세요.
 
 빠른 대전은 Firestore의 `mms_queue`에서 모드·인원·보드 조합별로 대기열을 분리합니다. 일반과 하드코어에 한 명씩 접속해 서로 매칭되지 않는지 확인한 뒤 한쪽에서 **열린 방 바로 입장**을 눌러 상대의 방으로 옮겨지는지 확인하세요. 이 버튼을 눌렀을 때만 조건을 무시하고 공개 대기방을 찾습니다. [100×100 보드](large-board.jpg)에서는 지도로 모서리에 이동해 깃발을 꽂고 새로고침 후 본인에게만 표시가 남아 있는지도 확인하세요.
+
+### 채팅 신고 관리
+
+`MMS_ADMIN_ID`로 지정한 관리자는 **계정 관리 → 채팅 신고 관리**에서 신고를 검토합니다. 서버는 [신고 기록](../README.kr.md#채팅-차단과-신고)을 `mms_reports`에 최대 30일간 보관합니다. 신고 목록과 게스트 세션 참조는 `mms_moderation`에 저장합니다. 제재 종료 시각은 계정이나 게스트 세션에 기록해 신고 기록의 보관 기한과 별도로 확인합니다. 회원 차단 목록은 `mms_chat_blocks`에 유지하며 게스트 목록은 세션 만료 시 삭제됩니다.
+
+기존 데이터베이스에 소스만 배포하면 TTL 설정은 그대로 유지됩니다. 프로젝트와 데이터베이스를 확인한 뒤 새 컬렉션 세 곳의 자동 삭제 설정을 한 번 적용하세요.
+
+```bash
+for group in mms_chat_blocks mms_reports mms_moderation; do
+  gcloud firestore fields ttls update expiresAt \
+    --project="${PROJECT_ID:-$(cat .PROJECT_ID)}" \
+    --database="${MMS_FIRESTORE_DATABASE:-mms-game}" \
+    --collection-group="$group" --enable-ttl --async
+done
+```
 
 ## 업데이트와 운영
 

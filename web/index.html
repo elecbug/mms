@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/controls.css">
   <link rel="stylesheet" href="/closet.css">
   <link rel="stylesheet" href="/inbox.css">
+  <link rel="stylesheet" href="/moderation.css">
   <link rel="modulepreload" href="/i18n.js">
   <script type="module" src="/app.js"></script>
 </head>
@@ -117,9 +118,12 @@
         <div id="ai-status" role="status" aria-atomic="true"></div>
         <div id="switch-status" role="status" aria-atomic="true"></div>
         <div id="chat" hidden>
-          <button id="chat-toggle" type="button" aria-expanded="true" aria-controls="chat-body">
-            <i data-icon="chat"></i>방 채팅<span id="chat-unread" role="status"></span><i data-icon="right"></i>
-          </button>
+          <div class="chat-header">
+            <button id="chat-toggle" type="button" aria-expanded="true" aria-controls="chat-body">
+              <i data-icon="chat"></i>방 채팅<span id="chat-unread" role="status"></span><i data-icon="right"></i>
+            </button>
+            <button id="chat-blocks" type="button" aria-haspopup="dialog" class="plain"><i data-icon="shield"></i>차단 목록</button>
+          </div>
           <div id="chat-body">
             <div class="chat-history">
               <div id="chat-log" role="log" aria-label="채팅 내역" aria-relevant="additions" tabindex="0"></div>
@@ -562,6 +566,7 @@
         <input id="account-id" type="text" readonly autocomplete="off" spellcheck="false">
         <small id="copy-status" role="status"></small>
       </div>
+      <button class="secondary" id="open-reports" aria-haspopup="dialog" hidden><i data-icon="flag"></i>채팅 신고 관리<i data-icon="right"></i></button>
       <div class="manage-links">
         <button class="plain" id="change-password">비밀번호 변경</button>
         <button class="plain" id="reset-password">비밀번호 재설정</button>
@@ -569,6 +574,60 @@
       </div>
       <button class="secondary" id="logout">로그아웃</button>
     </div>
+  </dialog>
+
+  <dialog id="reports" aria-labelledby="reports-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="reports-title">채팅 신고 관리</h2>
+    <div class="report-toolbar">
+      <div class="report-tabs">
+        <button id="reports-pending" aria-pressed="true">검토 대기<span></span></button>
+        <button id="reports-reviewed" aria-pressed="false">처리 완료<span></span></button>
+      </div>
+      <button id="reports-refresh" class="icon-button" aria-label="신고 목록 새로고침" title="신고 목록 새로고침"><i data-icon="refresh"></i></button>
+    </div>
+    <p id="reports-status" role="status"></p>
+    <div id="report-list"></div>
+  </dialog>
+
+  <dialog id="report-review" aria-labelledby="review-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="review-title">신고 검토</h2>
+    <small id="review-meta"></small>
+    <dl class="review-details">
+      <dt>신고 대상</dt><dd id="review-target"></dd>
+      <dt>신고자</dt><dd id="review-reporter"></dd>
+      <dt>신고 사유</dt><dd id="review-reason"></dd>
+    </dl>
+    <h3 id="review-chat-title">당시 채팅</h3>
+    <ol id="review-chat" tabindex="0" aria-labelledby="review-chat-title"></ol>
+    <form id="review-form">
+      <h3>조치 선택</h3>
+      <p>두 조치를 함께 적용할 수 있어요. 기간은 지금부터 각각 최대 365일이며, 기존 조치가 더 길면 유지돼요.</p>
+      <p id="review-guest" hidden>게스트 조치는 현재 게스트 세션에만 적용돼요.</p>
+      <div class="review-action">
+        <label><input type="checkbox" id="mute-enabled">채팅 금지</label>
+        <div>
+          <input id="mute-duration" aria-label="채팅 금지 기간" type="number" inputmode="numeric" min="1" value="1" required disabled>
+          <select id="mute-unit" aria-label="채팅 금지 단위" disabled>
+            <option value="1">분</option><option value="60" selected>시간</option><option value="1440">일</option>
+          </select>
+        </div>
+      </div>
+      <div class="review-action">
+        <label><input type="checkbox" id="suspend-enabled">계정 정지</label>
+        <div>
+          <input id="suspend-duration" aria-label="계정 정지 기간" type="number" inputmode="numeric" min="1" value="1" required disabled>
+          <select id="suspend-unit" aria-label="계정 정지 단위" disabled>
+            <option value="1">분</option><option value="60">시간</option><option value="1440" selected>일</option>
+          </select>
+        </div>
+      </div>
+      <small id="review-error" role="alert" class="error"></small>
+      <button id="review-submit" class="secondary" type="submit"></button>
+    </form>
+    <div id="review-outcome" role="status" hidden></div>
+    <button class="plain text-link" id="review-back" data-close>신고 목록으로 돌아가기</button>
   </dialog>
 
   <dialog id="manage" aria-labelledby="manage-title">
@@ -629,14 +688,42 @@
     <h3>방 채팅</h3>
     <p>새 메시지는 보낸 사람의 고양이 위에도 잠시 표시돼요.</p>
     <p>준비 중이나 대전 중에 메시지를 입력하고 Enter나 전송 버튼을 누르세요. 한 번에 120자까지 보낼 수 있어요. 휴대폰에서는 방 상단의 말풍선을 누르면 채팅으로 이동해요.</p>
+    <p>링크와 반복 메시지는 보낼 수 없어요. 상대 메시지 옆의 •••를 눌러 신고하거나 채팅을 차단하세요. 차단 목록에서 해제할 수 있어요.</p>
     <button class="primary" data-close>확인</button>
+  </dialog>
+
+  <dialog id="chat-options" aria-labelledby="chat-options-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="chat-options-title">채팅 관리</h2>
+    <div class="chat-quote">
+      <bdi id="chat-author"></bdi>
+      <bdi id="chat-original"></bdi>
+    </div>
+    <button id="chat-block" type="button" class="secondary"><i data-icon="mute"></i>이 플레이어의 채팅 차단</button>
+    <form id="chat-report-form">
+      <label for="chat-reason">신고 사유</label>
+      <input id="chat-reason" placeholder="어떤 문제가 있었나요?" type="text" autocomplete="off" maxlength="200" required>
+      <p>선택한 메시지와 앞뒤 대화가 관리자에게 전달돼요.</p>
+      <label class="chat-also"><input id="chat-also-block" type="checkbox">신고하면서 채팅도 차단</label>
+      <button id="chat-report" class="primary" disabled><i data-icon="flag"></i>채팅 신고</button>
+    </form>
+    <span class="error" id="chat-action-error" role="alert"></span>
+  </dialog>
+
+  <dialog id="chat-block-list" aria-labelledby="chat-block-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="chat-block-title">차단 목록</h2>
+    <p>차단한 플레이어의 채팅과 말풍선은 나에게만 보이지 않아요.</p>
+    <div id="blocked-players"></div>
+    <p id="chat-block-status" role="status"></p>
   </dialog>
 
   <dialog id="policy" class="reading" aria-labelledby="policy-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="policy-title">개인정보 안내</h2>
     <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
-    <p>방 채팅은 닉네임과 함께 최근 30개까지 방에 저장해요. 나중에 대기실에 들어온 사람도 볼 수 있으니 개인정보를 보내지 마세요.</p>
+    <p>방에는 최근 채팅 30개를 저장하며 입장 이후의 대화만 볼 수 있어요. 채팅에 개인정보를 보내지 마세요. 차단 목록은 계정에 저장하며 게스트는 현재 세션 동안 유지해요.</p>
+    <p>신고 시 관리자에게 신고자와 대상의 닉네임 및 ID, 방 번호, 신고 사유, 해당 메시지와 앞뒤 최대 4개씩을 전달해요. 신고 기록은 최대 30일간 보관하고 제재가 있으면 종료 시각을 계정이나 게스트 세션에 저장해요.</p>
     <p>메시지함에는 선물, 개인 메시지, 전체 공지를 합쳐 최근 100개와 알림 표시 여부, 읽음 상태를 저장해요. 탈퇴하면 내 메시지함도 삭제돼요. 최근 전체 공지 100개는 별도로 보관하므로 발송한 관리자가 탈퇴해도 받은 회원은 계속 볼 수 있어요.</p>
     <p>게스트는 로비나 게임을 보고 있을 때 관리자가 게스트를 포함해 보낸 공지만 실시간으로 받아요. 게스트용 메시지함이나 읽음 기록은 저장하지 않아요.</p>
     <p>계정에는 닉네임, 언어, 고양이 설정, 코인 잔액, 비밀번호 검증값을 저장해요. 사람끼리 한 대전과 AI가 참여한 대전은 각각 누적 통계와 최근 10경기를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트 대전과 연습은 내 전적에 남지 않아요.</p>

@@ -4,6 +4,7 @@ import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
 import {setupInbox} from "./inbox.js";
+import {setupModeration} from "./moderation.js";
 
 export let config;
 let guestLanguage = localLanguage();
@@ -30,6 +31,7 @@ window.addEventListener("mms-language", updateLabels);
 function clearAccount() {
   discardAccountResponses();
   setupInbox(false);
+  setupModeration(false);
   stopGoogle();
   for (const id of ["confirm","manage","auth","gifts","customizer","profile","languages"]) {
     $(id).close("cancel");
@@ -218,6 +220,7 @@ async function profile(panel = "overview") {
     const user = config.user;
     $("account-id").value = stats.accountId;
     $("admin-badge").hidden = !stats.admin;
+    setupModeration(stats.admin);
     $("copy-status").textContent = "";
     $("account-tab").hidden = !inLobby();
     $("link-status").textContent = t(user.google ? "Google 연결됨" : "Google 미연결");

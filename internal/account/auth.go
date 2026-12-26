@@ -214,6 +214,9 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			}
 		}
 		if !c.Guest {
+			if c.suspended() {
+				return ErrSuspended
+			}
 			// This may read other sessions on login, before any writes.
 			// Signup and first links start with an empty session index.
 			if err := c.addSession(tx, tokenKey(oldToken), key); err != nil {
@@ -240,12 +243,24 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		}
 		grant.Session = Session{Identity: c.Identity, ExpiresAt: time.Now().UTC().Add(lifetime), key: key}
 		grant.Session.apply(c)
-		return tx.Put(key, grant.Session, grant.Session.ExpiresAt)
+		return grant.Session.save(tx)
 	})
 	if err != nil {
 		return Grant{}, err
 	}
 	return grant, nil
+}
+
+func (s *Session) save(tx storage.Tx) error {
+	if s.Guest && !s.GuestIndexed {
+		// The ephemeral ID identifies exactly one guest session. A display
+		// name can be shared by several guests or a registered member.
+		if err := tx.Put(guestIndexKey(s.ID), s.key, s.ExpiresAt); err != nil {
+			return err
+		}
+		s.GuestIndexed = true
+	}
+	return tx.Put(s.key, *s, s.ExpiresAt)
 }
 
 // Logout, expiry or switching accounts can leave inactive keys in the
@@ -366,7 +381,7 @@ func (s *Service) Manage(ctx context.Context, method string, in Input, token, se
 			return err
 		}
 		if method == "delete" {
-			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, inboxKey(c.ID), nameKey(c.Name)} {
+			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, "mms_chat_blocks/" + c.ID, inboxKey(c.ID), nameKey(c.Name)} {
 				if key != "" {
 					if err := tx.Delete(key); err != nil {
 						return err

@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ func TestChatAcrossRounds(t *testing.T) {
 	a, b := r.Players["p1"], r.Players["p2"]
 	chat := Action{Type: "chat", RoomID: r.ID, Text: "  잘 부탁해요 👩‍💻  "}
 	must(t, r.act(readyAt, a, chat))
-	want := ChatMessage{ID: r.Seq, PlayerID: "p1", Name: a.Name, Text: "잘 부탁해요 👩‍💻"}
+	want := ChatMessage{ID: r.Seq, PlayerID: "p1", Name: a.Name, Text: "잘 부탁해요 👩‍💻", SentAt: readyAt.UnixMilli()}
 	if !slices.Equal(r.snapshot(readyAt, b.ID).Chat, []ChatMessage{want}) || a.Ready {
 		t.Fatal("missing waiting chat or changed readiness")
 	}
@@ -31,6 +32,7 @@ func TestChatAcrossRounds(t *testing.T) {
 	}
 
 	must(t, r.act(start.Add(4*time.Second), a, Action{Type: "resign", Round: 1}))
+	chat.Text = "한 판 더?"
 	must(t, r.act(start.Add(5*time.Second), b, chat))
 	backToWaiting(t, r, start.Add(6*time.Second))
 	readyAndStart(t, r, start.Add(6*time.Second))
@@ -85,14 +87,14 @@ func TestChatBoundsAndRate(t *testing.T) {
 	msg := Action{Type: "chat", RoomID: r.ID}
 	p := r.Players["p1"]
 	seq := r.Seq
-	for _, invalid := range []string{"", "　 ", "\u200b", "a\nb", "a\x00b", "a\u202eb", "a\u2069b", "a\u2029b", strings.Repeat("🐱", 121)} {
+	for _, invalid := range []string{"", "　 ", "\u200b", "\u3164", "a\nb", "a\x00b", "a\u202eb", "a\u2069b", "a\u2029b", strings.Repeat("🐱", 121)} {
 		msg.Text = invalid
 		if err := r.act(start, p, msg); err != errChatText || seq != r.Seq || len(r.Chat) != 0 {
 			t.Fatalf("invalid message %q: %v", invalid, err)
 		}
 	}
-	msg.Text = strings.Repeat("🐱", 120)
-	for range 4 {
+	for i := range 4 {
+		msg.Text = strings.Repeat("🐱", 120-i)
 		must(t, r.act(start, p, msg))
 	}
 	must(t, r.act(start, r.Players["p2"], msg))
@@ -104,16 +106,68 @@ func TestChatBoundsAndRate(t *testing.T) {
 	id, err := resumed.join(start, account.Identity{ID: p.Owner}, "new", true)
 	must(t, err)
 	p = resumed.Players[id]
-	if err := resumed.act(start.Add(time.Second-time.Nanosecond), p, msg); err != errChatRate ||
+	if err := resumed.act(start.Add(chatInterval-time.Nanosecond), p, msg); err != errChatRate ||
 		len(resumed.Chat) != 5 {
 		t.Fatal("reconnect bypassed chat throttle or changed history")
 	}
 	for i := 1; i <= 30; i++ {
-		must(t, resumed.act(start.Add(time.Duration(i)*time.Second), p, msg))
+		msg.Text = "타일 " + strconv.Itoa(i)
+		must(t, resumed.act(start.Add(time.Duration(i)*chatInterval), p, msg))
 	}
 	if len(resumed.Chat) != 30 || resumed.Chat[0].ID != resumed.Seq-29 ||
 		resumed.Chat[29].ID != resumed.Seq || resumed.Chat[29].Text != msg.Text {
 		t.Fatal("room did not retain the latest 30 messages in order")
+	}
+}
+
+func TestChatRejectsRepeatedMessagesAcrossReconnect(t *testing.T) {
+	r := pair(t)
+	p := r.Players["p1"]
+	msg := Action{Type: "chat", RoomID: r.ID, Text: "다음 GG"}
+	must(t, r.act(start, p, msg))
+	must(t, r.act(start, r.Players["p2"], msg))
+	msg.Text = "한 번 더"
+	must(t, r.act(start, p, msg))
+	r.disconnect(start, p, false)
+	data, err := json.Marshal(r)
+	must(t, err)
+	var resumed Room
+	must(t, json.Unmarshal(data, &resumed))
+	id, err := resumed.join(start, account.Identity{ID: p.Owner}, "new", true)
+	must(t, err)
+	p = resumed.Players[id]
+	seq, refill := resumed.Seq, p.ChatRefill
+	for _, text := range []string{"다음 GG", "다음g g", "다음 ＧＧ", "다\u200b음\u3164Gg"} {
+		msg.Text = text
+		if err := resumed.act(start.Add(chatRepeat-time.Millisecond), p, msg); err != errChatRepeat ||
+			resumed.Seq != seq || p.ChatRefill != refill || len(resumed.Chat) != 3 {
+			t.Fatalf("duplicate %q changed state or was not rejected: %v", text, err)
+		}
+	}
+	msg.Text = "다음 GG"
+	must(t, resumed.act(start.Add(chatRepeat), p, msg))
+}
+
+func TestChatRejectsLinks(t *testing.T) {
+	r := pair(t)
+	p := r.Players["p1"]
+	seq := r.Seq
+	for _, text := range []string{
+		"Check https://example.com/a?q=x#hi", "HTTP://localhost", "ftp://host", "www.example", "//server/path",
+		"링크는 (example.com)이야", "discord.gg/room", "한글.한국", "example.co.kr:1234", "t.me/chat", "악성。com",
+		"ｗｗｗ．ｅｘａｍｐｌｅ．ｃｏｍ", "h\u200bttps://host", "example.c\u200dom", "127.0.0.1:8080", "[::1]:8080",
+		"localhost:8000", "mailto:me@example.org", "javascript:alert(1)", "data:text/plain,hello",
+		"https : / / example", "example [.] com", "example(dot)net", "example . co . kr",
+	} {
+		err := r.act(start, p, Action{Type: "chat", RoomID: r.ID, Text: text})
+		if err != errChatURL || r.Seq != seq || !p.ChatRefill.IsZero() || len(r.Chat) != 0 {
+			t.Errorf("link %q changed state or was not rejected: %v", text, err)
+		}
+	}
+	for _, text := range []string{"고생했어요.다음판?", "GG. Nice game!", "점수는 130.5", "v1.2.3", "x=3, y=4", "[12:30]", "go...now!", "🐾 👩‍💻"} {
+		if chatHasURL(normalizeChat(text)) {
+			t.Errorf("ordinary chat %q was identified as a URL", text)
+		}
 	}
 }
 

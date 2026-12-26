@@ -50,6 +50,10 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /api/auth/session", s.session)
 	s.mux.HandleFunc("GET /api/profile", s.profile)
+	s.mux.HandleFunc("GET /api/chat/blocks", s.chatBlocks)
+	s.mux.HandleFunc("POST /api/chat/{action}", s.moderateChat)
+	s.mux.HandleFunc("GET /api/reports", s.reports)
+	s.mux.HandleFunc("POST /api/reports/review", s.reviewReport)
 	s.mux.HandleFunc("GET /api/inbox", s.inbox)
 	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
 	s.mux.HandleFunc("GET /api/announcements/events", s.guestEvents)
@@ -220,6 +224,16 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "locked", http.StatusForbidden
 	case account.ErrAdmin:
 		code, status = "admin_required", http.StatusForbidden
+	case account.ErrSuspended:
+		code, status = "suspended", http.StatusForbidden
+	case account.ErrReportInvalid:
+		code = "report_invalid"
+	case account.ErrReportDuplicate, account.ErrReportReviewed, account.ErrReportTarget:
+		code, status = "report_conflict", http.StatusConflict
+	case account.ErrReportMissing, game.ErrChatMissing:
+		code, status = "chat_missing", http.StatusNotFound
+	case account.ErrReportFull, game.ErrBlocksFull:
+		code, status = "moderation_full", http.StatusTooManyRequests
 	case account.ErrMessage:
 		code = "message"
 	case account.ErrInboxFull:

@@ -1,19 +1,28 @@
 package game
 
 import (
+	"net/netip"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
-	chatHistory            = 30
-	chatLength             = 120
-	chatBurst              = 4
-	chatInterval           = time.Second
-	errChatText  RuleError = "채팅은 1~120자로 한 줄로 입력해 주세요."
-	errChatRate  RuleError = "채팅을 너무 빨리 보내고 있어요. 잠시 후 다시 시도해 주세요."
+	chatHistory             = 30
+	chatLength              = 120
+	chatBurst               = 4
+	chatInterval            = 2 * time.Second
+	chatRepeat              = 8 * time.Second
+	errChatText   RuleError = "채팅은 1~120자로 한 줄로 입력해 주세요."
+	errChatRate   RuleError = "채팅을 너무 빨리 보내고 있어요. 잠시 후 다시 시도해 주세요."
+	errChatURL    RuleError = "채팅에는 링크를 보낼 수 없어요."
+	errChatRepeat RuleError = "같은 내용을 연달아 보낼 수 없어요. 잠시 후 다시 시도해 주세요."
 )
 
 // Chat belongs to the room across rounds. Check the room code so an input
@@ -36,13 +45,75 @@ func (r *Room) chat(now time.Time, p *seat, a Action) error {
 	if refill.Sub(now) > (chatBurst-1)*chatInterval {
 		return errChatRate
 	}
+	normalized := normalizeChat(text)
+	if chatHasURL(normalized) {
+		return errChatURL
+	}
+	key := strings.ReplaceAll(normalized, " ", "")
+	cutoff := now.Add(-chatRepeat).UnixMilli()
+	for _, m := range r.Chat {
+		if m.PlayerID == p.ID && m.SentAt > cutoff && strings.ReplaceAll(normalizeChat(m.Text), " ", "") == key {
+			return errChatRepeat
+		}
+	}
 	p.ChatRefill = refill.Add(chatInterval)
 	r.Seq++
-	r.Chat = append(r.Chat, ChatMessage{ID: r.Seq, PlayerID: p.ID, Name: p.Name, Text: text})
+	r.Chat = append(r.Chat, ChatMessage{ID: r.Seq, PlayerID: p.ID, Name: p.Name, Text: text, SentAt: now.UnixMilli()})
 	if len(r.Chat) > chatHistory {
 		r.Chat = r.Chat[len(r.Chat)-chatHistory:]
 	}
 	return nil
+}
+
+func chatIgnorable(c rune) bool {
+	return unicode.In(c, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
+// Apply compatibility folding and strip invisible separators for moderation
+// only. Preserve the original emoji, punctuation and case in the transcript.
+func normalizeChat(text string) string {
+	return strings.Map(func(c rune) rune {
+		switch {
+		case chatIgnorable(c):
+			return -1
+		case unicode.IsSpace(c):
+			return ' '
+		case c == '。':
+			return '.'
+		}
+		return unicode.ToLower(c)
+	}, norm.NFKC.String(text))
+}
+
+var (
+	chatURLPrefix = regexp.MustCompile(`[a-z][a-z0-9+.-]* *: */ */|(?:https?|ftps?|file|mailto|tel|javascript|data):\S|www\d*\.\S|localhost:\d|(?:^|\s)//[a-z0-9]`)
+	chatMaskedDot = regexp.MustCompile(` *(?:\[(?:\.|dot)\]|\((?:\.|dot)\)) *| +\. *`)
+	chatHost      = regexp.MustCompile(`(?:[\pL\pN-]+\.)+([a-z0-9-]+|[\pL\pN-]+)|\[[0-9a-f:]+\]`)
+)
+
+// Check bare domain endings against the offline suffix list so ordinary
+// sentences, board coordinates and decimal scores can still contain dots.
+func chatHasURL(text string) bool {
+	if chatURLPrefix.MatchString(text) {
+		return true
+	}
+	text = chatMaskedDot.ReplaceAllString(text, ".")
+	for _, host := range chatHost.FindAllStringSubmatch(text, -1) {
+		if _, err := netip.ParseAddr(strings.Trim(host[0], "[]")); err == nil {
+			return true
+		}
+		if host[1] == "" {
+			continue
+		}
+		tld, err := idna.ToASCII(host[1])
+		if err != nil {
+			continue
+		}
+		if _, known := publicsuffix.PublicSuffix(tld); known || tld == "onion" {
+			return true
+		}
+	}
+	return false
 }
 
 // Reject control characters, line breaks and directional overrides. Allow
@@ -53,7 +124,7 @@ func validChat(text string) bool {
 		if unicode.IsControl(c) || unicode.Is(unicode.Bidi_Control, c) || c == '\u2028' || c == '\u2029' {
 			return false
 		}
-		if unicode.IsLetter(c) || unicode.IsNumber(c) || unicode.IsSymbol(c) || unicode.IsPunct(c) {
+		if !chatIgnorable(c) && (unicode.IsLetter(c) || unicode.IsNumber(c) || unicode.IsSymbol(c) || unicode.IsPunct(c)) {
 			visible = true
 		}
 	}

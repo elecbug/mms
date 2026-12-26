@@ -32,7 +32,7 @@ Check the project ID, billing status, and list of files to upload. The `setup` c
 ```
 
 - The script grants `roles/run.builder` to `mms-build`. It grants `mms-run` the `roles/datastore.user` role only on the selected database. The runtime uses Application Default Credentials. Keep service account key files out of the upload. Browsers need no direct Firestore access. See [Manage Firestore databases](https://firebase.google.com/docs/firestore/manage-databases) and [Firestore IAM](https://docs.cloud.google.com/firestore/native/docs/security/iam).
-- The script enables TTL on `expiresAt` in `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, and `mms_presence`. The app rejects expired documents even before Firestore deletes them. Accounts and match records live in separate collections. See [Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
+- The script enables TTL on `expiresAt` in `mms_sessions`, `mms_attempts`, `mms_nonces`, `mms_rooms`, `mms_queue`, `mms_presence`, `mms_chat_blocks`, `mms_reports` and `mms_moderation`. The app rejects expired documents even before Firestore deletes them. Accounts and match records live in separate collections. See [Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
 - The deployer needs permission to deploy Cloud Run services from source, the Service Usage Consumer role, and permission to use both service accounts. Public access also requires permission to disable the invoker IAM check, and the organization policy must allow that change. See [Source deployment permissions](https://docs.cloud.google.com/run/docs/deploying-source-code) and [Public access](https://docs.cloud.google.com/run/docs/authenticating/public).
 
 ## 2. Choose a sign-in and registration policy
@@ -127,6 +127,21 @@ The `domain-check` command runs a `--dry-run` check. The `domain` command repeat
 Browsers keep cookies separate for each host. Open the same `multiminesweeper.cloud.run` URL in two to four browser profiles. Verify that members can sign in, invite one another, start a match when everyone is ready, reconnect after a refresh, and see updated match stats. Sign in to the same account in two browsers that allow Google sign-in. Change the language and cat outfit on one device and refresh the other to verify that the changes appear.
 
 Quick matches use a separate Firestore queue in `mms_queue` for each combination of mode, player count, and board. Have one player queue for Normal and another for Hardcore. Confirm that they stay in separate rooms, then select **Join any open room** on one device and check that the player moves to the other room. Only this button searches public waiting rooms across all settings. On a [100×100 board](en/large-board.jpg), use the minimap to reach a corner, place a flag, and refresh. Check that the flag remains visible only to the player who placed it.
+
+### Chat moderation
+
+The account designated by `MMS_ADMIN_ID` can open **Account → Chat reports**. The server saves [reports](../README.md#blocking-and-reporting) in `mms_reports` for up to 30 days. The queue and temporary guest session references use `mms_moderation`. The server checks restriction deadlines on the account or guest session independently of report retention. Member block lists persist in `mms_chat_blocks`. Guest lists expire with the session.
+
+For existing databases, the source-only deploy leaves TTL policies unchanged. Verify the project and database and enable cleanup for the three new collections once.
+
+```bash
+for group in mms_chat_blocks mms_reports mms_moderation; do
+  gcloud firestore fields ttls update expiresAt \
+    --project="${PROJECT_ID:-$(cat .PROJECT_ID)}" \
+    --database="${MMS_FIRESTORE_DATABASE:-mms-game}" \
+    --collection-group="$group" --enable-ttl --async
+done
+```
 
 ## Updates and operations
 

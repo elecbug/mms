@@ -138,6 +138,8 @@ type seat struct {
 	DisconnectedAt time.Time
 	StunnedUntil   time.Time `json:",omitzero"`
 	ChatRefill     time.Time `json:",omitzero"`
+	ChatAfter      uint64    `json:",omitempty"`
+	Blocked        []string  `json:",omitempty"` // Private owner IDs, never sent to players.
 	NextMove       time.Time `json:",omitzero"`
 	BotFocus       int       `json:",omitempty"` // One-based last click, zero before the first turn.
 	BotTarget      int       `json:",omitempty"` // One-based planned click. Never sent to clients.
@@ -174,6 +176,7 @@ type Event struct {
 
 type ChatMessage struct {
 	ID       uint64 `json:"id"`
+	SentAt   int64  `json:"sentAt"`
 	PlayerID string `json:"playerId"`
 	Name     string `json:"name"`
 	Text     string `json:"text"`

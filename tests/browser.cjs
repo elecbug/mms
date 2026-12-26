@@ -1263,7 +1263,7 @@ async function joinAny(a,b,c) {
   await b.waitForSelector("#seats .p2 .me");
   assert.equal(await b.textContent("#invite-code"),normal);
   assert.equal(await b.inputValue("#chat-input"),"");
-  assert.deepEqual(await b.locator("#chat-log bdi:last-child").allTextContents(),["어서 오세요"]);
+  assert.equal(await b.locator("#chat-log > div").count(),0,"quick join must not disclose earlier chat");
   await a.waitForSelector("#seats .p2:not(.absent)");
   assert.ok(await a.isHidden("#switch-status"));
   assert.equal(await a.textContent("#switch-any"),"열린 방 바로 입장");
@@ -2004,8 +2004,104 @@ async function adminGifts(browser, base, secondBase) {
   await member.waitForSelector("#cat-badge "+look);
   await member.reload();
   await member.waitForSelector("#cat-badge "+look);
+  await moderateChat(admin,member,name);
   await Promise.all([admin.context().close(),member.context().close()]);
   console.log("PASS admin role, gift confirmation, early adopter wings and trophy without match wins");
+}
+
+async function moderateChat(admin,member,name) {
+  await admin.keyboard.press("Escape"); // Finish composing the previous announcement.
+  await admin.keyboard.press("Escape"); // Close the inbox.
+  await admin.waitForSelector("#inbox",{state:"hidden"});
+  await member.click("#account");
+  await member.waitForSelector("#account-id");
+  assert.ok(await member.isHidden("#open-reports"));
+  await member.keyboard.press("Escape");
+  await member.click("#create");
+  await member.click("#start");
+  await member.waitForSelector("#ready");
+  const room = await member.textContent("#invite-code");
+  async function say(p,text) {
+    await p.fill("#chat-input",text);
+    await p.press("#chat-input","Enter");
+  }
+  await say(member,"private");
+  await member.waitForSelector("#chat-log .own");
+  await admin.click("#join");
+  await admin.fill("#code",room);
+  await admin.click("#join-form button");
+  await admin.waitForSelector("#ready");
+  assert.equal(await admin.locator("#chat-log > div").count(),0);
+  await say(member,"example.com");
+  await member.waitForSelector('#toast:has-text("링크")');
+  const text = "hello <b>room</b>";
+  await say(member,text);
+  await admin.waitForSelector(".rival.p1 .cat-bubble");
+  await say(member,text);
+  await member.waitForSelector('#toast:has-text("같은 내용")');
+  await admin.click("#chat-log .chat-options");
+  assert.equal(await admin.textContent("#chat-original"),text);
+  assert.equal(await admin.locator("#chat-original b").count(),0);
+  assert.ok(await admin.isDisabled("#chat-report"));
+  await admin.fill("#chat-reason","Please review <b>this</b>");
+  await admin.check("#chat-also-block");
+  await fits(admin);
+  await audit(admin,"chat report and block");
+  await admin.click("#chat-report");
+  await admin.waitForSelector("#chat-options",{state:"hidden"});
+  await admin.waitForSelector("#chat-empty");
+  assert.equal(await admin.locator(".cat-bubble").count(),0);
+  await say(member,"hidden while blocked");
+  await member.waitForSelector('#chat-log .own:has-text("hidden while blocked")');
+  await say(admin,"still playing");
+  await admin.waitForSelector("#chat-log .own");
+  assert.equal(await admin.locator("#chat-log > div").count(),1);
+  assert.equal(await admin.locator(".rival.p1 .cat-bubble").count(),0);
+  await admin.click("#chat-blocks");
+  await admin.waitForSelector("#blocked-players button");
+  assert.equal(await admin.textContent("#blocked-players bdi"),name);
+  await audit(admin,"blocked players");
+  await admin.click("#blocked-players button");
+  await admin.waitForSelector("#blocked-players button",{state:"hidden"});
+  await admin.keyboard.press("Escape");
+  await admin.waitForSelector("#chat-log .p1");
+  assert.deepEqual(await admin.locator("#chat-log bdi:last-child").allTextContents(),[text,"hidden while blocked","still playing"]);
+  assert.equal(await admin.locator(".rival.p1 .cat-bubble").count(),0);
+  await admin.click("#leave");
+  await admin.waitForSelector("#lobby");
+  await admin.click("#account");
+  await admin.click("#open-reports");
+  await admin.waitForSelector("#report-list > button");
+  await audit(admin,"pending chat reports");
+  await admin.click("#report-list > button");
+  assert.equal(await admin.textContent("#review-target summary"),name);
+  assert.equal(await admin.textContent("#review-reason"),"Please review <b>this</b>");
+  assert.equal(await admin.locator("#review-chat > li").count(),1);
+  assert.equal(await admin.textContent("#review-chat .reported bdi"),text);
+  assert.equal(await admin.locator("#review-chat bdi b,#review-reason b").count(),0);
+  await admin.check("#mute-enabled");
+  await admin.fill("#mute-duration","5");
+  await admin.selectOption("#mute-unit","1440");
+  await admin.check("#suspend-enabled");
+  await admin.fill("#suspend-duration","2");
+  await admin.selectOption("#suspend-unit","60");
+  await fits(admin);
+  await audit(admin,"combined chat and account restrictions");
+  await admin.click("#review-submit");
+  await admin.waitForSelector("#confirm");
+  const [response] = await Promise.all([admin.waitForResponse("**/api/reports/review"),admin.click("#confirm-submit")]);
+  assert.equal(response.status(),200);
+  const {report} = await response.json();
+  assert.equal(report.muteUntil-report.reviewedAt,5*86400000);
+  assert.equal(report.suspendUntil-report.reviewedAt,2*3600000);
+  await admin.waitForSelector("#review-outcome");
+  assert.ok(await admin.isHidden("#review-form"));
+  await audit(admin,"reviewed chat report");
+  await admin.click("#review-back");
+  await admin.click("#reports-reviewed");
+  assert.equal(await admin.locator("#report-list > button").count(),1);
+  await member.waitForSelector("#lobby");
+  console.log("PASS chat filters, private blocks, authentic report evidence and combined restrictions");
 }
 
 async function googleButtonRetry(browser,base) {

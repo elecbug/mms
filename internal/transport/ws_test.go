@@ -302,16 +302,27 @@ func TestSocketChat(t *testing.T) {
 	send(t, a, `{"type":"chat","roomId":"`+w.RoomID+`","playerId":"p2","name":"Bob","text":" <hey> "}`)
 	greeting := message(t, a, "state").State
 	want := game.ChatMessage{ID: greeting.Seq, PlayerID: w.PlayerID, Name: initial.Players[0].Name, Text: "<hey>"}
-	if len(greeting.Chat) != 1 || greeting.Chat[0] != want {
+	if len(greeting.Chat) != 1 || greeting.Chat[0].SentAt <= 0 {
+		t.Fatal("missing server timestamp")
+	}
+	want.SentAt = greeting.Chat[0].SentAt
+	if greeting.Chat[0] != want {
 		t.Fatalf("forged sender or altered text: %+v", greeting.Chat)
 	}
 	b, _ := join(t, server, bob, "quick", "")
-	if s := message(t, b, "state").State; len(s.Chat) != 1 || s.Chat[0] != want {
-		t.Fatal("lost greeting for new participant")
+	if s := message(t, b, "state").State; s.Chat == nil || len(s.Chat) != 0 {
+		t.Fatal("new participant saw chat before joining")
 	}
 	if s := message(t, a, "state").State; s.Chat != nil {
 		t.Fatal("resent unchanged chat on player join")
 	}
+	send(t, a, `{"type":"chat","roomId":"`+w.RoomID+`","text":"welcome"}`)
+	if s := message(t, b, "state").State; len(s.Chat) != 1 || s.Chat[0].Text != "welcome" {
+		t.Fatal("participant did not see new chat")
+	} else {
+		want = s.Chat[0]
+	}
+	message(t, a, "state")
 	b.Close()
 	message(t, a, "state")
 	b, _ = join(t, server, bob, "resume", w.RoomID)

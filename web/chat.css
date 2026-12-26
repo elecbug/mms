@@ -7,7 +7,10 @@
 #chat { text-align: left; min-width: 0; padding: 8px 14px 14px }
 #waiting #chat { margin-top: 20px; border-top: 1px solid #44466d; padding: 9px 0 0 }
 #chat:has(#chat-body[hidden]) { padding-bottom: 8px }
-#chat-toggle { width: 100%; min-height: 36px; font-size: 15px; gap: 8px }
+.chat-header { display: flex; align-items: center; gap: 10px }
+#chat-toggle { flex: 1; min-height: 36px; font-size: 15px; gap: 8px }
+#chat-blocks { min-height: 36px; gap: 5px; color: #c1c7e6; font-size: 13px }
+#chat-blocks i { font-size: 16px }
 #chat-toggle > :first-child { color: var(--mint) }
 #chat-toggle > :last-child { color: var(--muted); transform: rotate(90deg) }
 #chat-toggle[aria-expanded=true] > :last-child { transform: rotate(-90deg) }
@@ -21,9 +24,39 @@
   font-size: 14px; line-height: 1.5; word-break: normal; overflow-wrap: anywhere;
 }
 #chat-log:focus-visible { outline: 2px solid var(--gold); border-radius: 4px }
-#chat-log > div { padding-block: 3px }
-#chat-log bdi:first-child { color: var(--player); margin-right: 4px; font-weight: 700 }
+#chat-log > div { padding-block: 4px; position: relative }
+#chat-log > div:not(.own) { padding-right: 38px }
+#chat-log bdi:first-of-type { color: var(--player); margin-right: 4px; font-weight: 700 }
 #chat-log bdi + bdi { white-space: pre-wrap }
+.chat-options {
+  position: absolute; right: 1px; top: 0; min-height: 28px; min-width: 34px;
+  border-radius: 7px; background: #30355a; color: #c8cfef;
+  font-size: 13px; line-height: 1; font-weight: 700; letter-spacing: 1px;
+}
+.chat-options:hover { background: #444978 }
+.chat-quote {
+  display: grid; gap: 6px; margin-top: 15px; padding: 13px; border-radius: 10px;
+  background: #10132c; color: var(--text); overflow-wrap: anywhere; line-height: 1.5;
+}
+#chat-author { color: var(--mint); font-weight: 700 }
+#chat-original { white-space: pre-wrap }
+#chat-block { margin-top: 12px; font-size: 15px }
+#chat-report-form { margin-top: 20px; border-top: 1px solid #444975 }
+#chat-report-form p, #chat-block-list p { font-size: 14px; line-height: 1.5 }
+.chat-also { display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 14px 0 0 }
+#chat-also-block { width: 19px; height: 19px; padding: 0; accent-color: var(--mint) }
+#chat-report { margin-top: 16px }
+#blocked-players > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding-top: 12px }
+#blocked-players span { overflow-wrap: anywhere }
+#blocked-players small { display: block; color: var(--muted) }
+#blocked-players button { flex: none; margin: 0; min-height: 40px; width: auto; padding: 6px 10px; font-size: 14px }
+#chat-block-status { color: var(--mint) }
+@media (max-width:480px) {
+  #chat-unread { font-size: 11px }
+  #chat-toggle { gap: 4px }
+  #chat-log > div:not(.own) { min-height: 35px; padding-top: 6px }
+  .chat-options { min-height: 34px }
+}
 #chat-form { position: relative; display: flex; gap: 7px }
 #chat-input { height: 40px; padding: 6px 10px; font-size: 15px }
 #chat-input[aria-invalid=true] { outline: 2px solid var(--red) }

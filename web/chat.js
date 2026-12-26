@@ -1,5 +1,6 @@
 import {t} from "./i18n.js";
 import {$, el} from "./ui.js";
+import {chatOptions, setChatRoom} from "./chat-actions.js";
 
 const panel = $("chat"), log = $("chat-log"), input = $("chat-input");
 const jump = $("chat-jump"), toggle = $("chat-toggle"), body = $("chat-body");
@@ -63,6 +64,7 @@ jump.onclick = () => {
 
 export function resetChat() {
   resetCatReactions();
+  setChatRoom(null);
   roomId = null;
   readThrough = 0;
   panel.hidden = jump.hidden = true;
@@ -153,6 +155,7 @@ export function renderChat(state, playerId, sender, waiting) {
   if (roomId !== state.roomId) {
     resetChat();
     roomId = state.roomId;
+    setChatRoom(roomId);
     send = sender;
     panel.hidden = jump.hidden = false;
   }
@@ -176,17 +179,23 @@ export function renderChat(state, playerId, sender, waiting) {
     for (const row of [...log.children]) {
       if (!ids.has(Number(row.dataset.id))) row.remove();
     }
-    const last = Number(log.lastElementChild?.dataset.id || 0);
+    // Unblocking can restore a message between two existing rows.
+    let next = log.firstElementChild;
     for (const message of state.chat) {
-      if (message.id <= last) continue;
+      if (next && Number(next.dataset.id) === message.id) {
+        next = next.nextElementSibling;
+        continue;
+      }
       const row = el("div",undefined,message.playerId);
       row.dataset.id = message.id;
       if (message.playerId === playerId) {
         row.classList.add("own");
         follow = true;
+      } else {
+        row.append(chatOptions(message));
       }
       row.append(el("bdi",message.name), document.createTextNode(" "), el("bdi",message.text));
-      log.append(row);
+      log.insertBefore(row,next);
     }
     $("chat-empty").hidden = !!log.childElementCount;
   }

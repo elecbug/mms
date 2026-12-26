@@ -97,6 +97,9 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 			return err
 		}
 		link.RoomID, link.PlayerID = target.ID, id
+		if err := link.loadBlocks(tx, target); err != nil {
+			return err
+		}
 
 		// Move both seats and both queue entries atomically, even if the
 		// destination filled while another server was finding a match.
