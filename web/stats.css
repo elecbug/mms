@@ -15,6 +15,16 @@
 .profile-menu button, .score-groups button { flex: 1; border-radius: 9px; color: #c5c9ea; min-height: 40px; font-size: 14px }
 .profile-menu button:hover, .score-groups button:hover { background: #282c55 }
 .profile-menu [aria-pressed="true"] { color: var(--gold); background: #353966; box-shadow: inset 0 0 0 1px #515589 }
+#stats-filter { margin: -4px 0 16px; text-align: center }
+#stats-filter [role=group] { display: flex; gap: 8px; max-width: 330px; margin: 0 auto }
+#stats-filter button {
+  flex: 1; min-height: 36px; font-size: 13px; border-radius: 18px;
+  color: #bec4e8; border: 1px solid var(--edge); background: #191c39;
+}
+#stats-filter button:hover { border-color: #8f98c4 }
+#stats-human[aria-pressed=true] { color: var(--mint); background: #16383f; border-color: #4b9a91 }
+#stats-ai[aria-pressed=true] { color: #e4ccff; background: #3b2b5b; border-color: #9771bf }
+#ai-stats-note { font-size: 12px; text-wrap: balance; color: #c8cce9; line-height: 1.5 }
 .overall { text-align: center; font-size: 13px; color: var(--muted) }
 #summary { flex: 4 }
 #summary div, .games-played { flex: 1 }
@@ -36,8 +46,10 @@
 .score-summary div:first-child strong { color: var(--mint) }
 #profile #score-coverage { font-size: 12px; color: var(--muted) }
 #profile h3 { font-size: 15px; margin: 19px 0 9px; color: white }
-.score-groups button { min-height: 33px; font-size: 13px }
+.score-groups button { flex-basis: auto; min-height: 33px; font-size: 13px }
 .score-groups [aria-pressed="true"] { background: #244762; color: #a3ddff }
+.score-groups [data-group=byBotLevel][aria-pressed=true] { background: #473467; color: #efdcff }
+#score-table[data-field=byBotLevel] tr th[scope=row] { color: #dcc1ff }
 .score-table-wrap { overflow-x: auto }
 #score-table { width: 100%; border-spacing: 0; font-size: 14px; text-align: right }
 #score-table th, #score-table td { padding: 8px 5px; border-bottom: 1px solid var(--edge); line-height: 1.4 }
@@ -86,6 +98,10 @@
 #history .match-detail { grid-column: 1/-1; display: flex; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap }
 .match-score { text-align: right; font-weight: 700 }
 .match-info { font-weight: 600 }
+.match-ai {
+  display: block; width: fit-content; font-size: 12px; border-radius: 5px;
+  color: #efdcff; background: #493766; margin: 3px 0; padding: 1px 6px;
+}
 .match-info small { overflow-wrap: anywhere }
 #profile-actions .binding { font-size: 14px }
 .account-identifier { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 14px 0 }
@@ -119,6 +135,7 @@
   .score-summary, .play-values { gap: 5px }
   .score-summary div, .play-values div { font-size: 12px; padding: 9px 1px }
   .score-groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px }
+  .score-groups [data-group=byBotLevel] { grid-column: 1/-1 }
   .score-groups button { font-size: 12px }
   #score-table { font-size: clamp(11px,3.15vw,13px) }
   #score-table td { letter-spacing: -.025em }

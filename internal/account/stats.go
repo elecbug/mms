@@ -15,6 +15,8 @@ type Match struct {
 	Play       *Play   `json:"play,omitempty"`
 	GameMode   string  `json:"gameMode,omitempty"`
 	Capacity   int     `json:"capacity,omitempty"`
+	BotCount   int     `json:"botCount,omitempty"`
+	BotLevel   int     `json:"botLevel,omitempty"`
 	At         int64   `json:"at"`
 	Opponent   string  `json:"opponent"`
 	Score      float64 `json:"score"`
@@ -85,35 +87,49 @@ type Stats struct {
 	Inventory       Inventory `json:"inventory,omitempty"`
 	Wardrobe        Wardrobe  `json:"wardrobe,omitempty"`
 
+	// Only these human match summaries count toward rewards and AI pacing.
 	Scores     ScoreSummary `json:"scores"`
-	ByGameMode breakdown    `json:"byGameMode,omitempty"`
-	ByCapacity breakdown    `json:"byCapacity,omitempty"`
-	ByLevel    breakdown    `json:"byLevel,omitempty"`
 	ByRoomType breakdown    `json:"byRoomType,omitempty"`
-	ByOutcome  breakdown    `json:"byOutcome,omitempty"`
-	BySetup    breakdown    `json:"bySetup,omitempty"`
-	PlayGames  int          `json:"playGames"`
-	PlayTotals Play         `json:"playTotals"`
+	matchDetails
 
-	Wins      int     `json:"wins"`
-	Losses    int     `json:"losses"`
-	Draws     int     `json:"draws"`
-	BestScore float64 `json:"bestScore"`
-	Recent    []Match `json:"recent"`
+	Wins      int      `json:"wins"`
+	Losses    int      `json:"losses"`
+	Draws     int      `json:"draws"`
+	BestScore float64  `json:"bestScore"`
+	Recent    []Match  `json:"recent"`
+	AI        *AIStats `json:"ai,omitempty"`
 }
 
-func (s *Stats) addScore(m Match) {
+// AIStats keeps a separate history even for quick matches with one AI seat.
+type AIStats struct {
+	Scores     ScoreSummary `json:"scores"`
+	ByRoomType breakdown    `json:"byRoomType,omitempty"`
+	ByBotLevel breakdown    `json:"byBotLevel,omitempty"`
+	matchDetails
+	Recent []Match `json:"recent"`
+}
+
+// Embedding keeps the original JSON keys on existing profiles.
+type matchDetails struct {
+	ByGameMode breakdown `json:"byGameMode,omitempty"`
+	ByCapacity breakdown `json:"byCapacity,omitempty"`
+	ByLevel    breakdown `json:"byLevel,omitempty"`
+	ByOutcome  breakdown `json:"byOutcome,omitempty"`
+	BySetup    breakdown `json:"bySetup,omitempty"`
+	PlayGames  int       `json:"playGames"`
+	PlayTotals Play      `json:"playTotals"`
+}
+
+func (s *matchDetails) add(m Match) {
 	capacity := strconv.Itoa(m.Capacity)
 	// One row per matchmaking configuration, independent of how the player joined.
 	setup := ""
 	if m.Level != "" {
 		setup = m.GameMode + "/" + capacity + "/" + m.Level
 	}
-	s.Scores.add(m)
 	s.ByGameMode.add(m.GameMode, m)
 	s.ByCapacity.add(capacity, m)
 	s.ByLevel.add(m.Level, m)
-	s.ByRoomType.add(m.RoomType, m)
 	s.ByOutcome.add(m.Outcome, m)
 	s.BySetup.add(setup, m)
 	if m.Play != nil {
@@ -122,6 +138,24 @@ func (s *Stats) addScore(m Match) {
 		s.PlayTotals.MineHits += m.Play.MineHits
 		s.PlayTotals.DurationMs += m.Play.DurationMs
 	}
+}
+
+func (s *Stats) addScore(m Match) {
+	s.Scores.add(m)
+	s.ByRoomType.add(m.RoomType, m)
+	s.matchDetails.add(m)
+}
+
+func recentWith(recent []Match, m Match) []Match {
+	return append([]Match{m}, recent[:min(len(recent), 9)]...)
+}
+
+func (s *AIStats) add(m Match) {
+	s.Scores.add(m)
+	s.ByRoomType.add(m.RoomType, m)
+	s.ByBotLevel.add(strconv.Itoa(m.BotLevel), m)
+	s.matchDetails.add(m)
+	s.Recent = recentWith(s.Recent, m)
 }
 
 // Older profiles can qualify for new rewards even with up-to-date score
@@ -200,6 +234,14 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			// The account may have been deleted while a round was in progress.
 			continue
 		}
+		if match.BotCount > 0 {
+			if stats.AI == nil {
+				stats.AI = &AIStats{}
+			}
+			stats.AI.add(match)
+			updates[key] = stats
+			continue
+		}
 		stats.backfill(time.Now().UnixMilli())
 		stats.addScore(match)
 		stats.recordStreak(match)
@@ -215,10 +257,7 @@ func Record(tx storage.Tx, results map[string]Match) error {
 		case "draw":
 			stats.Draws++
 		}
-		stats.Recent = append([]Match{match}, stats.Recent...)
-		if len(stats.Recent) > 10 {
-			stats.Recent = stats.Recent[:10]
-		}
+		stats.Recent = recentWith(stats.Recent, match)
 		updates[key] = stats
 	}
 	for key, stats := range updates {

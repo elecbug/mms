@@ -317,7 +317,7 @@ func TestMultiplayerTieAndRematch(t *testing.T) {
 	p["p2"].Score, p["p3"].Score, p["p4"].Score = 50, 50, 34
 	must(t, r.act(start, p["p1"], Action{Type: "resign", Round: 1}))
 	r.RevealedSafe = r.safeTotal()
-	r.checkScore(start)
+	r.afterReveal(start, nil)
 	for id, expected := range map[string]string{"p1": "loss", "p2": "draw", "p3": "draw", "p4": "loss"} {
 		if r.outcome(id) != expected || r.results()["owner-"+id].Outcome != expected {
 			t.Errorf("wrong outcome: %s", id)

@@ -22,8 +22,9 @@ function duration(ms) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-function overview(stats) {
-  const {wins, losses, draws, scores, playGames, playTotals} = stats;
+function overview(stats, withAI) {
+  const {scores, playGames, playTotals} = stats;
+  const {wins, losses, draws, bestScore} = withAI ? scores : stats;
   const total = wins + losses + draws;
   $("total-games").textContent = total.toLocaleString(language);
   const groups = [[wins,"승"], [losses,"패"], [draws,"무"], [ratio(wins,total),"승률"]];
@@ -35,7 +36,7 @@ function overview(stats) {
 
   // Old accounts may have more lifetime results than retained scores.
   $("average-score").textContent = score(scores.games ? scores.averageScore : null);
-  $("best-score").textContent = score(total ? stats.bestScore : null);
+  $("best-score").textContent = score(total ? bestScore : null);
   $("lowest-score").textContent = score(scores.games ? scores.lowestScore : null);
   $("total-score").textContent = score(scores.games ? scores.totalScore : null);
   $("score-coverage").hidden = scores.games === total;
@@ -63,7 +64,7 @@ function comparison(stats, button) {
   const data = stats[group] || {};
   const labels = categories[group];
   // Show only played setups, with the most-played first.
-  const keys = group === "bySetup"
+  const keys = group === "byBotLevel" ? ["1","2","3","4","5"] : group === "bySetup"
     ? Object.keys(data).filter(key => key !== "unknown").sort((a, b) => data[b].games - data[a].games || a.localeCompare(b))
     : Object.keys(labels);
   const byResult = group === "byOutcome";
@@ -77,7 +78,8 @@ function comparison(stats, button) {
     const row = el("tr");
     row.dataset.category = key;
     const label = el("th");
-    label.append(key === "unknown" ? t("기록 없음") : group === "bySetup" ? setupLabel(key) : t(labels[key]));
+    label.append(key === "unknown" ? t("기록 없음") : group === "bySetup" ? setupLabel(key) :
+      group === "byBotLevel" ? t("AI {n}단계", {n:key}) : t(labels[key]));
     label.scope = "row";
     const games = entry?.games || 0;
     label.append(el("small", count(games)));
@@ -98,6 +100,10 @@ function matchRow(item) {
   const reason = t(reasons[item.reason] || "점수");
   const badge = el("b", t(outcomes[item.outcome]), item.outcome);
   const info = el("div", [mode, size, level].filter(Boolean).join(" · "), "match-info");
+  if (item.botCount) {
+    const bots = t(item.botCount === 1 ? "AI 1명" : "AI {n}명", {n:item.botCount});
+    info.append(el("span", bots + " · Lv." + item.botLevel, "match-ai"));
+  }
   info.append(el("small", "vs " + item.opponent));
   const points = item.capacity > 2 ? t("{score}점", {score:score(item.score)}) :
     score(item.score) + " : " + score(item.otherScore);
@@ -175,16 +181,34 @@ export function renderStats(stats, user, initial) {
     n:next.wins.toLocaleString(language),item:t(parts[part][value])
   }) : t("승리 보상을 모두 모았어요!");
   $("wins-outfit").hidden = $("streak-outfit").hidden = $("account-tab").hidden;
-  overview(stats);
-  history(stats.recent || []);
-
+  let current;
   const groups = [...document.querySelectorAll("#profile [data-group]")];
   function compare(selection) {
     for (const button of groups) button.setAttribute("aria-pressed", String(button === selection));
-    comparison(stats, selection);
+    comparison(current, selection);
   }
   for (const button of groups) button.onclick = () => compare(button);
-  compare(groups[0]);
+
+  // Both stats panels share a filter. Keep AI history separate even on
+  // accounts that have played only human matches.
+  function showStats(withAI) {
+    current = withAI ? stats.ai || {scores:{games:0, wins:0, losses:0, draws:0}} : stats;
+    $("stats-human").setAttribute("aria-pressed", String(!withAI));
+    $("stats-ai").setAttribute("aria-pressed", String(withAI));
+    $("ai-stats-note").hidden = !withAI;
+    for (const card of document.querySelectorAll("#overview .reward-progress")) card.hidden = withAI;
+    $("empty-history").textContent = t(withAI ? "AI 대전을 마치면 여기에 기록돼요." : "사람끼리 대전을 마치면 여기에 기록돼요.");
+    $("empty-history").hidden = !!current.recent?.length;
+    overview(current, withAI);
+    history(current.recent || []);
+    $("history").scrollTop = 0;
+    const aiGroup = groups.find(button => button.dataset.group === "byBotLevel");
+    aiGroup.hidden = !withAI;
+    compare(groups.find(button => !button.hidden));
+  }
+  $("stats-human").onclick = () => showStats(false);
+  $("stats-ai").onclick = () => showStats(true);
+  showStats(false);
 
   const panels = [...document.querySelectorAll(".profile-menu button")];
   function showPanel(panel) {
@@ -193,10 +217,10 @@ export function renderStats(stats, user, initial) {
       $(id).hidden = id !== panel;
       button.setAttribute("aria-pressed", String(id === panel));
     }
-    $("empty-history").hidden = panel === "profile-actions" || !!stats.recent?.length;
+    $("stats-filter").hidden = panel === "profile-actions";
+    $("empty-history").hidden = panel === "profile-actions" || !!current.recent?.length;
     $("profile").scrollTop = 0;
   }
   for (const button of panels) button.onclick = () => showPanel(button.getAttribute("aria-controls"));
   showPanel(initial);
-  $("history").scrollTop = 0;
 }

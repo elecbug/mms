@@ -218,6 +218,7 @@ func (r *Room) resetPlayers() {
 			p.BotLevel = 0
 		}
 		p.BotFocus, p.BotTarget, p.BotSeen = 0, 0, 0
+		p.BotIntent = ""
 		p.NextMove = time.Time{}
 		p.StunnedUntil = time.Time{}
 		p.Marks = make(map[int]string)
@@ -423,7 +424,7 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		r.LastAction = now
 		event := r.log(now, a.Type, p.ID, fmt.Sprintf("%s · %d칸  +%.1f", p.Name, opened, gain))
 		event.Tiles, event.Points = opened, gain
-		r.checkScore(now)
+		r.afterReveal(now, p)
 	default:
 		return ErrRequest
 	}
@@ -499,8 +500,9 @@ func (r *Room) finish(now time.Time, result Result) {
 
 func (r *Room) safeTotal() int { return r.Config.Width*r.Config.Height - r.Config.MineCount }
 
-func (r *Room) checkScore(now time.Time) {
+func (r *Room) afterReveal(now time.Time, actor *seat) {
 	if r.RevealedSafe < r.safeTotal() {
+		r.reconsiderBots(now, actor)
 		return
 	}
 	if r.Mode == "practice" {
@@ -607,7 +609,7 @@ func (r *Room) advance(now time.Time) {
 		r.LastAction = now
 		r.log(now, "auto", "", "시간이 지나 안전한 칸 하나가 열렸어요.")
 	}
-	r.checkScore(now)
+	r.afterReveal(now, nil)
 	r.Seq++
 }
 

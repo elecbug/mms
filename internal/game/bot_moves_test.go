@@ -10,16 +10,16 @@ import (
 
 // Compare the full set of equally good choices before any random slip.
 func (r *Room) botChoices(p *seat) []int {
-	choices, _ := r.botCandidates(p, false)
+	choices, _, _ := r.botCandidates(p, false)
 	return choices
 }
 
 func (r *Room) botMove(p *seat) (Action, bool) {
-	i, _ := r.chooseBotTarget(p)
-	if i < 0 {
+	choices := r.botChoices(p)
+	if len(choices) == 0 {
 		return Action{}, false
 	}
-	return r.botReveal(i), true
+	return r.botReveal(choices[0]), true
 }
 
 func TestBotDeducesMinesBeforeChoosingSafeTiles(t *testing.T) {
@@ -69,7 +69,8 @@ func TestBotSeesOnlyPublicCluesAndItsOwnHits(t *testing.T) {
 			other.Marks = cellMarks{i: markHit, 12: MarkFlag}
 			for level := 1; level <= len(BotLevels); level++ {
 				observer.BotLevel = level
-				if got := r.botChoices(observer); !slices.Equal(got, neighbors) {
+				got, _, intent := r.botCandidates(observer, mode == Hardcore)
+				if !slices.Equal(got, neighbors) || mode == Hardcore && intent != botSlip {
 					t.Fatalf("%s level %d: hidden mine or another player's marks affected choices at %d: %v", mode, level, i, got)
 				}
 			}
@@ -90,17 +91,18 @@ func TestBotReasoningLevels(t *testing.T) {
 	check := func(level int, want []int, delay time.Duration) {
 		t.Helper()
 		p.BotLevel = level
-		got, thought := r.botCandidates(p, false)
+		got, thought, _ := r.botCandidates(p, false)
 		if !slices.Equal(got, want) || thought != delay {
 			t.Fatalf("level %d got %v in %v, want %v in %v", level, got, thought, want, delay)
 		}
 	}
-	// A beginner stays near a number. A stronger player sees that
-	// guessing away from that number has a better estimated chance.
+	// Even a lower estimated global mine density cannot justify a
+	// guess deep in covered territory.
 	knownBoard(r, 1)
 	r.open(0, "start")
-	check(1, []int{1, 4, 5}, 2*time.Second)
-	check(2, []int{2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 2*time.Second)
+	for level := 1; level <= len(BotLevels); level++ {
+		check(level, []int{1, 4, 5}, 2*time.Second)
+	}
 
 	// Clues 0 and 1 each need one mine. {4,5} is a subset of {2,4,5,6}.
 	// Level 2 uses the lower estimate, 3 combines overlapping estimates,
@@ -147,17 +149,17 @@ func TestBotMistakesAndFocus(t *testing.T) {
 				t.Fatalf("wrong mistake threshold at level %d, roll %d", level, roll)
 			}
 		}
-		if got, delay := r.botCandidates(p, false); !slices.Equal(got, []int{6, 9}) || delay != 0 {
+		if got, delay, intent := r.botCandidates(p, false); !slices.Equal(got, []int{6, 9}) || delay != 0 || intent != botDeduction {
 			t.Fatalf("level %d lost focus near the previous safe click: %v in %v", level, got, delay)
 		}
 		// A slip can try an uncertain neighbor even with guaranteed safe
 		// choices available. It cannot aim at the known mine at 14.
-		if got, delay := r.botCandidates(p, true); !slices.Equal(got, []int{2}) || delay != 2*time.Second {
+		if got, delay, intent := r.botCandidates(p, true); !slices.Equal(got, []int{2}) || delay != time.Second || intent != botSlip {
 			t.Fatalf("level %d did not make a plausible nearby slip: %v in %v", level, got, delay)
 		}
 	}
 	p.Marks[0] = markHit
-	if got, _ := r.botCandidates(p, true); !slices.Equal(got, []int{6, 9}) {
+	if got, _, _ := r.botCandidates(p, true); !slices.Equal(got, []int{6, 9}) {
 		t.Fatalf("forced a slip when every mine was known: %v", got)
 	}
 }
@@ -179,6 +181,47 @@ func TestBotNoMove(t *testing.T) {
 	}
 }
 
+func TestBotOnlyPlaysTheVisibleEdge(t *testing.T) {
+	for _, mode := range []string{Normal, Hardcore} {
+		r := table(t, mode, 2)
+		r.Config.Width, r.Config.Height = 4, 4
+		bot := r.Players["p2"]
+		bot.Bot = true
+		for level := 1; level <= 5; level++ {
+			bot.BotLevel = level
+			for _, mistake := range []bool{false, true} {
+				knownBoard(r, 1, 4, 5)
+				// No clues at all, then a three surrounded by known mines.
+				// Even proving the remaining interior safe is not a reason
+				// to jump across the sealed border.
+				for step := range 2 {
+					if step == 1 {
+						r.open(0, "start")
+					}
+					if choices, _, _ := r.botCandidates(bot, mistake); len(choices) > 0 {
+						t.Fatalf("no playable edge: %s level %d offered %v", mode, level, choices)
+					}
+				}
+				knownBoard(r, 1)
+				r.open(0, "start")
+				if r.botTargetAvailable(bot, 15) {
+					t.Fatal("stale plan outside the visible edge survived")
+				}
+				choices, _, intent := r.botCandidates(bot, mistake)
+				if !mistake && mode == Hardcore {
+					if len(choices) != 0 {
+						t.Fatal("hardcore guessed without a mistake")
+					}
+					continue
+				}
+				if !slices.Equal(choices, []int{1, 4, 5}) || (intent == botSlip) != mistake {
+					t.Fatalf("wrong edge, mode %s level %d mistake %v: %v %s", mode, level, mistake, choices, intent)
+				}
+			}
+		}
+	}
+}
+
 func TestBotMegaBoard(t *testing.T) {
 	r := table(t, Normal, 4)
 	cfg, err := r.Config.Level("mega")
@@ -196,7 +239,12 @@ func TestBotMegaBoard(t *testing.T) {
 		}
 		move, ok := r.botMove(p)
 		if !ok {
-			t.Fatal("stalled on large board")
+			for _, tile := range view {
+				if tile.frontier && (tile.clue == botSafe || tile.clue == botUnknown) {
+					t.Fatal("stalled with a playable edge on a large board")
+				}
+			}
+			break
 		}
 		must(t, r.act(start.Add(time.Duration(n)*3*time.Second), p, move))
 		p.BotFocus = 1 + *move.Y*r.Config.Width + *move.X

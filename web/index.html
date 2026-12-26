@@ -406,6 +406,13 @@
       <button aria-controls="recent" aria-pressed="false"><i data-icon="list"></i>최근 대전</button>
       <button id="account-tab" aria-controls="profile-actions" aria-pressed="false"><i data-icon="user"></i>계정 관리</button>
     </div>
+    <div id="stats-filter">
+      <div role="group" aria-label="대전 상대">
+        <button id="stats-human" aria-pressed="true"><i data-icon="users"></i>사람끼리</button>
+        <button id="stats-ai" aria-pressed="false"><i data-icon="bot"></i>AI 대전</button>
+      </div>
+      <p id="ai-stats-note" hidden>AI가 한 명이라도 참여한 대전이에요. 연승과 보상에는 영향이 없어요.</p>
+    </div>
     <section id="overview" aria-label="점수 통계">
       <div class="overall">
         <div class="games-played"><strong id="total-games"></strong>전체 대전</div>
@@ -421,6 +428,7 @@
       <div id="breakdown">
         <h3 id="group-title">종목별 비교</h3>
         <div class="score-groups" role="group" aria-labelledby="group-title">
+          <button data-group="byBotLevel" aria-pressed="false" hidden>AI 난이도</button>
           <button data-group="byGameMode" aria-pressed="true">모드</button>
           <button data-group="byCapacity" aria-pressed="false">인원</button>
           <button data-group="byLevel" aria-pressed="false">보드</button>
@@ -462,7 +470,7 @@
       </div>
       <ol id="history" aria-label="최근 대전" tabindex="0"></ol>
     </section>
-    <p id="empty-history" hidden>첫 대전을 마치면 여기에 기록돼요.</p>
+    <p id="empty-history" hidden></p>
     <div id="profile-actions" hidden>
       <div class="binding">
         <i data-icon="shield"></i><span id="link-status"></span>
@@ -519,7 +527,8 @@
     <p>방장은 대기방의 ‘방 설정’에서 모드, 인원, 보드를 바꿀 수 있어요. 설정을 바꾸면 모두 다시 준비해야 해요. 대전이 끝나면 결과 화면에서 같은 대기방으로 돌아갈 수 있어요.</p>
     <p>모두 준비하면 3초 뒤에 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 시작 전까지 준비를 취소할 수 있어요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
     <h3>AI와 시작</h3>
-    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 참가자 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. AI는 열린 숫자와 직접 밟은 지뢰만 보고 추론하며, 어려운 수는 더 오래 생각해요. AI 대전은 전적과 연승에 반영되지 않아요.</p>
+    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 사람끼리 대전한 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 연승과 보상에는 영향이 없어요.</p>
+    <p>AI는 이미 열린 칸과 가로나 세로, 대각선으로 맞닿은 칸만 열어요. 열린 숫자와 직접 밟은 지뢰로 안전한 칸을 찾지 못하면 일반에서는 대기 보너스를 8초 이상 모은 뒤 위험이 낮아 보이는 칸을 골라요. 하드코어에서는 자동 공개를 기다려요. 두 모드 모두 난이도별 실수 확률에 따라 불확실한 칸을 먼저 열 수도 있어요.</p>
     <h3>일반과 하드코어</h3>
     <p id="normal-guide"></p>
     <p>상대가 지뢰를 밟으면 상대 고양이가 깜짝 놀라요. 어느 칸이었는지는 표시되지 않아요.</p>
@@ -549,7 +558,7 @@
     <h2 id="policy-title">개인정보 안내</h2>
     <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
     <p>방 채팅은 닉네임과 함께 최근 30개까지 방에 저장해요. 나중에 대기실에 들어온 사람도 볼 수 있으니 개인정보를 보내지 마세요.</p>
-    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값, 종목별 누적 통계와 최근 대전 10개를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트, 연습, AI 대전은 내 전적에 남지 않아요.</p>
+    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값을 저장해요. 사람끼리 한 대전과 AI가 참여한 대전은 각각 누적 통계와 최근 10경기를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트 대전과 연습은 내 전적에 남지 않아요.</p>
     <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
     <p>접속자 수를 추정할 때는 90초 동안 유효한 임시 쿠키를 사용해요. 같은 브라우저의 탭은 한 번만 세고, 집계에 닉네임이나 IP 주소는 저장하지 않아요.</p>
     <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>

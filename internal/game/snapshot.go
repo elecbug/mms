@@ -80,15 +80,25 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 }
 
 func (r *Room) results() map[string]account.Match {
-	if r.Mode == "practice" || r.BotInterval > 0 || r.Result.Reason == "abandoned" {
+	if r.Mode == "practice" || r.Result.Reason == "abandoned" {
 		return nil
+	}
+	// Classify the whole match, including eliminated AI seats, before
+	// selecting which participants have accounts to update.
+	bots, level := 0, 0
+	for _, p := range r.Players {
+		if p.Bot {
+			bots++
+			level = p.BotLevel
+		}
 	}
 	out := make(map[string]account.Match, r.Capacity)
 	for id, p := range r.Players {
-		if p.Guest {
+		if p.Guest || p.Bot {
 			continue
 		}
 		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, Level: r.Level, RoomType: r.Mode,
+			BotCount: bots, BotLevel: level,
 			Play:  &account.Play{OpenedSafe: p.OpenedSafe, MineHits: p.mineHits(), DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
 			At:    r.Finished.UnixMilli(),
 			Score: p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}

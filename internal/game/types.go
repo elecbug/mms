@@ -141,6 +141,7 @@ type seat struct {
 	NextMove       time.Time `json:",omitzero"`
 	BotFocus       int       `json:",omitempty"` // One-based last click, zero before the first turn.
 	BotTarget      int       `json:",omitempty"` // One-based planned click. Never sent to clients.
+	BotIntent      botIntent `json:",omitempty"`
 	BotSeen        int       `json:",omitempty"` // Public safe tile count when planning.
 	Left           bool
 	Marks          cellMarks

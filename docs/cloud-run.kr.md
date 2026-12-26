@@ -99,7 +99,7 @@ gcloud firestore fields ttls update expiresAt \
   --collection-group=mms_presence --enable-ttl --async
 ```
 
-회원의 점수 요약, 최근 10경기, 빠른 대전 연승과 [특전 및 저장 코디](cosmetics.kr.md)는 `mms_stats`에 유지됩니다. 해당 컬렉션에 문서 삭제용 TTL을 설정하지 마세요. 기존 점수는 조회 시 보관된 경기만 합산하고 다음 경기 결과와 함께 저장하므로 별도 일괄 작업이 필요 없습니다.
+`mms_stats`는 회원의 점수 요약, 최근 10경기, 빠른 대전 연승과 [특전 및 저장 코디](cosmetics.kr.md)를 보관합니다. AI 대전의 누적 통계와 최근 10경기는 같은 문서의 `ai` 필드에 별도로 저장합니다. 해당 컬렉션에 문서 삭제용 TTL을 설정하지 마세요. 기존 점수는 조회 시 보관된 경기만 합산하고 다음 사람 간 대전 결과와 함께 저장하므로 별도 일괄 작업이 필요 없습니다.
 
 ## 4. multiminesweeper.cloud.run 연결
 

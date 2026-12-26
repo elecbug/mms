@@ -103,7 +103,7 @@ gcloud firestore fields ttls update expiresAt \
   --collection-group=mms_presence --enable-ttl --async
 ```
 
-The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, and [rewards and saved outfits](cosmetics.md). **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next match result, so no batch migration is needed.
+The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, and [rewards and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
 
 ## 4. Map multiminesweeper.cloud.run
 

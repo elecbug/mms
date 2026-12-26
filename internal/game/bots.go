@@ -143,17 +143,65 @@ func (r *Room) scheduleBots(now time.Time) {
 	for _, id := range r.ids() {
 		if p := r.Players[id]; p.Bot {
 			r.planBot(p, next)
-			next = p.NextMove.Add(r.BotInterval / 3)
+			next = next.Add(r.BotInterval / 3)
 		}
 	}
 }
 
+const botBonusWait = 8 * time.Second
+
 // Choose from the visible board first, then allow time to think before
 // clicking. Persist the choice so polling or reconnecting never rerolls it.
 func (r *Room) planBot(p *seat, earliest time.Time) {
-	i, thought := r.chooseBotTarget(p)
-	p.BotTarget, p.BotSeen = i+1, r.RevealedSafe
+	r.planBotMove(p, earliest, botMistake(p.BotLevel, randomIndex(100)))
+}
+
+func (r *Room) planBotMove(p *seat, earliest time.Time, mistake bool) {
+	choices, thought, intent := r.botCandidates(p, mistake)
+	p.BotTarget, p.BotSeen, p.BotIntent = 0, r.RevealedSafe, intent
+	if len(choices) == 0 {
+		// No timer or repeated mistake rolls while the board is unchanged.
+		// The next safe reveal (including Hardcore's auto-open) wakes us.
+		p.NextMove = time.Time{}
+		return
+	}
+	p.BotTarget = choices[randomIndex(len(choices))] + 1
 	p.NextMove = earliest.Add(thought)
+	if intent == botGuess {
+		// Stagger bets on the same bonus instead of making every bot
+		// click at exactly the eight-second mark.
+		bonus := r.LastAction.Add(botBonusWait + time.Duration(randomIndex(1501))*time.Millisecond)
+		if p.NextMove.Before(bonus) {
+			p.NextMove = bonus
+		}
+	}
+}
+
+// A new clue may break a stalemate. Never cash in a previously planned
+// guess after someone else has collected the bonus. Leave moves already
+// being worked out alone so rapid human moves cannot starve the bots.
+func (r *Room) reconsiderBots(now time.Time, actor *seat) {
+	if r.BotInterval == 0 {
+		return
+	}
+	for _, id := range r.ids() {
+		p := r.Players[id]
+		if !p.Bot || p == actor || p.Eliminated != "" {
+			continue
+		}
+		ready := now
+		if ready.Before(p.StunnedUntil) {
+			ready = p.StunnedUntil
+		}
+		switch {
+		case p.NextMove.IsZero():
+			r.planBot(p, ready.Add(r.BotInterval))
+		case p.BotIntent == botGuess:
+			// Same pending turn. Extra human clicks must not multiply
+			// the chance of making a mistake.
+			r.planBotMove(p, ready.Add(r.BotInterval), false)
+		}
+	}
 }
 
 func (r *Room) nextBot() *seat {
@@ -163,7 +211,7 @@ func (r *Room) nextBot() *seat {
 	var next *seat
 	for _, id := range r.ids() {
 		p := r.Players[id]
-		if p.Bot && p.Eliminated == "" && (next == nil || p.NextMove.Before(next.NextMove)) {
+		if p.Bot && p.Eliminated == "" && !p.NextMove.IsZero() && (next == nil || p.NextMove.Before(next.NextMove)) {
 			next = p
 		}
 	}
@@ -200,7 +248,8 @@ func (r *Room) playBot(now time.Time) {
 		return
 	}
 	i := p.BotTarget - 1
-	if i < 0 || i >= len(r.Board) || (p.BotSeen != r.RevealedSafe && !r.botTargetAvailable(p, i)) {
+	if i < 0 || i >= len(r.Board) || p.BotIntent == "" ||
+		(p.BotSeen != r.RevealedSafe && (p.BotIntent == botGuess || !r.botTargetAvailable(p, i))) {
 		// Someone opened our tile or uncovered a clue proving it unsafe.
 		// A replacement choice also needs a moment before the click.
 		r.planBot(p, now.Add(r.BotInterval/3))

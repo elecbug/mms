@@ -56,7 +56,7 @@ In a quick or private waiting room, select **Play with AI** and choose **Auto** 
 
 Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
 
-**Auto** takes the mean of the human players' saved average scores, giving each player equal weight. It skips players without scores and uses level 2 if nobody has a score history. Check **Lv.** beside each AI name on the scoreboard.
+**Auto** uses each participant's average score in matches between people, giving each player equal weight. It skips players without these scores and uses level 2 if nobody has a score history. Check **Lv.** beside each AI name on the scoreboard.
 
 | AI level | Group average for Auto | Base time per move | Mistake chance |
 | --- | --- | ---: | ---: |
@@ -66,9 +66,15 @@ Each AI player is a robot cat whose lights match its seat color. Only AI can use
 | 4 · Advanced | 2,000 to under 5,000 | 3.2 s | 4% |
 | 5 · Expert | 5,000 or more | 2.4 s | 2% |
 
-AI players use visible clues and their own mine hits. They count nearby mines and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Level 5 also compares groups that overlap only partly. Difficult moves and guesses can take up to two extra seconds. A mistake means trying a tile whose safety is uncertain. The AI never looks at hidden mines to choose a move and faces the same penalties as people.
+AI players only choose tiles **next to an open tile, including diagonally**. They use visible clues and their own mine hits to identify safe tiles and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Level 5 also compares groups that overlap only partly.
 
-AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. Cancelling the countdown or returning to the waiting room after a match frees the AI seats. Wait for other players or select **Play with AI** to choose the difficulty again.
+When the AI cannot prove a tile safe, its next move depends on the mode.
+
+- In **Normal**, it lets the time bonus grow for at least eight seconds after the last safe tile opened, then tries a low-risk tile along the edge. If someone opens a safe tile first, the AI reassesses the new clues.
+- In **Hardcore**, it waits for an automatic safe reveal or another player to open a tile.
+- **Mistakes** happen independently at the rates above in both modes. Even with a safe move available, the AI may try an uncertain tile along the edge and hit a mine. If every tile on the edge is a known mine, it waits for new information.
+
+Members can find these matches under [My stats → With AI](docs/en/ai-stats.png). When only AI players remain, their current scores decide the result. Cancelling the countdown or returning to the waiting room after a match frees the AI seats. Wait for other players or select **Play with AI** to choose the difficulty again.
 
 ### Room chat
 
@@ -181,6 +187,8 @@ In [Customize cat → Gifts](docs/en/gifts.jpg), select an item, enter another m
 
 ## My stats
 
+**Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](docs/en/ai-stats.png). [Recent AI matches](docs/en/ai-history.png) show the number of AI players and their level. These results have no effect on player-only averages, win streaks, cosmetics or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
+
 [Stats](docs/en/stats.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
 
 Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
@@ -189,7 +197,7 @@ Compare scores by mode, player count, board, match type, or result. **Setup** gr
 
 Older accounts keep their lifetime results and best score. Score summaries start with up to 10 retained matches and accumulate each new score. Missing board and match type data appear as **Unrecorded**. The screen shows how many games each average covers when the counts differ.
 
-Guests have no personal match history. Practice rounds, AI matches and matches abandoned after all remaining players disconnect are excluded. Your nickname may still appear in an opponent's recent matches.
+Guests have no personal match history. Practice rounds and matches abandoned after all remaining players disconnect are excluded. Your nickname may still appear in an opponent's recent matches.
 
 ## Accounts and data
 

@@ -11,17 +11,6 @@ func botMistake(level, roll int) bool {
 	return level > 0 && level <= len(BotLevels) && roll < BotLevels[level-1].Mistake
 }
 
-func (r *Room) chooseBotTarget(p *seat) (int, time.Duration) {
-	if r.Phase != PhasePlaying || !p.Connected || p.Eliminated != "" {
-		return -1, 0
-	}
-	choices, thought := r.botCandidates(p, botMistake(p.BotLevel, randomIndex(100)))
-	if len(choices) == 0 {
-		return -1, 0
-	}
-	return choices[randomIndex(len(choices))], thought
-}
-
 // The normal reveal handler applies scoring, penalties and stuns.
 func (r *Room) botReveal(i int) Action {
 	x, y := i%r.Config.Width, i/r.Config.Width
@@ -35,9 +24,10 @@ const (
 )
 
 type botTile struct {
-	clue  int8 // Negative values are private pencil marks, never board values.
-	votes int8
-	risk  float32
+	clue     int8 // Negative values are private pencil marks, never board values.
+	votes    int8
+	risk     float32
+	frontier bool // Touches an open tile, including diagonally.
 }
 
 // Each visible clue says exactly how many mines are left in a set of
@@ -185,6 +175,7 @@ func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
 			view[i].clue = botUnknown
 		default:
 			view[i].clue = int8(r.Board[i].Value)
+			r.neighbors(i, func(j int) { view[j].frontier = true })
 		}
 	}
 	thought := r.deduceBotTiles(view, level)
@@ -226,10 +217,8 @@ func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
 			tile.clue = botSafe
 		case remaining == unknown:
 			tile.clue = botMine
-		case level == 1 && tile.votes == 0:
-			tile.risk = 1 // Beginners stick to the frontier.
 		case tile.votes == 0:
-			tile.risk = float32(remaining) / float32(unknown)
+			continue // No local clues. Never offer this tile as a guess.
 		case level == 1:
 			tile.risk = 0.5 // No estimate beyond counting obvious clues.
 		case level >= 3:
@@ -245,20 +234,38 @@ func (r *Room) botTargetAvailable(p *seat, i int) bool {
 		return false
 	}
 	view, _ := r.botView(p)
-	return view[i].clue != botMine
+	return view[i].frontier && view[i].clue != botMine
 }
 
-func (r *Room) botCandidates(p *seat, mistake bool) ([]int, time.Duration) {
+type botIntent string
+
+const (
+	botDeduction botIntent = "safe"
+	botGuess     botIntent = "guess"
+	botSlip      botIntent = "mistake"
+)
+
+// An ordinary guess is a last resort in Normal. An independent slip
+// can override a safe choice or break a stalemate in either mode.
+func (r *Room) botCandidates(p *seat, mistake bool) ([]int, time.Duration, botIntent) {
+	if r.Phase != PhasePlaying || !p.Connected || p.Eliminated != "" {
+		return nil, 0, ""
+	}
 	view, thought := r.botView(p)
 	best, nearest := float32(2), 0
 	var choices []int
 	for i, tile := range view {
-		if p.Marks[i] == MarkFlag || tile.clue != botSafe && tile.clue != botUnknown {
+		if !tile.frontier || p.Marks[i] == MarkFlag || tile.clue != botSafe && tile.clue != botUnknown {
 			continue
 		}
 		risk := tile.risk
-		if mistake && tile.clue == botUnknown && tile.votes > 0 {
-			risk = -1
+		if tile.clue == botUnknown {
+			if tile.votes == 0 || r.GameMode == Hardcore && !mistake {
+				continue
+			}
+			if mistake {
+				risk = -1
+			}
 		}
 		// Continue working the same patch when moves are equally good.
 		distance := 0
@@ -275,8 +282,16 @@ func (r *Room) botCandidates(p *seat, mistake bool) ([]int, time.Duration) {
 			choices = append(choices, i)
 		}
 	}
-	if best != 0 {
-		thought = 2 * time.Second
+	switch {
+	case len(choices) == 0:
+		return nil, 0, ""
+	case best < 0:
+		// An impulsive move can beat the default eight-second auto-open
+		// even at the slowest level.
+		return choices, time.Second, botSlip
+	case best > 0:
+		return choices, 2 * time.Second, botGuess
+	default:
+		return choices, thought, botDeduction
 	}
-	return choices, thought
 }

@@ -766,7 +766,20 @@ async function accountSync(p, browser, secondBase) {
   await remote.tap('[aria-controls="recent"]');
   await remote.waitForSelector("#history li");
   await audit(remote,"English match history");
+  // The same member should see the separate history in a new session.
+  await remote.setViewportSize({width:320,height:740});
+  await remote.tap("#stats-ai");
+  assert.equal(await remote.locator("#history li").count(),1);
+  assert.equal(await remote.textContent("#history .match-ai"),"2 AI players · Lv.3");
+  await fits(remote);
+  await audit(remote,"English mobile AI history");
+  await remote.tap('[aria-controls="overview"]');
+  assert.equal(await remote.textContent("#total-games"),"1");
+  assert.ok(await remote.isVisible('[data-group="byBotLevel"]'));
+  await fits(remote);
+  await audit(remote,"English mobile AI stats");
   await remote.keyboard.press("Escape");
+  await remote.setViewportSize({width:390,height:844});
   await language(remote,"auto","ko");
   await p.reload();
   await p.waitForSelector('#cat-badge [data-hat="violet"]');
@@ -844,6 +857,7 @@ async function logoutInAnotherTab(p) {
 }
 
 async function accounts(p,browser,secondBase) {
+  await aiHistory(p);
   await p.click("#record");
   await p.waitForSelector("#profile");
   await audit(p,"score breakdown");
@@ -908,6 +922,69 @@ async function resign(p) {
   await p.click("#confirm-submit");
 }
 
+async function acceptAI(p, level, locked = false) {
+  await p.click("#start-ai");
+  await p.waitForSelector("#confirm #ai-level");
+  assert.equal(await p.isDisabled("#ai-level"),locked);
+  if (!locked && level) await p.selectOption("#ai-level",String(level));
+  assert.equal(await p.inputValue("#ai-level"),String(level));
+  await p.click("#confirm-submit");
+}
+
+async function aiHistory(p) {
+  const profile = async () => (await p.request.get(new URL("/api/profile",p.url()).href)).json();
+  const before = await profile();
+  assert.equal(before.scores.games,2);
+  assert.ok(!before.ai);
+  await p.click("#record");
+  await p.click("#stats-ai");
+  assert.ok(await p.isVisible("#empty-history"));
+  assert.match(await p.textContent("#empty-history"),/AI/);
+  assert.equal(await p.textContent("#total-games"),"0");
+  assert.ok(await p.isHidden("#history"));
+  await audit(p,"empty AI history");
+  await p.keyboard.press("Escape");
+
+  await queue(p,"normal",3,"hard");
+  await acceptAI(p,3);
+  await p.waitForSelector("#resign");
+  await resign(p);
+  await p.waitForSelector("#result-title.loss");
+  assert.match(await p.textContent("#result-streak"),/AI 대전/);
+  await p.click("#back");
+  await p.waitForSelector("#lobby");
+  const {ai,...human} = await profile();
+  assert.deepEqual(human,before,"AI result changed human scores, streak, rewards or recent matches");
+  assert.equal(ai.scores.games,1);
+  assert.equal(ai.byBotLevel["3"].losses,1);
+  assert.equal(ai.byRoomType.quick.games,1);
+  assert.equal(ai.bySetup["normal/3/hard"].games,1);
+  assert.equal(ai.recent.length,1);
+  assert.equal(ai.recent[0].botCount,2);
+  assert.equal(ai.recent[0].botLevel,3);
+  assert.equal(ai.recent[0].reason,"resign");
+  await p.click("#record");
+  await p.click("#stats-ai");
+  assert.equal(await p.getAttribute("#stats-ai","aria-pressed"),"true");
+  assert.ok(await p.isVisible("#ai-stats-note"));
+  assert.equal(await p.textContent("#total-games"),"1");
+  assert.deepEqual(await p.locator("#summary b").allTextContents(),["0","1","0","0%"]);
+  assert.equal(await p.getAttribute('[data-group="byBotLevel"]',"aria-pressed"),"true");
+  assert.equal(await p.textContent('#score-rows [data-category="3"] small'),"1경기");
+  assert.ok(await p.isHidden("#streak-summary"));
+  assert.ok(await p.isHidden("#wins-summary"));
+  await audit(p,"AI stats by difficulty");
+  await p.click('[aria-controls="recent"]');
+  assert.equal(await p.textContent("#history .match-ai"),"AI 2명 · Lv.3");
+  assert.equal(await p.locator("#score-trend button").count(),1);
+  await p.click("#stats-human");
+  assert.equal(await p.getAttribute("#stats-human","aria-pressed"),"true");
+  assert.equal(await p.locator("#history li").count(),2);
+  assert.equal(await p.locator("#history .match-ai").count(),0);
+  await p.keyboard.press("Escape");
+  console.log("PASS signed-in AI result, difficulty breakdown, isolated history and unchanged human stats");
+}
+
 async function aiMatches(a,b) {
   async function checkRobots(p, count, level) {
     const robot = 'canvas.avatar[data-character="robot-cat"]';
@@ -917,15 +994,6 @@ async function aiMatches(a,b) {
     assert.equal(await p.locator("#players .score.bot " + robot).count(),count);
     assert.equal(await p.locator("#players .score:not(.bot) " + robot).count(),0);
     await checkCatIdle(p,"#players .score canvas.avatar",true);
-  }
-
-  async function acceptAI(p, level, locked = false) {
-    await p.click("#start-ai");
-    await p.waitForSelector("#confirm #ai-level");
-    assert.equal(await p.isDisabled("#ai-level"),locked);
-    if (!locked && level) await p.selectOption("#ai-level",String(level));
-    assert.equal(await p.inputValue("#ai-level"),String(level));
-    await p.click("#confirm-submit");
   }
 
   await queue(b,"normal",2,"hard");
@@ -957,13 +1025,11 @@ async function aiMatches(a,b) {
   await b.reload();
   await checkRobots(b,1,2);
   await audit(b,"playing with AI");
-  // A normal-mode move can also be a private mine hit with a score penalty.
-  await b.waitForFunction(()=>{
-    const score = Number(document.querySelector("#players .score.bot strong")?.textContent);
-    return Number.isFinite(score) && score !== 0;
-  },undefined,{timeout:15000});
+  // A random opening may have no playable frontier. Deterministic boards
+  // in the game tests exercise when a bot can make its first move.
   await resign(b);
   await b.waitForSelector("#result-title.loss");
+  assert.match(await b.textContent("#result-streak"),/게스트/);
   await returnToWaiting(b);
   assert.equal(await b.locator("#seats .absent").count(),1);
   await changeSettings(b,"hardcore",3,"expert");
@@ -1013,7 +1079,7 @@ async function aiMatches(a,b) {
     await p.click("#confirm-submit");
     await p.waitForSelector("#lobby");
   }
-  console.log("PASS AI selection, consent, countdown cancellation, automatic moves and new setup after return");
+  console.log("PASS AI selection, consent, countdown cancellation, guest result and new setup after return");
 }
 
 async function interruptedSearch(browser, base) {

@@ -3,11 +3,114 @@ package account
 import (
 	"context"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
+
+func TestAIStatsSeparateFromPlayerResults(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	// One more quick win would otherwise unlock both a streak and a win reward.
+	quick := ScoreSummary{Games: 99, Wins: 99, AverageScore: 10, BestScore: 10, LowestScore: 10, TotalScore: 990}
+	before := Stats{Wins: 99, BestScore: 10, Scores: quick, ByRoomType: breakdown{"quick": quick},
+		QuickStreak: 9, BestQuickStreak: 9, Recent: []Match{{At: 1, Score: 10, Outcome: "win"}},
+		Wardrobe: Wardrobe{&Avatar{Hat: "blue"}}, Inventory: Inventory{"wins200": {GrantedAt: 1, Gift: "glasses:comet"}}}
+	if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put("mms_stats/player", before, time.Time{}) }); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(db, Options{})
+	player := Session{Identity: Identity{ID: "player"}}
+	play := func(m Match) {
+		t.Helper()
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			return Record(tx, map[string]Match{"player": m, "deleted": m})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	win := Match{RoomType: "quick", GameMode: "hardcore", Capacity: 4, Level: "mega", BotCount: 2, BotLevel: 5,
+		Outcome: "win", Score: 6000, Play: &Play{OpenedSafe: 40, DurationMs: 30000}}
+	for i := range 10 {
+		win.At = int64(i + 2)
+		play(win)
+	}
+	play(Match{At: 12, RoomType: "quick", GameMode: "normal", Capacity: 2, Level: "easy", BotCount: 1,
+		BotLevel: 1, Outcome: "loss", Score: -30, Play: &Play{MineHits: 1, DurationMs: 1000}})
+	play(Match{At: 13, RoomType: "create", GameMode: "normal", Capacity: 2, Level: "easy", BotCount: 1,
+		BotLevel: 1, Outcome: "draw", Score: -10.1, Play: &Play{MineHits: 1, DurationMs: 2000}})
+	got, err := svc.Stats(ctx, player)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := got.AI
+	got.AI = nil
+	if !reflect.DeepEqual(got, before) || len(got.Decorations(false)) != 0 {
+		t.Fatalf("AI wins or losses affected human stats or rewards: %+v", got)
+	}
+	if ai == nil || ai.Scores != (ScoreSummary{Games: 12, Wins: 10, Losses: 1, Draws: 1, TotalScore: 59959.9,
+		BestScore: 6000, LowestScore: -30, AverageScore: 4996.7}) {
+		t.Fatalf("incorrect AI stats: %+v", ai)
+	}
+	if ai.ByBotLevel["1"] != (ScoreSummary{Games: 2, Draws: 1, Losses: 1, BestScore: -10.1, LowestScore: -30,
+		TotalScore: -40.1, AverageScore: -20.1}) || ai.ByBotLevel["5"].Wins != 10 ||
+		ai.ByRoomType["create"].Draws != 1 || ai.BySetup["hardcore/4/mega"].Games != 10 ||
+		ai.ByLevel["easy"].Games != 2 || ai.ByOutcome["loss"].Games != 1 || ai.ByCapacity["4"].Wins != 10 ||
+		ai.ByGameMode["normal"].Games != 2 || ai.PlayGames != 12 ||
+		ai.PlayTotals != (Play{OpenedSafe: 400, MineHits: 2, DurationMs: 303000}) {
+		t.Fatalf("wrong AI breakdown: %+v", ai)
+	}
+	if len(ai.Recent) != 10 || ai.Recent[0].At != 13 || ai.Recent[9].At != 4 ||
+		ai.Recent[2].BotCount != 2 || ai.Recent[2].BotLevel != 5 {
+		t.Fatalf("wrong AI history: %+v", ai.Recent)
+	}
+	play(Match{At: 14, RoomType: "quick", Outcome: "win", Score: 50})
+	after, err := svc.Stats(ctx, player)
+	if err != nil || !reflect.DeepEqual(after.AI, ai) || after.Wins != 100 || after.QuickStreak != 10 ||
+		after.Inventory["quick10"].GrantedAt != 14 || after.Inventory["wins100"].GrantedAt != 14 {
+		t.Fatal("human match affected AI stats or lost rewards", err, after)
+	}
+	if found, err := db.Get(ctx, "mms_stats/deleted", &Stats{}); err != nil || found {
+		t.Fatal("recording recreated a deleted profile", err)
+	}
+}
+
+func TestAIStatsDoNotSeedPlayerAverage(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	legacy := Stats{Wins: 5, BestScore: 200, Recent: []Match{{Score: 7, Outcome: "win"}}}
+	for id, stats := range map[string]Stats{"legacy": legacy, "new": {}} {
+		if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put("mms_stats/"+id, stats, time.Time{}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := Match{BotCount: 1, BotLevel: 4, GameMode: "normal", Capacity: 3, Level: "hard", RoomType: "quick", Score: 9999, Outcome: "win"}
+	if err := db.Run(ctx, func(tx storage.Tx) error { return Record(tx, map[string]Match{"legacy": m, "new": m}) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		for _, id := range []string{"legacy", "new"} {
+			average, rated, err := PlayerAverage(tx, id)
+			if err != nil {
+				return err
+			}
+			if rated != (id == "legacy") || rated && average != 7 {
+				t.Errorf("AI stats changed rating for %s: %v, %v", id, average, rated)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var saved Stats
+	if _, err := db.Get(ctx, "mms_stats/legacy", &saved); err != nil || saved.AI == nil {
+		t.Fatal("AI result missing on legacy profile", err)
+	}
+	saved.AI = nil
+	if !reflect.DeepEqual(saved, legacy) {
+		t.Fatalf("AI result rewrote old human history: %+v", saved)
+	}
+}
 
 func TestScoreBreakdowns(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)

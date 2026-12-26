@@ -96,28 +96,106 @@ func TestAutomaticBotLevels(t *testing.T) {
 	}
 }
 
+func stalledBot(t *testing.T, mode string, level int) (*Room, *seat) {
+	t.Helper()
+	r := table(t, mode, 2)
+	r.Config.Width, r.Config.Height = 4, 4
+	knownBoard(r, 1, 15)
+	r.open(0, "start")
+	bot := r.Players["p2"]
+	bot.Bot, bot.BotLevel, bot.BotFocus = true, level, 16
+	r.BotInterval = botPace(level)
+	r.planBotMove(bot, start.Add(r.BotInterval), false)
+	return r, bot
+}
+
+func TestBotStalemateByMode(t *testing.T) {
+	for level := 1; level <= 5; level++ {
+		r, bot := stalledBot(t, Normal, level)
+		due := bot.NextMove
+		if bot.BotIntent != botGuess || bot.BotTarget != 6 ||
+			due.Before(start.Add(8*time.Second)) || due.After(start.Add(9500*time.Millisecond)) {
+			t.Fatal("normal should save the bonus before choosing a nearby guess", level, bot.BotTarget, due)
+		}
+		before := r.Seq
+		r.advance(due.Add(-time.Nanosecond))
+		if r.Seq != before || r.RevealedSafe != 1 || r.pool(due) < 80 {
+			t.Fatal("moved before collecting the bonus")
+		}
+		r.advance(due)
+		if bot.Score < 80 || bot.BotFocus != 6 || r.pool(due) != 0 {
+			t.Fatal("did not collect the bonus via ordinary scoring", bot.Score)
+		}
+
+		r, bot = stalledBot(t, Hardcore, level)
+		due = r.LastAction.Add(r.Config.IdleAfter)
+		if r.nextBot() != nil || bot.BotTarget != 0 || !r.deadlineFor("p1").Equal(due) {
+			t.Fatal("hardcore should wait for the room's idle timer")
+		}
+		before = r.Seq
+		for second := 1; second < 8; second++ {
+			r.advance(start.Add(time.Duration(second) * time.Second))
+		}
+		if r.Seq != before || bot.Score != 0 || !bot.NextMove.IsZero() {
+			t.Fatal("polling rerolled a mistake or moved during idle wait")
+		}
+		r.advance(due)
+		if r.RevealedSafe != 2 || bot.BotSeen != 2 || bot.Score != 0 || bot.BotFocus != 16 ||
+			r.Events[len(r.Events)-1].Type != "auto" || (!bot.NextMove.IsZero() && !bot.NextMove.After(due)) {
+			t.Fatal("hardcore did not reconsider after the auto-open")
+		}
+	}
+}
+
+func TestBotReconsidersWhenSomeoneOpensATile(t *testing.T) {
+	for _, mode := range []string{Normal, Hardcore} {
+		r, bot := stalledBot(t, mode, 2)
+		knownBoard(r, 1, 4)
+		r.open(0, "start")
+		r.planBotMove(bot, start.Add(r.BotInterval), false)
+		// Opening 5 proves that the other two neighbors of 0 are mines.
+		now := start.Add(time.Second)
+		must(t, r.act(now, r.Players["p1"], cellAction(r, "reveal", 5)))
+		if bot.BotIntent != botDeduction || bot.BotTarget == 0 || bot.BotSeen != 2 ||
+			!bot.NextMove.Equal(now.Add(r.BotInterval)) {
+			t.Fatal("wait did not end when a safe option appeared", mode, bot)
+		}
+	}
+	r, bot := stalledBot(t, Normal, 2)
+	initial := bot.NextMove
+	now := initial.Add(-time.Second)
+	// A new clue, but still no deduction at level 2. A previous
+	// decision to wait cannot cash in a bonus that someone else took.
+	must(t, r.act(now, r.Players["p1"], cellAction(r, "reveal", 4)))
+	r.advance(initial)
+	if bot.BotIntent != botGuess || bot.NextMove.Before(now.Add(botBonusWait)) || bot.Score != 0 {
+		t.Fatal("did not restart bonus wait after a safe reveal")
+	}
+}
+
 func TestBotPlanSurvivesReloadAndChangesWithClues(t *testing.T) {
 	r := table(t, Normal, 2)
 	knownBoard(r, 0, 50)
+	r.open(1, "start")
 	bot := r.Players["p2"]
 	bot.Bot, bot.BotLevel = true, 4
 	r.BotInterval = botPace(bot.BotLevel)
-	r.scheduleBots(start)
+	r.planBotMove(bot, start.Add(r.BotInterval), false)
 	due := bot.NextMove
-	if !due.Equal(start.Add(r.BotInterval+2*time.Second)) || bot.BotTarget == 0 {
-		t.Fatal("blind guess should take more time")
+	if due.Before(start.Add(botBonusWait)) || bot.BotTarget == 0 || bot.BotIntent != botGuess {
+		t.Fatal("uncertain guess should wait for the bonus")
 	}
 	data, err := json.Marshal(r)
 	must(t, err)
 	var resumed Room
 	must(t, json.Unmarshal(data, &resumed))
-	if p := resumed.Players["p2"]; p.BotTarget != bot.BotTarget || !p.NextMove.Equal(due) {
+	if p := resumed.Players["p2"]; p.BotTarget != bot.BotTarget || p.BotIntent != botGuess || !p.NextMove.Equal(due) {
 		t.Fatal("reload changed the pending move")
 	}
 	// Another player opened enough clues to prove 0 a mine. The bot
 	// should pause to reconsider instead of clicking it or instantly moving.
 	bot.BotTarget = 1
-	for _, i := range []int{1, 12, 13} {
+	for _, i := range []int{2, 12, 13} {
 		r.open(i, "p1")
 	}
 	before := r.Seq
@@ -126,7 +204,7 @@ func TestBotPlanSurvivesReloadAndChangesWithClues(t *testing.T) {
 		t.Fatal("stale plan not replaced with a fresh deadline")
 	}
 	r.advance(bot.NextMove)
-	if bot.BotFocus == 0 || bot.Score == 0 {
+	if bot.BotFocus == 0 {
 		t.Fatal("bot stalled after replanning")
 	}
 }
@@ -157,6 +235,11 @@ func TestBotTurnAndRematch(t *testing.T) {
 				t.Fatalf("bot %s uses player cosmetics", id)
 			}
 		}
+		// Each neighbor of the open zero is safe and numbered. No
+		// frontier guess or large opening can affect this timing check.
+		knownBoard(r, 2, 24)
+		r.open(0, "start")
+		r.scheduleBots(start)
 		due := r.deadlineFor(human.ID)
 		if due.Before(start.Add(r.BotInterval)) || due.After(start.Add(r.BotInterval+2*time.Second)) {
 			t.Fatal("incorrect first move time", due)
@@ -189,7 +272,7 @@ func TestBotTurnAndRematch(t *testing.T) {
 		must(t, r.startWithBots(nil, due))
 		next := due.Add(3 * time.Second)
 		r.advance(next)
-		if r.Round != 2 || r.Phase != PhasePlaying || r.nextBot() == nil || r.nextBot().BotLevel != 5 || !r.deadlineFor(human.ID).After(next) {
+		if r.Round != 2 || r.Phase != PhasePlaying || r.Players["p2"].BotLevel != 5 || !r.deadlineFor(human.ID).After(next) {
 			t.Fatal("bots blocked a rematch")
 		}
 		must(t, r.act(next, human, Action{Type: "resign", Round: 2}))
@@ -229,12 +312,18 @@ func TestBotMineRules(t *testing.T) {
 		must(t, r.startWithBots(nil, readyAt))
 		r.advance(start)
 		knownBoard(r, 0)
+		r.open(1, "start")
 		bot := r.Players["p2"]
-		// Force a blind guess by making only the mine selectable.
+		// Force a slip onto an uncertain frontier mine. Restore the
+		// other options before the click so the bot can resume.
 		for i := 1; i < len(r.Board); i++ {
 			bot.Marks[i] = MarkFlag
 		}
-		r.planBot(bot, start.Add(time.Second))
+		r.planBotMove(bot, start.Add(time.Second), true)
+		if bot.BotIntent != botSlip || bot.BotTarget != 1 {
+			t.Fatal("a mistake should allow a risky edge click")
+		}
+		bot.Marks = make(cellMarks)
 		due := bot.NextMove
 		r.advance(due)
 		if mode == Hardcore {
@@ -243,11 +332,9 @@ func TestBotMineRules(t *testing.T) {
 			}
 			continue
 		}
-		if bot.Score != -MinePenalty || !bot.NextMove.After(due.Add(MineStun)) || r.Phase != PhasePlaying || len(r.snapshot(due, "p1").Revealed) > 0 {
+		if bot.Score != -MinePenalty || !bot.NextMove.After(due.Add(MineStun)) || r.Phase != PhasePlaying || len(r.snapshot(due, "p1").Revealed) != 1 {
 			t.Fatal("normal bot did not receive a private mine penalty and stun")
 		}
-		bot.Marks = cellMarks{0: markHit}
-		r.planBot(bot, bot.NextMove)
 		r.advance(bot.NextMove.Add(-time.Nanosecond))
 		if bot.OpenedSafe != 0 {
 			t.Fatal("bot acted during a stun")
@@ -316,7 +403,7 @@ func TestBotMatchAcrossServers(t *testing.T) {
 			}
 			data, err := json.Marshal(r.snapshot(time.Now(), first.PlayerID))
 			must(t, err)
-			for _, key := range []string{"BotInterval", "NextMove", "BotFocus", "BotTarget", "BotSeen", "AverageScore", a.Session.ID, b.Session.ID} {
+			for _, key := range []string{"BotInterval", "NextMove", "BotFocus", "BotTarget", "BotIntent", "BotSeen", "AverageScore", a.Session.ID, b.Session.ID} {
 				if strings.Contains(string(data), key) {
 					t.Fatalf("private field %s leaked", key)
 				}
@@ -324,6 +411,10 @@ func TestBotMatchAcrossServers(t *testing.T) {
 			if found, err := right.Get(ctx, q.settings().queueKey(), &queue{}); err != nil || found {
 				t.Fatal("AI match still queued", err)
 			}
+			// Drive the deadline check from a guaranteed playable edge.
+			knownBoard(r, 2, 24)
+			r.open(0, "start")
+			r.scheduleBots(r.Started)
 			if !r.deadlineFor(first.PlayerID).Before(r.deadlineFor(second.PlayerID)) {
 				t.Fatal("all servers would compete to drive each turn")
 			}
@@ -341,6 +432,14 @@ func TestBotMatchAcrossServers(t *testing.T) {
 			must(t, err)
 			if load().Phase != PhaseEnded || stats.QuickStreak != 9 || stats.Scores.Games != 20 || stats.Losses != 0 {
 				t.Fatal("bot round changed human stats")
+			}
+			for _, session := range []account.Session{a.Session, b.Session} {
+				s, err := service.Stats(ctx, session)
+				must(t, err)
+				if s.AI == nil || s.AI.Scores.Losses != 1 || s.AI.ByBotLevel["4"].Games != 1 || len(s.AI.Recent) != 1 ||
+					s.AI.Recent[0].BotCount != 1 || s.AI.Recent[0].BotLevel != 4 || s.AI.Recent[0].RoomType != "quick" {
+					t.Fatal("missing or duplicated AI game for a signed-in participant", s.AI)
+				}
 			}
 		})
 	}

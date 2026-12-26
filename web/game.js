@@ -94,12 +94,16 @@ function chooseLevel(proposal) {
     const level = config?.botLevels?.[Number(select.value)-1];
     $("ai-help").textContent = level ? t("기본 간격 {seconds}초 · 실수 확률 {chance}% · 어려운 수는 더 오래 생각해요.",{
       seconds:level.paceMs/1000,chance:level.mistake
-    }) : t("기록이 있는 참가자의 평균 점수에 맞춰요. 기록이 없으면 2단계로 시작해요.");
+    }) : t("사람끼리 대전한 평균 점수에 맞춰요. 모두 기록이 없으면 2단계로 시작해요.");
   }
   select.onchange = describe;
   describe();
   $("ai-options").hidden = false;
   return select;
+}
+
+function aiStatsNotice() {
+  return t(me.guest ? "게스트는 전적이 저장되지 않아요." : "내 전적의 ‘AI 대전’에만 기록돼요. 연승과 보상에는 영향이 없어요.");
 }
 
 $("start-ai").onclick = async () => {
@@ -108,7 +112,7 @@ $("start-ai").onclick = async () => {
   const botCount = game.capacity - game.players.length;
   const title = botCount === 1 ? t("빈자리에 AI 1명을 추가할까요?") : t("빈자리에 AI {n}명을 추가할까요?", {n:botCount});
   const select = chooseLevel(proposedLevel(game));
-  const details = [t("AI 대전은 전적과 연승에 반영되지 않아요.")];
+  const details = [aiStatsNotice()];
   if (game.players.length > 1) details.unshift(t("현재 참가자 모두가 동의하면 시작해요."));
   const accepted = await confirmAction(title, details.join(" "), t(game.players.length > 1 ? "동의하기" : "시작하기"));
   if (aiPrompt !== prompt) return;
@@ -256,7 +260,7 @@ async function readStreak() {
 function renderStreak() {
   if (game.players.some(p => p.bot)) {
     $("result-streak").hidden = false;
-    text("result-streak", t("AI 대전은 전적과 연승에 반영되지 않아요."));
+    text("result-streak", aiStatsNotice());
     return;
   }
   $("result-streak").hidden = !streak;
