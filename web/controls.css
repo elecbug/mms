@@ -19,7 +19,7 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-size: 12px; line-height: 1.3; font-weight: 600; border-radius: 7px;
 }
-#swipe-guide b { color: var(--mint); font: 700 18px/20px system-ui,sans-serif }
+#swipe-guide b { color: var(--mint); font: 700 18px/20px var(--pixel) }
 #swipe-guide [data-swipe=reveal] b { font-size: 12px }
 #swipe-guide .current { background: #2c335b }
 #swipe-guide .current b { color: var(--gold) }
@@ -27,12 +27,45 @@
 #swipe-guide .selected b { color: inherit }
 #board.swipe:not(.ended) { touch-action: pinch-zoom }
 #board .cell.swipe-origin { outline: 3px solid var(--gold); outline-offset: -2px; z-index: 1 }
+/* A transparent center leaves the starting tile visible. The four slices
+   meet on the same diagonals used to choose an action. */
+#swipe-wheel {
+  position: fixed; z-index: 5; translate: -50% -50%; width: min(196px,62vmin);
+  aspect-ratio: 1; border-radius: 50%; pointer-events: none; user-select: none;
+  background: #0c0f2b; box-shadow: 0 0 0 3px #10122c, 0 5px 20px #080b29aa;
+  mask-image: radial-gradient(circle closest-side, transparent 26%, black 27%);
+}
+#swipe-wheel span {
+  --angle: 0deg; --accent: #ff99ad;
+  position: absolute; inset: 0; rotate: var(--angle);
+  clip-path: polygon(50% calc(50% - 2px), 0 -2px, 100% -2px);
+  display: flex; justify-content: center; align-items: flex-start; padding-top: 9%;
+  border-radius: 50%; border: 3px solid var(--accent); color: var(--accent);
+  background: radial-gradient(closest-side, #181b38 58%, #32365e);
+}
+#swipe-wheel [data-swipe=chord] { --angle: 90deg; --accent: var(--mint) }
+#swipe-wheel [data-swipe=question] { --angle: 180deg; --accent: var(--gold) }
+#swipe-wheel [data-swipe=cancel] { --angle: 270deg; --accent: #d3d8f6 }
+#swipe-wheel i { font-size: min(25px,8vmin); rotate: calc(-1 * var(--angle)) }
+#swipe-wheel .selected { background: var(--accent); color: #141630; border-color: white }
+#swipe-wheel .selected i { scale: 1.15 }
+#swipe-wheel::after {
+  content: ""; position: absolute; inset: 36%; border-radius: 50%;
+  box-shadow: 0 0 0 2px #959bd0, 0 0 0 5px #10122c;
+}
+/* A wheel shifted away from an edge must not frame a different tile. */
+#swipe-wheel.offset { mask-image: none }
+#swipe-wheel.offset::after { background: radial-gradient(closest-side,var(--gold) 19%,#141630 22%) }
+@media (prefers-reduced-motion: no-preference) {
+  #swipe-wheel { animation: show-wheel .12s ease-out }
+  @keyframes show-wheel { from { scale: .85; opacity: .5 } }
+}
 #swipe-tip {
-  position: fixed; z-index: 5; transform: translateX(-50%); pointer-events: none;
+  position: fixed; z-index: 5; transform: translateX(-50%); width: max-content; pointer-events: none;
   color: #13152a; background: var(--gold); border-radius: 10px; padding: 5px 12px;
   font-size: 14px; font-weight: 700; box-shadow: 0 3px 0 #16173599, 0 4px 16px #11142e55;
 }
-#swipe-tip[data-action=cancel] { background: #303354; color: white }
+#swipe-tip:is([data-action=choose],[data-action=cancel]) { background: #303354; color: white }
 #swipe-tip[data-action=flag] { background: #ff9db0 }
 #swipe-tip[data-action=chord] { background: var(--mint) }
 @media (max-width: 800px), (orientation: landscape) and (max-height: 600px) {

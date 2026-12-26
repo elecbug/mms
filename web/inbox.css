@@ -1,7 +1,7 @@
 #mail-unread {
   position: absolute; right: -4px; top: -4px; min-width: 17px; padding: 1px 4px;
   color: #28182b; background: var(--gold); border-radius: 12px;
-  font: 800 11px/15px system-ui,sans-serif; box-shadow: 0 0 0 2px var(--page);
+  font: 700 11px/15px var(--pixel); box-shadow: 0 0 0 2px var(--page);
 }
 #inbox { width: min(515px,calc(100% - 28px)) }
 #inbox[open] { display: flex; flex-direction: column }

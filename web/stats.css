@@ -108,7 +108,7 @@
 .account-identifier label { margin: 0 }
 #copy-account-id { color: var(--blue); margin-left: auto; min-height: 33px; font-size: 13px; gap: 6px }
 #admin-badge { color: var(--gold); background: #443653; border-radius: 6px; padding: 1px 7px; font-size: 12px }
-#account-id { font: 13px/1.5 monospace; color: #d6daf7; height: 40px; padding: 7px 10px }
+#account-id { font-size: 13px; color: #d6daf7; height: 40px; padding: 7px 10px }
 #copy-status { color: var(--mint); font-size: 12px }
 #copy-status:empty { display: none }
 #profile-actions.unlinked .binding { color: #d8dbf8; background: #25284b; border-color: #464d79; flex-wrap: wrap }
@@ -157,10 +157,12 @@
 }
 @media (max-width: 360px) {
   #profile { padding-inline: 13px }
+  .overall { font-size: 11px; letter-spacing: -.03em }
+  #summary div:last-child { flex: 1.22 }
   .score-summary div { flex-direction: column; text-align: center; justify-content: center }
   .profile-menu button[aria-controls=recent] { flex: 1.4 }
   #profile-actions.unlinked .binding button { width: 100% }
-  .games-played { border: 0 }
+  .games-played { border: 0; flex: 1.12 }
   .profile-menu button, .score-groups button, .play-values div { font-size: 11px }
   .score-summary div { padding: 8px 6px; font-size: 11px }
   #score-table, #score-table thead th { font-size: 11px }

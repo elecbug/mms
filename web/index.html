@@ -8,6 +8,7 @@
   <title>MultiMinesweeper · 멀티 지뢰찾기</title>
   <link rel="icon" href="/assets/mine.svg">
   <link rel="preload" href="/assets/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/Galmuri11.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/game.css">
   <link rel="stylesheet" href="/stats.css">
@@ -178,9 +179,8 @@
               <span data-swipe="cancel"><b>←</b>취소</span>
               <span data-swipe="chord"><b>→</b>주변 열기</span>
             </div>
-            <button id="swipe-mode" type="button" role="switch" aria-checked="false" title="밀어서 조작">밀기<span></span></button>
+            <button id="swipe-mode" type="button" role="switch" aria-checked="false" title="밀어서 조작" aria-describedby="swipe-help">밀기<span></span></button>
           </div>
-          <div id="swipe-tip" aria-hidden="true" hidden></div>
         </section>
         <aside class="match-side">
           <div class="result" id="result" hidden>
@@ -606,7 +606,8 @@
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
-    <p>보드 아래나 오른쪽의 ‘밀기’를 켜면 손가락이나 마우스로 조작할 수 있어요. 짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 방향으로 다시 밀면 표시가 지워져요. 큰 보드는 길게 밀어 이동하세요. 설정은 이 브라우저에 저장돼요.</p>
+    <p id="swipe-help">‘밀기’를 켜고 칸을 길게 누르면 원형 메뉴가 열려요. 아이콘 쪽으로 밀었다가 떼면 선택돼요. 방향을 고르지 않거나 가운데로 돌아오면 취소돼요.</p>
+    <p>짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 표시를 다시 선택하면 지워져요. 메뉴를 기다리지 않고 바로 밀어도 돼요. 큰 보드를 이동하려면 누르자마자 멀리 드래그하세요.</p>
     <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
     <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그해 이동하세요. 지도에서 원하는 위치를 누르거나 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
     <h3>대기 보너스와 연속 점수</h3>
@@ -644,6 +645,13 @@
     </div>
     <form method="dialog" class="actions"><button class="secondary" value="cancel" autofocus>취소</button><button class="primary" id="confirm-submit" value="ok">확인</button></form>
   </dialog>
+  <div id="swipe-wheel" aria-hidden="true" hidden>
+    <span data-swipe="flag"><i data-icon="flag"></i></span>
+    <span data-swipe="chord"><i data-icon="grid"></i></span>
+    <span data-swipe="question"><i data-icon="help"></i></span>
+    <span data-swipe="cancel"><i data-icon="close"></i></span>
+  </div>
+  <div id="swipe-tip" aria-hidden="true" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

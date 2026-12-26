@@ -737,6 +737,7 @@ async function swipeControls(browser, base) {
   assert.equal(await p.getAttribute("#swipe-mode","aria-checked"),"false");
   await p.tap("#swipe-mode");
   await p.waitForSelector("#swipe-guide");
+  assert.equal(await p.textContent("#toast"),"Hold a tile to show the wheel.");
   await fits(p);
   await audit(p,"mobile swipe controls");
   await p.reload();
@@ -745,14 +746,24 @@ async function swipeControls(browser, base) {
 
   // Exercise real touch capture, native click synthesis and pointercancel.
   const cdp = await p.context().newCDPSession(p);
-  async function slide(tile, dx, dy, action, cancel = false) {
+  async function slide(tile, dx, dy, action, {hold=false,cancel=false,center=false} = {}) {
     const box = await p.locator(tile).boundingBox();
     const x = box.x + box.width/2, y = box.y + box.height/2;
     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
-    await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+dx,y:y+dy}]});
+    if (hold) {
+      await p.waitForSelector("#swipe-wheel");
+      const wheel = await p.locator("#swipe-wheel").boundingBox();
+      const {width,height} = p.viewportSize();
+      assert.ok(wheel.x >= 0 && wheel.y >= 0 && wheel.x+wheel.width <= width && wheel.y+wheel.height <= height,
+        "long-press wheel clipped at "+tile);
+    }
+    if (dx || dy) await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+dx,y:y+dy}]});
     if (action) await p.waitForSelector('#swipe-tip[data-action="'+action+'"]');
+    if (hold && action) await p.waitForSelector('#swipe-wheel .selected[data-swipe="'+action+'"]');
+    if (center) await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y}]});
     await cdp.send("Input.dispatchTouchEvent",{type:cancel ? "touchCancel" : "touchEnd",touchPoints:[]});
     await p.waitForSelector("#swipe-tip",{state:"hidden"});
+    assert.ok(await p.isHidden("#swipe-wheel"));
   }
   await slide('.cell.zero[data-i="5050"]',38,0,"chord");
   await p.waitForSelector("#toast");
@@ -760,12 +771,24 @@ async function swipeControls(browser, base) {
   await p.waitForSelector('.cell[data-i="0"]');
   const tile = '.cell[data-i="404"]';
   await p.locator(tile).scrollIntoViewIfNeeded();
+  // A stationary release, returning to the center and an interrupted hold
+  // must not open a tile. A deliberate selection can exceed the pan radius.
+  await slide('.cell[data-i="0"]',0,0,null,{hold:true});
+  await slide(tile,42,0,"chord",{hold:true,cancel:true});
+  await slide(tile,0,-42,"flag",{hold:true,center:true});
+  await slide(tile,-42,0,"cancel",{hold:true});
+  assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
+  await slide(tile,0,-105,"flag",{hold:true});
+  await p.waitForSelector(tile+".flag");
+  assert.equal(await p.locator("#viewport").evaluate(view=>view.scrollTop),0);
+  await slide(tile,0,45,"question",{hold:true});
+  await p.waitForSelector(tile+".question");
   await slide(tile,0,-36,"flag");
   await p.waitForSelector(tile+".flag");
   await slide(tile,0,36,"question");
   await p.waitForSelector(tile+".question");
   await slide(tile,-40,0,"cancel");
-  await slide(tile,0,-36,"flag",true);
+  await slide(tile,0,-36,"flag",{cancel:true});
   assert.ok(await p.isVisible(tile+".question"));
   await slide(tile,0,36,"question");
   await p.waitForSelector(tile+".question",{state:"detached"});
@@ -776,6 +799,16 @@ async function swipeControls(browser, base) {
   await p.waitForSelector('.cell[data-i="0"]');
   await p.locator(tile).scrollIntoViewIfNeeded();
   const box = await p.locator(tile).boundingBox();
+  await p.mouse.move(box.x+12,box.y+12);
+  await p.mouse.down();
+  await p.waitForSelector("#swipe-wheel");
+  assert.equal(await p.textContent("#swipe-tip"),"Slide to choose");
+  assert.equal(await p.locator("#swipe-wheel [data-swipe] svg:visible").count(),4);
+  assert.ok(await p.isHidden("#swipe-wheel .selected"));
+  await p.mouse.move(box.x+12,box.y-24);
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#swipe-wheel",{state:"hidden"});
+  await p.mouse.up();
   await p.mouse.move(box.x+12,box.y+12);
   await p.mouse.down();
   await p.mouse.move(box.x+12,box.y-24);
@@ -793,7 +826,7 @@ async function swipeControls(browser, base) {
   await p.tap("#swipe-mode");
   await p.waitForSelector("#tools");
   await p.context().close();
-  console.log("PASS saved swipe setting, touch and mouse actions, cancellation, panning and keyboard controls");
+  console.log("PASS saved swipe setting, long-press wheel, touch and mouse actions, cancellation, panning and keyboard controls");
 }
 
 async function accountSync(p, browser, secondBase) {

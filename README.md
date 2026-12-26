@@ -111,7 +111,9 @@ A number counts the mines in the eight surrounding tiles. When your flags and co
 
 On a phone, the tools sit below the board in [portrait](docs/en/match-mobile.jpg). In [landscape](docs/en/match-landscape.jpg), the scoreboard moves to the right and the tools run down the side when there is enough room. When you rotate a large board, the game keeps the area you were playing in view.
 
-Turn on [**Swipe**](docs/en/controls.png) to use your finger or mouse. Tap to open a tile. Swipe **↑** to add a flag, **↓** to add a question mark, **←** to cancel, or **→** to open neighbors. Release to apply the action to the starting tile. Repeat an up or down swipe to clear that mark. On a large board, drag farther to pan. This browser remembers your choice.
+Turn on **Swipe** and hold a tile for 0.3 seconds to see the [action wheel](docs/en/controls.png). Slide your finger or mouse toward an icon and release to apply the highlighted action to the original tile. Release in the center to cancel.
+
+You can also swipe immediately. Swipe **↑** to flag, **↓** to mark a question, **←** to cancel, or **→** to open neighbors. Repeat a mark to clear it. A quick tap opens the tile. To pan a large board, start dragging before the wheel appears and move farther. This browser remembers your choice of controls.
 
 When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
 
@@ -278,7 +280,7 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make browser-test
 - `internal/account` and `internal/storage` manage accounts, stats, sessions, transactions, and change subscriptions.
 - `internal/game` manages rooms, matchmaking, boards, scores, and each player's view.
 - `internal/transport` handles HTTP and WebSocket requests. `GET /livez` checks the process. `GET /healthz` also checks storage connectivity.
-- `web` contains HTML, CSS, JavaScript, and images. No separate frontend build is required. [Galmuri11 Bold](https://github.com/quiple/galmuri) uses the [SIL Open Font License](web/assets/LICENSE.txt).
+- `web` contains HTML, CSS, JavaScript, and images. No separate frontend build is required. [Galmuri11 Regular and Bold](https://github.com/quiple/galmuri) use the [SIL Open Font License](web/assets/LICENSE.txt).
 
 ### WebSocket messages
 
