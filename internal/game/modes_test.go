@@ -237,12 +237,54 @@ func TestBlankDoubleClick(t *testing.T) {
 	}
 }
 
+func TestMineReactionDoesNotIdentifyOpponentTile(t *testing.T) {
+	for _, mode := range []string{Normal, Hardcore} {
+		r := table(t, mode, 4)
+		knownBoard(r, 0, 10, 20)
+		a, b := r.Players["p1"], r.Players["p2"]
+		b.Marks[0] = MarkFlag
+		must(t, r.act(start, a, cellAction(r, "reveal", 0)))
+		other := r.snapshot(start, b.ID)
+		if other.Players[0].MineHits != 1 || other.StunMsLeft != 0 || len(other.Revealed) != 0 ||
+			len(other.Marks) != 1 || other.Marks[0].State != MarkFlag {
+			t.Fatal("opponent should see only the cat reaction and their own flag", mode)
+		}
+		if own := r.snapshot(start, a.ID); len(own.Revealed) != 1 || own.Revealed[0].OpenedBy != a.ID {
+			t.Fatal("mine missing from its owner's view")
+		}
+		r.finish(start, Result{Reason: "score"})
+		for _, c := range r.snapshot(start, b.ID).Revealed {
+			if c.Value == -1 && c.OpenedBy != "" {
+				t.Fatal("final mine map identified another player's hit")
+			}
+		}
+		r.start(start)
+		if r.snapshot(start, b.ID).Players[0].MineHits != 0 {
+			t.Fatal("new round inherited a cat reaction")
+		}
+	}
+}
+
+func TestLegacyHardcoreMineBecomesPrivate(t *testing.T) {
+	r := table(t, Hardcore, 3)
+	knownBoard(r, 0)
+	r.open(0, "p1")
+	r.Players["p1"].Eliminated = "mine"
+	data, err := json.Marshal(r)
+	must(t, err)
+	var restored Room
+	must(t, json.Unmarshal(data, &restored))
+	if len(restored.snapshot(start, "p2").Revealed) != 0 || restored.Players["p1"].Marks[0] != markHit {
+		t.Fatal("restoring a legacy room exposed a mine")
+	}
+}
+
 func TestFourPlayerEliminationAndTimeout(t *testing.T) {
 	r := table(t, Hardcore, 4)
 	knownBoard(r, 0, 10, 20)
 	p1, p2, p3 := r.Players["p1"], r.Players["p2"], r.Players["p3"]
 	must(t, r.act(start, p1, cellAction(r, "reveal", 0)))
-	if r.Phase != PhasePlaying || p1.Eliminated != "mine" || !p1.StunnedUntil.IsZero() || r.Board[0].OpenedBy != "p1" {
+	if r.Phase != PhasePlaying || p1.Eliminated != "mine" || !p1.StunnedUntil.IsZero() || p1.Marks[0] != markHit || r.Board[0].OpenedBy != "" {
 		t.Fatal("one mine should eliminate only its owner")
 	}
 	if err := r.act(start, p1, cellAction(r, "reveal", 1)); err == nil {

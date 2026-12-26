@@ -1,0 +1,43 @@
+#tile-controls {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: stretch;
+  margin-top: 10px; gap: 7px;
+}
+#tile-controls #tools { margin: 0 }
+#swipe-mode {
+  flex-direction: column; gap: 3px; padding: 4px 10px; font-size: 12px;
+  border-radius: 10px; color: #d4d8f2; background: #292e54; border: 1px solid #4d5282;
+}
+#swipe-mode[aria-checked=true] { color: var(--mint); border-color: #338b82; background: #163f49 }
+#swipe-mode span { display: flex; width: 28px; padding: 2px; border-radius: 8px; background: #11132c }
+#swipe-mode span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor }
+#swipe-mode[aria-checked=true] span::before { margin-left: auto }
+#swipe-guide {
+  display: grid; grid-template-columns: repeat(4,1fr) 1.3fr; padding: 3px;
+  color: #d7dbf8; background: #11142e; border-radius: 11px;
+}
+#swipe-guide span {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 12px; line-height: 1.3; font-weight: 600; border-radius: 7px;
+}
+#swipe-guide b { color: var(--mint); font: 700 18px/20px system-ui,sans-serif }
+#swipe-guide [data-swipe=reveal] b { font-size: 12px }
+#swipe-guide .current { background: #2c335b }
+#swipe-guide .current b { color: var(--gold) }
+#swipe-guide .selected { background: var(--gold); color: #171933 }
+#swipe-guide .selected b { color: inherit }
+#board.swipe:not(.ended) { touch-action: pinch-zoom }
+#board .cell.swipe-origin { outline: 3px solid var(--gold); outline-offset: -2px; z-index: 1 }
+#swipe-tip {
+  position: fixed; z-index: 5; transform: translateX(-50%); pointer-events: none;
+  color: #13152a; background: var(--gold); border-radius: 10px; padding: 5px 12px;
+  font-size: 14px; font-weight: 700; box-shadow: 0 3px 0 #16173599, 0 4px 16px #11142e55;
+}
+#swipe-tip[data-action=cancel] { background: #303354; color: white }
+#swipe-tip[data-action=flag] { background: #ff9db0 }
+#swipe-tip[data-action=chord] { background: var(--mint) }
+@media (max-width: 530px) {
+  #tile-controls { margin-top: 6px; gap: 4px }
+  #tile-controls #tools button { flex-direction: column; gap: 2px }
+  #swipe-mode { padding: 3px 6px; font-size: 11px }
+  #swipe-guide span { font-size: 11px }
+}

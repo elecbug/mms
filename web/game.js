@@ -1,9 +1,10 @@
 import {playerAvatar} from "./avatar.js";
 import {owns, parts, winRewards} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
+import {config} from "./account.js";
 import {$, api, confirmAction, el, sound} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
-import {renderChat, resetChat} from "./chat.js";
+import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
 
 let game, me, playerId, received, send;
 let notice = "", connection = "";
@@ -40,7 +41,35 @@ let aiPrompt;
 function cancelAIPrompt() {
   if (!aiPrompt) return;
   aiPrompt = null;
+  $("ai-options").hidden = true;
   $("confirm").close("cancel");
+}
+
+// Zero is a vote for automatic difficulty. Null means nobody has voted.
+function proposedLevel(room) {
+  const vote = room.players.find(p => p.botReady);
+  return vote ? vote.botLevel || 0 : null;
+}
+
+function chooseLevel(proposal) {
+  const select = $("ai-level");
+  const names = ["입문","초급","중급","고급","전문가"];
+  select.replaceChildren(new Option(t("자동 · 참가자 평균 점수"),"0"));
+  for (const [i,name] of names.entries()) {
+    select.add(new Option(t("{n}단계 · {name}",{n:i+1,name:t(name)}),String(i+1)));
+  }
+  select.value = String(proposal ?? 0);
+  select.disabled = proposal !== null;
+  function describe() {
+    const level = config?.botLevels?.[Number(select.value)-1];
+    $("ai-help").textContent = level ? t("기본 간격 {seconds}초 · 실수 확률 {chance}% · 어려운 수는 더 오래 생각해요.",{
+      seconds:level.paceMs/1000,chance:level.mistake
+    }) : t("기록이 있는 참가자의 평균 점수에 맞춰요. 기록이 없으면 2단계로 시작해요.");
+  }
+  select.onchange = describe;
+  describe();
+  $("ai-options").hidden = false;
+  return select;
 }
 
 $("start-ai").onclick = async () => {
@@ -48,20 +77,20 @@ $("start-ai").onclick = async () => {
   const prompt = aiPrompt = game;
   const botCount = game.capacity - game.players.length;
   const title = botCount === 1 ? t("빈자리에 AI 1명을 추가할까요?") : t("빈자리에 AI {n}명을 추가할까요?", {n:botCount});
-  const details = [
-    t("AI는 참가자들의 평균 점수에 맞춰 플레이 속도를 조절해요."),
-    t("AI 대전은 전적과 연승에 반영되지 않아요.")
-  ];
+  const select = chooseLevel(proposedLevel(game));
+  const details = [t("AI 대전은 전적과 연승에 반영되지 않아요.")];
   if (game.players.length > 1) details.unshift(t("현재 참가자 모두가 동의하면 시작해요."));
   const accepted = await confirmAction(title, details.join(" "), t(game.players.length > 1 ? "동의하기" : "시작하기"));
   if (aiPrompt !== prompt) return;
   aiPrompt = null;
-  if (accepted) action("startAI", {botCount, roster:prompt.roster});
+  $("ai-options").hidden = true;
+  if (accepted) action("startAI", {botCount, botLevel:Number(select.value), roster:prompt.roster});
 };
 
 function nameLabel(p) {
   const label = el("span", p.name, "player-name");
-  label.title = p.name + (p.guest && !p.bot ? t(" (게스트)") : "");
+  if (p.bot && p.botLevel) label.append(el("span","Lv."+p.botLevel,"bot-level"));
+  label.title = p.bot ? p.name + " · " + t("AI {n}단계",{n:p.botLevel}) : p.name + (p.guest ? t(" (게스트)") : "");
   return label;
 }
 
@@ -80,7 +109,9 @@ function renderWaiting() {
   if (!full && offline) status = t("연결이 끊긴 플레이어를 기다린 후 AI를 추가할 수 있어요.");
   else if (!full && votes) {
     const count = t("AI 대전 동의 {votes}/{total}명", {votes, total:game.players.length});
-    status = count + " · " + t(me.botReady ? "모두 동의하면 시작해요. 준비 취소로 동의를 철회할 수 있어요." : "동의하려면 ‘AI와 시작’을 눌러 주세요.");
+    const level = proposedLevel(game);
+    const difficulty = level ? t("AI {n}단계",{n:level}) : t("AI 자동");
+    status = difficulty + " · " + count + " · " + t(me.botReady ? "모두 동의하면 시작해요. 준비 취소로 동의를 철회할 수 있어요." : "동의하려면 ‘AI와 시작’을 눌러 주세요.");
   }
   text("ai-status", status);
   const seats = $("seats");
@@ -108,12 +139,13 @@ function renderScore() {
   const items = game.players.map(p => {
     const box = el("div", undefined, "score " + p.id);
     box.classList.toggle("bot", !!p.bot);
+    if (p.bot) box.dataset.level = p.botLevel;
     box.classList.toggle("out", !!p.eliminated);
     const label = el("div");
     label.append(nameLabel(p));
     if (p.id === playerId) label.append(el("b",t("나"),"me"));
     const stat = p.outcome ? t(outcomes[p.outcome]) : p.eliminated ? t(eliminated[p.eliminated])+t(" · 탈락") :
-      p.connected ? t("{openedSafe}칸 · {combo} 콤보", p) : t("연결 끊김");
+      p.connected ? t(p.openedSafe === 1 ? "1칸 · {combo} 콤보" : "{openedSafe}칸 · {combo} 콤보", p) : t("연결 끊김");
     label.append(el("small", stat, p.outcome || (p.eliminated ? "loss" : "")));
     box.append(playerAvatar(p), label, el("strong", game.mode === "practice" ? t("{score}점",{score:p.score.toFixed(1)}) : p.score.toFixed(1)));
     return box;
@@ -227,7 +259,7 @@ export function render(state, id) {
   const waiting = game.phase === "waiting", ended = game.phase === "ended", practice = game.mode === "practice";
   // Keep the prompt through chat updates, but never approve a new lineup.
   if (aiPrompt && (!waiting || aiPrompt.roomId !== game.roomId || aiPrompt.round !== game.round ||
-      aiPrompt.roster !== game.roster || aiPrompt.players.length !== game.players.length ||
+      aiPrompt.roster !== game.roster || aiPrompt.players.length !== game.players.length || proposedLevel(aiPrompt) !== proposedLevel(game) ||
       game.players.some(p => !p.connected))) cancelAIPrompt();
   const spectating = !ended && !!me.eliminated;
   text("room-title", t(practice ? "{mode} 연습" : "{mode} {capacity}인전", {mode:t(rules[game.gameMode]), capacity:game.capacity}));
@@ -267,11 +299,15 @@ export function render(state, id) {
     } else if (fresh) sound("start");
     else if (!game.stunMsLeft && game.revealedSafe > previous.revealedSafe) sound("click");
   }
+  renderCatReactions(game, playerId);
   updateTime();
 }
 
 export function setConnection(message, online) {
-  if (!online) cancelAIPrompt();
+  if (!online) {
+    cancelAIPrompt();
+    resetCatReactions();
+  }
   connection = message;
   text("connection", t(message));
   $("connection").classList.toggle("online", online);

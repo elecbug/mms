@@ -62,6 +62,7 @@ jump.onclick = () => {
 };
 
 export function resetChat() {
+  resetCatReactions();
   roomId = null;
   readThrough = 0;
   panel.hidden = jump.hidden = true;
@@ -70,6 +71,79 @@ export function resetChat() {
   input.value = "";
   checkDraft();
   expand(true);
+}
+
+// Score cards are rebuilt on each move. Keep one message and one hit
+// deadline per seat so another player's move cannot restart either cue.
+const reactions = new Map();
+let seenSeq, seenRound;
+
+function clearReaction(cat) {
+  clearTimeout(cat.speechTimer);
+  clearTimeout(cat.hitTimer);
+  cat.bubble?.remove();
+  cat.avatar?.classList.remove("cat-hit");
+}
+
+export function resetCatReactions() {
+  for (const cat of reactions.values()) clearReaction(cat);
+  reactions.clear();
+  seenSeq = seenRound = undefined;
+}
+
+export function renderCatReactions(state, playerId) {
+  if (state.mode === "practice") return;
+  if (seenRound !== state.round) resetCatReactions();
+  const cards = state.phase === "waiting" ? $("seats") : $("players");
+  const now = performance.now();
+  for (const [id,cat] of reactions) {
+    if (!state.players.some(p => p.id === id)) {
+      clearReaction(cat);
+      reactions.delete(id);
+    }
+  }
+  for (const p of state.players) {
+    const card = cards.querySelector("." + p.id);
+    const hits = p.mineHits || 0;
+    const cat = reactions.get(p.id) || {hits};
+    reactions.set(p.id,cat);
+    cat.avatar = card.querySelector(".avatar");
+    // Compare per-seat totals. The position and stun stay private.
+    if (p.id !== playerId && hits > cat.hits) {
+      cat.hitAt = now;
+      clearTimeout(cat.hitTimer);
+      cat.hitTimer = setTimeout(() => {
+        cat.avatar.classList.remove("cat-hit");
+        cat.hitAt = undefined;
+      },1400);
+    }
+    cat.hits = hits;
+    if (cat.hitAt !== undefined) {
+      cat.avatar.style.setProperty("--hit-delay",(cat.hitAt-now)+"ms");
+      cat.avatar.classList.add("cat-hit");
+    }
+    // A fresh snapshot contains old chat history too. IDs are room
+    // sequence numbers, so only newer messages should appear over cats.
+    const latest = state.chat?.findLast(m => m.playerId === p.id);
+    if (state.chat && latest?.id !== cat.messageId) {
+      cat.messageId = latest?.id;
+      clearTimeout(cat.speechTimer);
+      cat.bubble?.remove();
+      cat.bubble = null;
+      if (seenSeq !== undefined && latest && latest.id > seenSeq) {
+        cat.bubble = el("span",undefined,"cat-bubble");
+        cat.bubble.setAttribute("aria-hidden","true");
+        cat.bubble.append(el("bdi",latest.text));
+        cat.speechTimer = setTimeout(() => {
+          cat.bubble.remove();
+          cat.bubble = null;
+        },4500);
+      }
+    }
+    if (cat.bubble) card.append(cat.bubble);
+  }
+  seenRound = state.round;
+  seenSeq = state.seq;
 }
 
 // The same form follows the room through ready, play and rematches. A

@@ -1,114 +1,282 @@
 package game
 
-// botMove chooses a reveal; the usual action handler still applies scores,
-// mine hits and stuns. A bot never writes flags or changes another seat's view.
-func (r *Room) botMove(p *seat) (Action, bool) {
-	if r.Phase != PhasePlaying || !p.Connected || p.Eliminated != "" {
-		return Action{}, false
-	}
-	choices := r.botChoices(p)
-	if len(choices) == 0 {
-		return Action{}, false
-	}
-	i := choices[randomIndex(len(choices))]
-	x, y := i%r.Config.Width, i/r.Config.Width
-	return Action{Type: "reveal", RoomID: r.ID, Phase: r.Phase, Round: r.Round, X: &x, Y: &y}, true
+import (
+	"slices"
+	"time"
+)
+
+// A mistake means overlooking a deduction and trying an uncertain tile
+// on the frontier. It never means inspecting a tile to force a mine hit.
+func botMistake(level, roll int) bool {
+	return level > 0 && level <= len(BotLevels) && roll < BotLevels[level-1].Mistake
 }
 
-func (r *Room) botChoices(p *seat) []int {
-	const hidden, mine = -2, -1
-	type tile struct {
-		clue int8
-		risk float32
+func (r *Room) chooseBotTarget(p *seat) (int, time.Duration) {
+	if r.Phase != PhasePlaying || !p.Connected || p.Eliminated != "" {
+		return -1, 0
 	}
-	// Project only exposed cells and this seat's private hits. No hidden
-	// values, other players' flags or server-only mine positions enter play.
-	view := make([]tile, len(r.Board))
+	choices, thought := r.botCandidates(p, botMistake(p.BotLevel, randomIndex(100)))
+	if len(choices) == 0 {
+		return -1, 0
+	}
+	return choices[randomIndex(len(choices))], thought
+}
+
+// The normal reveal handler applies scoring, penalties and stuns.
+func (r *Room) botReveal(i int) Action {
+	x, y := i%r.Config.Width, i/r.Config.Width
+	return Action{Type: "reveal", RoomID: r.ID, Phase: r.Phase, Round: r.Round, X: &x, Y: &y}
+}
+
+const (
+	botMine    = -1
+	botUnknown = -2
+	botSafe    = -3
+)
+
+type botTile struct {
+	clue  int8 // Negative values are private pencil marks, never board values.
+	votes int8
+	risk  float32
+}
+
+// Each visible clue says exactly how many mines are left in a set of
+// at most eight neighbors. Keep the scratch work off the shared board.
+type botClue struct {
+	tiles   [8]int
+	n, left int
+}
+
+func (r *Room) botClue(view []botTile, i int) botClue {
+	c := botClue{left: int(view[i].clue)}
+	r.neighbors(i, func(j int) {
+		switch view[j].clue {
+		case botMine:
+			c.left--
+		case botUnknown:
+			c.tiles[c.n] = j
+			c.n++
+		}
+	})
+	return c
+}
+
+func (c botClue) mark(view []botTile, value int8) {
+	for _, j := range c.tiles[:c.n] {
+		view[j].clue = value
+	}
+}
+
+func (c botClue) outside(other botClue) botClue {
+	var diff botClue
+	for _, i := range c.tiles[:c.n] {
+		if !slices.Contains(other.tiles[:other.n], i) {
+			diff.tiles[diff.n] = i
+			diff.n++
+		}
+	}
+	return diff
+}
+
+// When the mine count difference equals the number of squares exclusive
+// to the larger count, every one of those squares must be a mine. For
+// example, two mines in {A,B,C} and one in {B,C,D} force A mined, D safe.
+func (a botClue) compare(b botClue, view []botTile, level int) bool {
+	onlyA, onlyB := a.outside(b), b.outside(a)
+	if onlyA.n == a.n || onlyA.n+onlyB.n == 0 {
+		return false
+	}
+	// Level 4 understands subsets. Level 5 can also use partial overlaps.
+	if level == 4 && onlyA.n > 0 && onlyB.n > 0 {
+		return false
+	}
+	switch {
+	case a.left-b.left == onlyA.n:
+		onlyA.mark(view, botMine)
+		onlyB.mark(view, botSafe)
+	case b.left-a.left == onlyB.n:
+		onlyB.mark(view, botMine)
+		onlyA.mark(view, botSafe)
+	default:
+		return false
+	}
+	return true
+}
+
+func (r *Room) compareBotClues(view []botTile, level int) bool {
+	changed := false
+	w := r.Config.Width
+	for i, tile := range view {
+		if tile.clue <= 0 {
+			continue
+		}
+		a := r.botClue(view, i)
+		if a.n < 2 {
+			continue
+		}
+		// Only clues within two cells can share a neighbor. Compare
+		// each pair once even on a fully populated 100 by 100 board.
+		for y := i / w; y <= min(i/w+2, r.Config.Height-1); y++ {
+			for x := max(0, i%w-2); x <= min(w-1, i%w+2); x++ {
+				j := y*w + x
+				if j <= i || view[j].clue <= 0 {
+					continue
+				}
+				if b := r.botClue(view, j); b.n >= 2 && a.compare(b, view, level) {
+					changed = true
+					a = r.botClue(view, i)
+				}
+			}
+		}
+	}
+	return changed
+}
+
+func (r *Room) markBotMines(view []botTile) {
+	for i, tile := range view {
+		if tile.clue > 0 {
+			c := r.botClue(view, i)
+			if c.n == c.left {
+				c.mark(view, botMine)
+			}
+		}
+	}
+}
+
+func (r *Room) deduceBotTiles(view []botTile, level int) time.Duration {
+	// Count obvious mines first so every satisfied number can make use
+	// of them. Stop at a playable deduction instead of solving the board.
+	for pass := 0; ; pass++ {
+		r.markBotMines(view)
+		safe := false
+		for i, tile := range view {
+			if tile.clue >= 0 {
+				c := r.botClue(view, i)
+				if c.left == 0 && c.n > 0 {
+					safe = true
+					c.mark(view, botSafe)
+				}
+			}
+			safe = safe || view[i].clue == botSafe
+		}
+		if safe {
+			// Even a slip should not select a square now known to be mined.
+			r.markBotMines(view)
+		}
+		// Allow one comparison pass at level 4 and a second at level 5.
+		if safe || pass >= level-3 || !r.compareBotClues(view, level) {
+			return time.Duration(pass) * 700 * time.Millisecond
+		}
+	}
+}
+
+func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
+	level := p.BotLevel
+	if level < 1 || level > len(BotLevels) {
+		level = defaultBotLevel
+	}
+	// The only board inputs are public numbers and this player's own hits.
+	view := make([]botTile, len(r.Board))
 	for i := range view {
 		switch {
 		case p.Marks[i] == markHit:
-			view[i].clue = mine
+			view[i].clue = botMine
 		case r.Board[i].OpenedBy == "":
-			view[i] = tile{clue: hidden, risk: 1}
-		case r.Board[i].Mine:
-			view[i].clue = mine
+			view[i].clue = botUnknown
 		default:
 			view[i].clue = int8(r.Board[i].Value)
 		}
 	}
-
-	// If the clue accounts for every covered or exploded neighbor, all
-	// those tiles are mines. Counting both makes this pass order independent.
-	for i, cell := range view {
-		if cell.clue <= 0 {
-			continue
-		}
-		covered := 0
-		r.neighbors(i, func(j int) {
-			if view[j].clue < 0 {
-				covered++
-			}
-		})
-		if covered == int(cell.clue) {
-			r.neighbors(i, func(j int) {
-				if view[j].clue == hidden {
-					view[j].clue = mine
-				}
-			})
-		}
-	}
-
-	// A satisfied clue proves all its remaining neighbors safe. Otherwise
-	// use the lowest local mine fraction as a heuristic when forced to guess.
+	thought := r.deduceBotTiles(view, level)
 	remaining, unknown := r.Config.MineCount, 0
-	for i, cell := range view {
-		switch cell.clue {
-		case hidden:
-			unknown++
-			continue
-		case mine:
+	for i, tile := range view {
+		switch tile.clue {
+		case botMine:
 			remaining--
+		case botUnknown:
+			unknown++
+		case botSafe:
 			continue
-		}
-		left, covered := int(cell.clue), 0
-		r.neighbors(i, func(j int) {
-			switch view[j].clue {
-			case mine:
-				left--
-			case hidden:
-				covered++
+		default:
+			c := r.botClue(view, i)
+			for _, j := range c.tiles[:c.n] {
+				cell := &view[j]
+				risk := float32(c.left) / float32(c.n)
+				// Level 2 trusts the most promising clue. Stronger
+				// players weigh all clues touching a candidate.
+				if level == 2 {
+					if cell.votes == 0 || risk < cell.risk {
+						cell.risk = risk
+					}
+				} else {
+					cell.risk += risk
+				}
+				cell.votes++
 			}
-		})
-		if covered > 0 {
-			risk := float32(left) / float32(covered)
-			r.neighbors(i, func(j int) {
-				view[j].risk = min(view[j].risk, risk)
-			})
 		}
-	}
-	if unknown <= remaining {
-		return nil
 	}
 
-	// Use the public mine count for tiles with no adjacent clues.
-	base := float32(remaining) / float32(unknown)
-	best := float32(1)
-	var choices []int
-	for i, cell := range view {
-		if cell.clue != hidden || p.Marks[i] == MarkFlag {
+	for i := range view {
+		tile := &view[i]
+		if tile.clue != botUnknown {
 			continue
 		}
-		risk := cell.risk
-		if risk == 1 {
-			risk = base
+		switch {
+		case remaining == 0:
+			tile.clue = botSafe
+		case remaining == unknown:
+			tile.clue = botMine
+		case level == 1 && tile.votes == 0:
+			tile.risk = 1 // Beginners stick to the frontier.
+		case tile.votes == 0:
+			tile.risk = float32(remaining) / float32(unknown)
+		case level == 1:
+			tile.risk = 0.5 // No estimate beyond counting obvious clues.
+		case level >= 3:
+			tile.risk /= float32(tile.votes)
 		}
-		if risk < best {
-			best = risk
+	}
+	return view, thought
+}
+
+// Another player may have exposed a new clue while the bot was thinking.
+func (r *Room) botTargetAvailable(p *seat, i int) bool {
+	if i < 0 || i >= len(r.Board) || r.Board[i].OpenedBy != "" || p.Marks[i] == MarkFlag {
+		return false
+	}
+	view, _ := r.botView(p)
+	return view[i].clue != botMine
+}
+
+func (r *Room) botCandidates(p *seat, mistake bool) ([]int, time.Duration) {
+	view, thought := r.botView(p)
+	best, nearest := float32(2), 0
+	var choices []int
+	for i, tile := range view {
+		if p.Marks[i] == MarkFlag || tile.clue != botSafe && tile.clue != botUnknown {
+			continue
+		}
+		risk := tile.risk
+		if mistake && tile.clue == botUnknown && tile.votes > 0 {
+			risk = -1
+		}
+		// Continue working the same patch when moves are equally good.
+		distance := 0
+		if last := p.BotFocus - 1; last >= 0 && last < len(view) {
+			w := r.Config.Width
+			dx, dy := i%w-last%w, i/w-last/w
+			distance = dx*dx + dy*dy
+		}
+		if risk < best || risk == best && distance < nearest {
+			best, nearest = risk, distance
 			choices = choices[:0]
 		}
-		if risk == best {
+		if risk == best && distance == nearest {
 			choices = append(choices, i)
 		}
 	}
-	return choices
+	if best != 0 {
+		thought = 2 * time.Second
+	}
+	return choices, thought
 }

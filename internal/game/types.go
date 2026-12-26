@@ -121,6 +121,8 @@ type Player struct {
 	Ready       bool           `json:"ready"`
 	Bot         bool           `json:"bot,omitempty"`
 	BotReady    bool           `json:"botReady,omitempty"`
+	BotLevel    int            `json:"botLevel,omitempty"`
+	MineHits    int            `json:"mineHits,omitempty"`
 	Eliminated  string         `json:"eliminated,omitempty"`
 	Outcome     string         `json:"outcome,omitempty"`
 	OpenedSafe  int            `json:"openedSafe"`
@@ -137,6 +139,9 @@ type seat struct {
 	StunnedUntil   time.Time `json:",omitzero"`
 	ChatRefill     time.Time `json:",omitzero"`
 	NextMove       time.Time `json:",omitzero"`
+	BotFocus       int       `json:",omitempty"` // One-based last click, zero before the first turn.
+	BotTarget      int       `json:",omitempty"` // One-based planned click. Never sent to clients.
+	BotSeen        int       `json:",omitempty"` // Public safe tile count when planning.
 	Left           bool
 	Marks          cellMarks
 }
@@ -199,6 +204,7 @@ type Action struct {
 	Phase    string `json:"phase,omitempty"`
 	Roster   uint64 `json:"roster,omitempty"`
 	BotCount int    `json:"botCount,omitempty"`
+	BotLevel int    `json:"botLevel,omitempty"`
 	Text     string `json:"text,omitempty"`
 	Round    int    `json:"round"`
 	X        *int   `json:"x,omitempty"`

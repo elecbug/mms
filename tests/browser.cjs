@@ -364,6 +364,13 @@ async function cancelNavigation(p) {
   await p.waitForSelector("#connection.online");
 }
 
+async function checkBubble(page, speaker, message) {
+  const bubble = page.locator(speaker+" .cat-bubble");
+  await bubble.waitFor();
+  assert.equal(await bubble.textContent(),message);
+  assert.equal(await bubble.locator("b").count(),0,"chat markup must stay plain text");
+}
+
 async function readyChat(a,b) {
   await b.fill("#chat-input","   ");
   assert.ok(await b.isDisabled("#chat-send"));
@@ -375,10 +382,12 @@ async function readyChat(a,b) {
   await b.fill("#chat-input","반가워요 🐾");
   await b.tap("#chat-send");
   await a.locator("#chat-log .p2").getByText("반가워요 🐾",{exact:true}).waitFor();
+  await Promise.all([a,b].map(p=>checkBubble(p,"#seats .rival.p2","반가워요 🐾")));
   assert.equal(await b.inputValue("#chat-input"),"");
   await a.fill("#chat-input","준비 완료");
   await a.press("#chat-input","Enter");
   await b.locator("#chat-log .p1").getByText("준비 완료",{exact:true}).waitFor();
+  await checkBubble(b,"#seats .rival.p1","준비 완료");
   assert.equal(await a.locator("#seats .win").count(),0);
   await audit(b,"mobile waiting chat");
 }
@@ -391,6 +400,7 @@ async function playingChat(a,b) {
   assert.equal(await a.getAttribute('[data-tool="reveal"]',"aria-pressed"),"true");
   await a.keyboard.press("Enter");
   await b.waitForSelector("#chat-jump b");
+  await Promise.all([a,b].map(p=>checkBubble(p,"#players .score.p1","1234 <b>go!</b>")));
   assert.equal(await b.textContent("#chat-jump b"),"1");
   await b.tap("#chat-jump");
   await b.waitForSelector("#chat-jump b",{state:"hidden"});
@@ -400,9 +410,10 @@ async function playingChat(a,b) {
   await b.fill("#chat-input","👍");
   await b.tap("#chat-send");
   await a.locator("#chat-log .p2").getByText("👍",{exact:true}).waitFor();
+  await checkBubble(a,"#players .score.p2","👍");
   assert.ok(!(await a.textContent("#events")).includes("👍"));
   await audit(b,"mobile game chat");
-  console.log("PASS chat across ready and play, message limits, unread badge and keyboard isolation");
+  console.log("PASS chat bubbles across ready and play, message limits, unread badge and keyboard isolation");
 }
 
 async function play(a,b,secondBase) {
@@ -474,6 +485,7 @@ async function play(a,b,secondBase) {
   await a.reload();
   await a.waitForSelector(".cell.flag");
   for (const p of [a,b]) assert.equal(await p.locator("#chat-log > div").count(),4);
+  assert.equal(await a.locator(".cat-bubble").count(),0,"reloading chat history replayed a bubble");
   await a.focus(".cell[data-i='"+(question-1)+"']");
   await a.keyboard.press("ArrowRight");
   await a.keyboard.press("f");
@@ -580,6 +592,75 @@ async function practice(p) {
   await p.waitForSelector("#lobby");
   await p.setViewportSize(original);
   console.log("PASS practice, horizontal board controls and stable grid while opening cells");
+}
+
+async function swipeControls(browser, base) {
+  const p = await open(browser,base,true,"en-US");
+  await p.setViewportSize({width:320,height:740});
+  await p.tap("#practice");
+  await p.check("#levels [value=mega]");
+  await p.tap("#start");
+  await p.waitForSelector("#swipe-mode");
+  assert.equal(await p.getAttribute("#swipe-mode","aria-checked"),"false");
+  await p.tap("#swipe-mode");
+  await p.waitForSelector("#swipe-guide");
+  await fits(p);
+  await audit(p,"mobile swipe controls");
+  await p.reload();
+  await p.waitForSelector("#swipe-guide");
+  assert.equal(await p.getAttribute("#swipe-mode","aria-checked"),"true");
+
+  // Exercise real touch capture, native click synthesis and pointercancel.
+  const cdp = await p.context().newCDPSession(p);
+  async function slide(tile, dx, dy, action, cancel = false) {
+    const box = await p.locator(tile).boundingBox();
+    const x = box.x + box.width/2, y = box.y + box.height/2;
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+dx,y:y+dy}]});
+    if (action) await p.waitForSelector('#swipe-tip[data-action="'+action+'"]');
+    await cdp.send("Input.dispatchTouchEvent",{type:cancel ? "touchCancel" : "touchEnd",touchPoints:[]});
+    await p.waitForSelector("#swipe-tip",{state:"hidden"});
+  }
+  await slide('.cell.zero[data-i="5050"]',38,0,"chord");
+  await p.waitForSelector("#toast");
+  await p.click("#map",{position:{x:4,y:4}});
+  await p.waitForSelector('.cell[data-i="0"]');
+  const tile = '.cell[data-i="404"]';
+  await p.locator(tile).scrollIntoViewIfNeeded();
+  await slide(tile,0,-36,"flag");
+  await p.waitForSelector(tile+".flag");
+  await slide(tile,0,36,"question");
+  await p.waitForSelector(tile+".question");
+  await slide(tile,-40,0,"cancel");
+  await slide(tile,0,-36,"flag",true);
+  assert.ok(await p.isVisible(tile+".question"));
+  await slide(tile,0,36,"question");
+  await p.waitForSelector(tile+".question",{state:"detached"});
+  await slide(tile,-110,0);
+  await p.waitForFunction(()=>document.querySelector("#viewport").scrollLeft>0);
+  assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
+  await p.click("#map",{position:{x:4,y:4}});
+  await p.waitForSelector('.cell[data-i="0"]');
+  await p.locator(tile).scrollIntoViewIfNeeded();
+  const box = await p.locator(tile).boundingBox();
+  await p.mouse.move(box.x+12,box.y+12);
+  await p.mouse.down();
+  await p.mouse.move(box.x+12,box.y-24);
+  await p.mouse.up();
+  await p.waitForSelector(tile+".flag");
+  await p.focus(tile);
+  await p.keyboard.press("f");
+  await p.waitForSelector(tile+".question");
+  await p.keyboard.press("f");
+  await p.waitForSelector(tile+".question",{state:"detached"});
+  await p.keyboard.press("2");
+  await p.tap(tile);
+  await p.waitForSelector(tile+".open");
+  await p.waitForSelector("#stun",{state:"hidden"});
+  await p.tap("#swipe-mode");
+  await p.waitForSelector("#tools");
+  await p.context().close();
+  console.log("PASS saved swipe setting, touch and mouse actions, cancellation, panning and keyboard controls");
 }
 
 async function accountSync(p, browser, secondBase) {
@@ -751,30 +832,37 @@ async function resign(p) {
 }
 
 async function aiMatches(a,b) {
-  async function checkRobots(p, count) {
+  async function checkRobots(p, count, level) {
     const robot = 'canvas.avatar[data-character="robot-cat"]';
     await p.waitForSelector("#players .score.bot " + robot);
     assert.equal(await p.locator("#players .score.bot").count(),count);
+    assert.equal(await p.locator('#players .score.bot[data-level="'+level+'"]').count(),count);
     assert.equal(await p.locator("#players .score.bot " + robot).count(),count);
     assert.equal(await p.locator("#players .score:not(.bot) " + robot).count(),0);
     await checkCatIdle(p,"#players .score canvas.avatar",true);
   }
 
-  async function acceptAI(p) {
+  async function acceptAI(p, level, locked = false) {
     await p.click("#start-ai");
+    await p.waitForSelector("#confirm #ai-level");
+    assert.equal(await p.isDisabled("#ai-level"),locked);
+    if (!locked && level) await p.selectOption("#ai-level",String(level));
+    assert.equal(await p.inputValue("#ai-level"),String(level));
     await p.click("#confirm-submit");
   }
 
   await queue(b,"normal",2,"hard");
   await b.click("#start-ai");
   await b.waitForSelector("#confirm");
+  assert.deepEqual(await b.locator("#ai-level option").evaluateAll(opts=>opts.map(o=>o.value)),["0","1","2","3","4","5"]);
+  assert.equal(await b.inputValue("#ai-level"),"0");
   await audit(b,"AI match confirmation");
   await b.keyboard.press("Escape");
   await b.waitForSelector("#confirm",{state:"hidden"});
   assert.ok(await b.isVisible("#waiting"));
   assert.equal(await b.locator("#seats .win, #seats .bot-ready").count(),0);
-  await acceptAI(b);
-  await checkRobots(b,1);
+  await acceptAI(b,0);
+  await checkRobots(b,1,2);
   assert.ok(await b.evaluate(async () => {
     const {playerAvatar} = await import("/avatar.js");
     const human = playerAvatar({id:"p2", name:"AI 1", avatar:{bot:true,fur:"robot",decoration:"robot"}});
@@ -783,7 +871,7 @@ async function aiMatches(a,b) {
       human.toDataURL() !== bot.toDataURL() && bot.toDataURL() === playerAvatar({id:"p2",bot:true}).toDataURL();
   }),"only the AI seat should receive the robot cat");
   await b.reload();
-  await checkRobots(b,1);
+  await checkRobots(b,1,2);
   await audit(b,"playing with AI");
   // A normal-mode move can also be a private mine hit with a score penalty.
   await b.waitForFunction(()=>{
@@ -794,8 +882,10 @@ async function aiMatches(a,b) {
   await b.waitForSelector("#result-title.loss");
   await b.click("#rematch");
   await b.waitForSelector("#tools");
-  await checkRobots(b,1);
+  await checkRobots(b,1,2);
   await b.click("#leave");
+  await b.waitForSelector("#confirm-submit");
+  assert.ok(await b.isHidden("#ai-level"),"AI level picker appeared in leave confirmation");
   await b.click("#confirm-submit");
   await b.waitForSelector("#lobby");
 
@@ -811,7 +901,7 @@ async function aiMatches(a,b) {
   await b.click("#join-form button");
   await a.waitForSelector("#seats .p2:not(.absent)");
   await a.waitForSelector("#confirm",{state:"hidden"});
-  await acceptAI(a);
+  await acceptAI(a,5);
   await b.waitForSelector("#seats .bot-ready");
   await b.waitForSelector("#ai-status");
   await audit(b,"AI consent in a group");
@@ -821,19 +911,21 @@ async function aiMatches(a,b) {
   assert.ok(await b.isVisible("#waiting"),"ordinary ready counted as AI consent");
   await a.click("#ready");
   await b.waitForSelector("#seats .bot-ready",{state:"hidden"});
-  await acceptAI(a);
+  await acceptAI(a,3);
   await b.waitForSelector("#seats .bot-ready");
-  await acceptAI(b);
+  await acceptAI(b,3,true);
   for (const p of [a,b]) {
-    await checkRobots(p,2);
+    await checkRobots(p,2,3);
     await fits(p);
   }
+  await b.reload();
+  await checkRobots(b,2,3);
   for (const p of [a,b]) {
     await p.click("#leave");
     await p.click("#confirm-submit");
     await p.waitForSelector("#lobby");
   }
-  console.log("PASS AI consent, cancellation, automatic moves, rematch and private room fill");
+  console.log("PASS AI level selection, group consent, cancellation, automatic moves, reload and rematch");
 }
 
 async function interruptedSearch(browser, base) {
@@ -964,6 +1056,9 @@ async function privateStun(player, other) {
     await player.waitForSelector('.cell.open[data-i="'+index+'"]');
   }
   const hit = await player.locator(".cell.mine").getAttribute("data-i");
+  await other.waitForSelector("#players .score.p1 .avatar.cat-hit");
+  assert.equal(await other.locator("#players .cat-hit").count(),1);
+  assert.equal(await player.locator("#players .cat-hit").count(),0);
   assert.match(await player.textContent("#stun-time"),/^[12]\.\d/);
   assert.equal(await player.locator("#tools button:disabled").count(),4);
   const target = await player.locator(".cell:not(.open)").first().getAttribute("data-i");
@@ -979,11 +1074,12 @@ async function privateStun(player, other) {
   assert.ok(await player.isVisible("#stun"));
   await audit(player,"private mine stun");
   await player.waitForSelector("#stun",{state:"hidden"});
+  await other.waitForSelector("#players .cat-hit",{state:"detached"});
   assert.equal(await player.locator(tile+".open,"+tile+".flag").count(),0);
   assert.equal(await player.locator("#tools button:enabled").count(),4);
   await player.click(tile,{button:"right"});
   await player.waitForSelector(tile+".flag");
-  console.log("PASS private stun, input lock, opponent actions and automatic recovery");
+  console.log("PASS private stun, opponent-only cat reaction, hidden mine position and automatic recovery");
 }
 
 async function multi(browser,a,b,base,secondBase) {
@@ -1482,6 +1578,7 @@ async function main() {
     await a.keyboard.press("Escape");
     await play(a,b,secondBase);
     await practice(b);
+    await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);
     await multi(browser,a,b,base,secondBase);

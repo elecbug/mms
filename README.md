@@ -42,17 +42,29 @@ Use the globe in the top bar to switch between English and [Korean](docs/lobby.j
 
 ### Play with AI
 
-In a quick or private waiting room, select **Play with AI** and confirm the number of open seats to fill. If you're alone, the match starts immediately. With other people present, each person must confirm. For example, [two people can start a four-player match with two AI players](docs/en/ai-match.jpg). Select **Ready** to wait for human opponents or **Unready** to withdraw consent. A change in participants clears AI votes.
+In a quick or private waiting room, select **Play with AI** and choose **Auto** or a level from 1 to 5. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](docs/en/ai-match.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
 
 Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
 
-The server uses each human player's saved average score once, regardless of games played. Players without a score history are skipped. If nobody has a history, AI players take about 2.7 seconds per move. Higher group averages mean faster moves. AI players use visible clues and their own mine hits, guess when necessary and follow the same penalties as people.
+**Auto** takes the mean of the human players' saved average scores, giving each player equal weight. It skips players without scores and uses level 2 if nobody has a score history. Check **Lv.** beside each AI name on the scoreboard.
 
-AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. A rematch keeps the same AI players. A new person joining a finished private match removes the AI players and reopens the waiting room.
+| AI level | Group average for Auto | Base time per move | Mistake chance |
+| --- | --- | ---: | ---: |
+| 1 · Rookie | Below 250 | 6.2 s | 18% |
+| 2 · Beginner | 250 to under 1,000 | 5 s | 12% |
+| 3 · Intermediate | 1,000 to under 2,000 | 4.1 s | 8% |
+| 4 · Advanced | 2,000 to under 5,000 | 3.2 s | 4% |
+| 5 · Expert | 5,000 or more | 2.4 s | 2% |
+
+AI players use visible clues and their own mine hits. They count nearby mines and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Level 5 also compares groups that overlap only partly. Difficult moves and guesses can take up to two extra seconds. A mistake means trying a tile whose safety is uncertain. The AI never looks at hidden mines to choose a move and faces the same penalties as people.
+
+AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. A rematch keeps the same AI players and level. A new person joining a finished private match removes the AI players and reopens the waiting room.
 
 ### Room chat
 
 In quick and private matches, type a message under the [ready controls](docs/en/chat-waiting.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on desktop and [below it on mobile](docs/en/chat.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
+
+Each player's latest message appears in a bubble above their cat for 4.5 seconds, even with chat collapsed. Open **Room chat** to read long messages in full. Reconnecting restores the history without replaying old bubbles.
 
 Each message can contain up to 120 characters. The room keeps the latest 30 messages and sender nicknames through reconnects and rematches. Players joining the waiting room can see earlier messages, so keep personal information out of chat. Leaving the waiting room removes your messages. Switching rooms clears your draft. If a finished match returns to the waiting room with a new opponent, the chat history and your draft are cleared even when the invite code stays the same. Chat stays out of account stats and match history.
 
@@ -79,11 +91,15 @@ A number counts the mines in the eight surrounding tiles. When your flags and co
 | Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
 | Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter and Zoom | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
 
+Turn on [**Swipe**](docs/en/controls.png) below the board to use your finger or mouse. Tap to open a tile. Swipe **↑** to add a flag, **↓** to add a question mark, **←** to cancel, or **→** to open neighbors. Release to apply the action to the starting tile. Repeat an up or down swipe to clear that mark. On a large board, drag farther to pan. This browser remembers your choice.
+
 When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
 
 ## Game rules
 
 Compare the [desktop view](docs/en/match.jpg) and [another player's phone](docs/en/match-mobile.jpg) in the same four-player match. Everyone sees the open safe tiles and scores. Your flags and question marks stay private.
+
+In both modes, when an opponent hits a mine, their cat flinches on the scoreboard. Only the player who hit the mine sees its location during play. At the end of the round, the board reveals all mines without identifying which ones your opponents hit.
 
 - In **Normal**, hitting a mine costs 30 points, resets your combo, and [stuns you for 2 seconds](docs/en/stun.jpg). Your score can go below zero. The mine stays visible and blocked on your board only.
   - The stun also applies in Normal practice and when a misplaced flag causes you to hit a mine while opening neighbors. Until the countdown ends, you can't open tiles, change marks, or open neighbors. Only you see the impact and countdown. Other players can keep playing, and the hit leaves the time bonus intact.

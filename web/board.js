@@ -1,5 +1,5 @@
 import {language, t} from "./i18n.js";
-import {$, el, picture, sound, toast} from "./ui.js";
+import {$, el, picture, setting, sound, toast} from "./ui.js";
 import {icon} from "./icons.js";
 
 const board = $("board"), view = $("viewport");
@@ -8,6 +8,8 @@ const navigation = $("board-nav");
 const arrows = [...navigation.querySelectorAll("[data-pan]")];
 const map = $("minimap"), ctx = map.getContext("2d");
 const tools = [...document.querySelectorAll("[data-tool]")];
+const swipeMode = $("swipe-mode"), guide = $("swipe-guide"), tip = $("swipe-tip");
+let swipe = setting("swipe") === "true";
 const opened = new Map(), marks = new Map(), buttons = new Map();
 let game, send, active, virtual, large, zoomed, focusIndex = 0;
 let tool = "reveal", lastTap, frame, pan;
@@ -25,6 +27,7 @@ function clearStun() {
   $("board-area").classList.remove("impact");
   board.removeAttribute("aria-disabled");
   navigation.inert = false;
+  swipeMode.disabled = false;
   for (const button of tools) button.disabled = false;
 }
 
@@ -49,6 +52,7 @@ function syncStun(ms, fresh) {
   lastTap = null;
   board.setAttribute("aria-disabled","true");
   navigation.inert = true;
+  swipeMode.disabled = true;
   for (const button of tools) button.disabled = true;
   stun.hidden = false;
   tickStun();
@@ -103,7 +107,7 @@ function drawNavigation() {
       button.setAttribute("aria-label",title);
     }
   }
-  const hint = t(x && y ? "드래그로 이동" : x ? "좌우로 드래그" : "위아래로 드래그");
+  const hint = t(swipe && active ? "길게 밀어 이동" : x && y ? "드래그로 이동" : x ? "좌우로 드래그" : "위아래로 드래그");
   if ($("pan-hint").textContent !== hint) $("pan-hint").textContent = hint;
 }
 
@@ -111,8 +115,24 @@ function setTool(name) {
   tool = name;
   lastTap = null;
   for (const btn of tools) btn.setAttribute("aria-pressed", String(btn.dataset.tool === name));
+  for (const item of guide.children) item.classList.toggle("current", item.dataset.swipe === name);
 }
 for (const btn of tools) btn.onclick = () => setTool(btn.dataset.tool);
+
+function syncControls() {
+  stopPan();
+  setTool("reveal");
+  swipeMode.setAttribute("aria-checked",String(swipe));
+  board.classList.toggle("swipe",swipe);
+  $("tools").hidden = swipe;
+  guide.hidden = !swipe;
+}
+swipeMode.onclick = () => {
+  swipe = !swipe;
+  setting("swipe",String(swipe));
+  syncControls();
+  drawNavigation();
+};
 
 function activate(i, mode) {
   if (!active || stunUntil) return;
@@ -145,18 +165,14 @@ function focusCell(i, focus = false) {
   if (focus) button.focus();
 }
 
-board.addEventListener("click", event => {
-  if (stunUntil) return;
-  const cell = event.target.closest(".cell");
-  if (!cell) return;
-  const i = Number(cell.dataset.i);
+function tap(i, event, mode = tool) {
   focusCell(i);
   const blank = opened.get(i)?.value === 0;
   // Count taps on the same blank ourselves. A touch browser can report
   // two single clicks or keep counting from a previous tap on this tile.
   // Honor the OS double-click interval and keyboard activation as well.
-  if (tool === "reveal" && blank) {
-    if (event.detail === 0 || (lastTap?.i === i && (event.detail === 2 || event.timeStamp - lastTap.time < 380))) {
+  if (mode === "reveal" && blank) {
+    if ((event.type === "click" && event.detail === 0) || (lastTap?.i === i && (event.detail === 2 || event.timeStamp - lastTap.time < 380))) {
       lastTap = null;
       return activate(i, "chord");
     }
@@ -164,11 +180,19 @@ board.addEventListener("click", event => {
     return;
   }
   lastTap = null;
-  if (event.detail <= 1) activate(i, tool);
+  if (event.detail <= 1) activate(i, mode);
+}
+board.addEventListener("click", event => {
+  // Swipe pointers commit on release. Only keyboard/assistive clicks
+  // should reach this path in swipe mode.
+  if (stunUntil || (swipe && event.detail)) return;
+  const cell = event.target.closest(".cell");
+  if (cell) tap(Number(cell.dataset.i), event);
 });
 stun.addEventListener("contextmenu", event => event.preventDefault());
 board.addEventListener("contextmenu", event => {
   event.preventDefault();
+  if (swipe && (pan || event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents)) return;
   lastTap = null;
   const cell = event.target.closest(".cell");
   if (cell) activate(Number(cell.dataset.i), "cycle");
@@ -195,33 +219,95 @@ board.addEventListener("keydown", event => {
   }
 });
 
-// Keep a normal click until a mouse has moved far enough to start panning.
-// Touch and trackpad gestures use the viewport's native scrolling.
+// Distances in CSS pixels stay consistent across zoom levels. Once a
+// gesture leaves the tap zone it can never come back as an accidental open.
+const tapRadius = 12, panRadius = 76;
+const actions = {reveal:"열기",flag:"깃발",question:"물음표",cancel:"취소",chord:"주변 열기"};
+function preview(action) {
+  if (action === pan.action) return;
+  pan.action = action;
+  for (const item of guide.children) item.classList.toggle("selected", item.dataset.swipe === action);
+  tip.dataset.action = action;
+  tip.textContent = t(marks.get(pan.i) === action ? "표시 지우기" : actions[action]);
+  tip.hidden = false;
+}
+
+// In button mode, only mouse dragging needs custom panning. Touch and
+// trackpad gestures retain native scrolling.
 view.addEventListener("pointerdown", e => {
-  if (e.pointerType !== "mouse" || e.button !== 0 || !board.contains(e.target)) return;
-  if (view.scrollWidth <= view.clientWidth && view.scrollHeight <= view.clientHeight) return;
-  pan = {id:e.pointerId, x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop};
+  if (!e.isPrimary || e.button !== 0 || stunUntil || !board.contains(e.target)) return;
+  const cell = swipe && active && e.target.closest(".cell");
+  const scrollable = view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight;
+  if (!cell && (e.pointerType !== "mouse" || !scrollable)) return;
+  pan = {id:e.pointerId, x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop, cell, scrollable};
+  if (!cell) return;
+  e.preventDefault();
+  // Capture on the viewport, which survives virtualized cells being recycled.
+  view.setPointerCapture(e.pointerId);
+  pan.i = Number(cell.dataset.i);
+  pan.initial = cell.dataset.view;
+  cell.classList.add("swipe-origin");
+  tip.style.left = Math.max(72,Math.min(innerWidth-72,pan.x))+"px";
+  tip.style.top = (pan.y > 110 ? pan.y - 100 : pan.y + 68)+"px";
+  preview("reveal");
 });
-window.addEventListener("pointermove", e => {
-  if (pan?.id !== e.pointerId || !(e.buttons & 1)) return;
+
+function movePointer(e) {
   const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
   if (!pan.dragging) {
-    if (Math.hypot(dx,dy) < 6) return;
+    const distance = Math.hypot(dx,dy);
+    if (pan.cell && (!pan.scrollable || distance < panRadius)) {
+      if (distance < tapRadius) return preview(pan.action === "reveal" ? "reveal" : "cancel");
+      lastTap = null;
+      if (Math.abs(dx) > Math.abs(dy)) return preview(dx < 0 ? "cancel" : "chord");
+      return preview(dy < 0 ? "flag" : "question");
+    }
+    if (distance < 6) return;
     pan.dragging = true;
     lastTap = null;
+    clearPreview();
     view.setPointerCapture(e.pointerId);
     view.classList.add("panning");
   }
   view.scrollTo(pan.left - dx, pan.top - dy);
+}
+window.addEventListener("pointermove", e => {
+  if (pan?.id === e.pointerId && e.buttons & 1) movePointer(e);
 });
+
+function clearPreview() {
+  if (!pan?.cell) return;
+  pan.cell.classList.remove("swipe-origin");
+  guide.querySelector(".selected")?.classList.remove("selected");
+  tip.hidden = true;
+}
 function stopPan(e) {
   if (e && e.pointerId !== pan?.id) return;
+  clearPreview();
   pan = null;
   view.classList.remove("panning");
 }
-window.addEventListener("pointerup", stopPan);
+window.addEventListener("pointerup", e => {
+  if (pan?.id !== e.pointerId) return;
+  if (pan.cell) movePointer(e);
+  const {cell,initial,i,action,dragging} = pan;
+  stopPan();
+  if (!cell || dragging || action === "cancel" || !active || stunUntil || !cell.isConnected ||
+      cell.dataset.view !== initial || board.closest("[inert]") || document.querySelector("dialog[open]")) return;
+  // Number keys still select a keyboard tool, but a pointer tap in
+  // swipe mode always means open, just as the on-screen key shows.
+  if (action === "reveal") tap(i,e,"reveal");
+  else {
+    focusCell(i);
+    activate(i,action);
+  }
+});
+window.addEventListener("pointerdown", e => { if (pan && e.pointerId !== pan.id) stopPan(); },true);
+view.addEventListener("lostpointercapture", e => { if (e.target === view) stopPan(e); });
 window.addEventListener("pointercancel", stopPan);
+window.addEventListener("blur", () => stopPan());
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape") stopPan();
   if (!active || stunUntil || event.target.matches("input, textarea") || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
   if (/^[1-4]$/.test(event.key)) setTool(tools[Number(event.key)-1].dataset.tool);
 });
@@ -400,6 +486,7 @@ export function resetGrid() {
 
 export function paintBoard(state, canPlay, action) {
   const fresh = !game || game.round !== state.round || game.roomId !== state.roomId;
+  if (active && !canPlay) stopPan();
   if (game !== state) syncStun(canPlay && state.stunMsLeft, fresh);
   const incremental = state.delta && state !== game;
   game = state;
@@ -425,7 +512,7 @@ export function paintBoard(state, canPlay, action) {
     board.style.setProperty("--cols", width);
     board.style.setProperty("--rows", height);
     focusIndex = Math.floor(height/2)*width + Math.floor(width/2);
-    setTool("reveal");
+    syncControls();
     zoom(false);
     $("map-panel").hidden = !large;
     $("map-size").textContent = `${width} × ${height}`;
@@ -441,7 +528,7 @@ export function paintBoard(state, canPlay, action) {
   }
   if (large) updateMap();
   board.classList.toggle("ended", !active);
-  $("tools").hidden = !active;
+  $("tile-controls").hidden = !active;
   const flags = [...marks.values()].filter(m => m === "flag").length;
   const known = opened.size - game.revealedSafe;
   $("flags").textContent = Math.max(0, game.mineCount - known - flags);

@@ -61,10 +61,29 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 	for _, p := range r.Players {
 		if p != nil && p.Bot {
 			p.Avatar = account.Avatar{}
+			if p.BotLevel == 0 {
+				p.BotLevel = defaultBotLevel
+				r.BotInterval = botPace(p.BotLevel)
+			}
 		}
 	}
 	if r.GameMode == "" {
 		r.GameMode = Hardcore
+	}
+	// Older hardcore rooms stored a detonated mine as a public tile.
+	// Move it back into the eliminated player's view before resuming.
+	if r.GameMode == Hardcore {
+		for i, c := range r.Board {
+			if c.Mine && c.OpenedBy != "" {
+				if p := r.Players[c.OpenedBy]; p != nil {
+					if p.Marks == nil {
+						p.Marks = make(cellMarks)
+					}
+					p.Marks[i] = markHit
+				}
+				r.Board[i].OpenedBy = ""
+			}
+		}
 	}
 	if r.Capacity == 0 {
 		r.Capacity = 2
@@ -174,6 +193,10 @@ func (r *Room) resetPlayers() {
 		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
 		p.Eliminated = ""
 		p.BotReady = false
+		if !p.Bot {
+			p.BotLevel = 0
+		}
+		p.BotFocus, p.BotTarget, p.BotSeen = 0, 0, 0
 		p.NextMove = time.Time{}
 		p.StunnedUntil = time.Time{}
 		p.Marks = make(map[int]string)
@@ -229,6 +252,7 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 		r.log(now, "ready", p.ID, p.Name+" 님이 준비됐어요.")
 	} else {
 		p.BotReady = false
+		p.BotLevel = 0
 		r.log(now, "unready", p.ID, p.Name+" 님이 준비를 취소했어요.")
 	}
 	r.Seq++
@@ -356,17 +380,16 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 }
 
 func (r *Room) hitMine(now time.Time, p *seat, i int) {
+	// A hit belongs to the viewer in both modes. Leave the shared tile
+	// covered and every other seat's flags and chord rules unchanged.
+	p.Marks[i] = markHit
 	if r.GameMode == Normal {
-		// A mine belongs to the viewer until the end of the round. Another
-		// player can still mark or hit it. No safe cell or bonus was claimed.
-		p.Marks[i] = markHit
 		p.StunnedUntil = now.Add(MineStun)
 		p.Combo = 0
 		p.Score = math.Round(10*(p.Score-MinePenalty)) / 10
 		r.log(now, "hit", p.ID, fmt.Sprintf("지뢰를 밟았어요. −%d점", MinePenalty)).Points = -MinePenalty
 		return
 	}
-	r.open(i, p.ID)
 	r.eliminate(now, p, "mine", p.Name+" 님이 지뢰를 밟았어요.")
 }
 

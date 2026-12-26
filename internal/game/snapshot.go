@@ -33,6 +33,8 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 		if p := r.Players[id]; p != nil {
 			player := p.Player
 			player.Outcome = r.outcome(id)
+			// Opponents can animate this cat without receiving a tile or stun timer.
+			player.MineHits = p.mineHits()
 			if !p.Connected && !p.Left && p.Eliminated == "" {
 				player.GraceMsLeft = max(0, p.DisconnectedAt.Add(c.DisconnectGrace).Sub(now).Milliseconds())
 			}

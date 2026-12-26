@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/stats.css">
   <link rel="stylesheet" href="/responsive.css">
   <link rel="stylesheet" href="/chat.css">
+  <link rel="stylesheet" href="/controls.css">
   <link rel="stylesheet" href="/closet.css">
   <link rel="modulepreload" href="/i18n.js">
   <script type="module" src="/app.js"></script>
@@ -136,12 +137,23 @@
               </div>
             </div>
           </div>
-          <div id="tools" role="group" aria-label="입력 모드">
-            <button data-tool="reveal" aria-pressed="true"><i data-icon="pointer"></i>열기</button>
-            <button data-tool="flag" aria-pressed="false"><i data-icon="flag"></i>깃발</button>
-            <button data-tool="question" aria-pressed="false"><i data-icon="help"></i>물음표</button>
-            <button data-tool="chord" aria-pressed="false"><i data-icon="grid"></i>주변 열기</button>
+          <div id="tile-controls">
+            <div id="tools" role="group" aria-label="입력 모드">
+              <button data-tool="reveal" aria-pressed="true"><i data-icon="pointer"></i>열기</button>
+              <button data-tool="flag" aria-pressed="false"><i data-icon="flag"></i>깃발</button>
+              <button data-tool="question" aria-pressed="false"><i data-icon="help"></i>물음표</button>
+              <button data-tool="chord" aria-pressed="false"><i data-icon="grid"></i>주변 열기</button>
+            </div>
+            <div id="swipe-guide" role="group" aria-label="밀기 조작법" hidden>
+              <span data-swipe="reveal"><b>탭</b>열기</span>
+              <span data-swipe="flag"><b>↑</b>깃발</span>
+              <span data-swipe="question"><b>↓</b>물음표</span>
+              <span data-swipe="cancel"><b>←</b>취소</span>
+              <span data-swipe="chord"><b>→</b>주변 열기</span>
+            </div>
+            <button id="swipe-mode" type="button" role="switch" aria-checked="false" title="밀어서 조작">밀기<span></span></button>
           </div>
+          <div id="swipe-tip" aria-hidden="true" hidden></div>
         </section>
         <aside class="match-side">
           <div class="result" id="result" hidden>
@@ -468,9 +480,10 @@
     <h3>2~4명이 한 보드에서 대결해요</h3>
     <p>모두 준비하면 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
     <h3>AI와 시작</h3>
-    <p>대기실에 빈자리가 있으면 ‘AI와 시작’을 눌러 보세요. 현재 참가자 모두가 동의하면 AI가 빈자리를 채워요. AI는 참가자들의 평균 점수에 맞춰 속도를 조절해요. AI 대전은 전적과 연승에 반영되지 않아요.</p>
+    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 참가자 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. AI는 열린 숫자와 직접 밟은 지뢰만 보고 추론하며, 어려운 수는 더 오래 생각해요. AI 대전은 전적과 연승에 반영되지 않아요.</p>
     <h3>일반과 하드코어</h3>
     <p id="normal-guide"></p>
+    <p>상대가 지뢰를 밟으면 상대 고양이가 깜짝 놀라요. 어느 칸이었는지는 표시되지 않아요.</p>
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
     <h3>빠른 대전 연승 특전</h3>
     <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 친구 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
@@ -479,6 +492,7 @@
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>
+    <p>보드 아래에서 ‘밀기’를 켜면 손가락이나 마우스로 조작할 수 있어요. 짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 방향으로 다시 밀면 표시가 지워져요. 큰 보드는 길게 밀어 이동하세요. 설정은 이 브라우저에 저장돼요.</p>
     <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
     <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그해 이동하세요. 지도에서 원하는 위치를 누르거나 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
     <h3>대기 보너스와 연속 점수</h3>
@@ -486,6 +500,7 @@
     <h3>키보드 조작</h3>
     <p>방향키로 이동하고 Enter나 Space로 선택하세요. F로 표시를 바꾸고 숫자 1~4로 도구를 고를 수 있어요. 큰 보드에서는 Ctrl+Home과 Ctrl+End로 처음과 끝을 오갈 수 있어요.</p>
     <h3>방 채팅</h3>
+    <p>새 메시지는 보낸 사람의 고양이 위에도 잠시 표시돼요.</p>
     <p>준비 중이나 대전 중에 메시지를 입력하고 Enter나 전송 버튼을 누르세요. 한 번에 120자까지 보낼 수 있어요. 휴대폰에서는 방 상단의 말풍선을 누르면 채팅으로 이동해요.</p>
     <button class="primary" data-close>확인</button>
   </dialog>
@@ -506,6 +521,11 @@
 
   <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title"></h2><p id="confirm-text"></p>
+    <div id="ai-options" hidden>
+      <label for="ai-level">AI 난이도</label>
+      <select id="ai-level" aria-describedby="ai-help"></select>
+      <small id="ai-help" aria-live="polite"></small>
+    </div>
     <form method="dialog" class="actions"><button class="secondary" value="cancel" autofocus>취소</button><button class="primary" id="confirm-submit" value="ok">확인</button></form>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>

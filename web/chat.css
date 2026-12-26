@@ -33,6 +33,52 @@
 #chat-send { width: 40px; height: 40px; flex: none; border-radius: 10px; color: #102938; background: var(--mint) }
 #chat-send:hover:enabled { background: #8dffdc }
 #chat-send:disabled { background: #34395f; color: #b2b7d7; opacity: 1 }
+
+/* A fixed gutter above each row keeps speech clear of names and controls
+   without moving the board when a message appears or expires. */
+#seats { padding-top: 10px }
+#seats[data-count="4"] { row-gap: 24px }
+#players:not([data-count="1"]) { padding-top: 10px }
+#players[data-count="4"] { row-gap: 28px }
+.score { position: relative }
+.cat-bubble {
+  --paper: color-mix(in srgb, var(--player) 17%, white);
+  position: absolute; z-index: 1; bottom: calc(100% - 5px); left: 50%; transform: translateX(-50%);
+  pointer-events: none; user-select: none; width: max-content; max-width: calc(100% - 6px);
+  color: #181739; background: var(--paper); border: 2px solid var(--player); border-radius: 11px;
+  font-size: 13px; font-weight: 700; line-height: 17px; padding: 2px 8px; box-shadow: 0 2px 0 #090b2040;
+}
+.cat-bubble bdi { display: block; overflow: hidden; white-space: pre; text-overflow: ellipsis }
+.cat-bubble::after {
+  content: ""; position: absolute; bottom: -5px; left: var(--tip,50%); width: 7px; height: 7px;
+  transform: translateX(-50%) rotate(45deg); border: solid var(--player); border-width: 0 2px 2px 0;
+  background: var(--paper);
+}
+.score .cat-bubble {
+  --tip: 23px; left: 4px; bottom: calc(100% - 1px); transform: none;
+  min-width: 44px; max-width: calc(100% - 8px); text-align: center;
+}
+.scores[data-count="3"] .cat-bubble { --tip: 16px }
+.score .avatar.cat-hit {
+  opacity: 1; filter: brightness(1.4) saturate(1.8) drop-shadow(0 0 5px #ff724d);
+}
+.score:has(.cat-bubble) .cat-hit { --leap: -1px }
+@media (prefers-reduced-motion:no-preference) {
+  .score .avatar.cat-hit {
+    animation: cat-hit 1.4s ease-out both;
+    /* Override the idle cycle's inline delay only during the hit. */
+    animation-delay: var(--hit-delay) !important;
+  }
+}
+@keyframes cat-hit {
+  0% { transform: scale(.86,1.08) }
+  12% { transform: translate(-2px,var(--leap,-8px)) rotate(-21deg) scale(1.18); filter: brightness(2.5) drop-shadow(0 0 6px #ffd659) }
+  25% { transform: translate(3px,var(--leap,-6px)) rotate(17deg) scale(1.13) }
+  39% { transform: translate(-2px,2px) rotate(-11deg) scale(1.12,.84) }
+  54% { transform: translate(1px,-3px) rotate(7deg) }
+  70% { transform: rotate(-4deg) }
+  100% { transform: none; filter: none }
+}
 @media (min-width:801px) {
   .waiting { padding-block: 25px; margin-block: 16px }
   .match-side:has(#chat:not([hidden])) { gap: 12px }
@@ -53,11 +99,15 @@
   #waiting #chat-log { height: 87px }
 }
 @media (max-width:800px) {
+  #players:not([data-count="1"]) { padding-top: 19px }
   #chat { order: 4 }
   #chat-input { font-size: 16px }
   #chat-jump { display: inline-flex; min-height: 34px }
 }
 @media (max-width:530px) {
+  .cat-bubble { font-size: 12px; padding-inline: 5px }
+  .score .cat-bubble { --tip: 17px }
+  .scores[data-count="3"] .cat-bubble { --tip: 11px }
   .room-head:has(#chat-jump:not([hidden])) { gap: 7px }
   .room-head:has(#chat-jump:not([hidden])) .connection { font-size: 0; gap: 0 }
   .room-head #invite { white-space: nowrap; font-size: 12px; gap: 4px; padding-inline: 6px }

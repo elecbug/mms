@@ -17,13 +17,15 @@ func (r *Room) rosterChanged() {
 		// game if another person fills the final seat in the meantime.
 		if p.BotReady {
 			p.BotReady, p.Ready = false, false
+			p.BotLevel = 0
 		}
 	}
 }
 
 func (r *Room) confirmBots(p *seat, a Action) (bool, error) {
 	if r.Phase != PhaseWaiting || (r.Mode != "quick" && r.Mode != "create") ||
-		p.Bot || !p.Connected || a.RoomID != r.ID || a.Phase != r.Phase || a.Round != r.Round {
+		p.Bot || !p.Connected || a.RoomID != r.ID || a.Phase != r.Phase || a.Round != r.Round ||
+		a.BotLevel < 0 || a.BotLevel > len(BotLevels) {
 		return false, ErrRequest
 	}
 	const changed RuleError = "대기 인원이 바뀌었어요. 다시 확인해 주세요."
@@ -35,26 +37,51 @@ func (r *Room) confirmBots(p *seat, a Action) (bool, error) {
 		if !other.Connected {
 			return false, changed
 		}
+		if other.BotReady && other.BotLevel != a.BotLevel {
+			return false, rule("다른 AI 난이도가 제안됐어요. 다시 확인해 주세요.")
+		}
 		if other != p && !other.BotReady {
 			all = false
 		}
 	}
 	if !p.BotReady {
-		p.Ready, p.BotReady = true, true
+		p.Ready, p.BotReady, p.BotLevel = true, true, a.BotLevel
 		r.Seq++
 	}
 	return all, nil
 }
 
-// Calibrate each bot from the mean of human profile averages. The curve
-// keeps the first few hundred points meaningful and has a lower time bound
-// even for very large boards. New players get a moderate opening pace.
-func botInterval(average float64) time.Duration {
-	ms := 900 + 2700*700/(700+max(0, average))
-	return time.Duration(ms) * time.Millisecond
+const defaultBotLevel = 2
+
+// BotLevels is also used by the level picker. Mistake is the percentage
+// chance of overlooking a deduction, not a guaranteed mine hit.
+var BotLevels = [...]struct {
+	PaceMs  int `json:"paceMs"`
+	Mistake int `json:"mistake"`
+}{
+	{6200, 18}, {5000, 12}, {4100, 8}, {3200, 4}, {2400, 2},
 }
 
-func (r *Room) startWithBots(tx storage.Tx, now time.Time) error {
+func botPace(level int) time.Duration {
+	return time.Duration(BotLevels[level-1].PaceMs) * time.Millisecond
+}
+
+func autoBotLevel(average float64) int {
+	for i, score := range [...]float64{250, 1000, 2000, 5000} {
+		if average < score {
+			return i + 1
+		}
+	}
+	return 5
+}
+
+func (r *Room) agreedBotLevel(tx storage.Tx) (int, error) {
+	// A nonzero proposal was explicitly accepted by every human.
+	for _, p := range r.Players {
+		if p.BotReady && p.BotLevel != 0 {
+			return p.BotLevel, nil
+		}
+	}
 	var total float64
 	var rated int
 	for _, p := range r.Players {
@@ -63,18 +90,25 @@ func (r *Room) startWithBots(tx storage.Tx, now time.Time) error {
 		}
 		average, found, err := account.PlayerAverage(tx, p.Owner)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if found {
 			total += average
 			rated++
 		}
 	}
-	average := 350.0
-	if rated > 0 {
-		average = total / float64(rated)
+	if rated == 0 {
+		return defaultBotLevel, nil
 	}
-	r.BotInterval = botInterval(average)
+	return autoBotLevel(total / float64(rated)), nil
+}
+
+func (r *Room) startWithBots(tx storage.Tx, now time.Time) error {
+	level, err := r.agreedBotLevel(tx)
+	if err != nil {
+		return err
+	}
+	r.BotInterval = botPace(level)
 	// The Bot flag selects the robot cat. Player cosmetics stay empty.
 	n := 0
 	for _, id := range r.ids() {
@@ -82,7 +116,7 @@ func (r *Room) startWithBots(tx storage.Tx, now time.Time) error {
 			continue
 		}
 		r.Players[id] = &seat{Player: Player{
-			ID: id, Name: fmt.Sprintf("AI %d", n+1), Bot: true, Connected: true,
+			ID: id, Name: fmt.Sprintf("AI %d", n+1), Bot: true, BotLevel: level, Connected: true,
 		}}
 		n++
 	}
@@ -99,10 +133,18 @@ func (r *Room) scheduleBots(now time.Time) {
 	next := now.Add(r.BotInterval)
 	for _, id := range r.ids() {
 		if p := r.Players[id]; p.Bot {
-			p.NextMove = next
-			next = next.Add(r.BotInterval / 3)
+			r.planBot(p, next)
+			next = p.NextMove.Add(r.BotInterval / 3)
 		}
 	}
+}
+
+// Choose from the visible board first, then allow time to think before
+// clicking. Persist the choice so polling or reconnecting never rerolls it.
+func (r *Room) planBot(p *seat, earliest time.Time) {
+	i, thought := r.chooseBotTarget(p)
+	p.BotTarget, p.BotSeen = i+1, r.RevealedSafe
+	p.NextMove = earliest.Add(thought)
 }
 
 func (r *Room) nextBot() *seat {
@@ -148,15 +190,26 @@ func (r *Room) playBot(now time.Time) {
 	if p == nil || now.Before(p.NextMove) {
 		return
 	}
-	if move, ok := r.botMove(p); ok {
-		if err := r.act(now, p, move); err != nil {
-			return
-		}
+	i := p.BotTarget - 1
+	if i < 0 || i >= len(r.Board) || (p.BotSeen != r.RevealedSafe && !r.botTargetAvailable(p, i)) {
+		// Someone opened our tile or uncovered a clue proving it unsafe.
+		// A replacement choice also needs a moment before the click.
+		r.planBot(p, now.Add(r.BotInterval/3))
+		r.Seq++
+		return
 	}
-	// Stagger turns by up to 10%. Schedule from now rather than replaying
-	// missed moves in a burst after an instance restart.
-	p.NextMove = now.Add(r.BotInterval * time.Duration(90+randomIndex(21)) / 100)
-	if p.NextMove.Before(p.StunnedUntil) {
-		p.NextMove = p.StunnedUntil
+	if err := r.act(now, p, r.botReveal(i)); err != nil {
+		r.planBot(p, now.Add(r.BotInterval))
+		r.Seq++
+		return
+	}
+	p.BotFocus = i + 1
+	if r.Phase == PhasePlaying && p.Eliminated == "" {
+		// Resume thinking after a stun. Do not replay missed turns in a burst.
+		if now.Before(p.StunnedUntil) {
+			now = p.StunnedUntil
+		}
+		pace := r.BotInterval * time.Duration(90+randomIndex(21)) / 100
+		r.planBot(p, now.Add(pace))
 	}
 }

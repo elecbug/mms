@@ -51,6 +51,85 @@ func TestBotConsentFollowsWaitingPlayers(t *testing.T) {
 	}
 }
 
+func TestBotDifficultyConsent(t *testing.T) {
+	r := pair(t)
+	r.Capacity = 3
+	a, b := r.Players["p1"], r.Players["p2"]
+	req := botRequest(r)
+	for _, level := range []int{-1, 6} {
+		req.BotLevel = level
+		if _, err := r.confirmBots(a, req); err != ErrRequest || a.BotReady {
+			t.Fatal("accepted invalid AI level", level)
+		}
+	}
+	req.BotLevel = 5
+	if fill, err := r.confirmBots(a, req); err != nil || fill || a.BotLevel != 5 {
+		t.Fatal("missing proposal", err)
+	}
+	for _, p := range []*seat{a, b} {
+		if fill, err := r.confirmBots(p, botRequest(r)); err == nil || fill || b.BotReady || a.BotLevel != 5 {
+			t.Fatal("silently changed a pending vote to automatic")
+		}
+	}
+	must(t, r.ready(start, a, false))
+	if a.BotLevel != 0 || a.BotReady {
+		t.Fatal("cancelled proposal still set")
+	}
+	req.BotLevel = 3
+	_, err := r.confirmBots(b, req)
+	must(t, err)
+	if fill, err := r.confirmBots(a, req); err != nil || !fill {
+		t.Fatal("expected unanimous consent", err)
+	}
+	must(t, r.startWithBots(nil, start)) // Manual levels need no profile reads.
+	if r.Players["p3"].BotLevel != 3 || a.BotLevel != 0 || b.BotLevel != 0 || r.BotInterval != botPace(3) {
+		t.Fatal("wrong level on start")
+	}
+}
+
+func TestAutomaticBotLevels(t *testing.T) {
+	for i, floor := range []float64{-100, 250, 1000, 2000, 5000} {
+		if autoBotLevel(floor) != i+1 || i > 0 && (autoBotLevel(floor-0.1) != i || botPace(i) <= botPace(i+1)) {
+			t.Fatal("wrong level or pace at", floor)
+		}
+	}
+}
+
+func TestBotPlanSurvivesReloadAndChangesWithClues(t *testing.T) {
+	r := table(t, Normal, 2)
+	knownBoard(r, 0, 50)
+	bot := r.Players["p2"]
+	bot.Bot, bot.BotLevel = true, 4
+	r.BotInterval = botPace(bot.BotLevel)
+	r.scheduleBots(start)
+	due := bot.NextMove
+	if !due.Equal(start.Add(r.BotInterval+2*time.Second)) || bot.BotTarget == 0 {
+		t.Fatal("blind guess should take more time")
+	}
+	data, err := json.Marshal(r)
+	must(t, err)
+	var resumed Room
+	must(t, json.Unmarshal(data, &resumed))
+	if p := resumed.Players["p2"]; p.BotTarget != bot.BotTarget || !p.NextMove.Equal(due) {
+		t.Fatal("reload changed the pending move")
+	}
+	// Another player opened enough clues to prove 0 a mine. The bot
+	// should pause to reconsider instead of clicking it or instantly moving.
+	bot.BotTarget = 1
+	for _, i := range []int{1, 12, 13} {
+		r.open(i, "p1")
+	}
+	before := r.Seq
+	r.advance(due)
+	if bot.BotTarget <= 1 || !bot.NextMove.After(due) || bot.Score != 0 || r.Seq <= before {
+		t.Fatal("stale plan not replaced with a fresh deadline")
+	}
+	r.advance(bot.NextMove)
+	if bot.BotFocus == 0 || bot.Score == 0 {
+		t.Fatal("bot stalled after replanning")
+	}
+}
+
 func TestBotTurnAndRematch(t *testing.T) {
 	for _, mode := range []string{Normal, Hardcore} {
 		r := newRoom("AIROOM", "create", Settings{mode, 4, "normal"}, DefaultConfig())
@@ -61,12 +140,12 @@ func TestBotTurnAndRematch(t *testing.T) {
 			t.Fatal("solo vote should start the match", err)
 		}
 		must(t, r.startWithBots(nil, start))
-		if len(r.Players) != 4 || r.BotInterval != 2700*time.Millisecond || r.Round != 1 || r.RevealedSafe < 9 {
+		if len(r.Players) != 4 || r.BotInterval != 5*time.Second || r.Round != 1 || r.RevealedSafe < 9 {
 			t.Fatal("missing bots, wrong default pace or no opening")
 		}
 		for _, id := range []string{"p2", "p3", "p4"} {
 			p := r.Players[id]
-			if !p.Bot || !p.Connected || p.Owner != "" || p.Connection != "" || p.BotReady {
+			if !p.Bot || !p.Connected || p.Owner != "" || p.Connection != "" || p.BotReady || p.BotLevel != 2 {
 				t.Fatalf("invalid bot seat %s", id)
 			}
 			if p.Avatar != (account.Avatar{}) {
@@ -74,7 +153,7 @@ func TestBotTurnAndRematch(t *testing.T) {
 			}
 		}
 		due := r.deadlineFor(human.ID)
-		if !due.Equal(start.Add(r.BotInterval)) {
+		if due.Before(start.Add(r.BotInterval)) || due.After(start.Add(r.BotInterval+2*time.Second)) {
 			t.Fatal("incorrect first move time", due)
 		}
 		seq := r.Seq
@@ -138,7 +217,7 @@ func TestBotMineRules(t *testing.T) {
 		for i := 1; i < len(r.Board); i++ {
 			bot.Marks[i] = MarkFlag
 		}
-		r.BotInterval = time.Second
+		r.planBot(bot, start.Add(time.Second))
 		due := bot.NextMove
 		r.advance(due)
 		if mode == Hardcore {
@@ -147,10 +226,11 @@ func TestBotMineRules(t *testing.T) {
 			}
 			continue
 		}
-		if bot.Score != -MinePenalty || !bot.NextMove.Equal(due.Add(MineStun)) || r.Phase != PhasePlaying || len(r.snapshot(due, "p1").Revealed) > 0 {
+		if bot.Score != -MinePenalty || !bot.NextMove.After(due.Add(MineStun)) || r.Phase != PhasePlaying || len(r.snapshot(due, "p1").Revealed) > 0 {
 			t.Fatal("normal bot did not receive a private mine penalty and stun")
 		}
 		bot.Marks = cellMarks{0: markHit}
+		r.planBot(bot, bot.NextMove)
 		r.advance(bot.NextMove.Add(-time.Nanosecond))
 		if bot.OpenedSafe != 0 {
 			t.Fatal("bot acted during a stun")
@@ -213,13 +293,12 @@ func TestBotMatchAcrossServers(t *testing.T) {
 			}
 			must(t, third.Act(ctx, req))
 			r := load()
-			if r.Phase != PhasePlaying || !r.Players["p4"].Bot || r.BotInterval != botInterval(2000) ||
-				!(botInterval(0) > botInterval(1000) && botInterval(1000) > r.BotInterval && r.BotInterval > botInterval(5000)) {
+			if r.Phase != PhasePlaying || !r.Players["p4"].Bot || r.Players["p4"].BotLevel != 4 || r.BotInterval != botPace(4) {
 				t.Fatal("expected equal weighting of player averages and faster turns for higher scores", r.BotInterval)
 			}
 			data, err := json.Marshal(r.snapshot(time.Now(), first.PlayerID))
 			must(t, err)
-			for _, key := range []string{"BotInterval", "NextMove", "AverageScore", a.Session.ID, b.Session.ID} {
+			for _, key := range []string{"BotInterval", "NextMove", "BotFocus", "BotTarget", "BotSeen", "AverageScore", a.Session.ID, b.Session.ID} {
 				if strings.Contains(string(data), key) {
 					t.Fatalf("private field %s leaked", key)
 				}
