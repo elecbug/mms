@@ -148,6 +148,37 @@ async function fits(p) {
   assert.equal(dimensions[1],p.viewportSize().width,"mobile page enlarged the viewport");
   assert.equal(dimensions[0],dimensions[1],"page scrolls horizontally");
 }
+
+async function lobbyFits(p) {
+  await p.waitForSelector(".top nav #customize #cat-badge canvas");
+  await fits(p);
+  assert.ok(await p.locator(".top nav button:visible").evaluateAll(buttons=>{
+    let edge = document.getElementById("home").getBoundingClientRect().right;
+    for (const button of buttons) {
+      const box = button.getBoundingClientRect();
+      if (box.left < edge || box.width < 36 || box.height < 36) return false;
+      edge = box.right;
+    }
+    return buttons.at(-1).id === "account" && edge <= innerWidth-7;
+  }),"lobby menu touch targets overlap or do not fit at "+p.viewportSize().width);
+}
+
+async function lobbyLabels(p) {
+  await p.focus("#home");
+  await p.mouse.move(0,0);
+  assert.equal(await p.locator(".top nav .nav-label:visible").count(),0);
+  for (const button of await p.locator(".top nav button:visible").all()) {
+    await button.hover();
+    const label = button.locator(".nav-label");
+    await label.waitFor();
+    const box = await label.boundingBox();
+    assert.ok((await label.innerText()).trim() && box.x >= 0 && box.x+box.width <= p.viewportSize().width);
+  }
+  await p.mouse.move(0,0);
+  await p.keyboard.press("Tab");
+  await p.waitForSelector(".top nav button:focus-visible .nav-label");
+}
+
 async function login(p, signup, password) {
   await p.click("#account");
   if (signup) {
@@ -314,11 +345,20 @@ async function preferences(browser, base, a, b) {
   assert.equal(await english.getAttribute("html","lang"),"en");
   await english.waitForSelector("#online");
   assert.match(await english.textContent("#online-count"),/^~[0-9]+ online$/);
-  await fits(english);
+  await lobbyFits(english);
+  assert.equal(await english.textContent("#help .nav-label"),"How to play");
+  await english.getByRole("button",{name:"Sign in",exact:true}).waitFor();
   await audit(english,"English mobile lobby");
   await english.tap("#quick");
   await english.waitForSelector("#open-match");
   await audit(english,"English quick match");
+  for (const [width,height] of [[320,568],[568,320],[740,360]]) {
+    await english.setViewportSize({width,height});
+    await fits(english);
+    assert.ok(await english.locator("#settings-scroll").evaluate(el=>el.scrollHeight <= el.clientHeight+1),
+      "quick match hides board options at "+width+"×"+height);
+  }
+  await english.setViewportSize({width:320,height:650});
   await english.check("#rules [value=hardcore]");
   await english.check('#party [value="4"]');
   await english.check("#levels [value=mega]");
@@ -342,12 +382,14 @@ async function preferences(browser, base, a, b) {
   await audit(english,"empty quick match on a small screen");
   await english.tap("#start");
   await english.waitForSelector("#ready");
+  assert.ok(await english.isHidden("#customize"));
   assert.equal(await english.getAttribute("#room","data-rules"),"hardcore");
   assert.equal(await english.getAttribute("#seats","data-count"),"4");
   assert.match(await english.textContent("#waiting-info"),/100×100/);
   await english.tap("#leave");
   await english.waitForSelector("#lobby");
   await language(english,"ko");
+  assert.equal(await english.textContent("#help .nav-label"),"게임 방법");
   await english.reload();
   await english.waitForSelector('html[lang="ko"]');
   await language(english,"auto","en");
@@ -515,6 +557,7 @@ async function play(a,b,secondBase) {
   await a.fill("#chat-input","");
   for (const page of [a,b]){
     await page.waitForSelector("#arena .cell.start");
+    assert.ok(await page.isHidden("#customize"));
     assert.equal(await page.locator(".cell").count(),144);
     assert.ok(await page.locator(".cell.open").count()>=9);
     assert.ok(await page.isVisible(".cell.zero.start[data-i='78']"));
@@ -1340,6 +1383,24 @@ async function multi(browser,a,b,base,secondBase) {
   }
   await audit(c,"small four-player mega game");
   await audit(a,"desktop four-player mega game");
+  // Keep the same patch of a large board within reach when rotating a phone.
+  await d.click("#map",{position:{x:32,y:39}});
+  await d.evaluate(()=>window.scrollTo(0,0));
+  const center=await d.locator("#viewport").evaluate(v=>[v.scrollLeft+v.clientWidth/2,v.scrollTop+v.clientHeight/2]);
+  for (const [width,height] of [[320,568],[740,360],[390,844]]) {
+    await d.setViewportSize({width,height});
+    await fits(d);
+    await d.waitForFunction(([x,y])=>{
+      const v=document.getElementById("viewport");
+      return Math.abs(v.scrollLeft+v.clientWidth/2-x)<3 && Math.abs(v.scrollTop+v.clientHeight/2-y)<3;
+    },center);
+    const board = await d.locator("#viewport").boundingBox();
+    const tools = await d.locator("#tile-controls").boundingBox();
+    assert.ok(board.y >= 0 && board.height >= 115 && board.y+board.height <= height,
+      "board clipped at "+width+"×"+height);
+    assert.ok(tools.x >= 0 && tools.y >= 0 && tools.x+tools.width <= width && tools.y+tools.height <= height,
+      "tile controls clipped at "+width+"×"+height);
+  }
   const before=await a.locator("#viewport").evaluate(el=>[el.scrollLeft,el.scrollTop]);
   const box=await a.locator("#viewport").boundingBox();
   const x=box.x+box.width/2+95, y=box.y+box.height/2;
@@ -1958,18 +2019,15 @@ async function main() {
     }
     for(const width of [320,375,390,540,735,736,768,810,895,900,1024,1366]){
       await a.setViewportSize({width,height:768});
-      await fits(a);
+      await lobbyFits(a);
     }
     await preferences(browser,base,a,b);
     await login(a,true,"mms-temp-password");
     for (const width of [320,360,390,530,531,540,700,736,930,1001,1366]) {
       await a.setViewportSize({width,height:768});
-      await fits(a);
-      assert.ok(await a.evaluate(()=>{
-        const rect = id => document.getElementById(id).getBoundingClientRect();
-        return rect("record").left >= rect("home").right && rect("account").right <= innerWidth-7;
-      }),"account controls do not fit at "+width);
+      await lobbyFits(a);
     }
+    await lobbyLabels(a);
     await a.click("#record");
     await a.waitForSelector("#empty-history");
     await audit(a,"empty match history");

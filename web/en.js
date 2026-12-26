@@ -112,7 +112,7 @@ export const english = {
   "탭": "Tap",
   "길게 밀어 이동": "Drag far to pan",
   "표시 지우기": "Clear mark",
-  "보드 아래에서 ‘밀기’를 켜면 손가락이나 마우스로 조작할 수 있어요. 짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 방향으로 다시 밀면 표시가 지워져요. 큰 보드는 길게 밀어 이동하세요. 설정은 이 브라우저에 저장돼요.": "Turn on Swipe below the board to use your finger or mouse. Tap to open, swipe up to flag, down to mark ?, left to cancel, or right to open neighbors. Repeat a swipe to clear that mark. Drag farther to pan a large board. This browser remembers your setting.",
+  "보드 아래나 오른쪽의 ‘밀기’를 켜면 손가락이나 마우스로 조작할 수 있어요. 짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 방향으로 다시 밀면 표시가 지워져요. 큰 보드는 길게 밀어 이동하세요. 설정은 이 브라우저에 저장돼요.": "Turn on Swipe below or to the right of the board to use your finger or mouse. Tap to open, swipe up to flag, down to mark ?, left to cancel, or right to open neighbors. Repeat a swipe to clear that mark. Drag farther to pan a large board. This browser remembers your setting.",
   "물음표": "Mark ?",
   "주변 열기": "Neighbors",
   "대기방으로 돌아가기": "Back to room",

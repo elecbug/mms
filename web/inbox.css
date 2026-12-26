@@ -1,9 +1,5 @@
-#mail { position: relative }
-@media (min-width: 1001px) {
-  nav:has(#mail:not([hidden])) { gap: 21px }
-}
 #mail-unread {
-  position: absolute; right: 0; top: 0; min-width: 17px; padding: 1px 4px;
+  position: absolute; right: -4px; top: -4px; min-width: 17px; padding: 1px 4px;
   color: #28182b; background: var(--gold); border-radius: 12px;
   font: 800 11px/15px system-ui,sans-serif; box-shadow: 0 0 0 2px var(--page);
 }

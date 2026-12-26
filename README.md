@@ -27,7 +27,9 @@ docker compose ps
 
 Open the [local lobby](http://localhost:8080). To test multiplayer on one computer, use a separate browser profile for each player so they have independent cookies.
 
-The **online** count in the upper right estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
+Hover over a top bar icon or press **Tab** to see its name. Select the cat to change your look, the trophy to see your stats, or the person to sign in or manage your account.
+
+The **online** count on the lobby banner estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
 
 Use the globe in the top bar to switch between English and [Korean](docs/lobby.jpg). The game follows your browser's language preferences and falls back to English if neither language is listed. Members save their preferences to their account. Guests save them in the current browser.
 
@@ -78,7 +80,7 @@ Members can find these matches under [My stats → With AI](docs/en/ai-stats.png
 
 ### Room chat
 
-In quick and private matches, type a message under the [ready controls](docs/en/chat-waiting.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on desktop and [below it on mobile](docs/en/chat.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
+In quick and private matches, type a message under the [ready controls](docs/en/chat-waiting.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on wide screens and [below it in portrait](docs/en/chat.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
 
 Each player's latest message appears in a bubble above their cat for 4.5 seconds, even with chat collapsed. Open **Room chat** to read long messages in full. Reconnecting restores the history without replaying old bubbles.
 
@@ -103,11 +105,13 @@ A number counts the mines in the eight surrounding tiles. When your flags and co
 | --- | --- | --- |
 | Move and select | Click or tap a tile | Tab to the board, move with the arrow keys, then press Enter or Space |
 | Cycle marks | Right-click to cycle through flag → question mark → clear | F |
-| Choose a tool | Select Open, Flag, Mark ?, or Neighbors below the board | 1–4 |
+| Choose a tool | Select Open, Flag, Mark ?, or Neighbors | 1–4 |
 | Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
 | Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter and Zoom | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
 
-Turn on [**Swipe**](docs/en/controls.png) below the board to use your finger or mouse. Tap to open a tile. Swipe **↑** to add a flag, **↓** to add a question mark, **←** to cancel, or **→** to open neighbors. Release to apply the action to the starting tile. Repeat an up or down swipe to clear that mark. On a large board, drag farther to pan. This browser remembers your choice.
+On a phone, the tools sit below the board in [portrait](docs/en/match-mobile.jpg). In [landscape](docs/en/match-landscape.jpg), the scoreboard moves to the right and the tools run down the side when there is enough room. When you rotate a large board, the game keeps the area you were playing in view.
+
+Turn on [**Swipe**](docs/en/controls.png) to use your finger or mouse. Tap to open a tile. Swipe **↑** to add a flag, **↓** to add a question mark, **←** to cancel, or **→** to open neighbors. Release to apply the action to the starting tile. Repeat an up or down swipe to clear that mark. On a large board, drag farther to pan. This browser remembers your choice.
 
 When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
 

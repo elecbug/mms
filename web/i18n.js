@@ -54,7 +54,6 @@ export function useLanguage(value) {
     }
   }
   document.getElementById("language-label").textContent = language.toUpperCase();
-  document.getElementById("language").setAttribute("aria-label", language.toUpperCase() + " · " + t("언어 설정"));
   window.dispatchEvent(new Event("mms-language"));
 }
 

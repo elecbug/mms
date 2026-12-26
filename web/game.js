@@ -2,6 +2,7 @@ import {playerAvatar} from "./avatar.js";
 import {owns, parts, winRewards} from "./cat-catalog.js";
 import {language, levels, t} from "./i18n.js";
 import {config} from "./account.js";
+import {icon} from "./icons.js";
 import {$, api, confirmAction, el, show, sound, toast} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
@@ -192,7 +193,19 @@ function renderScore() {
     if (p.id === playerId) label.append(el("b",t("나"),"me"));
     const stat = p.outcome ? t(outcomes[p.outcome]) : p.eliminated ? t(eliminated[p.eliminated])+t(" · 탈락") :
       p.connected ? t(p.openedSafe === 1 ? "1칸 · {combo} 콤보" : "{openedSafe}칸 · {combo} 콤보", p) : t("연결 끊김");
-    label.append(el("small", stat, p.outcome || (p.eliminated ? "loss" : "")));
+    const detail = el("small", stat, p.outcome || (p.eliminated ? "loss" : ""));
+    if (!p.outcome && !p.eliminated && p.connected && game.capacity > 1) {
+      // Narrow cards use the board's tile icon and a combo multiplier.
+      // Keep the complete localized description for assistive technology.
+      const compact = el("span", undefined, "score-counts");
+      compact.setAttribute("aria-hidden","true");
+      const grid = el("i");
+      icon(grid,"grid");
+      compact.append(grid, String(p.openedSafe), el("span","×" + p.combo));
+      detail.title = stat;
+      detail.append(compact);
+    }
+    label.append(detail);
     box.append(playerAvatar(p), label, el("strong", game.mode === "practice" ? t("{score}점",{score:p.score.toFixed(1)}) : p.score.toFixed(1)));
     return box;
   });

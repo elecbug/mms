@@ -67,7 +67,7 @@ let muted = setting("muted") === "true";
 function updateSound() {
   icon($("sound").firstElementChild, muted ? "mute" : "volume");
   $("sound").setAttribute("aria-pressed", String(!muted));
-  $("sound").title = t(muted ? "효과음 켜기" : "효과음 끄기");
+  $("sound-label").textContent = t(muted ? "효과음 켜기" : "효과음 끄기");
 }
 export function sound(kind) {
   if (muted || !window.AudioContext) return;

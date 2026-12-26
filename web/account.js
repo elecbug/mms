@@ -14,6 +14,7 @@ const googleAvailable = () => !!config?.googleClientId;
 function updateLabels() {
   if (!config) return;
   const user = config.user;
+  $("account-caption").textContent = isMember() ? t("계정 관리") : "";
   $("account-label").textContent = isMember() ? user.name : t("로그인");
   $("nickname").hidden = isMember();
   $("nickname-text").textContent = user?.guest ? t("게스트 · {name}", user) : t("게스트 닉네임 설정");

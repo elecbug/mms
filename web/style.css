@@ -63,29 +63,57 @@ small { font-size: 14px; color: var(--muted) }
 .top { background: #101126e8; border-bottom: 1px solid #2b2c4a }
 .nav, nav, .logo, .lobby-info, footer, .room-head, .hud, .timer-label, .pool, .actions { display: flex; align-items: center }
 .nav, .lobby-info, footer, .timer-label, .hud { justify-content: space-between }
-.nav { height: 80px }
-.logo { gap: 12px; font-size: 24px; letter-spacing: -.8px; line-height: 1; text-shadow: 0 3px #373367; white-space: nowrap }
+.nav { height: 72px }
+.logo { min-height: 44px; gap: 12px; font-size: 24px; letter-spacing: -.8px; line-height: 1; text-shadow: 0 3px #373367; white-space: nowrap }
 .logo em { margin-right: .08em }
 .logo img { width: 42px; height: 42px; transform: rotate(-8deg) }
-nav { gap: 27px; color: #d0d3ee; font-size: 15px }
-nav button { min-height: 42px }
-nav i { font-size: 17px }
+nav { --key: 44px; gap: 8px; color: #d4d8f4; font-size: 17px }
+nav button {
+  position: relative;
+  width: var(--key); height: var(--key);
+  border: 1px solid #383d64; border-radius: 12px;
+  background: #202346; box-shadow: inset 0 -2px #151831;
+}
+nav button:is(:focus-visible,:hover) {
+  background: #333760; color: var(--gold); border-color: #858ab8;
+}
+.divider { width: 1px; height: 24px; background: var(--edge); margin-inline: 6px }
+#customize { background: radial-gradient(ellipse at bottom,#524688,#292750); border-color: #7064aa }
+#customize:is(:focus-visible,:hover) { border-color: var(--gold) }
+#cat-badge { width: var(--key); flex: none; pointer-events: none }
+#cat-badge .avatar { width: 100% }
+#account:has(#account-caption:not(:empty)) { color: var(--mint) }
+.nav-label {
+  display: none; position: absolute; z-index: 5; top: calc(100% + 9px);
+  padding: 7px 12px; width: max-content; max-width: min(260px,75vw);
+  background: #f3f3ff; color: #191b3b; border-radius: 9px;
+  font-size: 13px; box-shadow: 0 4px 16px #08091e80; pointer-events: none;
+}
+.nav-label::before {
+  content: ""; position: absolute; top: -4px; left: calc(50% - 4px);
+  width: 8px; height: 8px; transform: rotate(45deg); background: inherit;
+}
+#language-label, #account-caption { color: #55548b; margin-inline: 2px }
+#account-caption:empty { display: none }
+#account-tip { right: -1px }
+#account-tip::before { left: auto; right: calc(var(--key) / 2 - 4px) }
+nav button:focus-visible .nav-label { display: block }
+@media (hover: hover) {
+  nav:not(:has(:focus-visible)) button:hover .nav-label { display: block }
+}
 .plain:not(:disabled):hover { color: var(--gold) }
 .icon-button { width: 40px; height: 40px; border-radius: 10px }
 .icon-button:hover { background: #9692ee18 }
-#sound { margin: 0 -10px }
-.divider { width: 1px; height: 23px; background: var(--edge) }
-.account, .secondary {
+.secondary {
   background: #282c51;
   border: 1px solid #454974;
   border-radius: 11px;
   padding: 10px 18px;
   color: #f2f1ff;
 }
-.account span { white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis }
-.account:hover, .secondary:not(:disabled):hover { background: #363b69; border-color: #757cb8 }
+.secondary:not(:disabled):hover { background: #363b69; border-color: #757cb8 }
 main { flex: 1 }
-#lobby { padding-block: clamp(38px,6.2vh,82px) 52px }
+#lobby { padding-block: clamp(26px,4.6vh,64px) 32px }
 .hero {
   position: relative;
   width: 100%;
@@ -131,7 +159,7 @@ main { flex: 1 }
 .primary.quick { min-height: 61px; min-width: 217px; margin-top: 30px; font-size: 22px; gap: 14px }
 .quick i { font-size: 20px }
 .quick svg { stroke-width: 2.5 }
-.modes { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; margin-top: 30px }
+.modes { display: grid; grid-template-columns: repeat(3,1fr); gap: 18px; margin-top: 24px }
 .mode {
   --tint: #b39bff;
   --shade: #312b59;
@@ -141,7 +169,7 @@ main { flex: 1 }
   justify-content: flex-start;
   gap: clamp(14px,1.55vw,24px);
   padding: 22px clamp(16px,1.75vw,28px);
-  min-height: 134px;
+  min-height: 116px;
   border: 2px solid var(--line);
   background: linear-gradient(105deg,var(--shade),#202343 92%);
   box-shadow: 0 5px #090b20;
@@ -155,10 +183,11 @@ main { flex: 1 }
 .mode strong { display: block; font-size: clamp(17px,1.6vw,22px); line-height: 1.5; letter-spacing: -.05em; margin-bottom: 5px }
 .mode small { display: block; font-size: clamp(12px,1.05vw,14px); font-weight: 500; color: #c0c7df; line-height: 1.55; letter-spacing: -.025em }
 .mode i { margin-left: auto; color: var(--tint); font-size: 18px }
-.lobby-info { margin: 30px 4px 0; gap: 16px; flex-wrap: wrap; font-size: 14px }
-.lobby-info button { color: var(--muted); min-height: 38px; font-weight: 500; text-align: left }
+.lobby-info { margin: 22px 4px 0; gap: 16px; flex-wrap: wrap; font-size: 14px }
+.lobby-info button { color: var(--muted); min-height: 42px; font-weight: 500; text-align: left }
 .tip b { font: 700 12px var(--pixel); color: var(--gold); background: #ffda5917; padding: 4px 7px; border-radius: 5px }
 .tip i, .nickname i:last-child { font-size: 12px; opacity: .8 }
+.nickname { border: 1px solid var(--edge); background: #1e214380; padding-inline: 13px; border-radius: 12px }
 .nickname span { max-width: 15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { gap: 20px; font-size: 12px; color: #a7abcd; padding: 18px 0 24px; border-top: 1px solid #2c2d4a }
 footer .repo { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; min-height: 32px; font-weight: 500 }
@@ -195,8 +224,6 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 .error { display: block; color: var(--red); margin-top: 12px }
 .error:empty { display: none }
 .text-link { width: 100%; color: #c5c9ed; font-size: 14px; margin-top: 20px; min-height: 38px; text-decoration: underline; text-underline-offset: 4px }
-#language { gap: 6px }
-#language-label { font: 700 13px var(--pixel) }
 .language-options { display: grid; gap: 9px; margin-top: 20px }
 .language-options button { margin: 0; justify-content: start; min-height: 54px; padding: 12px 15px }
 .language-options small { font-size: 12px }
@@ -264,7 +291,6 @@ button[data-status=searching] i { animation: searching 1s linear infinite }
 #rules span { display: flex; align-items: center; justify-content: center; gap: 7px; font: 700 17px/1.5 var(--pixel) }
 #rules small { font-size: 13px }
 
-.personal { display: flex; align-items: center; justify-content: center; gap: 5px 24px; flex-wrap: wrap; min-width: 0 }
 .avatar { display: block; flex: none; max-width: 100%; height: auto; image-rendering: pixelated }
 @media (prefers-reduced-motion: no-preference) {
   .avatar.live { animation: cat-idle 2.64s ease-in-out infinite }
@@ -273,7 +299,6 @@ button[data-status=searching] i { animation: searching 1s linear infinite }
   0%, 100% { transform: translateY(0) }
   50% { transform: translateY(clamp(-6px, -4%, -1px)) }
 }
-#cat-badge .avatar { width: 39px }
 ol { list-style: none; padding: 0 }
 .win { color: var(--mint) }
 .loss { color: var(--red) }

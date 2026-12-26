@@ -1,4 +1,4 @@
-@media (min-width: 801px) {
+@media (min-width: 801px) and (min-height: 601px) {
   #arena:has(.scores[data-count="4"]) #board { --size: clamp(310px,calc(100svh - 447px),610px) }
   #arena:has(.scores[data-count="4"]) #board-area { max-height: max(320px,100svh - 431px) }
 }
@@ -16,16 +16,6 @@
   .score .avatar { width: 36px }
   .score strong { font-size: 18px }
 }
-@media (max-width: 1000px) {
-  nav { gap: 16px }
-  #sound { margin-inline: 0 }
-  .account span { max-width: 5.5em }
-}
-@media (max-width: 930px) {
-  nav { gap: 7px }
-  nav .plain span, nav .divider { display: none }
-  nav .plain { width: 38px }
-}
 @media (max-width: 895px) {
   .logo { font-size: 21px }
   .hero { min-height: 260px }
@@ -37,20 +27,22 @@
   .mode i { display: none }
   .mode { justify-content: center }
 }
-@media (max-width: 800px) {
-  #room { max-width: 580px; margin-top: 8px }
-  .room-head { gap: 14px; margin: 0 0 10px }
+@media (max-width: 800px), (orientation: landscape) and (max-height: 600px) {
+  body:has(#room:not([hidden])) .nav { height: 48px }
+  body:has(#room:not([hidden])) nav { --key: 40px }
+  #room { max-width: 580px; margin-top: 4px }
+  .room-head { gap: 12px; margin: 0 0 6px }
   .room-head h1 { font-size: 17px }
-  .room-head button { font-size: 14px; min-height: 38px }
+  .room-head button { font-size: 14px; min-height: 40px }
   .invite { padding: 4px 8px }
   .connection { font-size: 12px }
-  #arena { display: flex; flex-direction: column; align-items: stretch; gap: 12px }
+  #arena { display: flex; flex-direction: column; align-items: stretch; gap: 7px }
   .match-side { display: contents }
   .scores { order: 1 }
   .field { order: 3 }
   .journal { order: 6 }
   #resign { order: 5 }
-  .match-side #pool-panel { order: 2; display: grid; grid-template-columns: auto 1fr auto; gap: 5px 12px; align-items: center; padding: 9px 14px 12px }
+  .match-side #pool-panel { order: 2; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 6px 12px }
   .pool-title { font-size: 13px; gap: 4px }
   .pool { margin: 0; line-height: 1.25; font-size: 13px }
   .pool b { font-size: 19px }
@@ -70,44 +62,97 @@
   .result p { grid-column: 1/-1; margin: 0 }
   .result button { margin: 0 0 6px; padding: 9px; font-size: 15px }
   .result small { grid-column: 1/-1; order: 4; margin: 0 }
-  .field { padding: 0 9px 9px }
-  .hud { min-height: 42px }
-  #tools { margin-top: 8px }
-  #board { --size: clamp(315px,calc(100svh - 338px),560px) }
-  #board-area { max-height: max(300px,100svh - 374px) }
-  .solo #board-area { max-height: max(315px,100svh - 305px) }
-  #arena:has(.scores[data-count="4"]) #board-area { max-height: max(300px,100svh - 423px) }
+  /* Keep the board and action row together, with room for the mobile
+     header, scores and timer. The map, chat and log scroll below. */
+  #arena { --chrome: 355px }
+  #arena.solo { --chrome: 265px }
+  #arena.multi { --chrome: 384px }
+  .field {
+    --board-height: max(188px,100svh - var(--chrome) - env(safe-area-inset-bottom));
+    padding: 0 6px 6px;
+  }
+  .hud { min-height: 40px }
+  #board { --size: calc(var(--board-height) - 10px) }
+  #board-area { max-height: var(--board-height) }
+  #board-nav button { min-height: 40px }
+  #zoom { margin-right: -4px; color: var(--mint) }
+  #zoom[aria-pressed=true] { background: #25414f }
+  #map-panel, #chat, #practice-panel, .journal, #resign { margin-top: 4px }
+  #recenter { min-height: 40px }
+  #practice-panel, .match-side .journal { padding: 14px }
+
+  .score, .field, .match-side > div { border-radius: 12px; box-shadow: 0 2px #0a0b20 }
+  #players { gap: 5px; container-type: inline-size }
+  .scores .vs { font-size: 12px }
+  .scores[data-count="4"] { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #players .score {
+    display: grid; grid-template-columns: auto minmax(0,1fr);
+    gap: 1px 5px; padding: 5px 7px; line-height: 1.25;
+  }
+  .score > div { display: contents }
+  #players .avatar { grid-row: 1/3; width: 34px }
+  #players .player-name { font-size: 12px; line-height: 16px }
+  #players .me { position: absolute; right: 6px; top: 5px; font-size: 10px; padding: 1px 4px }
+  #players strong { grid-area: 2/2; font-size: 16px; line-height: 20px }
+  #players small { grid-area: 3/1/4/-1; font-size: 11px; text-align: center; margin: 0; line-height: 15px }
+  .solo #players .score { display: flex; gap: 8px; padding-block: 4px }
+  .solo #players strong { margin-left: auto }
+  .solo #players small { display: none }
+  .solo #players .me { position: static; margin: 0 }
+  .multi #players .score { grid-template-columns: minmax(0,1fr); justify-items: center; padding: 4px 3px }
+  .multi #players .avatar { grid-row: 1; width: 30px }
+  .multi #players .player-name { max-width: 100%; justify-self: center }
+  .multi #players strong { grid-area: 3/1; font-size: clamp(11px,4cqw,16px) }
+  .multi #players small { grid-area: 4/1; max-width: 100% }
+  .multi #players .me { right: 3px; top: 3px; padding-inline: 3px }
+  #players small:has(.score-counts) { font-size: 0 }
+  .score-counts { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; line-height: 15px; vertical-align: top }
+  .score-counts i { font-size: 9px }
+  .score-counts span { margin-left: 3px; color: var(--player) }
+  @container (max-width: 340px) {
+    .multi #players .bot .player-name { font-size: 10px; padding-inline: 2px }
+    .multi .bot-level { margin-left: 2px; padding-left: 2px }
+    .multi .score-counts { font-size: 10px }
+    .multi .score-counts span { margin-left: 0 }
+  }
+  @container (max-width: 300px) {
+    .multi .score-counts i { display: none }
+    .multi #players .score:has(.me) .avatar { margin-right: 10px }
+  }
 }
 @media (max-width: 735px) {
   .frame { width: min(540px,calc(100% - 32px)) }
-  .nav { height: 66px }
-  .logo { font-size: 18px; gap: 6px }
+  .nav { height: 62px }
+  .logo { font-size: 16px; gap: 6px; letter-spacing: -.55px; line-height: 1.12 }
+  .logo em { display: block }
   .logo img { width: 31px; height: 31px }
-  nav { gap: 4px; min-width: 0 }
-  nav .plain { width: 36px; flex: none }
-  .account { font-size: 14px; padding: 8px 10px; gap: 6px; min-height: 36px; min-width: 0 }
-  .account i { display: none }
-  #lobby { padding: 22px 0 26px }
-  .hero { aspect-ratio: auto; text-align: center; justify-content: center; border-radius: 18px; min-height: 0; background: linear-gradient(#242054,#181944) }
-  .art { height: clamp(175px,51vw,255px); object-position: 91% center }
-  .hero::before { background: linear-gradient(0deg, #211e52 0, transparent 31%); height: clamp(176px,51.4vw,256px) }
-  .hero-copy { padding: clamp(176px,51vw,255px) 14px 25px; width: 100% }
+  nav { --key: 42px; gap: 5px; font-size: 16px }
+  nav button { border-radius: 10px }
+  nav .divider { display: none }
+  #lobby { padding: 16px 0 20px }
+  .hero {
+    --art-height: clamp(150px,46vw,235px);
+    aspect-ratio: auto; text-align: center; justify-content: center; border-radius: 18px;
+    min-height: 0; background: linear-gradient(#242054,#181944);
+  }
+  .art { height: var(--art-height); object-position: 91% center }
+  .hero::before { background: linear-gradient(0deg,#211e52,transparent 30%); height: calc(var(--art-height) + 1px) }
+  .hero-copy { padding: var(--art-height) 14px 20px; width: 100% }
   .eyebrow { justify-content: center; font-size: 12px; gap: 6px }
-  #online { top: 10px; right: 10px; font-size: 11px; padding: 4px 9px; gap: 5px }
+  #online { top: calc(var(--art-height) - 32px); right: 8px; font-size: 11px; padding: 3px 9px; gap: 5px }
   .dot { width: 6px; height: 6px }
   .hero h1 { font-size: clamp(30px,8.2vw,40px); margin: 5px 0 6px; text-shadow: 0 3px #100e36 }
   .hero p { max-width: none; font-size: clamp(12px,3.25vw,15px) }
-  .primary.quick { width: min(87%,285px); margin-top: 16px; min-height: 49px; font-size: 18px; padding: 10px 16px; gap: 10px }
+  .primary.quick { width: min(95%,360px); margin-top: 13px; min-height: 49px; font-size: 18px; padding: 10px 16px; gap: 10px }
   .quick i { font-size: 17px }
-  .modes { grid-template-columns: 1fr; gap: 12px; margin-top: 19px }
-  .mode { min-height: 82px; padding: 13px 20px; justify-content: flex-start; gap: 19px; border-radius: 14px; box-shadow: 0 3px #090b20 }
-  .mode img { width: 43px }
+  .modes { grid-template-columns: 1fr; gap: 10px; margin-top: 16px }
+  .mode { min-height: 72px; padding: 10px 18px; justify-content: flex-start; gap: 16px; border-radius: 14px; box-shadow: 0 3px #090b20 }
+  .mode img { width: 41px }
   .mode i { display: inline-flex; font-size: 16px }
   .mode strong { font-size: 17px; margin-bottom: 1px }
   .mode small { font-size: 13px }
   .mode:hover { transform: none; box-shadow: 0 3px #090b20 }
-  .lobby-info { margin-top: 16px; font-size: 13px; flex-direction: column; gap: 3px }
-  .tip i { display: none }
+  .lobby-info { margin-top: 11px; font-size: 13px; flex-direction: column; gap: 5px }
   footer { font-size: 11px; padding: 12px 0 }
   dialog { padding: 26px 22px }
   dialog h2 { font-size: 22px }
@@ -149,46 +194,16 @@
   #levels small { margin-top: 1px; font-size: 11px }
   footer > span { display: none }
   footer { gap: 8px }
-  .logo { font-size: 14px; gap: 6px; letter-spacing: -.55px; line-height: 1.12 }
-  .logo em { display: block }
-  .logo img { width: 27px; height: 27px }
-  .nav,body:has(#room:not([hidden])) .nav { height: 58px }
-  nav { gap: 1px }
-  nav .plain { width: 34px }
-  nav i { font-size: 15px }
-  .account { font-size: 13px; padding: 6px 11px; border-radius: 8px }
-  .account span { max-width: 4.3em }
-  .room-head { gap: 10px; margin: 0 3px 7px }
+  .logo { font-size: 14px }
+  nav { --key: clamp(36px, (100vw - 74px) / 7, 44px); gap: 2px }
+  nav button { border-color: transparent; box-shadow: none; background: none }
+  #account { background: #282c51; border-color: #454974 }
+  .room-head { gap: 10px; margin-inline: 3px }
   .room-head h1 { font-size: 15px }
   #leave { font-size: 13px; gap: 0 }
   .connection { font-size: 11px; gap: 5px }
-  #arena { gap: 10px; margin-inline: -7px }
-  .score, .field, .match-side > div { border-radius: 12px; box-shadow: 0 2px #0a0b20 }
-  .score { padding: 8px 10px; display: grid; grid-template-columns: minmax(32px,max-content) minmax(0,1fr); gap: 4px 7px }
-  .score .avatar { width: 32px }
-  .score > div { display: contents }
-  .score .player-name { font-size: 13px }
+  #arena { margin-inline: -7px }
   .score:has(.me) .player-name { max-width: calc(100% - 20px) }
-  .score:has(.me) { position: relative }
-  .score .me { position: absolute; right: 8px; top: 10px; font-size: 10px; padding: 1px 4px }
-  .score small { font-size: 11px; grid-column: 2; text-align: right; margin-top: 7px; margin-right: -1px }
-  .score strong { grid-row: 2; grid-column: 1; font-size: 16px; white-space: nowrap; line-height: 1.35 }
-  .solo .score { display: flex; gap: 8px }
-  .solo .score strong { margin-left: auto }
-  .solo .score small { display: none }
-  .solo .score .me { position: static; margin: 0 }
-  .scores { gap: 5px }
-  .scores .vs { font-size: 12px }
-  .scores[data-count="3"], .scores[data-count="4"] { gap: 5px }
-  .multi .score { padding: 7px 8px; gap: 3px 5px }
-  .multi .score strong { font-size: 15px }
-  .multi .score .avatar { width: 29px }
-  .multi .score .player-name { font-size: 12px }
-  .scores[data-count="3"] .score { grid-template-columns: 21px minmax(0,1fr); gap: 5px; padding: 7px 6px }
-  .scores[data-count="3"] .avatar { width: 21px }
-  .scores[data-count="3"] strong { font-size: 14px; grid-column: 1/-1 }
-  .scores[data-count="3"] small { grid-row: 3; grid-column: 1/-1; text-align: left; font-size: 10px }
-  .scores[data-count="3"] .me { top: 8px; right: 6px }
   #bonus-info { display: none }
   #room[data-rules="normal"] .pool { justify-content: flex-end; grid-column: 2/-1 }
   .hud span { white-space: nowrap }
@@ -199,35 +214,36 @@
   #pan-hint { font-size: 12px }
   #board { gap: 1px }
   .cell { box-shadow: inset 0 1.5px #737bb6,inset 0 -2.5px #393f77 }
-  .hud { min-height: 39px; gap: 6px; padding: 0 7px }
+  .hud { gap: 6px; padding: 0 5px }
   .hud span { font-size: 13px; gap: 5px }
   .hud img { width: 20px; height: 20px }
   .hud i { font-size: 13px }
-  #tools { margin-top: 6px; padding: 2px; gap: 0 }
-  #tools button { font-size: 12px; gap: 4px; min-height: 43px }
-  .match-side #pool-panel { gap: 6px; padding: 8px 10px 9px }
+  .match-side #pool-panel { gap: 3px 6px; padding: 5px 10px 6px }
   .pool-title, .timer-label { font-size: 11px }
   .pool b { font-size: 16px }
   .pool { gap: 2px; font-size: 11px }
   #multiplier { font-size: 11px; padding: 2px 3px }
 }
-@media (min-width: 381px) and (max-width: 430px) {
-  .nav:has(#mail:not([hidden])) .logo { font-size: 12px; gap: 4px }
-  .nav:has(#mail:not([hidden])) .logo img { width: 23px; height: 23px }
-  nav:has(#mail:not([hidden])) .plain { width: 30px }
+@media (max-width: 500px) {
+  .nav:has(#mail:not([hidden])) .logo span { display: none }
+}
+@media (max-width: 450px) {
+  .logo span { display: none }
+}
+@media (max-width: 450px) and (hover: none) {
+  #account:has(#account-caption:empty) { width: calc(var(--key) + 34px); gap: 4px; font-size: 13px }
+  #account-tip:has(#account-caption:empty) {
+    display: inline; position: static; background: none; color: inherit; padding: 0; box-shadow: none;
+    white-space: nowrap;
+  }
+  #account-tip:has(#account-caption:empty)::before { display: none }
 }
 @media (max-width: 380px) {
-  .nav:has(#mail:not([hidden])) .logo span { display: none }
-  .nav:has(#mail:not([hidden])) .logo img { width: 31px; height: 31px }
-  nav:has(#mail:not([hidden])) .plain { width: 36px }
+  #settings { max-width: calc(100% - 16px); padding-inline: 12px }
+  #levels small { letter-spacing: -.025em }
   #join-any-error .avatar { display: none }
   #join-any-error:not(:empty) + button { padding-inline: 9px; gap: 4px }
-  nav .plain { width: 30px }
   .frame { width: calc(100% - 22px) }
-  .logo { font-size: 12px; gap: 4px }
-  .logo img { width: 23px; height: 23px }
-  .account { padding-inline: 6px }
-  .account span { max-width: 3.5em }
   .hero p { display: none }
   .primary.quick { margin-top: 10px }
   .room-head { gap: 7px }
@@ -236,16 +252,82 @@
   .room-head:has(#invite:not([hidden])) .connection.online { font-size: 0; gap: 0 }
   .versus[data-count="4"] .rival { padding: 6px }
   .versus[data-count="4"] .avatar, .versus[data-count="4"] .unknown { height: 34px; line-height: 34px; font-size: 30px }
-  .scores[data-count="3"] small, .scores .score small.loss, .scores .score small.win { visibility: visible }
-  .score small { visibility: hidden }
   .timer-label span { display: none }
   .hud { gap: 2px }
-  #tools button { font-size: 11px }
   #arena { margin-inline: -4px }
   .match-side .result button { font-size: 14px }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
+}
+
+/* Keep all four ways to play within thumb reach on short phones. */
+@media (max-width: 530px) and (max-height: 700px) {
+  .nav { height: 54px }
+  #lobby { padding-top: 10px }
+  .hero { --art-height: clamp(122px,23svh,160px) }
+  .hero-copy { padding-bottom: 16px }
+  .hero h1 { margin-block: 2px; font-size: 28px }
+  .hero p { display: none }
+  .primary.quick { margin-top: 8px }
+  .modes { gap: 8px; margin-top: 14px }
+  .mode { min-height: 62px; padding-block: 6px }
+  #settings { max-height: calc(100svh - 22px); padding-block: 13px 16px }
+  #settings h2 { font-size: 19px }
+  #open-match { margin-top: 6px; padding-bottom: 6px }
+  #join-any-info { margin-top: 3px }
+  #settings .options { margin-top: 8px }
+  #settings .options legend { margin-bottom: 4px; line-height: 1.35 }
+  #settings .options label { padding-block: 3px; line-height: 1.35 }
+  #settings #party label { min-height: 40px; line-height: 30px }
+}
+
+@media (min-width: 531px) and (max-height: 500px) {
+  .nav { height: 54px }
+  main.frame { width: min(940px,calc(100% - 32px)) }
+  #lobby { padding-top: 10px }
+  .hero {
+    aspect-ratio: auto; min-height: clamp(162px,100svh - 164px,min(31vw,255px));
+    justify-content: flex-start; text-align: left; border-radius: 16px;
+  }
+  .hero::before { height: auto; background: linear-gradient(90deg,#171745 18%,transparent 60%) }
+  .art { height: 100%; object-position: right center }
+  .hero-copy { padding: 12px 18px; width: auto }
+  .eyebrow { font-size: 12px; justify-content: flex-start }
+  .hero h1 { margin: 5px 0 0; font-size: clamp(25px,4vw,36px) }
+  .hero p, .mode i, .mode small { display: none }
+  #online { top: 8px; right: 10px; font-size: 11px; padding: 3px 8px }
+  .primary.quick { margin-top: 12px; width: auto; min-height: 46px; font-size: 17px; min-width: 156px }
+  .modes { grid-template-columns: repeat(3,1fr); gap: 9px; margin-top: 15px }
+  .mode { justify-content: center; min-height: 63px; padding: 8px 4px; gap: 8px; border-radius: 13px }
+  .mode img { width: 32px }
+  .mode strong { margin: 0; font-size: 15px }
+  .lobby-info { flex-direction: row; margin-top: 12px }
+
+  #settings { width: min(780px,calc(100% - 24px)); max-height: calc(100svh - 18px); padding: 10px 18px 16px }
+  #settings h2 { font-size: 19px }
+  #settings .close { top: 5px; right: 10px }
+  #settings-scroll { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; padding-block: 4px }
+  #settings-sub, #open-match { grid-column: 1 / -1; margin: 0; font-size: 13px }
+  #open-match { display: flex; align-items: center; gap: 10px; border: 0; padding: 0 }
+  #open-match button { min-height: 40px; padding-block: 6px; width: auto; font-size: 14px }
+  #join-any-info { margin: 0; font-size: 12px }
+  #settings .options { margin-top: 0; gap: 5px }
+  #settings .options legend { margin-bottom: 3px; line-height: 1.35 }
+  #settings .options label {
+    display: flex; flex-direction: column; justify-content: center; padding: 2px;
+    line-height: 1.35; font-size: 13px; min-height: 40px;
+  }
+  #settings .options small { margin: 0; font-size: 11px }
+  #rules span { font-size: 14px }
+  #levels { grid-row: 2 / span 2; grid-column: 2; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #settings #start { min-height: 42px; margin-top: 5px; padding-block: 6px }
+}
+@media (min-width: 531px) and (max-height: 345px) {
+  #settings { max-height: calc(100svh - 12px); padding-block: 5px 12px }
+  #settings .close { top: 1px }
+  #settings-scroll { row-gap: 3px; padding-block: 2px }
+  #settings .options { gap: 3px }
 }
 
 html:lang(en) { word-break: normal }
@@ -261,10 +343,13 @@ html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
   .auth-links { gap: 0 10px }
   .auth-links button { font-size: 13px }
 }
+@media (min-width: 531px) and (max-height: 500px) {
+  html:lang(en) .hero h1 { font-size: clamp(18px,3.15vw,32px) }
+  html:lang(en) .eyebrow, html:lang(en) #party label { font-size: 12px }
+}
 @media (max-width: 530px) {
   html:lang(en) .options label { font-size: 13px }
   html:lang(en) .options small { font-size: 11px }
-  html:lang(en) #tools button { flex-direction: column; gap: 2px; font-size: 11px }
   html:lang(en) .room-head h1 { font-size: 14px }
   html:lang(en) .room-head:has(#invite:not([hidden])) .connection.online { font-size: 0; gap: 0 }
   html:lang(en) .score:has(.me) .player-name { max-width: calc(100% - 27px) }
@@ -277,8 +362,54 @@ html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
   html:lang(en) .auth-links { justify-content: center !important }
   html:lang(en) .auth-links .text-link { margin-top: 8px }
 }
-@media (max-width: 735px) {
-  .personal { gap: 0 18px }
-  .personal button { gap: 6px }
-  #cat-badge .avatar { width: 33px }
+
+/* In landscape let the match details scroll beside the play surface. */
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 600px) {
+  main.frame:has(#arena:not([hidden])) { width: calc(100% - 16px) }
+  #room:has(#arena:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0,1fr) clamp(250px,40%,360px);
+    gap: 6px 10px; max-width: 1040px; align-items: start;
+  }
+  #arena { display: contents }
+  .field {
+    --board-height: max(165px,100svh - 174px - env(safe-area-inset-bottom));
+    grid-area: 1/1/4; position: sticky; top: 6px; padding-inline: 5px;
+  }
+  #room .room-head { grid-area: 1/2; gap: 5px; margin: 0 }
+  .scores { grid-area: 2/2 }
+  .match-side { grid-area: 3/2; display: flex; gap: 6px }
+  #disconnect { grid-column: 2 }
+  #room .room-head h1 { font-size: 13px; line-height: 1.35; overflow-wrap: normal }
+  .room-head .connection { font-size: 0; gap: 0 }
+  #leave { font-size: 13px; gap: 0 }
+  #room #invite { font-size: 12px; gap: 2px; padding-inline: 4px; white-space: nowrap }
+  .room-head:has(#invite:not([hidden])) #leave, #room:has(#arena:not([hidden])) #leave { width: 32px; flex: none; font-size: 0 }
+  #leave i { font-size: 15px }
+  .match-side #pool-panel { gap: 4px; padding: 6px 8px }
+  .pool-title, .timer-label, .pool, #multiplier { font-size: 11px; gap: 3px }
+  #multiplier { padding: 2px 3px; margin-left: 0 }
+  .pool b { font-size: 15px }
+  .timer-label span, #bonus-info { display: none }
+  #players .score { gap: 1px 3px; padding-inline: 4px }
+  .hud { padding-inline: 2px; gap: 2px }
+  .hud span { font-size: 12px; gap: 4px; white-space: nowrap }
+  .hud img { width: 20px; height: 20px }
+  .hud i { font-size: 13px }
+  #board-nav { gap: 3px; padding-bottom: 5px }
+  #board-nav button { font-size: 12px; gap: 1px }
+  #pan-hint { font-size: 11px }
+  #board { gap: 1px }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-width: 659px) {
+  .hud span { font-size: 11px; gap: 2px }
+  .hud img { width: 16px; height: 16px }
+  .hud i { font-size: 11px }
+}
+@media (orientation: landscape) and (min-width: 660px) and (max-height: 600px) {
+  .field {
+    --board-height: max(180px,100svh - 112px - env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: minmax(0,1fr) 72px; column-gap: 6px;
+  }
+  #board-area { min-width: 0 }
+  .field:has(#tile-controls[hidden]) { grid-template-columns: minmax(0,1fr) }
 }

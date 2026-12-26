@@ -88,10 +88,6 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 }
 #ai-level:disabled { color: var(--mint); opacity: 1 }
 #ai-help { display: block; margin-top: 8px; font-size: 13px; line-height: 1.5; color: #d9d6ef }
-@media (max-width: 420px) {
-  .scores[data-count="3"] .bot .player-name { font-size: 10px; padding: 1px 3px }
-  .scores[data-count="3"] .bot-level { margin-left: 2px; padding-left: 2px }
-}
 @media (min-width: 736px) {
   .waiting .actions:has(#start-ai:not([hidden])) button { min-width: 0; padding-inline: 10px; flex: 1 }
   .waiting .actions:has(#start-ai:not([hidden])) #switch-any { flex: 1.3 }
@@ -111,6 +107,7 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .player-name { display: inline-block; max-width: 100%; text-overflow: ellipsis; overflow: hidden; vertical-align: middle; white-space: nowrap; font-weight: 700 }
 .score:has(.me) .player-name { max-width: calc(100% - 27px) }
 .score small { display: block; font-size: 12px; margin-top: 3px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.score-counts { display: none }
 .score strong { font-size: 19px; letter-spacing: -.04em; color: var(--player); flex: none; white-space: nowrap }
 .score.out { background: #202138; border-color: var(--edge) }
 .score.out .avatar { opacity: .48 }

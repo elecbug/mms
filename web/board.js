@@ -12,7 +12,7 @@ const swipeMode = $("swipe-mode"), guide = $("swipe-guide"), tip = $("swipe-tip"
 let swipe = setting("swipe") === "true";
 const opened = new Map(), marks = new Map(), buttons = new Map();
 let game, send, active, virtual, large, zoomed, focusIndex = 0;
-let tool = "reveal", lastTap, frame, pan;
+let tool = "reveal", lastTap, frame, pan, lastView;
 let stunUntil = 0, stunTimer;
 const index = c => c.y * game.width + c.x;
 const step = () => zoomed ? 48 : 32;
@@ -360,11 +360,30 @@ function mount(i) {
   return button;
 }
 
+// Keep the same board location in view when a phone rotates. Reusing the
+// normalized center avoids accumulating scroll rounding on every resize.
+function positionWindow(center) {
+  const {clientWidth,clientHeight,scrollWidth,scrollHeight} = view;
+  if (!center && lastView && (lastView.clientWidth !== clientWidth || lastView.clientHeight !== clientHeight ||
+      lastView.scrollWidth !== scrollWidth || lastView.scrollHeight !== scrollHeight)) center = lastView;
+  if (center) {
+    view.scrollLeft = scrollWidth*center.x - clientWidth/2;
+    view.scrollTop = scrollHeight*center.y - clientHeight/2;
+  }
+  const {scrollLeft,scrollTop} = view;
+  if (center || scrollLeft !== lastView?.scrollLeft || scrollTop !== lastView?.scrollTop) {
+    lastView = {clientWidth,clientHeight,scrollWidth,scrollHeight,scrollLeft,scrollTop,
+      x:center?.x ?? (scrollLeft + clientWidth/2)/scrollWidth,
+      y:center?.y ?? (scrollTop + clientHeight/2)/scrollHeight};
+  }
+}
+
 // Keep only the viewport, a two-cell buffer and the keyboard target mounted
 // on giant boards. Coordinates always refer to the authoritative full grid.
-function renderWindow() {
+function renderWindow(center) {
   if (!game || board.closest("[hidden]")) return;
   fitNavigation();
+  positionWindow(center);
   drawNavigation();
   if (virtual) {
     const w = game.width, unit = step();
@@ -433,10 +452,7 @@ function drawMap() {
     view.clientWidth/fw*w - edge*2,view.clientHeight/fh*h - edge*2);
 }
 function moveTo(x = .5, y = .5) {
-  fitNavigation();
-  view.scrollLeft = view.scrollWidth*x - view.clientWidth/2;
-  view.scrollTop = view.scrollHeight*y - view.clientHeight/2;
-  renderWindow();
+  renderWindow({x,y});
 }
 function mapMove(event) {
   const box = map.getBoundingClientRect();
@@ -482,6 +498,7 @@ export function resetGrid() {
   opened.clear();
   marks.clear();
   lastTap = null;
+  lastView = null;
 }
 
 export function paintBoard(state, canPlay, action) {

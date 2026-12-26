@@ -133,6 +133,7 @@ $("code").oninput = e => { e.target.value = e.target.value.toUpperCase(); };
 function showRoom(request) {
   $("toast").hidden = true;
   $("lobby").hidden = true;
+  $("customize").hidden = true;
   $("room").hidden = false;
   $("room-title").textContent = t("게임방");
   roomId = request.mode === "resume" ? request.room : "";
@@ -250,6 +251,7 @@ function lobby(message) {
   roomId = state = null;
   setting("room",null,true);
   $("lobby").hidden = false;
+  $("customize").hidden = false;
   $("room").hidden = true;
   resetBoard(send);
   window.scrollTo(0,0);

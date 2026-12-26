@@ -98,22 +98,22 @@
   #waiting #chat { margin-top: 14px }
   #waiting #chat-log { height: 87px }
 }
-@media (max-width:800px) {
-  #players:not([data-count="1"]) { padding-top: 19px }
+@media (max-width:800px), (orientation:landscape) and (max-height:600px) {
+  #players:not([data-count="1"]) { padding-top: 20px }
+  .score .cat-bubble { --tip: 18px }
+  .multi .score .cat-bubble { --tip: 50%; left: 50%; transform: translateX(-50%) }
   #chat { order: 4 }
   #chat-input { font-size: 16px }
-  #chat-jump { display: inline-flex; min-height: 34px }
+  #chat-jump { display: inline-flex; width: 40px; min-height: 40px }
+  #chat-toggle { min-height: 40px }
 }
 @media (max-width:530px) {
   .cat-bubble { font-size: 12px; padding-inline: 5px }
   .score .cat-bubble { --tip: 17px }
-  .scores[data-count="3"] .cat-bubble { --tip: 11px }
   .room-head:has(#chat-jump:not([hidden])) { gap: 7px }
   .room-head:has(#chat-jump:not([hidden])) .connection { font-size: 0; gap: 0 }
   .room-head #invite { white-space: nowrap; font-size: 12px; gap: 4px; padding-inline: 6px }
   #leave { white-space: nowrap }
-  #chat-jump { width: 32px }
-  #chat-toggle { min-height: 40px }
   #waiting #chat { margin-top: 14px }
 }
 @media (max-width:380px) {
