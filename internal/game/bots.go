@@ -12,7 +12,16 @@ import (
 // in the confirmation dialog. Chat and ordinary ready changes are harmless.
 func (r *Room) rosterChanged() {
 	r.Roster++
-	for _, p := range r.Players {
+	r.ensureHost()
+	// Countdown seats are provisional. Losing a human or cancelling
+	// readiness returns the vacancies to the human queue immediately.
+	r.CountdownUntil = time.Time{}
+	r.BotInterval = 0
+	for id, p := range r.Players {
+		if p.Bot {
+			delete(r.Players, id)
+			continue
+		}
 		// A vote for an unranked AI game must not start a rated human
 		// game if another person fills the final seat in the meantime.
 		if p.BotReady {
@@ -116,11 +125,11 @@ func (r *Room) startWithBots(tx storage.Tx, now time.Time) error {
 			continue
 		}
 		r.Players[id] = &seat{Player: Player{
-			ID: id, Name: fmt.Sprintf("AI %d", n+1), Bot: true, BotLevel: level, Connected: true,
+			ID: id, Name: fmt.Sprintf("AI %d", n+1), Bot: true, BotLevel: level, Connected: true, Ready: true,
 		}}
 		n++
 	}
-	r.start(now)
+	r.CountdownUntil = now.Add(countdown)
 	return nil
 }
 

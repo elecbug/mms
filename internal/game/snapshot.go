@@ -14,6 +14,12 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRate: c.ScoreRate,
 		IdleMs: c.IdleAfter.Milliseconds(), Result: r.Result,
 		Revealed: make([]PublicCell, 0, r.RevealedSafe), Marks: []PublicMark{}, Events: []Event{}}
+	if r.Phase == PhaseWaiting {
+		s.HostID, s.ReturnedBy, s.SettingsVersion = r.HostID, r.ReturnedBy, r.SettingsVersion
+		if !r.CountdownUntil.IsZero() {
+			s.CountdownMsLeft = max(1, min(countdown, r.CountdownUntil.Sub(now)).Milliseconds())
+		}
+	}
 	for _, event := range r.Events {
 		if event.Type != "hit" || event.PlayerID == viewer {
 			s.Events = append(s.Events, event)
@@ -45,6 +51,9 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	if p := r.Players[viewer]; p != nil {
 		marks = p.Marks
 		s.Chat = r.Chat
+		if r.Phase == PhaseWaiting {
+			s.LastResult = p.LastResult
+		}
 		if r.Phase == PhasePlaying && p.Eliminated == "" && now.Before(p.StunnedUntil) {
 			// Round up so the last fraction of a millisecond still blocks input.
 			left := min(MineStun, p.StunnedUntil.Sub(now))

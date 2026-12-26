@@ -24,6 +24,26 @@ func testDB(t *testing.T) storage.DB {
 	return db
 }
 
+// Expire the persisted deadline without sleeping, then let the regular
+// transaction handle it. Socket tests cover the wall clock timer.
+func expireCountdown(t *testing.T, l *Link) {
+	t.Helper()
+	ctx := t.Context()
+	must(t, l.manager.db.Run(ctx, func(tx storage.Tx) error {
+		var r Room
+		if _, err := tx.Get(rooms+l.RoomID, &r); err != nil {
+			return err
+		}
+		if r.Phase != PhaseWaiting || r.CountdownUntil.IsZero() || len(r.Board) != 0 {
+			return errors.New("expected countdown before play")
+		}
+		now := time.Now().UTC()
+		r.CountdownUntil = now
+		return tx.Put(rooms+r.ID, &r, now.Add(retention))
+	}))
+	must(t, l.Tick(ctx))
+}
+
 func TestPersistentGame(t *testing.T) {
 	db := testDB(t)
 	testSharedGame(t, db, db)
@@ -43,6 +63,7 @@ func TestReconnectAwardsSurvivorOnce(t *testing.T) {
 	must(t, err)
 	must(t, a.Act(ctx, Action{Type: "ready"}))
 	must(t, b.Act(ctx, Action{Type: "ready"}))
+	expireCountdown(t, a)
 
 	// Both sockets disappeared. Alice's grace has expired while Bob's
 	// remains valid. Another process may be the first to notice either.
@@ -293,6 +314,7 @@ func TestIndependentQueues(t *testing.T) {
 					}
 					must(t, l.Act(ctx, Action{Type: "ready"}))
 				}
+				expireCountdown(t, host)
 				var room Room
 				ok, err := a.Get(ctx, rooms+host.RoomID, &room)
 				must(t, err)
@@ -389,6 +411,7 @@ func testSharedGame(t *testing.T, a, b storage.DB) {
 	}
 	must(t, l1.Act(ctx, Action{Type: "ready"}))
 	must(t, l2.Act(ctx, Action{Type: "ready"}))
+	expireCountdown(t, l2)
 	for s := next(); s.Phase != PhasePlaying; s = next() {
 	}
 	reconnected, err := m2.Connect(ctx, alice.Session, JoinRequest{Mode: "resume", Room: l1.RoomID})

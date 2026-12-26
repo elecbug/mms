@@ -87,6 +87,7 @@ func TestOpenMatch(t *testing.T) {
 			}
 			must(t, second.Act(ctx, Action{Type: "ready"}))
 			must(t, switched.Act(ctx, Action{Type: "ready"}))
+			expireCountdown(t, host)
 			if load(host.RoomID).Phase != PhasePlaying {
 				t.Fatal("did not start the match")
 			}

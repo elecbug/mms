@@ -1,4 +1,4 @@
-import {t} from "./i18n.js";
+import {levels, t} from "./i18n.js";
 import "./presence.js";
 import {$, api, confirmAction, el, sessionMarker, setting, show, sound, toast} from "./ui.js";
 import {config, ensurePlayer, loadSession} from "./account.js";
@@ -52,7 +52,6 @@ async function settings(mode) {
     form.gameMode.value = setting(mode+":rules") === "hardcore" ? "hardcore" : "normal";
     const capacity = setting(mode+":players");
     form.capacity.value = ["2","3","4"].includes(capacity) ? capacity : "2";
-    const levels = {easy:t("초급"),normal:t("중급"),hard:t("고급"),expert:t("전문가"),giant:t("대형"),mega:t("초대형")};
     const saved = setting(mode+":level");
     const selected = Object.hasOwn(levels,saved) ? saved : practice ? "easy" : "normal";
     const list = $("levels");
@@ -65,7 +64,7 @@ async function settings(mode) {
       radio.name = "level";
       radio.value = key;
       radio.checked = key === selected;
-      row.append(radio, el("span", label), el("small", t("{width}×{height} · 지뢰 {mines}", rule)));
+      row.append(radio, el("span", t(label)), el("small", t("{width}×{height} · 지뢰 {mines}", rule)));
       list.append(row);
     }
     show("settings");
@@ -193,7 +192,8 @@ function connect(request) {
       attempt = 0;
       setConnection("연결됨", true);
       if ($("switch-any").dataset.status === "empty" &&
-          (msg.state.phase !== "waiting" || msg.state.players.length !== state?.players.length)) waitingSearch();
+          (msg.state.phase !== "waiting" || msg.state.players.length !== state?.players.length ||
+            msg.state.settingsVersion !== state?.settingsVersion)) waitingSearch();
       state = msg.state;
       render(state, playerId);
     } else if (msg.type === "left") {

@@ -416,6 +416,68 @@ async function playingChat(a,b) {
   console.log("PASS chat bubbles across ready and play, message limits, unread badge and keyboard isolation");
 }
 
+async function returnToWaiting(first, ...others) {
+  const code = await first.textContent("#invite-code");
+  await Promise.all([first,...others].map(p=>p.waitForSelector("#result")));
+  await first.click("#return-waiting");
+  await first.waitForSelector("#ready");
+  // Opening the waiting room must not dismiss someone else's scorecard.
+  await Promise.all(others.map(async p=>{
+    assert.ok(await p.isVisible("#result"));
+    await p.click("#return-waiting");
+    await p.waitForSelector("#ready");
+  }));
+  for (const p of [first,...others]) {
+    assert.equal(await p.textContent("#invite-code"),code);
+    assert.ok(await p.isHidden("#arena"));
+    assert.ok(await p.isHidden("#countdown"));
+    assert.equal(await p.locator("#seats .win, #seats .bot-ready").count(),0);
+  }
+}
+
+async function changeSettings(p, mode, count, level) {
+  await p.click("#room-settings");
+  await p.waitForSelector("#room-settings-dialog");
+  await p.selectOption("#room-game-mode",mode);
+  await p.selectOption("#room-capacity",String(count));
+  await p.selectOption("#room-level",level);
+  await fits(p);
+  await audit(p,p.viewportSize().width < 500 ? "mobile room settings" : "room settings");
+  await p.click("#room-settings-save");
+  await p.waitForSelector("#room-settings-dialog",{state:"hidden"});
+  await p.waitForSelector('#room[data-rules="'+mode+'"] #seats[data-count="'+count+'"]');
+}
+
+async function checkCountdown(a,b) {
+  // Record the UI transitions in each tab so a busy test runner cannot
+  // miss an entire second between Playwright calls.
+  const watching = await Promise.all([a,b].map(p=>p.evaluateHandle(()=>{
+    const countdown = document.getElementById("countdown");
+    const digits = [];
+    const observer = new MutationObserver(()=>{
+      if (!countdown.getClientRects().length) return;
+      const digit = document.getElementById("countdown-number").textContent.trim();
+      if (digit && digit !== digits.at(-1)) digits.push(digit);
+    });
+    observer.observe(countdown,{attributes:true,characterData:true,childList:true,subtree:true});
+    return {observer,digits};
+  })));
+  await b.click("#ready");
+  await Promise.all([a,b].map(async (p,i)=>{
+    await p.waitForSelector("#countdown");
+    assert.ok(await p.isHidden("#arena"));
+    assert.ok(await p.isEnabled("#ready"));
+    await fits(p);
+    await p.waitForSelector("#arena #chat-input");
+    const digits = await watching[i].evaluate(({observer,digits})=>{
+      observer.disconnect();
+      return digits;
+    });
+    await watching[i].dispose();
+    assert.deepEqual(digits,["3","2","1"]);
+  }));
+}
+
 async function play(a,b,secondBase) {
   await a.click("#create");
   await audit(a,"board settings");
@@ -434,8 +496,7 @@ async function play(a,b,secondBase) {
   await readyChat(a,b);
   await a.click("#ready");
   await a.fill("#chat-input","draft");
-  await b.click("#ready");
-  await a.waitForSelector("#arena #chat-input");
+  await checkCountdown(a,b);
   assert.equal(await a.inputValue("#chat-input"),"draft");
   assert.equal(await a.evaluate(()=>document.activeElement.id),"chat-input");
   await a.fill("#chat-input","");
@@ -506,10 +567,22 @@ async function play(a,b,secondBase) {
   await audit(b,"mobile result");
   await audit(a,"desktop result");
   assert.equal(await a.locator(".cell.mine").count(),25);
-  await a.click("#rematch");
-  await b.click("#rematch");
-  await a.waitForSelector("#result",{state:"hidden"});
-  assert.equal(await a.locator("#chat-log > div").count(),4);
+  await a.click("#return-waiting");
+  await a.waitForSelector("#waiting #ready");
+  await a.fill("#chat-input","한 판 더?");
+  await a.press("#chat-input","Enter");
+  await b.locator("#chat-log").getByText("한 판 더?", {exact:false}).waitFor();
+  assert.ok(await b.isVisible("#result-title.loss"));
+  await b.fill("#chat-input","좋아요");
+  await b.press("#chat-input","Enter");
+  await a.locator("#chat-log").getByText("좋아요", {exact:false}).waitFor();
+  await b.click("#return-waiting");
+  await b.waitForSelector("#ready");
+  assert.equal(await b.textContent("#invite-code"), code);
+  assert.equal(await b.locator("#chat-log > div").count(),6);
+  await Promise.all([a,b].map(p=>p.click("#ready")));
+  await a.waitForSelector("#tools");
+  assert.equal(await a.locator("#chat-log > div").count(),6);
   assert.equal(await a.locator(".cell.flag").count(),0);
   await a.click("#leave");
   await a.click("#confirm-submit");
@@ -528,7 +601,7 @@ async function play(a,b,secondBase) {
     await page.click("#leave");
     await page.waitForSelector("#lobby");
   }
-  console.log("PASS invitation, ready, private marks, reconnect, touch, keyboard, resign, rematch");
+  console.log("PASS invitation, 3-2-1 countdown, private marks, reconnect, touch, keyboard and return to waiting");
 }
 
 async function practice(p) {
@@ -546,6 +619,10 @@ async function practice(p) {
     await p.click("#resign");
     await p.click("#confirm-submit");
   }
+  await p.click("#rematch");
+  await p.waitForSelector("#tools");
+  assert.ok(await p.isHidden("#countdown"));
+  await resign(p);
   await p.click("#back");
   await p.waitForSelector("#lobby");
   await p.click("#practice");
@@ -861,6 +938,13 @@ async function aiMatches(a,b) {
   await b.waitForSelector("#confirm",{state:"hidden"});
   assert.ok(await b.isVisible("#waiting"));
   assert.equal(await b.locator("#seats .win, #seats .bot-ready").count(),0);
+  await acceptAI(b,4);
+  await b.waitForSelector("#countdown");
+  await b.waitForSelector('#seats [data-character="robot-cat"]');
+  await b.tap("#ready");
+  await b.waitForSelector("#countdown",{state:"hidden"});
+  await b.waitForSelector("#start-ai:enabled");
+  assert.equal(await b.locator('#seats [data-character="robot-cat"]').count(),0);
   await acceptAI(b,0);
   await checkRobots(b,1,2);
   assert.ok(await b.evaluate(async () => {
@@ -880,9 +964,13 @@ async function aiMatches(a,b) {
   },undefined,{timeout:15000});
   await resign(b);
   await b.waitForSelector("#result-title.loss");
-  await b.click("#rematch");
-  await b.waitForSelector("#tools");
-  await checkRobots(b,1,2);
+  await returnToWaiting(b);
+  assert.equal(await b.locator("#seats .absent").count(),1);
+  await changeSettings(b,"hardcore",3,"expert");
+  await acceptAI(b,4);
+  await checkRobots(b,2,4);
+  assert.ok(await b.isVisible("#idle"));
+  assert.equal(await b.locator(".cell").count(),30*16);
   await b.click("#leave");
   await b.waitForSelector("#confirm-submit");
   assert.ok(await b.isHidden("#ai-level"),"AI level picker appeared in leave confirmation");
@@ -925,7 +1013,7 @@ async function aiMatches(a,b) {
     await p.click("#confirm-submit");
     await p.waitForSelector("#lobby");
   }
-  console.log("PASS AI level selection, group consent, cancellation, automatic moves, reload and rematch");
+  console.log("PASS AI selection, consent, countdown cancellation, automatic moves and new setup after return");
 }
 
 async function interruptedSearch(browser, base) {
@@ -1026,9 +1114,43 @@ async function joinAny(a,b,c) {
   await c.click("#join-any");
   await c.waitForSelector("#seats .p3 .me");
   assert.equal(await c.textContent("#invite-code"),normal);
-  await Promise.all([a,b,c].map(p=>p.click("#leave")));
-  await Promise.all([a,b,c].map(p=>p.waitForSelector("#lobby")));
-  console.log("PASS public quick join, no private joins, room priority, switching and failed search");
+  await a.waitForSelector("#seats .p3:not(.absent)");
+  assert.ok(await a.isVisible("#seats .p1 .host"));
+  assert.ok(await c.isHidden("#room-settings"));
+  await a.click("#room-settings");
+  assert.ok(await a.isDisabled('#room-capacity option[value="2"]'));
+  await a.selectOption("#room-game-mode","hardcore");
+  await a.click("#room-settings-cancel");
+  assert.ok(await a.isVisible("#seats .p1 .win"),"canceling a draft cleared readiness");
+  await changeSettings(a,"hardcore",4,"hard");
+  for (const p of [a,b,c]) {
+    await p.waitForSelector('#room[data-rules="hardcore"] #seats[data-count="4"]');
+    assert.match(await p.textContent("#waiting-info"),/16×16/);
+    assert.equal(await p.locator("#seats .win").count(),0);
+    assert.equal(await p.textContent("#invite-code"),normal);
+  }
+  await c.click("#leave");
+  await c.waitForSelector("#lobby");
+  assert.notEqual(await queue(c,"normal",3),normal,"old queue still offered the modified room");
+  await c.click("#leave");
+  await c.waitForSelector("#lobby");
+  assert.equal(await queue(c,"hardcore",4,"hard"),normal,"new queue did not offer the modified room");
+  await a.click("#leave");
+  await a.waitForSelector("#lobby");
+  await b.waitForSelector("#seats .p2 .host");
+  // The remaining humans keep p2 and p3 even after the table shrinks.
+  await changeSettings(b,"normal",2,"easy");
+  await c.waitForSelector('#seats[data-count="2"] .p3 .me');
+  assert.equal(await c.locator("#seats .absent").count(),0);
+  await Promise.all([b,c].map(p=>p.click("#ready")));
+  await b.waitForSelector("#countdown");
+  await c.waitForSelector("#countdown");
+  await c.click("#ready");
+  await b.waitForSelector("#countdown",{state:"hidden"});
+  assert.ok(await b.isVisible("#waiting"));
+  await Promise.all([b,c].map(p=>p.click("#leave")));
+  await Promise.all([b,c].map(p=>p.waitForSelector("#lobby")));
+  console.log("PASS public quick join, host transfer, room resizing, queue migration and countdown cancellation");
 }
 
 async function privateStun(player, other) {
@@ -1187,12 +1309,13 @@ async function multi(browser,a,b,base,secondBase) {
   for (const p of [a,b,c]) await resign(p);
   await d.waitForSelector("#result-title.win");
   await audit(d,"four-player result");
-  await Promise.all(group.map(p=>p.click("#rematch")));
+  await returnToWaiting(...group);
+  await Promise.all(group.map(p=>p.click("#ready")));
   for(const p of group) await p.waitForSelector("#tools");
   await Promise.all(group.map(p=>p.click("#leave")));
   await Promise.all(group.map(p=>p.click("#confirm-submit")));
   for(const p of group) await p.waitForSelector("#lobby");
-  console.log("PASS 4-player 100×100, map, keyboard, private updates, resume and rematch");
+  console.log("PASS 4-player 100×100, map, keyboard, private updates, resume and new round");
 }
 
 async function legacyLinks(browser, base, secondBase) {
@@ -1305,8 +1428,9 @@ async function quickReward(browser, base, secondBase) {
   const code = await queue(a,"normal",2);
   assert.equal(await queue(b,"normal",2),code);
   for (let n=1; n<=11; n++) {
+    if(n>1) await returnToWaiting(a,b);
     await Promise.all([a,b].map(async page=>{
-      await page.click(n===1 ? "#ready" : "#rematch");
+      await page.click("#ready");
       await page.waitForSelector("#resign");
     }));
     await resign(n===11 ? a : b);

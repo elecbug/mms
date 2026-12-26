@@ -31,7 +31,7 @@ const (
 
 var seatIDs = [...]string{"p1", "p2", "p3", "p4"}
 
-// Settings are fixed for the life of a room, including every rematch.
+// The host may change Settings while the room is waiting for players.
 type Settings struct {
 	GameMode string `json:"gameMode"`
 	Capacity int    `json:"capacity"`
@@ -144,6 +144,14 @@ type seat struct {
 	BotSeen        int       `json:",omitempty"` // Public safe tile count when planning.
 	Left           bool
 	Marks          cellMarks
+	LastResult     *RoundSummary `json:",omitempty"`
+}
+
+// If a room update skips directly from playing to waiting, each returning
+// player can still see their own score without retaining the finished board.
+type RoundSummary struct {
+	Outcome string  `json:"outcome"`
+	Score   float64 `json:"score"`
 }
 
 type Result struct {
@@ -172,45 +180,52 @@ type ChatMessage struct {
 
 type Snapshot struct {
 	Settings
-	Delta        bool          `json:"delta,omitempty"`
-	Seq          uint64        `json:"seq"`
-	RoomID       string        `json:"roomId"`
-	Roster       uint64        `json:"roster"`
-	Mode         string        `json:"mode"`
-	Phase        string        `json:"phase"`
-	Round        int           `json:"round"`
-	Width        int           `json:"width"`
-	Height       int           `json:"height"`
-	MineCount    int           `json:"mineCount"`
-	Players      []Player      `json:"players"`
-	Revealed     []PublicCell  `json:"revealed"`
-	Marks        []PublicMark  `json:"marks"`
-	RevealedSafe int           `json:"revealedSafe"`
-	SafeTotal    int           `json:"safeTotal"`
-	ScorePool    float64       `json:"scorePool"`
-	ScoreRate    float64       `json:"scoreRate"`
-	IdleMsLeft   int64         `json:"idleMsLeft"`
-	StunMsLeft   int64         `json:"stunMsLeft,omitempty"`
-	IdleMs       int64         `json:"idleMs"`
-	ElapsedMs    int64         `json:"elapsedMs"`
-	Result       *Result       `json:"result,omitempty"`
-	Events       []Event       `json:"events"`
-	Chat         []ChatMessage `json:"chat,omitzero"`
+	SettingsVersion uint64        `json:"settingsVersion"`
+	HostID          string        `json:"hostId,omitempty"`
+	ReturnedBy      string        `json:"returnedBy,omitempty"`
+	LastResult      *RoundSummary `json:"lastResult,omitempty"`
+	CountdownMsLeft int64         `json:"countdownMsLeft,omitempty"`
+	Delta           bool          `json:"delta,omitempty"`
+	Seq             uint64        `json:"seq"`
+	RoomID          string        `json:"roomId"`
+	Roster          uint64        `json:"roster"`
+	Mode            string        `json:"mode"`
+	Phase           string        `json:"phase"`
+	Round           int           `json:"round"`
+	Width           int           `json:"width"`
+	Height          int           `json:"height"`
+	MineCount       int           `json:"mineCount"`
+	Players         []Player      `json:"players"`
+	Revealed        []PublicCell  `json:"revealed"`
+	Marks           []PublicMark  `json:"marks"`
+	RevealedSafe    int           `json:"revealedSafe"`
+	SafeTotal       int           `json:"safeTotal"`
+	ScorePool       float64       `json:"scorePool"`
+	ScoreRate       float64       `json:"scoreRate"`
+	IdleMsLeft      int64         `json:"idleMsLeft"`
+	StunMsLeft      int64         `json:"stunMsLeft,omitempty"`
+	IdleMs          int64         `json:"idleMs"`
+	ElapsedMs       int64         `json:"elapsedMs"`
+	Result          *Result       `json:"result,omitempty"`
+	Events          []Event       `json:"events"`
+	Chat            []ChatMessage `json:"chat,omitzero"`
 }
 
 type Action struct {
-	Type     string `json:"type"`
-	RoomID   string `json:"roomId,omitempty"`
-	Phase    string `json:"phase,omitempty"`
-	Roster   uint64 `json:"roster,omitempty"`
-	BotCount int    `json:"botCount,omitempty"`
-	BotLevel int    `json:"botLevel,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Round    int    `json:"round"`
-	X        *int   `json:"x,omitempty"`
-	Y        *int   `json:"y,omitempty"`
-	Ready    *bool  `json:"ready,omitempty"`
-	State    string `json:"state,omitempty"`
+	Type            string    `json:"type"`
+	RoomID          string    `json:"roomId,omitempty"`
+	Phase           string    `json:"phase,omitempty"`
+	Roster          uint64    `json:"roster,omitempty"`
+	SettingsVersion uint64    `json:"settingsVersion,omitempty"`
+	Settings        *Settings `json:"settings,omitempty"`
+	BotCount        int       `json:"botCount,omitempty"`
+	BotLevel        int       `json:"botLevel,omitempty"`
+	Text            string    `json:"text,omitempty"`
+	Round           int       `json:"round"`
+	X               *int      `json:"x,omitempty"`
+	Y               *int      `json:"y,omitempty"`
+	Ready           *bool     `json:"ready,omitempty"`
+	State           string    `json:"state,omitempty"`
 }
 
 func comboMultiplier(combo int) float64 { return math.Min(1.5, 1+float64(combo)*0.1) }

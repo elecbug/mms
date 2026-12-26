@@ -16,16 +16,17 @@ func table(t *testing.T, mode string, capacity int) *Room {
 	r := newRoom("N3WABC", "create", Settings{mode, capacity, "normal"}, DefaultConfig())
 	for i, id := range r.ids() {
 		identity := account.Identity{ID: "owner-" + id, Name: "Guest" + id}
-		seatID, err := r.join(start, identity, "socket-"+id, false)
+		seatID, err := r.join(readyAt, identity, "socket-"+id, false)
 		must(t, err)
 		if seatID != id || r.Phase != PhaseWaiting {
 			t.Fatalf("seat %s joined as %s in phase %s", id, seatID, r.Phase)
 		}
-		must(t, r.act(start, r.Players[id], Action{Type: "ready"}))
-		if i+1 < capacity && r.Phase != PhaseWaiting {
+		must(t, r.act(readyAt, r.Players[id], Action{Type: "ready"}))
+		if i+1 < capacity && (r.Phase != PhaseWaiting || !r.CountdownUntil.IsZero()) {
 			t.Fatal("started before reaching capacity")
 		}
 	}
+	r.advance(start)
 	if r.Phase != PhasePlaying || r.Round != 1 {
 		t.Fatal("all ready did not start the game")
 	}
@@ -116,9 +117,8 @@ func TestNormalMinesAndBonus(t *testing.T) {
 			t.Fatalf("private hit count or play totals for %s: %+v", id, match)
 		}
 	}
-	for _, p := range r.Players {
-		must(t, r.act(t1, p, Action{Type: "ready", Round: 1}))
-	}
+	backToWaiting(t, r, r.Finished)
+	readyAndStart(t, r, t1.Add(2*time.Second))
 	if r.Round != 2 || r.Phase != PhasePlaying || len(alice.Marks) != 0 || alice.Score != 0 {
 		t.Fatal("normal rematch retained mine knowledge or score")
 	}
@@ -323,9 +323,8 @@ func TestMultiplayerTieAndRematch(t *testing.T) {
 			t.Errorf("wrong outcome: %s", id)
 		}
 	}
-	for _, id := range r.ids() {
-		must(t, r.act(start, p[id], Action{Type: "ready", Round: 1}))
-	}
+	backToWaiting(t, r, start)
+	readyAndStart(t, r, start)
 	if r.Round != 2 || p["p1"].Eliminated != "" || p["p1"].Score != 0 {
 		t.Fatal("spectator was not reset")
 	}

@@ -5,7 +5,7 @@ const panel = $("chat"), log = $("chat-log"), input = $("chat-input");
 const jump = $("chat-jump"), toggle = $("chat-toggle"), body = $("chat-body");
 const badge = jump.querySelector("b");
 const limit = 120;
-let roomId, phase, round, send, inView = false, readThrough = 0;
+let roomId, phase, round, roster, send, inView = false, readThrough = 0;
 
 function checkDraft() {
   const text = input.value.trim();
@@ -18,7 +18,7 @@ input.oninput = checkDraft;
 $("chat-form").onsubmit = event => {
   event.preventDefault();
   if (!roomId || $("chat-send").disabled) return;
-  if (send({type:"chat", roomId, phase, round, text:input.value.trim()})) {
+  if (send({type:"chat", roomId, phase, round, roster, text:input.value.trim()})) {
     input.value = "";
     checkDraft();
     input.focus({preventScroll:true});
@@ -91,10 +91,10 @@ export function resetCatReactions() {
   seenSeq = seenRound = undefined;
 }
 
-export function renderCatReactions(state, playerId) {
+export function renderCatReactions(state, playerId, waiting) {
   if (state.mode === "practice") return;
   if (seenRound !== state.round) resetCatReactions();
-  const cards = state.phase === "waiting" ? $("seats") : $("players");
+  const cards = waiting ? $("seats") : $("players");
   const now = performance.now();
   for (const [id,cat] of reactions) {
     if (!state.players.some(p => p.id === id)) {
@@ -148,7 +148,7 @@ export function renderCatReactions(state, playerId) {
 
 // The same form follows the room through ready, play and rematches. A
 // matchmaking transfer can change rooms on an existing WebSocket.
-export function renderChat(state, playerId, sender) {
+export function renderChat(state, playerId, sender, waiting) {
   if (state.mode === "practice") return;
   if (roomId !== state.roomId) {
     resetChat();
@@ -158,7 +158,7 @@ export function renderChat(state, playerId, sender) {
   }
   phase = state.phase;
   round = state.round;
-  const waiting = phase === "waiting";
+  roster = state.returnedBy ? state.roster : undefined;
   const moved = waiting !== (panel.parentElement === $("waiting"));
   if (!moved && !state.chat) return;
   let follow = moved || atBottom();

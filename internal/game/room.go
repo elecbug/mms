@@ -26,22 +26,26 @@ const (
 
 type Room struct {
 	Settings
-	ID           string
-	Mode         string
-	Config       Config
-	Phase        string
-	WaitingSince time.Time     `json:",omitzero"`
-	Roster       uint64        `json:",omitempty"`
-	BotInterval  time.Duration `json:",omitempty"`
-	Seq          uint64
-	Round        int
-	Players      map[string]*seat
-	Board        boardCells
-	RevealedSafe int
-	Started      time.Time
-	Finished     time.Time
-	LastAction   time.Time
-	Result       *Result
+	ID              string
+	Mode            string
+	Config          Config
+	Phase           string
+	HostID          string        `json:",omitempty"`
+	ReturnedBy      string        `json:",omitempty"`
+	SettingsVersion uint64        `json:",omitempty"`
+	CountdownUntil  time.Time     `json:",omitzero"`
+	WaitingSince    time.Time     `json:",omitzero"`
+	Roster          uint64        `json:",omitempty"`
+	BotInterval     time.Duration `json:",omitempty"`
+	Seq             uint64
+	Round           int
+	Players         map[string]*seat
+	Board           boardCells
+	RevealedSafe    int
+	Started         time.Time
+	Finished        time.Time
+	LastAction      time.Time
+	Result          *Result
 	// A lone disconnected survivor must return before their own grace
 	// expires to claim the win. This is never a public result.
 	PendingDisconnect *Result `json:",omitempty"`
@@ -100,6 +104,9 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 	if !r.Settings.valid(r.Mode) {
 		return fmt.Errorf("invalid stored room settings")
 	}
+	if r.Phase == PhaseWaiting {
+		r.ensureHost()
+	}
 	if r.Phase == PhasePlaying || r.Phase == PhaseEnded {
 		if !r.Config.validSize() || len(r.Board) != r.Config.Width*r.Config.Height ||
 			r.RevealedSafe < 0 || r.RevealedSafe > r.safeTotal() {
@@ -127,13 +134,30 @@ func (r *Room) log(now time.Time, kind, id, message string) *Event {
 	return &r.Events[len(r.Events)-1]
 }
 
-func (r *Room) ids() []string { return seatIDs[:r.Capacity] }
+// Keep the seat IDs used by live connections, chat and private marks when
+// shrinking a room. Fill vacant seats in the same order as the waiting UI.
+func (r *Room) ids() []string {
+	ids := make([]string, 0, r.Capacity)
+	vacancies := r.Capacity - len(r.Players)
+	for _, id := range seatIDs {
+		if r.Players[id] != nil {
+			ids = append(ids, id)
+		} else if vacancies > 0 {
+			ids = append(ids, id)
+			vacancies--
+		}
+	}
+	return ids
+}
 
 func (r *Room) join(now time.Time, user account.Identity, connection string, resume bool) (string, error) {
 	for id, p := range r.Players {
 		if !p.Bot && p.Owner == user.ID && !p.Left {
 			p.Connection, p.Seen, p.Connected, p.DisconnectedAt = connection, now, true, time.Time{}
 			p.Avatar = user.Avatar
+			if r.Phase == PhaseWaiting {
+				r.ensureHost()
+			}
 			r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
 			if pending := r.PendingDisconnect; pending != nil && pending.WinnerID == id {
 				r.finish(now, *pending)
@@ -150,19 +174,9 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	}
 	// Keep the final scorecard until a different opponent joins.
 	if r.Phase == PhaseEnded {
-		for id, p := range r.Players {
-			if p.Bot || p.Left || !p.Connected && now.Sub(p.DisconnectedAt) >= r.Config.DisconnectGrace {
-				delete(r.Players, id)
-			}
+		if err := r.reopen(now, ""); err != nil {
+			return "", err
 		}
-		if len(r.Players) == r.Capacity {
-			return "", ErrRoomFull
-		}
-		r.Phase, r.Result, r.Board, r.Events, r.RevealedSafe = PhaseWaiting, nil, nil, nil, 0
-		r.Chat = nil
-		r.BotInterval = 0
-		r.Started, r.Finished = time.Time{}, time.Time{}
-		r.resetPlayers()
 	}
 	var id string
 	for _, candidate := range r.ids() {
@@ -173,6 +187,10 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 	}
 	if id == "" {
 		return "", ErrRoomFull
+	}
+	if r.ReturnedBy != "" {
+		// A new opponent must not inherit the last group's conversation.
+		r.ReturnedBy, r.Chat = "", nil
 	}
 	if r.Mode == "quick" && len(r.Players) == 0 {
 		r.WaitingSince = now
@@ -190,6 +208,9 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 
 func (r *Room) resetPlayers() {
 	for _, p := range r.Players {
+		if r.Phase == PhasePlaying {
+			p.LastResult = nil
+		}
 		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
 		p.Eliminated = ""
 		p.BotReady = false
@@ -205,6 +226,7 @@ func (r *Room) resetPlayers() {
 
 func (r *Room) start(now time.Time) {
 	r.Round++
+	r.CountdownUntil, r.ReturnedBy = time.Time{}, ""
 	r.WaitingSince = time.Time{}
 	r.Phase, r.Result, r.Events = PhasePlaying, nil, nil
 	r.Started, r.LastAction, r.Finished = now, now, time.Time{}
@@ -244,6 +266,9 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 	if r.Phase == PhasePlaying {
 		return rule("이미 게임이 시작됐어요.")
 	}
+	if r.Phase == PhaseEnded && r.Mode != "practice" {
+		return ErrRequest
+	}
 	if p.Ready == ready {
 		return nil
 	}
@@ -251,6 +276,9 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 	if ready {
 		r.log(now, "ready", p.ID, p.Name+" 님이 준비됐어요.")
 	} else {
+		if !r.CountdownUntil.IsZero() {
+			r.rosterChanged()
+		}
 		p.BotReady = false
 		p.BotLevel = 0
 		r.log(now, "unready", p.ID, p.Name+" 님이 준비를 취소했어요.")
@@ -264,7 +292,11 @@ func (r *Room) ready(now time.Time, p *seat, ready bool) error {
 			return nil
 		}
 	}
-	r.start(now)
+	if r.Mode == "practice" {
+		r.start(now)
+	} else {
+		r.CountdownUntil = now.Add(countdown)
+	}
 	return nil
 }
 
@@ -277,18 +309,38 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 	if a.RoomID != "" && a.RoomID != r.ID {
 		return ErrRequest
 	}
+	if a.Type == "returnWaiting" {
+		if a.RoomID != r.ID || a.Phase != PhaseEnded || a.Round != r.Round || r.Mode == "practice" {
+			return ErrRequest
+		}
+		if r.Phase == PhaseWaiting && r.ReturnedBy != "" {
+			return nil // A second player returned at the same time.
+		}
+		if r.Phase != PhaseEnded {
+			return ErrRequest
+		}
+		return r.reopen(now, p.ID)
+	}
 	// Reopening a finished invitation resets the chat and ready flags
 	// without changing the room ID or incrementing the round.
 	if r.Phase == PhaseWaiting && a.Phase != "" && (a.Phase != PhaseWaiting || a.Round != r.Round) {
 		return ErrRequest
 	}
 	if a.Type == "chat" {
+		// A new player can join the reopened waiting room without
+		// changing its ID, phase or round. Reject delayed group messages.
+		if a.Roster != 0 && a.Roster != r.Roster {
+			return rule("대기 인원이 바뀌었어요. 다시 확인해 주세요.")
+		}
 		return r.chat(now, p, a)
 	}
 	if a.Round != r.Round {
 		return rule("새 게임이 시작됐어요.")
 	}
 	if a.Type == "ready" {
+		if a.SettingsVersion != r.SettingsVersion {
+			return errSettingsChanged
+		}
 		return r.ready(now, p, a.Ready == nil || *a.Ready)
 	}
 	if r.Phase != PhasePlaying {
@@ -532,6 +584,11 @@ func (r *Room) advance(now time.Time) {
 			}
 		}
 	}
+	if r.Phase == PhaseWaiting && !r.CountdownUntil.IsZero() && !now.Before(r.CountdownUntil) {
+		r.start(now)
+		r.Seq++
+		return
+	}
 	if !r.autoRevealEnabled() || now.Sub(r.LastAction) < r.Config.IdleAfter {
 		r.playBot(now)
 		return
@@ -560,7 +617,7 @@ func (r *Room) autoRevealEnabled() bool {
 
 // No per-room ticker is kept after the last connection closes.
 func (r *Room) deadline() time.Time {
-	var next time.Time
+	next := r.CountdownUntil
 	if r.autoRevealEnabled() {
 		next = r.LastAction.Add(r.Config.IdleAfter)
 	}

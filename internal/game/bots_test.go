@@ -82,6 +82,7 @@ func TestBotDifficultyConsent(t *testing.T) {
 		t.Fatal("expected unanimous consent", err)
 	}
 	must(t, r.startWithBots(nil, start)) // Manual levels need no profile reads.
+	r.advance(start.Add(3 * time.Second))
 	if r.Players["p3"].BotLevel != 3 || a.BotLevel != 0 || b.BotLevel != 0 || r.BotInterval != botPace(3) {
 		t.Fatal("wrong level on start")
 	}
@@ -133,13 +134,17 @@ func TestBotPlanSurvivesReloadAndChangesWithClues(t *testing.T) {
 func TestBotTurnAndRematch(t *testing.T) {
 	for _, mode := range []string{Normal, Hardcore} {
 		r := newRoom("AIROOM", "create", Settings{mode, 4, "normal"}, DefaultConfig())
-		_, err := r.join(start, account.Identity{ID: "guest", Guest: true}, "human", false)
+		_, err := r.join(readyAt, account.Identity{ID: "guest", Guest: true}, "human", false)
 		must(t, err)
 		human := r.Players["p1"]
 		if fill, err := r.confirmBots(human, botRequest(r)); err != nil || !fill {
 			t.Fatal("solo vote should start the match", err)
 		}
-		must(t, r.startWithBots(nil, start))
+		must(t, r.startWithBots(nil, readyAt))
+		if r.nextBot() != nil || !r.deadlineFor(human.ID).Equal(start) || len(r.Board) != 0 {
+			t.Fatal("AI round did not wait for the countdown")
+		}
+		r.advance(start)
 		if len(r.Players) != 4 || r.BotInterval != 5*time.Second || r.Round != 1 || r.RevealedSafe < 9 {
 			t.Fatal("missing bots, wrong default pace or no opening")
 		}
@@ -175,12 +180,20 @@ func TestBotTurnAndRematch(t *testing.T) {
 		if r.Phase != PhaseEnded || r.outcome(human.ID) != "loss" || r.nextBot() != nil || len(r.results()) != 0 {
 			t.Fatal("match continued or recorded stats without any human players")
 		}
-		must(t, r.ready(due, human, true))
-		if r.Round != 2 || r.Phase != PhasePlaying || r.nextBot() == nil || !r.deadlineFor(human.ID).After(due) {
+		backToWaiting(t, r, due)
+		req := botRequest(r)
+		req.BotLevel = 5
+		if fill, err := r.confirmBots(human, req); err != nil || !fill {
+			t.Fatal("could not choose new bots in the waiting room", err)
+		}
+		must(t, r.startWithBots(nil, due))
+		next := due.Add(3 * time.Second)
+		r.advance(next)
+		if r.Round != 2 || r.Phase != PhasePlaying || r.nextBot() == nil || r.nextBot().BotLevel != 5 || !r.deadlineFor(human.ID).After(next) {
 			t.Fatal("bots blocked a rematch")
 		}
-		must(t, r.act(due, human, Action{Type: "resign", Round: 2}))
-		_, err = r.join(due, account.Identity{ID: "other"}, "another", false)
+		must(t, r.act(next, human, Action{Type: "resign", Round: 2}))
+		_, err = r.join(next, account.Identity{ID: "other"}, "another", false)
 		must(t, err)
 		if len(r.Players) != 2 || r.BotInterval != 0 || r.Phase != PhaseWaiting {
 			t.Fatal("replacement players inherited old bots")
@@ -208,9 +221,13 @@ func TestBotAppearanceInSavedRoom(t *testing.T) {
 func TestBotMineRules(t *testing.T) {
 	for _, mode := range []string{Normal, Hardcore} {
 		r := newRoom("AIROOM", "quick", Settings{mode, 2, "normal"}, DefaultConfig())
-		_, err := r.join(start, account.Identity{ID: "guest", Guest: true}, "human", false)
+		_, err := r.join(readyAt, account.Identity{ID: "guest", Guest: true}, "human", false)
 		must(t, err)
-		must(t, r.startWithBots(nil, start))
+		if fill, err := r.confirmBots(r.Players["p1"], botRequest(r)); err != nil || !fill {
+			t.Fatal("could not confirm AI player", err)
+		}
+		must(t, r.startWithBots(nil, readyAt))
+		r.advance(start)
 		knownBoard(r, 0)
 		bot := r.Players["p2"]
 		// Force a blind guess by making only the mine selectable.
@@ -292,6 +309,7 @@ func TestBotMatchAcrossServers(t *testing.T) {
 				t.Fatal("started without all votes")
 			}
 			must(t, third.Act(ctx, req))
+			expireCountdown(t, second)
 			r := load()
 			if r.Phase != PhasePlaying || !r.Players["p4"].Bot || r.Players["p4"].BotLevel != 4 || r.BotInterval != botPace(4) {
 				t.Fatal("expected equal weighting of player averages and faster turns for higher scores", r.BotInterval)

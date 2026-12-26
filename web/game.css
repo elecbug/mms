@@ -16,6 +16,18 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .waiting { width: min(680px,100%); margin: clamp(20px,5vh,65px) auto; padding: 40px; text-align: center; background: linear-gradient(#272750,#191c39) }
 .waiting h2 { font-size: 27px }
 .waiting p { font-size: 15px; margin: 8px 0 26px }
+#countdown {
+  position: sticky; top: max(6px,env(safe-area-inset-top)); z-index: 2; pointer-events: none;
+  max-width: 340px; margin: 0 auto 24px; padding: 6px 20px 12px; border-radius: 14px;
+  background: #131632; border: 1px solid #488885; box-shadow: 0 4px 0 #0a0b20;
+}
+#countdown > div { display: flex; align-items: center; justify-content: center; gap: 14px }
+#countdown h2 { color: var(--mint); font-size: clamp(17px,4vw,23px) }
+#countdown-number { font: 700 48px/1.25 var(--pixel); width: 1em; color: var(--gold); text-shadow: 0 4px #86502e }
+#countdown-number span { display: block; animation: count-in .32s ease-out }
+#countdown-bar { height: 5px; background: #373966 }
+#countdown-bar::-webkit-progress-bar { background: #373966 }
+@keyframes count-in { from { transform: scale(1.2) rotate(-7deg) } }
 .versus { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 22px; align-items: center }
 .p1 { --player: var(--blue); --tint: #202f58 }
 .p2 { --player: #ffbf6b; --tint: #382848 }
@@ -29,13 +41,36 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .rival .avatar, .unknown { display: block; height: 76px; max-width: 90%; margin: 12px auto 22px }
 .rival .avatar { width: auto; filter: drop-shadow(0 4px 0 #09082560) }
 .rival .me { position: absolute; right: 12px; top: 12px }
+.rival .host {
+  position: absolute; left: 9px; top: 10px; padding: 1px 5px; border-radius: 5px;
+  font-size: 11px; font-weight: 800; color: #251b22; background: var(--gold);
+}
+.versus[data-count="4"] .host { top: 6px; left: 6px }
+@media (max-width:735px) {
+  .rival .host { top: 6px; left: 6px }
+  .versus[data-count="3"] .host, .versus[data-count="3"] .me { padding-inline: 3px; font-size: 10px }
+}
 .rival.absent { border: 2px dashed #565a88; background: #151732; color: #afb3da }
 .unknown { color: #676ca3; font: 700 60px/76px var(--pixel); animation: waiting 1.6s infinite alternate }
 @keyframes waiting { to { color: #b3b8ee } }
 .rival small { display: block; margin-top: 4px }
 .me { background: var(--player); color: #15172e; border-radius: 5px; padding: 1px 5px; font-size: 11px; font-weight: 800 }
 .vs { font-size: 21px; color: var(--gold); text-shadow: 0 3px #0d0c24 }
-.waiting-info { color: var(--muted); margin: 23px 0; font-size: 15px; font-weight: 600 }
+.waiting-info {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 14px;
+  color: var(--muted); margin: 17px 0; font-size: 14px; font-weight: 600;
+}
+#waiting-info { display: flex; flex-wrap: wrap; gap: 1px 14px; justify-content: center }
+#waiting-info > span { display: inline-flex; gap: 6px; align-items: center }
+#waiting-info i { font-size: 12px }
+#room-settings { min-height: 40px; gap: 6px; padding: 6px 12px; font-size: 14px }
+#room-settings i { color: var(--mint) }
+#room-settings-form select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+#room-settings-form p { font-size: 14px }
+@media (max-width:389px) {
+  #room-settings-dialog { padding-inline: 14px }
+  #room-settings-form #room-level { font-size: clamp(13px,4vw,15px); letter-spacing: -.02em; padding-inline: 5px }
+}
 .waiting .actions { justify-content: center }
 .waiting .actions button { min-height: 54px; min-width: 190px }
 #start-ai { color: #d9c6ff; background: #372e60; border-color: #7860ac }
@@ -47,7 +82,7 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .bot-level { margin-left: 5px; padding-left: 5px; border-left: 1px solid #15172e66; font-size: .88em }
 #ai-options { margin-top: 16px; padding: 14px; border: 1px solid #50497b; border-radius: 12px; background: #282448 }
 #ai-options label { margin: 0 0 6px; color: #e5d6ff }
-#ai-level {
+#ai-level, #room-settings-form select {
   width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; font: inherit;
   font-weight: 700; border: 1px solid #75699e; color: white; background: #11142e;
 }

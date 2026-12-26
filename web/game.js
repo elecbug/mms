@@ -1,12 +1,13 @@
 import {playerAvatar} from "./avatar.js";
 import {owns, parts, winRewards} from "./cat-catalog.js";
-import {language, t} from "./i18n.js";
+import {language, levels, t} from "./i18n.js";
 import {config} from "./account.js";
-import {$, api, confirmAction, el, sound} from "./ui.js";
+import {$, api, confirmAction, el, show, sound, toast} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
 
 let game, me, playerId, received, send;
+let waitingRoom, returning;
 let notice = "", connection = "";
 const rules = {normal:"일반", hardcore:"하드코어"};
 const eliminated = {mine:"지뢰", resign:"기권", disconnect:"연결 종료"};
@@ -14,6 +15,9 @@ const outcomes = {win:"승리", loss:"패배", draw:"무승부", abandoned:"중�
 
 export function resetBoard(sender) {
   cancelAIPrompt();
+  $("room-settings-dialog").close();
+  waitingRoom = null;
+  returning = false;
   send = sender;
   game = me = playerId = streak = null;
   notice = "";
@@ -32,10 +36,36 @@ function text(id, value) {
 function action(type, extra = {}) {
   if (game) send({type, roomId:game.roomId, phase:game.phase, round:game.round, ...extra});
 }
-function toggleReady() {
-  if (game && me) action("ready", {ready: !me.ready});
-}
-$("ready").onclick = $("rematch").onclick = toggleReady;
+$("ready").onclick = $("rematch").onclick = () => {
+  if (game && me) action("ready", {ready: !me.ready, settingsVersion:game.settingsVersion || 0});
+};
+$("return-waiting").onclick = () => {
+  returning = true;
+  if (waitingRoom) render(waitingRoom,playerId);
+  else action("returnWaiting");
+};
+
+$("room-settings").onclick = () => {
+  $("room-game-mode").value = game.gameMode;
+  $("room-capacity").value = String(game.capacity);
+  for (const option of $("room-capacity").options) option.disabled = Number(option.value) < game.players.length;
+  const board = $("room-level");
+  board.replaceChildren();
+  for (const [key,name] of Object.entries(levels)) {
+    const size = t("{width}×{height} · 지뢰 {mines}",config.levels[key]);
+    board.add(new Option(t(name) + " · " + size,key));
+  }
+  board.value = game.level;
+  show("room-settings-dialog");
+};
+$("room-settings-form").onsubmit = event => {
+  event.preventDefault();
+  $("room-settings-dialog").close();
+  const gameMode = $("room-game-mode").value, capacity = Number($("room-capacity").value), level = $("room-level").value;
+  if (gameMode !== game.gameMode || capacity !== game.capacity || level !== game.level) {
+    action("settings", {settings:{gameMode,capacity,level}, settingsVersion:game.settingsVersion || 0, roster:game.roster});
+  }
+};
 
 let aiPrompt;
 function cancelAIPrompt() {
@@ -96,9 +126,13 @@ function nameLabel(p) {
 
 function renderWaiting() {
   const quick = game.mode === "quick", full = game.players.length === game.capacity;
+  const counting = game.countdownMsLeft > 0;
+  $("countdown").hidden = !counting;
+  $("waiting-title").hidden = $("waiting-text").hidden = counting;
+  $("room-settings").hidden = counting || playerId !== game.hostId;
   text("waiting-title", full ? t("대전 준비") : quick ? t("상대를 찾고 있어요") : t("친구를 기다리고 있어요"));
-  text("waiting-text", full ? t("모두 준비를 마치면 시작해요.") : quick ? t("같은 모드, 인원, 보드를 선택한 상대를 찾아요.") : t("친구에게 방 코드나 초대 링크를 보내세요."));
-  $("share").hidden = quick;
+  text("waiting-text", full ? t("모두 준비를 마치면 3초 뒤에 시작해요.") : quick ? t("같은 모드, 인원, 보드를 선택한 상대를 찾아요.") : t("친구에게 방 코드나 초대 링크를 보내세요."));
+  $("share").hidden = quick || counting;
   $("switch-any").hidden = !quick || full;
   const offline = game.players.some(p => !p.connected);
   const votes = game.players.filter(p => p.botReady).length;
@@ -117,19 +151,27 @@ function renderWaiting() {
   const seats = $("seats");
   seats.dataset.count = game.capacity;
   seats.replaceChildren();
-  for (let n = 1; n <= game.capacity; n++) {
-    const id = "p"+n;
+  // Players keep their seat IDs even when the host reduces capacity.
+  const ids = game.players.map(p => p.id);
+  for (let n = 1; ids.length < game.capacity; n++) {
+    if (!ids.includes("p"+n)) ids.push("p"+n);
+  }
+  for (const [index,id] of ids.sort().entries()) {
     const p = game.players.find(item => item.id === id);
     const slot = el("div",undefined,"rival " + id + (p ? "" : " absent"));
-    slot.classList.toggle("bot-ready", !!p?.botReady);
-    const state = !p ? t("입장 대기") : !p.connected ? t("연결 끊김") : p.botReady ? t("AI 동의 완료") : p.ready ? t("준비 완료") : t("준비 중");
+    slot.classList.toggle("bot-ready", !!p?.botReady && !counting);
+    const state = !p ? t("입장 대기") : !p.connected ? t("연결 끊김") : counting ? t("준비 완료") :
+      p.botReady ? t("AI 동의 완료") : p.ready ? t("준비 완료") : t("준비 중");
     slot.append(p ? playerAvatar(p) : el("span", "?", "unknown"),
-      p ? nameLabel(p) : el("span",t("플레이어 ") + n), el("small", (p?.guest ? t("게스트 · ") : "") + state, p?.ready ? "win" : ""));
+      p ? nameLabel(p) : el("span",t("플레이어 ") + (index+1)), el("small", (p?.guest ? t("게스트 · ") : "") + state, p?.ready || counting ? "win" : ""));
     if (p?.id === playerId) slot.append(el("b",t("나"),"me"));
+    if (id === game.hostId) slot.append(el("b",t("방장"),"host"));
     seats.append(slot);
-    if (n === 1 && game.capacity === 2) seats.append(el("span","VS","vs"));
+    if (index === 0 && game.capacity === 2) seats.append(el("span","VS","vs"));
   }
-  text("waiting-info", t("{mode} · {count}/{capacity}명 · {width}×{height} · 지뢰 {mineCount}개", {...game,mode:t(quick ? "빠른 대전" : "친구 대전"),count:game.players.length}));
+  text("waiting-party", t("{mode} · {count}/{capacity}명", {mode:t(quick ? "빠른 대전" : "친구 대전"),count:game.players.length,capacity:game.capacity}));
+  text("waiting-board", t("{width}×{height} · 지뢰 {mines}", {width:game.width,height:game.height,mines:game.mineCount}));
+  $("ready").className = counting ? "secondary" : "primary";
   text("ready", me.ready ? t("준비 취소") : t("준비 완료"));
 }
 
@@ -241,22 +283,43 @@ function renderResult() {
     !practice && winner && !won ? t("{name} 님이 승리했어요.",winner) : resultMessage();
   text("result-message", message);
   $("result-art").src = "/assets/" + (won ? "trophy" : "mine") + ".svg";
-  text("rematch", practice ? t("다시 연습") : me.ready ? t("준비 취소") : t("다시 대전"));
-  const humans = game.players.filter(p => !p.bot);
-  const absent = humans.some(p => !p.connected);
-  const count = humans.filter(p => p.ready).length;
-  $("rematch").disabled = absent;
-  text("rematch-message", practice ? "" : absent ? t("자리를 비운 플레이어가 있어요.") :
-    count ? t("다시 대전 준비 · {count}/{capacity}명", {count,capacity:humans.length}) : humans.length === 1 ? "" : t("모두 선택하면 시작해요."));
+  $("rematch").hidden = !practice;
+  $("return-waiting").hidden = practice;
 }
 
 export function render(state, id) {
   const previous = game;
+  // One player can reopen the room while others are reading their results.
+  // Keep the final board on screen, but chat in the live waiting room.
+  if (state !== previous) {
+    if (state.phase === "waiting" && state.returnedBy && state.returnedBy !== id && !returning && previous?.phase === "ended" &&
+        previous.roomId === state.roomId && previous.round === state.round) {
+      waitingRoom = state;
+      state = previous;
+    } else {
+      waitingRoom = null;
+      if (state.phase !== "ended") returning = false;
+    }
+  }
   game = state;
   playerId = id;
   if (previous !== state) received = performance.now();
   me = game.players.find(p => p.id === playerId);
   const waiting = game.phase === "waiting", ended = game.phase === "ended", practice = game.mode === "practice";
+  if ($("room-settings-dialog").open && (!waiting || game.countdownMsLeft || game.hostId !== id ||
+      previous?.roomId !== game.roomId || previous.roster !== game.roster)) {
+    $("room-settings-dialog").close();
+    if (waiting && !game.countdownMsLeft) toast(t("대기 인원이 바뀌었어요. 다시 확인해 주세요."));
+  }
+  if (waiting && previous?.phase === "waiting" && previous.roomId === game.roomId &&
+      previous.settingsVersion !== game.settingsVersion) toast(t("방 설정이 바뀌었어요. 다시 준비해 주세요."));
+  // Storage can coalesce the final move and an immediate return.
+  if (waiting && game.lastResult && previous?.phase === "playing" &&
+      previous.roomId === game.roomId && previous.round === game.round) {
+    toast(t("이전 대전 · {outcome} · {score}점", {
+      outcome:t(outcomes[game.lastResult.outcome]), score:game.lastResult.score.toFixed(1)
+    }));
+  }
   // Keep the prompt through chat updates, but never approve a new lineup.
   if (aiPrompt && (!waiting || aiPrompt.roomId !== game.roomId || aiPrompt.round !== game.round ||
       aiPrompt.roster !== game.roster || aiPrompt.players.length !== game.players.length || proposedLevel(aiPrompt) !== proposedLevel(game) ||
@@ -270,11 +333,12 @@ export function render(state, id) {
   $("arena").hidden = waiting;
   // A finished room can return to the waiting screen with different
   // opponents under the same invite code. Do not carry over an old draft.
-  if (waiting && previous && previous.phase !== "waiting") resetChat();
-  renderChat(game, playerId, send);
+  if (waiting && !game.returnedBy && previous && (previous.phase !== "waiting" || previous.returnedBy)) resetChat();
+  renderChat(waitingRoom || game, playerId, send, waiting);
   if (waiting) {
     renderWaiting();
     resetGrid();
+    if (previous?.phase === "ended") window.scrollTo(0,0);
   } else {
     const fresh = previous?.round !== game.round;
     renderScore();
@@ -292,6 +356,7 @@ export function render(state, id) {
     $("resign").hidden = ended || spectating;
     $("events").replaceChildren(...game.events.slice().reverse().map(ev => el("li", eventMessage(ev), ev.type === "hit" ? "loss" : ev.playerId || ev.type)));
     paintBoard(game,!ended && !spectating,action);
+    if (previous?.phase === "waiting" && document.activeElement !== $("chat-input")) window.scrollTo(0,0);
     if (ended) {
       if (fresh || previous?.phase !== "ended") readStreak();
       renderResult();
@@ -299,13 +364,14 @@ export function render(state, id) {
     } else if (fresh) sound("start");
     else if (!game.stunMsLeft && game.revealedSafe > previous.revealedSafe) sound("click");
   }
-  renderCatReactions(game, playerId);
+  renderCatReactions(waitingRoom || game, playerId, waiting);
   updateTime();
 }
 
 export function setConnection(message, online) {
   if (!online) {
     cancelAIPrompt();
+    $("room-settings-dialog").close();
     resetCatReactions();
   }
   connection = message;
@@ -324,6 +390,12 @@ function updateTime() {
   const status = t(notice) || (absent.length ? t("재접속 대기 · ") + reconnecting.join(" · ") : "");
   $("disconnect").hidden = !status;
   text("disconnect", status);
+  if (game?.phase === "waiting" && game.countdownMsLeft > 0) {
+    const left = Math.max(0,game.countdownMsLeft-delta);
+    const digit = String(Math.min(3,Math.max(1,Math.ceil(left/1000))));
+    if ($("countdown-number").textContent !== digit) $("countdown-number").replaceChildren(el("span",digit));
+    $("countdown-bar").value = left;
+  }
   if (!game || game.phase === "waiting") return;
   const elapsed = Math.floor((game.elapsedMs + (playing ? delta : 0))/1000);
   text("clock", [Math.floor(elapsed/60),elapsed%60].map(n => String(n).padStart(2,"0")).join(":"));

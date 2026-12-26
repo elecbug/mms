@@ -1,10 +1,9 @@
 import {avatar, liveAvatar} from "./avatar.js";
 import {owns, parts, winRewards} from "./cat-catalog.js";
-import {language, t} from "./i18n.js";
+import {language, levels, t} from "./i18n.js";
 import {$, el} from "./ui.js";
 
 const modes = {normal:"일반", hardcore:"하드코어"};
-const levels = {easy:"초급", normal:"중급", hard:"고급", expert:"전문가", giant:"대형", mega:"초대형"};
 const types = {quick:"빠른 대전", create:"친구 대전"};
 const outcomes = {win:"승리", loss:"패배", draw:"무승부"};
 const reasons = {resign:"기권", score:"점수", disconnect:"연결 종료", mine:"지뢰", draw:"동점", survival:"최후 생존"};

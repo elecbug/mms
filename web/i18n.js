@@ -1,5 +1,7 @@
 import {english} from "./en.js";
 
+export const levels = {easy:"초급", normal:"중급", hard:"고급", expert:"전문가", giant:"대형", mega:"초대형"};
+
 export function browserLanguage() {
   for (const tag of [...(navigator.languages || []), navigator.language]) {
     const language = tag?.toLowerCase().split(/[-_]/)[0];

@@ -10,6 +10,7 @@ import (
 )
 
 var start = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+var readyAt = start.Add(-3 * time.Second)
 
 func must(t *testing.T, err error) {
 	t.Helper()
@@ -22,7 +23,7 @@ func pair(t *testing.T) *Room {
 	t.Helper()
 	r := newRoom("ABC123", "create", Settings{Hardcore, 2, "normal"}, DefaultConfig())
 	for _, name := range []string{"Alice", "Bob"} {
-		_, err := r.join(start, account.Identity{ID: "private-" + name, Name: name}, "socket-"+name, false)
+		_, err := r.join(readyAt, account.Identity{ID: "private-" + name, Name: name}, "socket-"+name, false)
 		must(t, err)
 	}
 	return r
@@ -31,10 +32,32 @@ func pair(t *testing.T) *Room {
 func match(t *testing.T) *Room {
 	t.Helper()
 	r := pair(t)
-	for _, p := range r.Players {
-		must(t, r.act(start, p, Action{Type: "ready"}))
-	}
+	readyAndStart(t, r, readyAt)
 	return r
+}
+
+func readyAndStart(t *testing.T, r *Room, now time.Time) {
+	t.Helper()
+	for _, p := range r.Players {
+		must(t, r.act(now, p, Action{Type: "ready", RoomID: r.ID, Phase: PhaseWaiting, Round: r.Round, SettingsVersion: r.SettingsVersion}))
+	}
+	r.advance(now.Add(3 * time.Second))
+	if r.Phase != PhasePlaying {
+		t.Fatal("all players ready but match did not start after three seconds")
+	}
+}
+
+func backToWaiting(t *testing.T, r *Room, now time.Time) {
+	t.Helper()
+	must(t, r.act(now, r.Players["p1"], Action{Type: "returnWaiting", RoomID: r.ID, Phase: PhaseEnded, Round: r.Round}))
+	if r.Phase != PhaseWaiting || r.Result != nil || len(r.Board) != 0 || !r.CountdownUntil.IsZero() {
+		t.Fatal("could not return to the waiting room")
+	}
+	for _, p := range r.Players {
+		if p.Ready || p.BotReady || p.Bot {
+			t.Fatal("old readiness or AI carried over to the waiting room")
+		}
+	}
 }
 
 func cellAction(r *Room, kind string, i int) Action {
@@ -46,15 +69,19 @@ func TestReadyStartsMatch(t *testing.T) {
 	r := pair(t)
 	p1, p2 := r.Players["p1"], r.Players["p2"]
 	for _, kind := range []string{"resign", "mark", "chord", "reveal"} {
-		if err := r.act(start, p1, cellAction(r, kind, 0)); err == nil {
+		if err := r.act(readyAt, p1, cellAction(r, kind, 0)); err == nil {
 			t.Errorf("%s in lobby accepted", kind)
 		}
 	}
-	must(t, r.act(start, p1, Action{Type: "ready"}))
-	if r.Phase != PhaseWaiting {
+	must(t, r.act(readyAt, p1, Action{Type: "ready"}))
+	if r.Phase != PhaseWaiting || !r.CountdownUntil.IsZero() {
 		t.Fatal("started without opponent")
 	}
-	must(t, r.act(start, p2, Action{Type: "ready"}))
+	must(t, r.act(readyAt, p2, Action{Type: "ready"}))
+	if r.Phase != PhaseWaiting || !r.deadline().Equal(start) || len(r.Board) != 0 {
+		t.Fatal("missing countdown or premature board generation")
+	}
+	r.advance(start)
 	s := r.snapshot(start, p1.ID)
 	if s.Phase != PhasePlaying || s.RevealedSafe < 9 || len(s.Revealed) != s.RevealedSafe || s.Round != 1 {
 		t.Fatalf("unexpected start: %+v", s)
@@ -77,7 +104,8 @@ func TestStaleRoomActions(t *testing.T) {
 	}
 	must(t, r.act(start, p, Action{Type: "ready", RoomID: r.ID}))
 	must(t, r.act(start, r.Players["p2"], Action{Type: "ready"})) // Legacy client.
-	if err := r.act(start, p, Action{Type: "resign", Round: r.Round, RoomID: "OLD123"}); err != ErrRequest || r.Phase != PhasePlaying {
+	r.advance(start.Add(3 * time.Second))
+	if err := r.act(r.Started, p, Action{Type: "resign", Round: r.Round, RoomID: "OLD123"}); err != ErrRequest || r.Phase != PhasePlaying {
 		t.Fatal("accepted another room's resignation")
 	}
 }
@@ -198,13 +226,15 @@ func TestMineAndRematch(t *testing.T) {
 	if err := r.act(start, r.Players["p1"], cellAction(r, "mark", 0)); err == nil {
 		t.Fatal("marked after end")
 	}
-	for _, p := range r.Players {
-		must(t, r.act(start, p, Action{Type: "ready", Round: 1}))
+	if err := r.act(start, r.Players["p1"], Action{Type: "ready", Round: 1}); err == nil {
+		t.Fatal("end screen allowed direct rematch")
 	}
+	backToWaiting(t, r, start)
+	readyAndStart(t, r, start)
 	if r.Result != nil || r.Round != 2 || r.RevealedSafe < 9 {
 		t.Fatal("rematch did not reset")
 	}
-	if err := r.act(start, r.Players["p1"], Action{Type: "resign", Round: 1}); err == nil {
+	if err := r.act(r.Started, r.Players["p1"], Action{Type: "resign", Round: 1}); err == nil {
 		t.Fatal("stale move applied")
 	}
 }

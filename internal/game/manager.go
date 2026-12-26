@@ -230,13 +230,40 @@ func (q queue) sync(tx storage.Tx, r *Room, now time.Time) error {
 	return q.save(tx, r.queueKey(), now)
 }
 
+// Move between public queues in the same transaction as the settings
+// change. Firestore requires reading both documents before either write.
+func syncWaiting(tx storage.Tx, r *Room, before Settings, now time.Time) error {
+	var current, old queue
+	if _, err := tx.Get(r.queueKey(), &current); err != nil {
+		return err
+	}
+	if r.Settings != before {
+		key := before.queueKey()
+		found, err := tx.Get(key, &old)
+		if err != nil {
+			return err
+		}
+		if found {
+			old.remove(r.ID)
+			if err := old.save(tx, key, now); err != nil {
+				return err
+			}
+		}
+	}
+	return current.sync(tx, r, now)
+}
+
+func (q *queue) remove(code string) {
+	q.Codes = slices.DeleteFunc(q.Codes, func(id string) bool { return id == code })
+}
+
 func (q *queue) update(r *Room) {
 	if len(r.Players) > 0 && len(r.Players) < r.Capacity {
 		if !slices.Contains(q.Codes, r.ID) {
 			q.Codes = append(q.Codes, r.ID)
 		}
 	} else {
-		q.Codes = slices.DeleteFunc(q.Codes, func(id string) bool { return id == r.ID })
+		q.remove(r.ID)
 	}
 }
 
@@ -324,13 +351,15 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 			return ErrReplaced
 		}
 		now := time.Now().UTC()
-		phase, seq, count := r.Phase, r.Seq, len(r.Players)
+		phase, seq, count, settings := r.Phase, r.Seq, len(r.Players), r.Settings
 		r.advance(now)
 		switch {
 		case !p.Connected:
 			actionErr = ErrReplaced
 		case disconnect:
 			r.disconnect(now, p, leave)
+		case a != nil && a.Type == "settings":
+			actionErr = r.changeSettings(now, p, *a, l.manager.config)
 		case a != nil && a.Type == "startAI":
 			var fill bool
 			fill, actionErr = r.confirmBots(p, *a)
@@ -348,16 +377,14 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 		if p.Connected {
 			p.Seen = now
 		}
-		if r.Mode == "quick" && phase == PhaseWaiting && count != len(r.Players) {
-			var q queue
-			if _, err := tx.Get(r.queueKey(), &q); err != nil {
-				return err
-			}
-			if err := q.sync(tx, &r, now); err != nil {
+		if r.Mode == "quick" && r.Phase == PhaseWaiting &&
+			(phase != PhaseWaiting || settings != r.Settings || count != len(r.Players)) {
+			if err := syncWaiting(tx, &r, settings, now); err != nil {
 				return err
 			}
 		}
-		if phase == PhasePlaying && r.Phase == PhaseEnded {
+		// A leave exactly at the deadline can both start and end a match.
+		if phase != PhaseEnded && r.Phase == PhaseEnded {
 			if err := account.Record(tx, r.results()); err != nil {
 				return err
 			}

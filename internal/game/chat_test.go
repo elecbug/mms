@@ -14,13 +14,12 @@ func TestChatAcrossRounds(t *testing.T) {
 	r := pair(t)
 	a, b := r.Players["p1"], r.Players["p2"]
 	chat := Action{Type: "chat", RoomID: r.ID, Text: "  잘 부탁해요 👩‍💻  "}
-	must(t, r.act(start, a, chat))
+	must(t, r.act(readyAt, a, chat))
 	want := ChatMessage{ID: r.Seq, PlayerID: "p1", Name: a.Name, Text: "잘 부탁해요 👩‍💻"}
-	if !slices.Equal(r.snapshot(start, b.ID).Chat, []ChatMessage{want}) || a.Ready {
+	if !slices.Equal(r.snapshot(readyAt, b.ID).Chat, []ChatMessage{want}) || a.Ready {
 		t.Fatal("missing waiting chat or changed readiness")
 	}
-	must(t, r.act(start, a, Action{Type: "ready"}))
-	must(t, r.act(start, b, Action{Type: "ready"}))
+	readyAndStart(t, r, readyAt)
 	before := r.snapshot(start, a.ID)
 	due := r.deadline()
 	a.Combo = 2
@@ -33,15 +32,15 @@ func TestChatAcrossRounds(t *testing.T) {
 
 	must(t, r.act(start.Add(4*time.Second), a, Action{Type: "resign", Round: 1}))
 	must(t, r.act(start.Add(5*time.Second), b, chat))
-	for _, p := range r.Players {
-		must(t, r.act(start.Add(6*time.Second), p, Action{Type: "ready", Round: 1}))
-	}
+	backToWaiting(t, r, start.Add(6*time.Second))
+	readyAndStart(t, r, start.Add(6*time.Second))
 	if r.Round != 2 || len(r.Chat) != 3 || r.Chat[0] != want {
 		t.Fatal("rematch lost history")
 	}
-	must(t, r.act(start.Add(7*time.Second), a, Action{Type: "resign", Round: 2}))
-	r.disconnect(start.Add(8*time.Second), a, true)
-	_, err := r.join(start.Add(9*time.Second), account.Identity{ID: "C", Name: "Charlie"}, "C", false)
+	next := r.Started
+	must(t, r.act(next.Add(time.Second), a, Action{Type: "resign", Round: 2}))
+	r.disconnect(next.Add(2*time.Second), a, true)
+	_, err := r.join(next.Add(3*time.Second), account.Identity{ID: "C", Name: "Charlie"}, "C", false)
 	must(t, err)
 	if len(r.Chat) != 0 {
 		t.Fatal("new opponent inherited a previous match's chat")
@@ -50,11 +49,11 @@ func TestChatAcrossRounds(t *testing.T) {
 	// though the recipient of a queued message has changed.
 	for _, kind := range []string{"chat", "ready"} {
 		stale := Action{Type: kind, RoomID: r.ID, Phase: PhaseEnded, Round: 2, Text: "previous opponent"}
-		if err := r.act(start.Add(10*time.Second), b, stale); err != ErrRequest || len(r.Chat) != 0 || b.Ready {
+		if err := r.act(next.Add(4*time.Second), b, stale); err != ErrRequest || len(r.Chat) != 0 || b.Ready {
 			t.Errorf("accepted delayed %s after replacing an opponent", kind)
 		}
 	}
-	must(t, r.act(start.Add(11*time.Second), b, Action{Type: "chat", RoomID: r.ID, Phase: PhaseWaiting, Round: 2, Text: "hello"}))
+	must(t, r.act(next.Add(5*time.Second), b, Action{Type: "chat", RoomID: r.ID, Phase: PhaseWaiting, Round: 2, Text: "hello"}))
 }
 
 func TestChatWhileSpectatingOrStunned(t *testing.T) {

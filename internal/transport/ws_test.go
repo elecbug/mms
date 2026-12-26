@@ -123,9 +123,16 @@ func TestSocketHandshakeAndPlay(t *testing.T) {
 	message(t, a, "state")
 	message(t, b, "state")
 	send(t, b, `{"type":"ready"}`)
+	for _, c := range []*websocket.Conn{a, b} {
+		state := message(t, c, "state").State
+		if state.Phase != game.PhaseWaiting || state.CountdownMsLeft <= 0 || state.CountdownMsLeft > 3000 ||
+			state.Round != 0 || len(state.Revealed) != 0 {
+			t.Fatalf("wrong countdown state: %+v", state)
+		}
+	}
 	message(t, b, "state")
 	s := message(t, a, "state").State
-	if s.Phase != "playing" || len(s.Revealed) < 9 {
+	if s.Phase != "playing" || s.CountdownMsLeft != 0 || len(s.Revealed) < 9 {
 		t.Fatal("wrong initial state")
 	}
 	send(t, a, `{"type":"reveal","round":1}`)
@@ -159,6 +166,25 @@ func TestSocketHandshakeAndPlay(t *testing.T) {
 	result := message(t, again, "state").State.Result
 	if result == nil || result.WinnerID != "p1" || result.Reason != "resign" {
 		t.Fatal("wrong resignation outcome")
+	}
+	send(t, b, `{"type":"returnWaiting","roomId":"`+welcome.RoomID+`","phase":"ended","round":1}`)
+	var waiting *game.Snapshot
+	for _, c := range []*websocket.Conn{again, b} {
+		waiting = message(t, c, "state").State
+		if waiting.Phase != game.PhaseWaiting || waiting.ReturnedBy != "p2" || waiting.HostID != "p1" ||
+			waiting.Result != nil || len(waiting.Revealed) != 0 || len(waiting.Marks) != 0 || waiting.Chat == nil {
+			t.Fatalf("incomplete waiting state: %+v", waiting)
+		}
+	}
+	settings := game.Settings{GameMode: game.Normal, Capacity: 3, Level: "easy"}
+	if err := again.WriteJSON(game.Action{Type: "settings", RoomID: waiting.RoomID, Phase: waiting.Phase, Round: waiting.Round,
+		Roster: waiting.Roster, SettingsVersion: waiting.SettingsVersion, Settings: &settings}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*websocket.Conn{again, b} {
+		if state := message(t, c, "state").State; state.Settings != settings || state.SettingsVersion <= waiting.SettingsVersion {
+			t.Fatalf("room settings did not reach both players: %+v", state)
+		}
 	}
 	send(t, b, `{"type":"leave"}`)
 	message(t, b, "left")
@@ -205,6 +231,9 @@ func TestDeadlineAndShutdown(t *testing.T) {
 	send(t, a, `{"type":"ready"}`)
 	message(t, a, "state")
 	send(t, b, `{"type":"ready"}`)
+	if state := message(t, a, "state").State; state.CountdownMsLeft <= 0 || state.IdleMsLeft != 0 {
+		t.Fatal("hardcore clock started before the match")
+	}
 	initial := message(t, a, "state").State.RevealedSafe
 	b.Close()
 	var last game.Snapshot

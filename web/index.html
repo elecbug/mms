@@ -78,8 +78,21 @@
       <div id="waiting" class="waiting" hidden>
         <h2 id="waiting-title">상대를 기다리는 중</h2>
         <p id="waiting-text"></p>
+        <div id="countdown" hidden>
+          <div role="status" aria-atomic="true">
+            <h2>대전 시작까지</h2>
+            <b id="countdown-number"></b>
+          </div>
+          <progress id="countdown-bar" max="3000" value="3000" aria-hidden="true"></progress>
+        </div>
         <div class="versus" id="seats"></div>
-        <div class="waiting-info" id="waiting-info"></div>
+        <div class="waiting-info">
+          <div id="waiting-info">
+            <span><i data-icon="users"></i><span id="waiting-party"></span></span>
+            <span><i data-icon="grid"></i><span id="waiting-board"></span></span>
+          </div>
+          <button class="secondary" id="room-settings" aria-haspopup="dialog" hidden><i data-icon="edit"></i>방 설정</button>
+        </div>
         <div class="actions">
           <button id="share" class="secondary"><i data-icon="link"></i>초대 링크 복사</button>
           <button id="switch-any" class="secondary" aria-describedby="switch-status" hidden><i data-icon="bolt"></i><span aria-live="polite">열린 방 바로 입장</span></button>
@@ -160,8 +173,8 @@
             <img src="/assets/trophy.svg" alt="" id="result-art">
             <h2 id="result-title" aria-live="polite"></h2><p id="result-message"></p>
             <small id="result-streak" role="status" hidden></small>
-            <button class="primary" id="rematch">다시 대전</button>
-            <small id="rematch-message"></small>
+            <button class="primary" id="rematch" hidden>다시 연습</button>
+            <button class="primary" id="return-waiting" hidden>대기방으로 돌아가기</button>
             <button class="secondary" id="back">로비로 돌아가기</button>
           </div>
           <div id="pool-panel">
@@ -193,6 +206,31 @@
     <a class="repo" href="https://github.com/elecbug/mms" target="_blank" rel="noopener noreferrer"><i data-icon="code"></i>github.com/elecbug/mms</a>
     <button class="plain" id="privacy">개인정보 안내</button>
   </footer>
+
+  <dialog id="room-settings-dialog" aria-labelledby="room-settings-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="room-settings-title">방 설정</h2>
+    <form id="room-settings-form">
+      <label for="room-game-mode">게임 모드</label>
+      <select id="room-game-mode">
+        <option value="normal">일반</option>
+        <option value="hardcore">하드코어</option>
+      </select>
+      <label for="room-capacity">대전 인원</label>
+      <select id="room-capacity">
+        <option value="2">2인</option>
+        <option value="3">3인</option>
+        <option value="4">4인</option>
+      </select>
+      <label for="room-level">보드 선택</label>
+      <select id="room-level"></select>
+      <p>설정을 바꾸면 모두 다시 준비해야 해요. AI 대전 동의도 초기화돼요.</p>
+      <div class="actions">
+        <button class="secondary" id="room-settings-cancel" type="button" data-close>취소</button>
+        <button class="primary" id="room-settings-save">저장</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="gifts" aria-labelledby="gifts-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
@@ -478,7 +516,8 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="guide-title">게임 방법</h2>
     <h3>2~4명이 한 보드에서 대결해요</h3>
-    <p>모두 준비하면 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
+    <p>방장은 대기방의 ‘방 설정’에서 모드, 인원, 보드를 바꿀 수 있어요. 설정을 바꾸면 모두 다시 준비해야 해요. 대전이 끝나면 결과 화면에서 같은 대기방으로 돌아갈 수 있어요.</p>
+    <p>모두 준비하면 3초 뒤에 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 시작 전까지 준비를 취소할 수 있어요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
     <h3>AI와 시작</h3>
     <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 참가자 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. AI는 열린 숫자와 직접 밟은 지뢰만 보고 추론하며, 어려운 수는 더 오래 생각해요. AI 대전은 전적과 연승에 반영되지 않아요.</p>
     <h3>일반과 하드코어</h3>

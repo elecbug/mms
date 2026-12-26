@@ -38,7 +38,17 @@ Use the globe in the top bar to switch between English and [Korean](docs/lobby.j
   - If [no rooms are open](docs/en/quick-empty.jpg), the dialog keeps your selections. Choose **Try again** to check all public rooms or **Find players** to queue with your settings.
   - If you're [already waiting in a room](docs/en/quick-waiting.jpg), an unsuccessful search preserves your seat and ready status. Select **Check other rooms again** to look for a vacancy.
 - **Create room** lets you choose the settings and share an invite link or a six-character room code. Friends can follow the link or use **Join by code**. Everyone plays with the host's settings.
-- A match starts when every seat is filled and everyone selects **Ready**. For solo **Practice**, just pick a mode and a board.
+- Solo **Practice** starts as soon as you choose a mode and a board.
+
+### Waiting room and next match
+
+In quick and private matches, the player marked **Host** in the [waiting room](docs/en/waiting-room.png) can open [Room settings](docs/en/room-settings.png) to change the mode, player count (2–4), and board size. The room must have enough seats for everyone already in it. If the host leaves or disconnects while waiting, another connected player becomes the host.
+
+Changing settings clears everyone's ready status and votes to play with AI. Quick match fills open seats using the new settings. The room code and existing seats stay the same.
+
+When every seat is filled and everyone selects **Ready**, the [3–2–1 countdown](docs/en/countdown.png) begins. Selecting **Unready** or losing a connection cancels it. The countdown starts again from three once everyone is ready. The center opens and the match clock and scoring start at the end of the countdown.
+
+After a match, choose **Back to room** to prepare for another round with the same group. Other players can finish reading their results before they return. Select **Back to lobby** to leave the room.
 
 ### Play with AI
 
@@ -58,7 +68,7 @@ Each AI player is a robot cat whose lights match its seat color. Only AI can use
 
 AI players use visible clues and their own mine hits. They count nearby mines and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Level 5 also compares groups that overlap only partly. Difficult moves and guesses can take up to two extra seconds. A mistake means trying a tile whose safety is uncertain. The AI never looks at hidden mines to choose a move and faces the same penalties as people.
 
-AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. A rematch keeps the same AI players and level. A new person joining a finished private match removes the AI players and reopens the waiting room.
+AI matches show results on the board and do not affect account stats, win streaks or rewards. When only AI players remain, their current scores decide the result. Cancelling the countdown or returning to the waiting room after a match frees the AI seats. Wait for other players or select **Play with AI** to choose the difficulty again.
 
 ### Room chat
 
@@ -105,7 +115,7 @@ In both modes, when an opponent hits a mine, their cat flinches on the scoreboar
   - The stun also applies in Normal practice and when a misplaced flag causes you to hit a mine while opening neighbors. Until the countdown ends, you can't open tiles, change marks, or open neighbors. Only you see the impact and countdown. Other players can keep playing, and the hit leaves the time bonus intact.
 - **Hardcore** eliminates you immediately if you hit a mine. You can spectate for the rest of the round. After eight seconds without a safe tile opening, the server reveals a safe tile and resets the time bonus and all combos.
 - **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
-- **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically. If everyone selects **Rematch** after the round, a new round starts with the same settings.
+- **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically.
 - **If everyone loses connection**, each player's grace period runs separately. If only one player still has time to reconnect, they must return before their own deadline to win. If all remaining players time out, the match is abandoned and doesn't count toward stats.
 - **Practice** disables automatic reveals, time bonuses, and match records.
 - **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
@@ -255,7 +265,9 @@ The browser connects to `/ws` using a guest or member session cookie. This reque
 
 Send `{"type":"join","mode":"any"}` to join any open room from the lobby or `{"type":"any"}` to switch rooms while waiting for a quick match. On success, the server sends `welcome` and `state` for the destination room.
 
-The web client echoes the `X-MMS-Session` response header from the session endpoint on account requests and as `sessionMarker` in the WebSocket join message. This lets the server reject requests from tabs that still show a previous login. Authentication still requires the session cookie. Send the latest `roomId`, `phase` and `round` with chat and ready actions so stale inputs can be rejected when opponents change.
+The web client echoes the `X-MMS-Session` response header from the session endpoint on account requests and as `sessionMarker` in the WebSocket join message. This lets the server reject requests from tabs that still show a previous login. Authentication still requires the session cookie. Send the latest `roomId`, `phase` and `round` with chat, settings and ready actions. When `returnedBy` is set, include `roster` in chat messages to prevent delayed messages from reaching a new opponent.
+
+Include the current `settingsVersion` with `ready`. The player identified by `hostId` can send a `settings` action with the same version, the current `roster` and a new `settings` object containing `gameMode`, `capacity` and `level`. The server keeps the room in `waiting` during the countdown and reports the time remaining in `countdownMsLeft`. Send `returnWaiting` with the final `roomId`, `phase` and `round` to reopen a finished match.
 
 When no room is available, the server sends an `error` with `reason` set to `no_open_room`. A search from the lobby returns `code` set to `room` and closes the search connection. A search from a waiting room returns `code` set to `rule` and keeps the current connection open.
 
