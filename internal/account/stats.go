@@ -82,6 +82,7 @@ func (b *breakdown) add(key string, m Match) {
 }
 
 type Stats struct {
+	Coins           *int      `json:"coins,omitempty"` // Absent on legacy profiles. Zero is a spent balance.
 	QuickStreak     int       `json:"quickStreak"`
 	BestQuickStreak int       `json:"bestQuickStreak"`
 	Inventory       Inventory `json:"inventory,omitempty"`
@@ -206,12 +207,28 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	if session.Guest {
 		return stats, nil
 	}
-	if _, err := s.db.Get(ctx, "mms_stats/"+session.ID, &stats); err != nil {
+	key := "mms_stats/" + session.ID
+	if found, err := s.db.Get(ctx, key, &stats); err != nil {
 		return Stats{}, err
+	} else if !found {
+		return Stats{}, ErrSession
+	}
+	if stats.Coins == nil {
+		// Only the first profile read on an older account needs a transaction.
+		if err := s.db.Run(ctx, func(tx storage.Tx) error {
+			var err error
+			stats, err = updateCoins(tx, key, nil)
+			return err
+		}); err != nil {
+			return Stats{}, err
+		}
 	}
 	now := time.Now().UnixMilli()
 	stats.backfill(now)
 	if s.IsAdmin(session.Identity) {
+		// Unlimited access follows the current role. Keep the member balance
+		// intact in storage if the administrator changes.
+		stats.Coins = new(-1)
 		return stats, nil
 	}
 	for _, look := range stats.Wardrobe {

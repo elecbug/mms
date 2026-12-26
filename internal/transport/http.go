@@ -208,7 +208,7 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "closed", http.StatusForbidden
 	case account.ErrLimit:
 		code, status = "limited", http.StatusTooManyRequests
-	case account.ErrName:
+	case account.ErrName, account.ErrRecipientFormat:
 		code = "name"
 	case account.ErrPassword:
 		code = "password"
@@ -381,7 +381,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, "session", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "gift", "message", "announcement", "google-nonce", "google-verify":
+	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "recipient", "gift", "message", "announcement", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
@@ -402,6 +402,13 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.accounts.SendAnnouncement(ctx, token, in.Text, in.IncludeGuests); err != nil {
+			apiError(w, err)
+			return
+		}
+		ok()
+		return
+	case "recipient":
+		if err := s.accounts.CheckRecipient(ctx, token, in.Name); err != nil {
 			apiError(w, err)
 			return
 		}

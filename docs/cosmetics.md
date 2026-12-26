@@ -36,15 +36,22 @@ The server rechecks eligibility when players equip a decoration, sign in, or loa
 
 ## Administrator access and gifts
 
-To designate one administrator, have the player copy their permanent account ID from **Lobby → nickname → Account → Account ID**. Set the optional server variable `MMS_ADMIN_ID` to that ID. While designated, the administrator can equip any valid item and save it in a look. This access grants no achievements or ownership. Removing or changing the setting ends the previous administrator's privileges and leaves all gifts already sent intact.
+To designate one administrator, have the player open the person icon in the lobby and copy their permanent **Account ID** from **Account**. Set the optional server variable `MMS_ADMIN_ID` to that ID. While designated, the administrator can equip any valid item and save it in a look. This access grants no achievements or ownership. Removing or changing the setting ends the previous administrator's privileges and leaves all gifts already sent intact.
 
-- To **send a gift**, open **Customize cat → Gifts**, choose one item, enter another member's nickname, and confirm. You can send free items as keepsakes or give any of the five rewards to a member who has yet to earn it.
+- To **send a gift**, open **Customize cat → Gifts**, choose an item and enter another member's nickname or case-sensitive account ID. The optional **Check** button also works for private messages. Only administrators can check recipients. The server verifies the recipient again at delivery.
+- You can send free items as keepsakes or give any of the five rewards to a member who has yet to earn it. **Paws** gifts use a shared key such as `hand:fish`. Earlier `left:fish` and `right:fish` gifts count as the same item. Outfits still save each paw separately.
 - To **wear a gift**, reopen **Customize cat → Gifts**, select the item, then choose **Save**. Receiving a gift leaves the recipient's stats and current outfit unchanged.
 - You cannot send gifts to yourself or guests. The server also rejects rewards the recipient already owns and duplicates of active gifts.
 
 The [gift service](../internal/account/gifts.go) checks each `slot:value` pair and enforces the reward's grant window and lifetime. `Stats.Inventory` uses the reward ID (such as `quick10`) for rewards and the `slot:value` pair for free items. `Ownership.Gift` (JSON field `gift`) stores the pair, such as `head:trophy`, for gifts and stays empty for earned rewards.
 
 The server saves each grant and its [inbox notification](../README.md#inbox) in one transaction. A rejected or duplicate gift creates no notification. Gifts from before the inbox update remain in **Gifts** without triggering old alerts.
+
+## Coins
+
+Members can see their balance under the cat in **Customize cat**. The server sets `coins` to 100 at signup and initializes missing balances once on the first profile load. A zero balance stays at zero. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
+
+There is no shop yet. For a future purchase, call [SpendCoins](../internal/account/coins.go) with a positive server-defined price inside the transaction that grants the item. Return any error to roll back the purchase. The service checks the session and skips the debit for the current administrator.
 
 ## Add an item
 

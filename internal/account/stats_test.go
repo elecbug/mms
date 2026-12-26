@@ -14,7 +14,7 @@ func TestAIStatsSeparateFromPlayerResults(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	// One more quick win would otherwise unlock both a streak and a win reward.
 	quick := ScoreSummary{Games: 99, Wins: 99, AverageScore: 10, BestScore: 10, LowestScore: 10, TotalScore: 990}
-	before := Stats{Wins: 99, BestScore: 10, Scores: quick, ByRoomType: breakdown{"quick": quick},
+	before := Stats{Coins: new(37), Wins: 99, BestScore: 10, Scores: quick, ByRoomType: breakdown{"quick": quick},
 		QuickStreak: 9, BestQuickStreak: 9, Recent: []Match{{At: 1, Score: 10, Outcome: "win"}},
 		Wardrobe: Wardrobe{&Avatar{Hat: "blue"}}, Inventory: Inventory{"wins200": {GrantedAt: 1, Gift: "glasses:comet"}}}
 	if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put("mms_stats/player", before, time.Time{}) }); err != nil {

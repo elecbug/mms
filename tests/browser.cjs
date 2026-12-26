@@ -118,6 +118,8 @@ async function open(browser, base, mobile, locale = "ko-KR") {
   p.on("pageerror", e => errors.push(e.message));
   p.on("console", e => {
     if (e.type()!=="error" || e.text().includes("401")) return;
+    // The unknown recipient lookup explicitly verifies this response.
+    if (e.location().url===base+"/api/auth/recipient" && e.text().includes("404")) return;
     // The live member and guest responses are deliberately cut short by SIGKILL.
     if (interruptedStreams.get(p)===e.location().url &&
         e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
@@ -244,6 +246,7 @@ async function wardrobe(page) {
   })));
   await page.click("#customize");
   await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""]');
+  assert.ok(await page.isHidden("#cat-coins"));
   await tab("wins");
   assert.equal(await page.locator('[id^="cat-wins"]:disabled').count(),4);
   await audit(page,"guest win rewards");
@@ -1659,7 +1662,21 @@ function notificationAck(member) {
   });
 }
 
-async function adminMail(admin, member, name) {
+async function checkRecipient(admin, form, name, found = true) {
+  const status = "#"+form+"-lookup";
+  await admin.fill("#"+form+"-name",name);
+  assert.equal(await admin.textContent(status),"");
+  const [response] = await Promise.all([
+    admin.waitForResponse("**/api/auth/recipient"),
+    admin.click("#"+form+"-check")
+  ]);
+  assert.equal(response.status(),found ? 200 : 404);
+  assert.deepEqual(response.request().postDataJSON(),{name});
+  await admin.waitForSelector(status+'[data-state="'+(found ? "found" : "error")+'"]:not(:empty)');
+  assert.ok(await admin.isHidden("#confirm"));
+}
+
+async function adminMail(admin, member, name, memberID) {
   await admin.click("#mail");
   await admin.waitForSelector("#inbox-empty");
   await audit(admin,"empty admin inbox");
@@ -1667,14 +1684,20 @@ async function adminMail(admin, member, name) {
   await admin.waitForSelector("#message-text");
   assert.ok(await admin.isChecked("#message-private"));
   assert.ok(await admin.isHidden("#message-guests"));
+  await checkRecipient(admin,"message",name);
+  await admin.check("#message-all");
+  assert.ok(await admin.isHidden("#message-check"));
+  await admin.check("#message-private");
+  assert.equal(await admin.textContent("#message-lookup"),"");
+  await checkRecipient(admin,"message",memberID);
   await fits(admin);
   await audit(admin,"compose admin message");
   async function send(text) {
-    await admin.fill("#message-name",name);
     await admin.fill("#message-text",text);
     await admin.click("#message-send");
     await admin.click("#confirm-submit");
     await admin.waitForSelector("#message-status:not(:empty)");
+    assert.equal(await admin.textContent("#message-lookup"),"");
   }
 
   // A gift and a message arrived while signed out. Dismissing either popup
@@ -1711,6 +1734,7 @@ async function adminMail(admin, member, name) {
   tab.setDefaultTimeout(8000);
   await Promise.all([tab.waitForResponse("**/api/inbox/events"),tab.goto(member.url())]);
   const online = "새 소식 <b>고양이</b>\n함께해요!";
+  await admin.fill("#message-name",name);
   const [ack] = await Promise.all([notificationAck(member),send(online)]);
   const shown = ack.request().frame().page();
   const tabs = [member,tab];
@@ -1838,6 +1862,8 @@ async function adminGifts(browser, base, secondBase) {
   assert.ok(await member.isHidden("#mail"));
   await login(member,true,"gift-password");
   const name = await member.textContent("#account-label");
+  const {accountId:memberID,coins} = await (await member.request.get(secondBase+"/api/profile")).json();
+  assert.equal(coins,100);
   await admin.click("#account");
   await admin.fill("#name","OldPlayer");
   await admin.fill("#password","legacy-cat-secret");
@@ -1852,6 +1878,7 @@ async function adminGifts(browser, base, secondBase) {
   await admin.waitForSelector("#copy-status");
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
+  assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"100");
   await admin.click("[data-tab=decorations]");
   assert.equal(await admin.locator(".decoration-card:enabled").count(),3);
   assert.ok(await admin.isDisabled(".decoration-card[data-decoration=admin]"));
@@ -1883,6 +1910,8 @@ async function adminGifts(browser, base, secondBase) {
   await audit(admin,"admin account");
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
+  assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"∞");
+  assert.equal((await (await admin.request.get(base+"/api/profile")).json()).coins,-1);
   await admin.click("[data-tab=wins]");
   assert.equal(await admin.locator('[id^="cat-wins"]:enabled').count(),4);
   await fits(admin);
@@ -1901,10 +1930,13 @@ async function adminGifts(browser, base, secondBase) {
   await admin.click("#cat-gifts");
   await admin.waitForSelector("#gift-form");
   assert.ok(await admin.isHidden("#received"));
+  assert.equal(await admin.locator("#gift-part option:is([value=left],[value=right])").count(),0);
+  await checkRecipient(admin,"gift","MissingCat",false);
+  await checkRecipient(admin,"gift",name);
   await fits(admin);
   await audit(admin,"send cat gifts");
 
-  for (const [part,item] of [["head","trophy"],["left","fish"],["neck","medal"],["decoration","early"]]) {
+  for (const [part,item] of [["head","trophy"],["hand","fish"],["neck","medal"],["decoration","early"]]) {
     await admin.selectOption("#gift-part",part);
     if (part === "decoration") {
       assert.deepEqual(await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value)),["early"]);
@@ -1913,17 +1945,21 @@ async function adminGifts(browser, base, secondBase) {
       await member.waitForSelector("#mail",{state:"hidden"});
     }
     await admin.selectOption("#gift-item",item);
-    await admin.waitForSelector('#gift-preview [data-'+part+'="'+item+'"]');
-    await admin.fill("#gift-name",name);
+    const sprite = '[data-'+(part==="hand" ? "left" : part)+'="'+item+'"]';
+    await admin.waitForSelector("#gift-preview "+sprite);
+    const target = part==="hand" ? memberID : name;
+    if (part==="hand") await checkRecipient(admin,"gift",target);
+    else await admin.fill("#gift-name",target);
     await admin.click("#gift-send");
     const message = await admin.textContent("#confirm-text");
-    assert.ok(message.includes(name) && message.includes(await admin.textContent("#gift-title")));
+    assert.ok(message.includes(target) && message.includes(await admin.textContent("#gift-title")));
     if (item === "trophy") {
       await audit(admin,"confirm cat gift");
       await admin.click('#confirm [value="cancel"]');
       await admin.waitForSelector("#gift-send:enabled");
       await member.click("#customize");
       await member.click("[data-tab=head]");
+      assert.equal(await member.textContent("#cat-coins:visible #coin-balance"),"100");
       assert.ok(await member.isDisabled("#cat-trophy"));
       assert.ok(await member.isHidden("#cat-gifts"));
       await member.keyboard.press("Escape");
@@ -1932,15 +1968,16 @@ async function adminGifts(browser, base, secondBase) {
     const online = part !== "decoration";
     await Promise.all([online && notificationAck(member),admin.click("#confirm-submit")]);
     await admin.waitForSelector("#gift-status:not(:empty)");
-    assert.ok((await admin.textContent("#gift-status")).includes(name));
+    assert.ok((await admin.textContent("#gift-status")).includes(target));
+    assert.equal(await admin.textContent("#gift-lookup"),"");
     if (online) {
-      await member.waitForSelector('#mail-alert [data-'+part+'="'+item+'"]');
+      await member.waitForSelector("#mail-alert "+sprite);
       await member.click("#mail-dismiss");
     }
   }
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
-  await adminMail(admin,member,name);
+  await adminMail(admin,member,name,memberID);
   await announcement(admin,member,browser,secondBase);
   await member.click("#record");
   await member.waitForSelector("#streak-target");
@@ -1954,7 +1991,7 @@ async function adminGifts(browser, base, secondBase) {
   await audit(member,"received cat gifts");
   await member.click('#gift-list [data-item="head:trophy"]');
   await member.click("#cat-gifts");
-  await member.click('#gift-list [data-item="left:fish"]');
+  await member.click('#gift-list [data-item="hand:fish"]');
   await member.click("[data-tab=decorations]");
   await member.click(".decoration-card[data-decoration=early]");
   await member.click("[data-tab=wins]");

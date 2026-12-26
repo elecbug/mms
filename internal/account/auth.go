@@ -162,7 +162,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return err
 			}
 			c.ChangedAt = time.Now().UTC()
-			if err := tx.Put("mms_stats/"+c.ID, Stats{Wardrobe: in.Wardrobe}, time.Time{}); err != nil {
+			if err := tx.Put("mms_stats/"+c.ID, Stats{Coins: new(startingCoins), Wardrobe: in.Wardrobe}, time.Time{}); err != nil {
 				return err
 			}
 		case "google":

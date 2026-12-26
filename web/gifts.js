@@ -1,36 +1,41 @@
 import {avatar, liveAvatar} from "./avatar.js";
-import {colors, parts} from "./cat-catalog.js";
+import {colors, hand, parts} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
+import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, show, sound} from "./ui.js";
 
 const categories = {
   head:"모자 디자인", hat:"모자 색", fur:"털색", mark:"얼굴 무늬", mood:"표정",
   glasses:"안경", frame:"안경 색", neck:"목 장식", accent:"장식 색",
-  left:"왼쪽에 들기", right:"오른쪽에 들기", effect:"주변 효과", decoration:"장식"
+  hand:"손", effect:"주변 효과", decoration:"장식"
 };
+const catalog = {...parts, hand};
+const resetLookup = recipientCheck("gift");
 
 function giftValues(part) {
   if (part === "decoration") return ["early"];
-  return Object.keys(parts[part]).filter(id => id && id !== "bare");
+  return Object.keys(catalog[part]).filter(id => id && id !== "bare");
 }
 
 function label(part, value) {
   if (value === "trophy") return t("금빛 #1 트로피");
-  const choice = parts[part][value];
-  return t(parts[part] === colors ? choice[0] : choice);
+  const choice = catalog[part][value];
+  return t(catalog[part] === colors ? choice[0] : choice);
 }
 
 function preview(part, value, draw = avatar) {
   // Show a color on its matching accessory, even on a plain cat.
   const sample = {frame:{glasses:"round"}, accent:{neck:"scarf"}};
-  return draw({...sample[part], [part]:value});
+  return draw({...sample[part], [part === "hand" ? "left" : part]:value});
 }
 
 const fullLabel = (part,value) => t(categories[part]) + " · " + label(part,value);
 
 export function giftDetails(item) {
   if (typeof item !== "string") return null;
-  const [part,value,extra] = item.split(":");
+  const [slot,value,extra] = item.split(":");
+  // Inbox entries and keepsakes received before the two categories merged.
+  const part = slot === "left" || slot === "right" ? "hand" : slot;
   if (extra !== undefined || !Object.hasOwn(categories,part) || !giftValues(part).includes(value)) return null;
   return {part,value,label:fullLabel(part,value),preview:preview(part,value)};
 }
@@ -54,6 +59,7 @@ function sender() {
     render();
   }
   recipient.value = "";
+  resetLookup();
   part.replaceChildren(...Object.entries(categories).map(([key,title]) => new Option(t(title),key)));
   part.onchange = populate;
   item.onchange = render;
@@ -75,8 +81,10 @@ function sender() {
       await api("auth/gift",{name,item:key});
       status.textContent = t("{name} 님에게 ‘{item}’ 선물을 보냈어요.",details);
       recipient.value = "";
+      resetLookup();
       sound("win");
     } catch (err) {
+      if (err.code === "gift_recipient") resetLookup();
       error.textContent = err.message;
     } finally {
       form.inert = false;
@@ -98,13 +106,17 @@ export function setupGifts(profile, wear) {
     $("received").hidden = !gifts.length;
     const list = $("gift-list");
     list.replaceChildren();
+    const shown = new Set();
     for (const {gift,grantedAt,expiresAt} of gifts) {
       const details = giftDetails(gift);
       if (!details) continue;
       const {part,value} = details;
+      const item = part + ":" + value;
+      if (shown.has(item)) continue;
+      shown.add(item);
       const card = el("button");
       card.type = "button";
-      card.dataset.item = gift;
+      card.dataset.item = item;
       const description = el("span");
       const date = new Date(expiresAt || grantedAt).toLocaleDateString(language);
       description.append(el("b",label(part,value)),el("small",t(categories[part]) + " · " +

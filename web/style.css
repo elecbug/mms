@@ -226,6 +226,20 @@ label, legend { display: block; font-size: 14px; font-weight: 700; margin: 19px 
 input:not([type=radio]) { display: block; width: 100%; min-width: 0; height: 49px; border-radius: 10px; background: #10132c; border: 1px solid #444975; padding: 10px 14px }
 input:focus-visible { outline-width: 2px; outline-offset: 2px }
 input::placeholder { color: #9097bf; font-size: 14px }
+.recipient-row { display: flex; gap: 8px }
+.recipient-row input[type=text] { flex: 1; min-width: 0; padding-inline: 10px }
+.recipient-row .secondary {
+  width: auto; margin: 0; padding: 6px 12px; flex: none;
+  color: var(--mint); font-size: 14px; border-color: #3e7278; background: #1d3746;
+}
+.recipient-status:not(:empty) { display: block; margin-top: 7px; font-size: 13px }
+.recipient-status[data-state=found] { color: var(--mint) }
+.recipient-status[data-state=error] { color: var(--red) }
+@media (max-width: 400px) {
+  .recipient-row { gap: 5px }
+  .recipient-row .secondary { padding-inline: 8px; font-size: 12px }
+  .recipient-row input::placeholder { font-size: 12px }
+}
 input.code, input.code::placeholder { text-transform: uppercase; text-align: center; font: 700 22px/1 var(--pixel); letter-spacing: .25em }
 .error { display: block; color: var(--red); margin-top: 12px }
 .error:empty { display: none }

@@ -1,12 +1,14 @@
 import {giftDetails} from "./gifts.js";
 import {language, t} from "./i18n.js";
 import {icon} from "./icons.js";
+import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, sessionMarker, show} from "./ui.js";
 
 const inbox = $("inbox"), list = $("inbox-list"), banner = $("mail-alert");
 const guestDialog = $("guest-announcement");
 const compose = $("compose"), broadcast = $("message-all");
 const form = $("message-form"), recipient = $("message-name"), message = $("message-text");
+const resetLookup = recipientCheck("message");
 let active;
 const current = state => active === state && state.marker === sessionMarker;
 
@@ -103,7 +105,9 @@ $("mail").onclick = $("mail-open").onclick = openInbox;
 
 function updateForm() {
   const all = broadcast.checked;
+  const scopeChanged = recipient.disabled !== all;
   $("message-recipient").hidden = recipient.disabled = all;
+  if (scopeChanged || !recipient.value) resetLookup();
   $("announcement-options").hidden = $("announcement-send").hidden = $("message-guests").disabled = !all;
   if (!all) $("message-guests").checked = false;
   $("private-send").hidden = all;
@@ -146,6 +150,7 @@ form.onsubmit = async event => {
       ? t(includeGuests ? "모든 회원과 활성 게스트에게 공지를 보냈어요." : "모든 회원에게 공지를 보냈어요.")
       : t("{name} 님에게 메시지를 보냈어요.",{name});
   } catch (error) {
+    if (current(state) && error.code === "gift_recipient") resetLookup();
     if (current(state)) $("message-error").textContent = error.message;
   } finally {
     if (current(state)) {

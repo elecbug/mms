@@ -136,6 +136,8 @@ In both modes, when an opponent hits a mine, their cat flinches on the scoreboar
 
 Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eight featured looks or build your own.
 
+Your **coin balance** appears under the cat. New members start with **100 coins**. Existing members receive the same amount once when they first load their profile after the update. Administrators see **∞**. Guests have no balance. Coins are reserved for future cosmetic purchases.
+
 | Tab | What you can change |
 | --- | --- |
 | Looks | Select an empty slot to save your current outfit. Keep up to four looks and select one to wear it again. |
@@ -188,9 +190,11 @@ The server rechecks access when you equip a decoration, sign in, or load a saved
 
 ### Admin access and gifts
 
-Copy the game account ID from **your nickname → Account → Account ID**. Set `MMS_ADMIN_ID` to that value in the shell and restart the server or run a [regular Cloud Run deployment](docs/cloud-run.md). The designated account can wear all items without earning them.
+Open the person icon in the lobby and copy your game **Account ID** from **Account**. Set `MMS_ADMIN_ID` to that value in the shell and restart the server or run a [regular Cloud Run deployment](docs/cloud-run.md). The designated account can wear all items without earning them.
 
-In [Customize cat → Gifts](docs/en/gifts.jpg), select an item, enter another member's nickname, and confirm. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it. [Sending a gift](docs/cosmetics.md#administrator-access-and-gifts) leaves the recipient's outfit and match stats unchanged.
+In [Customize cat → Gifts](docs/en/gifts.jpg), select an item and enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending. A single **Paws** gift works in either paw, including gifts previously sent for one side.
+
+Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it. [Sending a gift](docs/cosmetics.md#administrator-access-and-gifts) leaves the recipient's outfit, coins and match stats unchanged.
 
 ### Inbox
 
@@ -200,7 +204,7 @@ Each new entry appears once in a visible tab, including during a match. If you a
 
 Administrators can open **Inbox → Send message** and enter up to 500 characters.
 
-- **Private** is the default. Enter one member’s nickname to send a personal message.
+- **Private** is the default. Enter a member’s nickname or account ID. You can select **Check** before sending.
 - [**Announcement**](docs/en/announcement.png) reaches all current members, including the sender. People who sign up later won’t find it in their inbox. Select **Send to all**, review the audience and text, then select **Publish**. The form returns to **Private** after sending.
 - **Include active guests** is off by default. Check it to notify signed-out visitors currently viewing the lobby or playing, even if they haven’t chosen a nickname. Guests can tap the live banner to read the full announcement. They have no inbox or replay on reconnect.
 

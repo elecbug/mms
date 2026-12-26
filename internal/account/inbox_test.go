@@ -107,6 +107,41 @@ func TestInboxDeliveryAndRecovery(t *testing.T) {
 	}
 }
 
+func TestHandGiftAliases(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	s := googleService(db)
+	admin, err := registerTest(ctx, s, Input{Name: "Admin", Password: "admin-password"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.options.AdminID = admin.Session.ID
+	member, err := registerTest(ctx, s, Input{Name: "Paws", Password: "member-password"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(item string) error { return s.SendGift(ctx, admin.Token, "Paws", item) }
+	for _, invalid := range []string{"hand:", "hand:trophy", "hand:fish:flag"} {
+		if err := send(invalid); err != ErrAvatar {
+			t.Fatalf("invalid prop %s: %v", invalid, err)
+		}
+	}
+	for _, item := range []string{"left:fish", "right:flag", "hand:milk"} {
+		if err := send(item); err != nil {
+			t.Fatal(item, err)
+		}
+		_, prop, _ := strings.Cut(item, ":")
+		for _, slot := range []string{"hand", "left", "right"} {
+			if err := send(slot + ":" + prop); err != ErrGiftOwned {
+				t.Fatalf("%s after %s: %v", slot, item, err)
+			}
+		}
+	}
+	box, err := s.Inbox(ctx, member.Session)
+	if err != nil || len(box.Entries) != 3 {
+		t.Fatalf("expected one notification per prop: %+v %v", box, err)
+	}
+}
+
 func TestInboxRetention(t *testing.T) {
 	var box mailbox
 	for range inboxLimit {

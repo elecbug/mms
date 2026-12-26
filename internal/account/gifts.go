@@ -12,8 +12,9 @@ import (
 
 var (
 	ErrAdmin           = errors.New("관리자만 선물이나 메시지를 보낼 수 있어요.")
-	ErrGiftSelf        = errors.New("다른 회원의 닉네임을 입력해 주세요.")
-	ErrGiftRecipient   = errors.New("해당 닉네임으로 가입한 회원을 찾을 수 없어요.")
+	ErrRecipientFormat = errors.New("올바른 닉네임이나 계정 ID를 입력해 주세요.")
+	ErrGiftSelf        = errors.New("다른 회원의 닉네임이나 계정 ID를 입력해 주세요.")
+	ErrGiftRecipient   = errors.New("해당 닉네임이나 계정 ID로 가입한 회원을 찾을 수 없어요.")
 	ErrGiftOwned       = errors.New("이미 보유한 특전이거나 받은 선물이에요.")
 	ErrGiftUnavailable = errors.New("지금은 이 아이템을 선물할 수 없어요.")
 )
@@ -22,6 +23,14 @@ var (
 // earned rewards. Free items have one keepsake per catalog entry.
 func giftItem(item string) (reward, error) {
 	part, value, ok := strings.Cut(item, ":")
+	// A prop can be worn in either paw. Keep old clients' item references
+	// readable in delivery history while treating all three as one gift.
+	if part == "hand" || part == "left" || part == "right" {
+		if value == "" || !held(value) {
+			return reward{}, ErrAvatar
+		}
+		return reward{id: item, slot: "hand", value: value}, nil
+	}
 	if part == "decoration" && item != earlyWingsGift {
 		return reward{}, ErrAvatar
 	}
@@ -49,31 +58,13 @@ func (s *Service) SendGift(ctx context.Context, token, name, item string) error 
 	return s.deliver(ctx, token, name, InboxEntry{Item: item})
 }
 
-// Check the sender, resolve the member and record the notification in one
-// transaction. A failed delivery can never leave an unannounced grant.
-func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEntry) error {
+func (s *Service) withAdmin(ctx context.Context, token string, action func(storage.Tx, string) error) error {
 	session, err := s.Session(ctx, token)
 	if err != nil {
 		return err
 	}
 	if !s.IsAdmin(session.Identity) {
 		return ErrAdmin
-	}
-	name = norm.NFC.String(strings.TrimSpace(name))
-	if !entry.Announcement && !validName.MatchString(name) {
-		return ErrName
-	}
-	var gift reward
-	if entry.Item != "" {
-		gift, err = giftItem(entry.Item)
-		if err != nil {
-			return err
-		}
-	} else {
-		entry.Text = cleanMessage(entry.Text)
-		if !validMessage(entry.Text) {
-			return ErrMessage
-		}
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
 		sender, err := session.account(tx)
@@ -83,20 +74,75 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		if !s.IsAdmin(sender.Identity) {
 			return ErrAdmin
 		}
+		return action(tx, sender.ID)
+	})
+}
+
+func recipientID(tx storage.Tx, senderID, name string) (string, error) {
+	name = norm.NFC.String(strings.TrimSpace(name))
+	var id string
+	switch {
+	case validName.MatchString(name):
+		var recipient Identity
+		if found, err := tx.Get(nameKey(name), &recipient); err != nil {
+			return "", err
+		} else if !found || recipient.Guest || recipient.ID == "" {
+			return "", ErrGiftRecipient
+		}
+		id = recipient.ID
+	case validAdminID.MatchString(name):
+		// Account IDs are case-sensitive and longer than nicknames. Only
+		// members have a stats record, created and deleted with the account.
+		if found, err := tx.Get("mms_stats/"+name, &struct{}{}); err != nil {
+			return "", err
+		} else if !found {
+			return "", ErrGiftRecipient
+		}
+		id = name
+	default:
+		return "", ErrRecipientFormat
+	}
+	if id == senderID {
+		return "", ErrGiftSelf
+	}
+	return id, nil
+}
+
+// CheckRecipient returns no account details. Delivery always repeats the
+// lookup inside its own transaction in case the account was deleted.
+func (s *Service) CheckRecipient(ctx context.Context, token, name string) error {
+	return s.withAdmin(ctx, token, func(tx storage.Tx, senderID string) error {
+		_, err := recipientID(tx, senderID, name)
+		return err
+	})
+}
+
+// Check the sender, resolve the member and record the notification in one
+// transaction. A failed delivery can never leave an unannounced grant.
+func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEntry) error {
+	return s.withAdmin(ctx, token, func(tx storage.Tx, senderID string) error {
+		var gift reward
+		if entry.Item != "" {
+			var err error
+			gift, err = giftItem(entry.Item)
+			if err != nil {
+				return err
+			}
+		} else {
+			entry.Text = cleanMessage(entry.Text)
+			if !validMessage(entry.Text) {
+				return ErrMessage
+			}
+		}
 		if entry.Announcement {
 			return publishAnnouncement(tx, entry)
 		}
-		var recipient Identity
-		if found, err := tx.Get(nameKey(name), &recipient); err != nil {
+		id, err := recipientID(tx, senderID, name)
+		if err != nil {
 			return err
-		} else if !found || recipient.Guest || recipient.ID == "" {
-			return ErrGiftRecipient
-		}
-		if recipient.ID == sender.ID {
-			return ErrGiftSelf
 		}
 		var box mailbox
-		if _, err := tx.Get(inboxKey(recipient.ID), &box); err != nil {
+		if _, err := tx.Get(inboxKey(id), &box); err != nil {
 			return err
 		}
 		// Keep offline broadcasts ahead of later gifts and private messages.
@@ -108,11 +154,11 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 			return err
 		}
 		if entry.Item != "" {
-			if err := grantGift(tx, recipient.ID, gift, entry.Item, now); err != nil {
+			if err := grantGift(tx, id, gift, entry.Item, now); err != nil {
 				return err
 			}
 		}
-		return tx.Put(inboxKey(recipient.ID), box, time.Time{})
+		return tx.Put(inboxKey(id), box, time.Time{})
 	})
 }
 
@@ -125,6 +171,14 @@ func grantGift(tx storage.Tx, id string, r reward, item string, now int64) error
 		return ErrGiftRecipient
 	}
 	stats.backfill(now)
+	if r.slot == "hand" {
+		for _, part := range []string{"hand", "left", "right"} {
+			owned := stats.Inventory[part+":"+r.value]
+			if owned.GrantedAt > now || owned.active(now) {
+				return ErrGiftOwned
+			}
+		}
+	}
 	if err := r.grant(&stats, now, item); err != nil {
 		return err
 	}

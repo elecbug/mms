@@ -272,8 +272,12 @@
         <small id="message-guests-note">로그인 없이 로비나 게임을 보고 있는 사람에게 실시간 알림만 표시해요.</small>
       </div>
       <div id="message-recipient">
-        <label for="message-name">받는 회원 닉네임</label>
-        <input id="message-name" type="text" placeholder="닉네임" required minlength="2" maxlength="16" autocapitalize="off" spellcheck="false">
+        <label for="message-name">받는 회원</label>
+        <div class="recipient-row">
+          <input id="message-name" type="text" placeholder="닉네임 또는 계정 ID" required minlength="2" maxlength="128" autocapitalize="off" spellcheck="false" aria-describedby="message-lookup">
+          <button type="button" class="secondary" id="message-check" disabled>회원 확인</button>
+        </div>
+        <small class="recipient-status" id="message-lookup" role="status"></small>
       </div>
       <label for="message-text">메시지</label>
       <textarea id="message-text" placeholder="메시지 입력" rows="5" maxlength="1000" required dir="auto" aria-describedby="message-count"></textarea>
@@ -313,8 +317,12 @@
         <div><label for="gift-part">분류</label><select id="gift-part"></select></div>
         <div><label for="gift-item">아이템</label><select id="gift-item"></select></div>
       </div>
-      <label for="gift-name">받는 회원 닉네임</label>
-      <input id="gift-name" type="text" placeholder="닉네임" required minlength="2" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="gift-name">받는 회원</label>
+      <div class="recipient-row">
+        <input id="gift-name" type="text" placeholder="닉네임 또는 계정 ID" required minlength="2" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gift-lookup">
+        <button type="button" class="secondary" id="gift-check" disabled>회원 확인</button>
+      </div>
+      <small class="recipient-status" id="gift-lookup" role="status"></small>
       <small id="gift-error" class="error" role="alert"></small>
       <small id="gift-status" role="status"></small>
       <button class="primary" id="gift-send"><i data-icon="gift"></i>선물 보내기</button>
@@ -342,6 +350,10 @@
               <span id="cat-preview"></span>
             </button>
             <span id="cat-speech" role="status" hidden></span>
+            <span id="cat-coins" hidden>
+              <img src="/assets/coin.svg" width="20" height="20" alt="">
+              <b id="coin-balance"></b><span>코인</span>
+            </span>
           </div>
           <span id="cat-look" class="sr-only" role="status"></span>
           <div id="cat-seats" role="group" aria-label="자리별 미리보기">
@@ -627,7 +639,7 @@
     <p>방 채팅은 닉네임과 함께 최근 30개까지 방에 저장해요. 나중에 대기실에 들어온 사람도 볼 수 있으니 개인정보를 보내지 마세요.</p>
     <p>메시지함에는 선물, 개인 메시지, 전체 공지를 합쳐 최근 100개와 알림 표시 여부, 읽음 상태를 저장해요. 탈퇴하면 내 메시지함도 삭제돼요. 최근 전체 공지 100개는 별도로 보관하므로 발송한 관리자가 탈퇴해도 받은 회원은 계속 볼 수 있어요.</p>
     <p>게스트는 로비나 게임을 보고 있을 때 관리자가 게스트를 포함해 보낸 공지만 실시간으로 받아요. 게스트용 메시지함이나 읽음 기록은 저장하지 않아요.</p>
-    <p>계정에는 닉네임, 언어, 고양이 설정, 비밀번호 검증값을 저장해요. 사람끼리 한 대전과 AI가 참여한 대전은 각각 누적 통계와 최근 10경기를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트 대전과 연습은 내 전적에 남지 않아요.</p>
+    <p>계정에는 닉네임, 언어, 고양이 설정, 코인 잔액, 비밀번호 검증값을 저장해요. 사람끼리 한 대전과 AI가 참여한 대전은 각각 누적 통계와 최근 10경기를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트 대전과 연습은 내 전적에 남지 않아요.</p>
     <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
     <p>접속자 수를 추정할 때는 90초 동안 유효한 임시 쿠키를 사용해요. 같은 브라우저의 탭은 한 번만 세고, 집계에 닉네임이나 IP 주소는 저장하지 않아요.</p>
     <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>

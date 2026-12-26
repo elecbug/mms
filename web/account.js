@@ -37,6 +37,8 @@ function clearAccount() {
   $("account-id").value = $("gift-name").value = "";
   $("admin-badge").hidden = true;
   $("gift-form").hidden = $("cat-gifts").hidden = true;
+  $("cat-coins").hidden = true;
+  $("coin-balance").textContent = "";
   for (const id of ["profile-name","profile-cat","history","score-trend","score-rows","gift-list","gift-status","cat-options",
     "cat-preview","cat-look","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
     "score-coverage","play-count","average-opened","average-mines","average-duration","streak-summary",

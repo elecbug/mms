@@ -67,6 +67,13 @@ function randomLook(profile) {
 let speechTimer;
 export function customize(user, profile, save, initial = "looks") {
   const member = user && !user.guest;
+  // A server still running the previous release can omit the balance.
+  $("cat-coins").hidden = !member || !Number.isSafeInteger(profile.coins);
+  if (!$("cat-coins").hidden) {
+    const unlimited = profile.coins === -1;
+    $("coin-balance").textContent = unlimited ? "∞" : profile.coins.toLocaleString(language);
+    $("cat-coins").title = t(unlimited ? "무제한 코인" : "보유 코인");
+  }
   const owned = allowed("head","trophy",profile);
   const savedSlots = member ? slots(profile.wardrobe, profile) : guestWardrobe();
   const dialog = $("customizer"), form = $("cat-form"), options = $("cat-options");
@@ -404,7 +411,14 @@ export function customize(user, profile, save, initial = "looks") {
       if (form.onsubmit === submit) form.inert = false;
     }
   };
-  setupGifts(profile, wear);
+  setupGifts(profile, (part,value) => {
+    if (part !== "hand") return wear(part,value);
+    const other = hand === "left" ? "right" : "left";
+    if (state.cat[hand] && state.cat[hand] !== value && !state.cat[other]) hand = other;
+    wear(hand,value);
+    tab = "hands";
+    panel();
+  });
   panel();
   show("customizer");
 }
