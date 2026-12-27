@@ -305,7 +305,12 @@ progress::-moz-progress-bar { background: var(--mint) }
 #resign:hover { background: #40263d }
 #practice-panel p, .result p { margin-top: 10px; font-size: 14px }
 .result { text-align: center }
-.result img { width: 50px; margin-bottom: 5px }
+#result-art { width: 50px; margin-bottom: 5px }
+#result-coins {
+  display: flex; align-items: center; gap: 7px; grid-column: 1/-1; width: fit-content; margin: 12px auto 0;
+  padding: 5px 13px 5px 9px; border-radius: 18px; border: 1px solid #9c7437;
+  background: #342538; color: var(--gold); font-weight: 700; font-size: 15px;
+}
 .result h2 { font-size: 26px }
 .result button, .result small { width: 100%; margin-top: 16px }
 .result small { display: block; font-size: 13px }

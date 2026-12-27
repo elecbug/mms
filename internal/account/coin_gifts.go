@@ -3,7 +3,6 @@ package account
 import (
 	"context"
 	"errors"
-	"math"
 	"regexp"
 	"strconv"
 	"time"
@@ -19,9 +18,6 @@ var (
 
 	validCoinGiftID = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 )
-
-// Keep every balance exactly representable by both Go and the browser.
-const maxCoinBalance = min(int64(math.MaxInt), 1<<53-1)
 
 func (s *Service) SendCoins(ctx context.Context, token, name string, amount int, requestID string) error {
 	return s.withAdmin(ctx, token, func(tx storage.Tx, senderID string) error {

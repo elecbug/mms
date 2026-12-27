@@ -98,6 +98,11 @@
 #history .match-detail { grid-column: 1/-1; display: flex; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap }
 .match-score { text-align: right; font-weight: 700 }
 .match-info { font-weight: 600 }
+.match-coins {
+  display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; white-space: nowrap;
+  background: #342538; color: var(--gold); padding: 1px 7px 1px 4px; border-radius: 10px; font-size: 12px;
+}
+.match-coins img { width: 15px; height: 15px }
 .match-ai {
   display: block; width: fit-content; font-size: 12px; border-radius: 5px;
   color: #efdcff; background: #493766; margin: 3px 0; padding: 1px 6px;

@@ -41,7 +41,11 @@ func (r *Room) reopen(now time.Time, returnedBy string) error {
 		r.Chat = slices.DeleteFunc(r.Chat, func(m ChatMessage) bool { return r.Players[m.PlayerID] == nil })
 	}
 	for id, p := range r.Players {
-		p.LastResult = &RoundSummary{Outcome: r.outcome(id), Score: p.Score}
+		// Members already have a settlement receipt. Guests and rooms
+		// finished before match coins were introduced do not.
+		if p.LastResult == nil {
+			p.LastResult = &RoundSummary{Outcome: r.outcome(id), Score: p.Score}
+		}
 	}
 	r.Phase, r.ReturnedBy, r.BotInterval = PhaseWaiting, returnedBy, 0
 	r.Result, r.Board, r.Events, r.RevealedSafe = nil, nil, nil, 0

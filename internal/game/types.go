@@ -162,8 +162,9 @@ type seat struct {
 // If a room update skips directly from playing to waiting, each returning
 // player can still see their own score without retaining the finished board.
 type RoundSummary struct {
-	Outcome string  `json:"outcome"`
-	Score   float64 `json:"score"`
+	Outcome     string  `json:"outcome"`
+	Score       float64 `json:"score"`
+	CoinsEarned int     `json:"coinsEarned,omitempty"`
 }
 
 type Result struct {
@@ -197,6 +198,7 @@ type Snapshot struct {
 	HostID          string        `json:"hostId,omitempty"`
 	ReturnedBy      string        `json:"returnedBy,omitempty"`
 	LastResult      *RoundSummary `json:"lastResult,omitempty"`
+	CoinsEarned     int           `json:"coinsEarned,omitempty"`
 	CountdownMsLeft int64         `json:"countdownMsLeft,omitempty"`
 	Delta           bool          `json:"delta,omitempty"`
 	Seq             uint64        `json:"seq"`

@@ -26,6 +26,17 @@ export function t(source, values) {
   return template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
 }
 
+export function coinLabel(amount) {
+  return amount === 1 ? t("1코인") : t("{amount}코인",{amount:amount.toLocaleString(language)});
+}
+
+// Only the server awards coins. A rewarded loss is second place in a
+// four-player match, and a rewarded draw is a shared first place.
+export function matchCoins(outcome, amount) {
+  const place = t(outcome === "win" ? "1위" : outcome === "draw" ? "공동 1위" : "2위");
+  return place + " · +" + coinLabel(amount);
+}
+
 // Only capture strings from the original template. Usernames, chat-like game
 // events and form values must never be walked and translated as UI labels.
 const labels = [];

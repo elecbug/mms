@@ -58,7 +58,8 @@
   #bonus-info { font-size: 11px; margin: 0 }
   .match-side .result { order: 2; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px }
   .result h2 { grid-column: 1/-1; font-size: 22px }
-  .result img { display: none }
+  #result-art { display: none }
+  #result-coins { margin-top: 0 }
   .result p { grid-column: 1/-1; margin: 0 }
   .result button { margin: 0 0 6px; padding: 9px; font-size: 15px }
   .result small { grid-column: 1/-1; order: 4; margin: 0 }

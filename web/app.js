@@ -261,7 +261,7 @@ function lobby(message) {
 
 function aiResignationWarning() {
   return t(state.players.find(p => p.id === playerId)?.guest ? "게스트는 전적이 저장되지 않아요." :
-    "AI 대전 전적에 기권패로 기록돼요. 연승과 보상에는 영향이 없어요.");
+    "AI 대전 전적에 기권패로 기록되고 코인을 받지 못해요.");
 }
 
 async function leave() {

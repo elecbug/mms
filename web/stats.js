@@ -1,7 +1,7 @@
 import {avatar, liveAvatar} from "./avatar.js";
 import {owns, parts, winRewards} from "./cat-catalog.js";
-import {language, levels, t} from "./i18n.js";
-import {$, el} from "./ui.js";
+import {language, levels, matchCoins, t} from "./i18n.js";
+import {$, el, picture} from "./ui.js";
 
 const modes = {normal:"일반", hardcore:"하드코어"};
 const types = {quick:"빠른 대전", create:"친구 대전"};
@@ -100,6 +100,11 @@ function matchRow(item) {
   const reason = t(reasons[item.reason] || "점수");
   const badge = el("b", t(outcomes[item.outcome]), item.outcome);
   const info = el("div", [mode, size, level].filter(Boolean).join(" · "), "match-info");
+  if (item.coinsEarned > 0) {
+    const earned = el("span",matchCoins(item.outcome,item.coinsEarned),"match-coins");
+    earned.prepend(picture("coin"));
+    info.append(" ",earned);
+  }
   if (item.botCount) {
     const bots = t(item.botCount === 1 ? "AI 1명" : "AI {n}명", {n:item.botCount});
     info.append(el("span", bots + " · Lv." + item.botLevel, "match-ai"));

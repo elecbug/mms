@@ -643,6 +643,8 @@ async function play(a,b,secondBase) {
   await b.tap("#confirm-submit");
   await a.waitForSelector("#result-title.win");
   await b.waitForSelector("#result-title.loss");
+  assert.equal(await a.textContent("#result-coins-label:visible"),"1위 · +6코인");
+  assert.ok(await b.isHidden("#result-coins"));
   await audit(b,"mobile result");
   await audit(a,"desktop result");
   assert.equal(await a.locator(".cell.mine").count(),25);
@@ -882,6 +884,7 @@ async function accountSync(p, browser, secondBase) {
   assert.match(await remote.textContent('#score-rows [data-category="normal"] th'),/Intermediate/);
   await remote.tap('[aria-controls="recent"]');
   await remote.waitForSelector("#history li");
+  assert.equal(await remote.textContent("#history .match-coins"),"1st · +6 coins");
   await audit(remote,"English match history");
   // The same member should see the separate history in a new session.
   await remote.setViewportSize({width:320,height:740});
@@ -993,6 +996,7 @@ async function accounts(p,browser,secondBase) {
   await p.click('[aria-controls="recent"]');
   await audit(p,"match history");
   assert.equal(await p.locator("#history li").count(),2);
+  assert.deepEqual(await p.locator("#history .match-coins").allTextContents(),["1위 · +6코인"]);
   assert.equal(await p.locator("#score-trend button").count(),2);
   await p.click("#score-trend button:first-child");
   assert.ok(await p.isVisible("#history li:last-child.selected"));
@@ -1052,6 +1056,7 @@ async function aiHistory(p) {
   const profile = async () => (await p.request.get(new URL("/api/profile",p.url()).href)).json();
   const before = await profile();
   assert.equal(before.scores.games,2);
+  assert.equal(before.coins,106);
   assert.ok(!before.ai);
   await p.click("#record");
   await p.click("#stats-ai");
@@ -1067,6 +1072,7 @@ async function aiHistory(p) {
   await p.waitForSelector("#resign");
   await resign(p);
   await p.waitForSelector("#result-title.loss");
+  assert.ok(await p.isHidden("#result-coins"));
   assert.match(await p.textContent("#result-streak"),/AI 대전/);
   await p.click("#back");
   await p.waitForSelector("#lobby");
@@ -1639,6 +1645,10 @@ async function quickReward(browser, base, secondBase) {
     await a.waitForSelector("#result-streak");
     await b.waitForSelector("#result");
     const info = await (await a.request.get(base+"/api/profile")).json();
+    assert.equal(info.coins,100+6*Math.min(n,10));
+    assert.equal(info.recent[0].coinsEarned,n===11 ? undefined : 6);
+    assert.equal(await a.isVisible("#result-coins"),n!==11);
+    assert.ok(await b.isHidden("#result-coins"),"guest received a reward");
     assert.equal(info.quickStreak,n===11 ? 0 : n);
     assert.equal(info.bestQuickStreak,Math.min(10,n));
     assert.equal(!!info.inventory?.quick10,n>=10);
@@ -1653,6 +1663,7 @@ async function quickReward(browser, base, secondBase) {
   }
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
   await a.click("#customize");
+  assert.equal(await a.textContent("#coin-balance:visible"),"160");
   await a.click("[data-tab=wins]");
   for (const n of [100,200,500,1000]) await a.click("#cat-wins"+n);
   const full = set+'[data-head="laurel"]';
@@ -1940,6 +1951,14 @@ async function adminGifts(browser, base, secondBase) {
   assert.equal((await (await admin.request.get(base+"/api/profile")).json()).coins,-1);
   await admin.click("#cat-shop");
   assert.equal(await admin.textContent("#shop-balance"),"∞");
+  await admin.click("#shop-rewards summary");
+  assert.equal(await admin.textContent("#shop-rewards summary"),"How to earn coins");
+  assert.deepEqual(await admin.locator("#shop-rewards tbody tr").evaluateAll(rows=>
+    rows.map(row=>Array.from(row.querySelectorAll("td"),cell=>Number(cell.textContent)))),
+    [[6,3],[1,1],[2,1],[3,1],[4,2],[5,2]]);
+  await fits(admin);
+  await audit(admin,"coin rewards on a narrow screen");
+  await admin.click("#shop-rewards summary");
   assert.equal(await admin.textContent("#shop-buy"),"Try on");
   await admin.click("#shop-buy");
   await admin.waitForSelector('#cat-preview [data-head="orbit"]');

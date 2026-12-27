@@ -53,6 +53,8 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 		s.Chat = r.visibleChat(p)
 		if r.Phase == PhaseWaiting {
 			s.LastResult = p.LastResult
+		} else if r.Phase == PhaseEnded && p.LastResult != nil {
+			s.CoinsEarned = p.LastResult.CoinsEarned
 		}
 		if r.Phase == PhasePlaying && p.Eliminated == "" && now.Before(p.StunnedUntil) {
 			// Round up so the last fraction of a millisecond still blocks input.
@@ -99,9 +101,10 @@ func (r *Room) results() map[string]account.Match {
 		}
 		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, Level: r.Level, RoomType: r.Mode,
 			BotCount: bots, BotLevel: level,
-			Play:  &account.Play{OpenedSafe: p.OpenedSafe, MineHits: p.mineHits(), DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
-			At:    r.Finished.UnixMilli(),
-			Score: p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
+			CoinsEarned: r.matchCoins(id, bots, level),
+			Play:        &account.Play{OpenedSafe: p.OpenedSafe, MineHits: p.mineHits(), DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
+			At:          r.Finished.UnixMilli(),
+			Score:       p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
 		if p.Eliminated != "" {
 			m.Reason = p.Eliminated
 		} else if m.Reason == "draw" && m.Outcome == "loss" {

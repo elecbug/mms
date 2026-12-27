@@ -35,6 +35,16 @@
 #shop-items img { width: 16px; height: 16px }
 #shop-hint { color: #d1d6fa; text-align: center; font-size: 14px; margin-top: 16px }
 #shop-buy { margin: 12px 0 5px }
+#shop-rewards { margin-top: 10px; color: #d1d6fa; font-size: 13px }
+#shop-rewards summary {
+  text-align: center; cursor: pointer; padding: 8px 0; color: var(--mint); font-weight: 700;
+}
+#shop-rewards summary:focus-visible { outline: 2px solid var(--gold); border-radius: 6px }
+#shop-rewards p { font-size: inherit }
+#shop-rewards table { width: 100%; margin-top: 10px; border-spacing: 0; background: #11132c; border-radius: 10px }
+#shop-rewards th, #shop-rewards td { padding: 4px; text-align: center }
+#shop-rewards thead th { border-bottom: 1px solid var(--edge); color: white }
+#shop-rewards td { color: var(--gold); font-weight: 700 }
 @media (max-width: 600px) {
   #shop { padding: 15px; max-height: calc(100svh - 16px) }
   #shop .close { top: 11px; right: 11px }

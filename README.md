@@ -144,6 +144,24 @@ In both modes, when an opponent hits a mine, their cat flinches on the scoreboar
 - **Practice** disables automatic reveals, time bonuses, and match records.
 - **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
 
+### Match coins
+
+Sign in and finish in the top half of a quick or private match in Normal or Hardcore. **First place** earns coins in two- and three-player games. **First and second place** earn coins in four-player games. Check the result screen or recent matches for the amount and [Customize cat](#cat-customization-and-rewards) for your balance.
+
+| Match | 1st place | 2nd place in a four-player game |
+| --- | ---: | ---: |
+| Players only | 6 coins | 3 coins |
+| AI level 1 | 1 coin | 1 coin |
+| AI level 2 | 2 coins | 1 coin |
+| AI level 3 | 3 coins | 1 coin |
+| AI level 4 | 4 coins | 2 coins |
+| AI level 5 | 5 coins | 2 coins |
+
+- Guests and AI players count toward placement. Only members earn coins. If any AI players join, the level shown on the scoreboard determines the award, even when you choose **Auto**.
+- When the board clears, the remaining players rank by score. If a mine hit leaves one survivor in a four-player Hardcore match, the player who hit it places second.
+- If exactly two players tie for first in a four-player game, each gets the second-place amount. If a tie spans the cutoff, none of the tied players earn coins. This includes a tie for second.
+- Practice and abandoned rounds award no coins. Players who resign or time out earn none.
+
 ## Cat customization and rewards
 
 Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eight featured looks or build your own.
@@ -227,7 +245,7 @@ Administrators can open **Inbox → Send message** and enter up to 500 character
 
 ## My stats
 
-**Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](docs/en/ai-stats.png). [Recent AI matches](docs/en/ai-history.png) show the number of AI players and their level. These results have no effect on player-only averages, win streaks, cosmetics or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
+**Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](docs/en/ai-stats.png). [Recent AI matches](docs/en/ai-history.png) show the number of AI players and their level. You can earn [match coins](#match-coins) against AI. These results have no effect on player-only scores, quick match win rewards, win streaks or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
 
 [Stats](docs/en/stats.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
 

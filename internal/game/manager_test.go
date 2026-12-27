@@ -90,6 +90,84 @@ func TestReconnectAwardsSurvivorOnce(t *testing.T) {
 	if won.Wins != 1 || won.QuickStreak != 1 || lost.Losses != 1 || len(won.Recent) != 1 || len(lost.Recent) != 1 {
 		t.Fatal("the reconnect must record one win and one loss")
 	}
+	if *won.Coins != 106 || won.Recent[0].CoinsEarned != 6 || *lost.Coins != 100 || lost.Recent[0].CoinsEarned != 0 {
+		t.Fatal("the reconnect must credit only the survivor, exactly once")
+	}
+}
+
+func TestAICoinPlacements(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	service := account.New(db, identity.Options())
+	server := NewManager(db, DefaultConfig())
+	var links []*Link
+	for _, name := range []string{"Alice", "Bob"} {
+		member, err := identity.Signup(ctx, service, name, account.Input{Name: name, Password: "a-long-password"}, "")
+		must(t, err)
+		link, err := server.Connect(ctx, member.Session, JoinRequest{Mode: "quick", Capacity: 4})
+		must(t, err)
+		links = append(links, link)
+	}
+	host := links[0]
+	key := rooms + host.RoomID
+	load := func() *Room {
+		t.Helper()
+		var r Room
+		found, err := db.Get(ctx, key, &r)
+		must(t, err)
+		if !found {
+			t.Fatal("missing room")
+		}
+		return &r
+	}
+	startRound := func(r *Room) {
+		t.Helper()
+		vote := botRequest(r)
+		vote.BotLevel = 4
+		for _, l := range links {
+			must(t, l.Act(ctx, vote))
+		}
+		expireCountdown(t, host)
+	}
+	startRound(load())
+
+	// Put both members ahead of the bots with just one safe tile left.
+	// The last reveal settles the four-player round through the manager.
+	r := load()
+	knownBoard(r, 0)
+	for i := 2; i < len(r.Board); i++ {
+		r.open(i, "start")
+	}
+	r.Players["p1"].Score, r.Players["p2"].Score = 10, 2
+	r.Players["p3"].NextMove, r.Players["p4"].NextMove = time.Time{}, time.Time{}
+	must(t, db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put(key, r, time.Now().Add(retention))
+	}))
+	must(t, host.Act(ctx, cellAction(r, "reveal", 1)))
+	r = load()
+	awards := map[*Link]int{host: 4, links[1]: 2}
+	for l, want := range awards {
+		stats, err := service.Stats(ctx, l.session)
+		must(t, err)
+		if *stats.Coins != 100+want || stats.AI == nil || len(stats.AI.Recent) != 1 ||
+			stats.AI.Recent[0].CoinsEarned != want || len(stats.Recent) != 0 || stats.QuickStreak != 0 {
+			t.Fatalf("incorrect AI settlement for %s: %+v", l.PlayerID, stats)
+		}
+		if s := r.snapshot(time.Now(), l.PlayerID); s.Phase != PhaseEnded || s.CoinsEarned != want {
+			t.Fatalf("%s saw %d coins, want %d", l.PlayerID, s.CoinsEarned, want)
+		}
+	}
+	must(t, host.Act(ctx, Action{Type: "returnWaiting", RoomID: r.ID, Phase: PhaseEnded, Round: r.Round}))
+	r = load()
+	for l, want := range awards {
+		s := r.snapshot(time.Now(), l.PlayerID)
+		if s.CoinsEarned != 0 || s.LastResult == nil || s.LastResult.CoinsEarned != want {
+			t.Fatalf("incorrect previous-round reward for %s", l.PlayerID)
+		}
+	}
+	startRound(r)
+	if s := load().snapshot(time.Now(), host.PlayerID); s.Round != 2 || s.LastResult != nil || s.CoinsEarned != 0 {
+		t.Fatal("prior award carried into the new round")
+	}
 }
 
 func emulatorClients(t *testing.T) (storage.DB, storage.DB) {
@@ -446,6 +524,11 @@ func testSharedGame(t *testing.T, a, b storage.DB) {
 	must(t, err)
 	if stats1.Wins+stats2.Wins != 1 || stats1.Losses+stats2.Losses != 1 || len(stats1.Recent) != 1 || len(stats2.Recent) != 1 {
 		t.Fatalf("inconsistent stats: %+v %+v", stats1, stats2)
+	}
+	for _, stats := range []account.Stats{stats1, stats2} {
+		if want := 6 * stats.Wins; *stats.Coins != 100+want || stats.Recent[0].CoinsEarned != want {
+			t.Fatalf("concurrent resignations awarded %d coins for %s", *stats.Coins-100, stats.Recent[0].Outcome)
+		}
 	}
 	must(t, service.Logout(ctx, alice.Token))
 	if err := reconnected.Heartbeat(ctx); err != account.ErrSession {

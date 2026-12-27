@@ -1,6 +1,6 @@
 import {avatar, liveAvatar} from "./avatar.js";
 import {colors, hand, parts} from "./cat-catalog.js";
-import {language, t} from "./i18n.js";
+import {coinLabel, language, t} from "./i18n.js";
 import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./ui.js";
 
@@ -11,10 +11,6 @@ const categories = {
 };
 const catalog = {...parts, hand};
 const resetLookup = recipientCheck("gift");
-
-export function coinLabel(amount) {
-  return amount === 1 ? t("1코인") : t("{amount}코인",{amount:amount.toLocaleString(language)});
-}
 
 // Reuse the request ID if the admin retries a send after losing the response.
 let pending;

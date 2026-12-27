@@ -2,12 +2,33 @@ package account
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
 
 const startingCoins = 100
+
+// Keep every balance exactly representable by both Go and the browser.
+const maxCoinBalance = min(int64(math.MaxInt), 1<<53-1)
+
+// A full wallet should never stop a match from settling. Apply only the
+// portion that fits, preserving both empty and legacy balances.
+func (s *Stats) creditMatchCoins(amount int) int {
+	if amount <= 0 {
+		return 0
+	}
+	if s.Coins == nil {
+		s.Coins = new(startingCoins)
+	}
+	if *s.Coins < 0 || int64(*s.Coins) >= maxCoinBalance {
+		return 0
+	}
+	credited := min(amount, int(maxCoinBalance)-*s.Coins)
+	*s.Coins += credited
+	return credited
+}
 
 var (
 	ErrCoinPrice         = errors.New("코인 가격이 올바르지 않아요.")

@@ -10,19 +10,20 @@ import (
 )
 
 type Match struct {
-	Level      string  `json:"level,omitempty"`
-	RoomType   string  `json:"roomType,omitempty"`
-	Play       *Play   `json:"play,omitempty"`
-	GameMode   string  `json:"gameMode,omitempty"`
-	Capacity   int     `json:"capacity,omitempty"`
-	BotCount   int     `json:"botCount,omitempty"`
-	BotLevel   int     `json:"botLevel,omitempty"`
-	At         int64   `json:"at"`
-	Opponent   string  `json:"opponent"`
-	Score      float64 `json:"score"`
-	OtherScore float64 `json:"otherScore"`
-	Outcome    string  `json:"outcome"`
-	Reason     string  `json:"reason"`
+	Level       string  `json:"level,omitempty"`
+	RoomType    string  `json:"roomType,omitempty"`
+	Play        *Play   `json:"play,omitempty"`
+	GameMode    string  `json:"gameMode,omitempty"`
+	Capacity    int     `json:"capacity,omitempty"`
+	BotCount    int     `json:"botCount,omitempty"`
+	BotLevel    int     `json:"botLevel,omitempty"`
+	CoinsEarned int     `json:"coinsEarned,omitempty"`
+	At          int64   `json:"at"`
+	Opponent    string  `json:"opponent"`
+	Score       float64 `json:"score"`
+	OtherScore  float64 `json:"otherScore"`
+	Outcome     string  `json:"outcome"`
+	Reason      string  `json:"reason"`
 }
 
 // Play is absent for matches saved before move and timing statistics.
@@ -240,6 +241,8 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 }
 
 // Record stores all participants' results in the transaction ending the round.
+// Leave only recorded matches and the actual amounts credited in results so
+// a deleted account or full wallet cannot produce a misleading receipt.
 func Record(tx storage.Tx, results map[string]Match) error {
 	updates := make(map[string]Stats, len(results))
 	for id, match := range results {
@@ -249,8 +252,11 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			return err
 		} else if !found {
 			// The account may have been deleted while a round was in progress.
+			delete(results, id)
 			continue
 		}
+		match.CoinsEarned = stats.creditMatchCoins(match.CoinsEarned)
+		results[id] = match
 		if match.BotCount > 0 {
 			if stats.AI == nil {
 				stats.AI = &AIStats{}

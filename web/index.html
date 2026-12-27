@@ -191,6 +191,9 @@
           <div class="result" id="result" hidden>
             <img src="/assets/trophy.svg" alt="" id="result-art">
             <h2 id="result-title" aria-live="polite"></h2><p id="result-message"></p>
+            <div id="result-coins" role="status" hidden>
+              <img src="/assets/coin.svg" width="22" height="22" alt=""><span id="result-coins-label"></span>
+            </div>
             <small id="result-streak" role="status" hidden></small>
             <button class="primary" id="rematch" hidden>다시 연습</button>
             <button class="primary" id="return-waiting" hidden>대기방으로 돌아가기</button>
@@ -418,6 +421,22 @@
     <p id="shop-hint" role="status"></p>
     <small class="error" id="shop-error" role="alert"></small>
     <button id="shop-buy" class="primary"></button>
+    <details id="shop-rewards">
+      <summary>코인 모으는 법</summary>
+      <p>회원으로 빠른 대전이나 친구 대전에서 상위 50% 안에 들면 코인을 받아요.</p>
+      <table aria-label="대전 코인 보상">
+        <thead><tr><th scope="col">대전</th><th scope="col">1위</th><th scope="col">4인전 2위</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">사람끼리</th><td>+6</td><td>+3</td></tr>
+          <tr><th scope="row">AI Lv.1</th><td>+1</td><td>+1</td></tr>
+          <tr><th scope="row">AI Lv.2</th><td>+2</td><td>+1</td></tr>
+          <tr><th scope="row">AI Lv.3</th><td>+3</td><td>+1</td></tr>
+          <tr><th scope="row">AI Lv.4</th><td>+4</td><td>+2</td></tr>
+          <tr><th scope="row">AI Lv.5</th><td>+5</td><td>+2</td></tr>
+        </tbody>
+      </table>
+      <p>4인전에서 두 명이 공동 1위면 각각 2위 보상을 받아요. 동점으로 보상 인원을 넘기면 해당 순위는 보상이 없어요.</p>
+    </details>
   </dialog>
 
   <dialog id="languages" aria-labelledby="language-title">
@@ -518,7 +537,7 @@
         <button id="stats-human" aria-pressed="true"><i data-icon="users"></i>사람끼리</button>
         <button id="stats-ai" aria-pressed="false"><i data-icon="bot"></i>AI 대전</button>
       </div>
-      <p id="ai-stats-note" hidden>AI가 한 명이라도 참여한 대전이에요. 연승과 보상에는 영향이 없어요.</p>
+      <p id="ai-stats-note" hidden>AI가 한 명이라도 참여한 대전이에요. 코인은 받을 수 있지만 빠른 대전 승수와 연승에는 영향이 없어요.</p>
     </div>
     <section id="overview" aria-label="점수 통계">
       <div class="overall">
@@ -689,12 +708,15 @@
     <p>방장은 대기방의 ‘방 설정’에서 모드, 인원, 보드를 바꿀 수 있어요. 설정을 바꾸면 모두 다시 준비해야 해요. 대전이 끝나면 결과 화면에서 같은 대기방으로 돌아갈 수 있어요.</p>
     <p>모두 준비하면 3초 뒤에 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 시작 전까지 준비를 취소할 수 있어요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
     <h3>AI와 시작</h3>
-    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 사람끼리 대전한 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 연승과 보상에는 영향이 없어요.</p>
+    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 사람끼리 대전한 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 빠른 대전 승수와 연승에는 영향이 없어요.</p>
     <p>AI는 이미 열린 칸과 가로나 세로, 대각선으로 맞닿은 칸만 열어요. 열린 숫자와 직접 밟은 지뢰로 안전한 칸을 찾지 못하면 일반에서는 대기 보너스를 8초 이상 모은 뒤 위험이 낮아 보이는 칸을 골라요. 하드코어에서는 자동 공개를 기다려요. 두 모드 모두 난이도별 실수 확률에 따라 불확실한 칸을 먼저 열 수도 있어요.</p>
     <h3>일반과 하드코어</h3>
     <p id="normal-guide"></p>
     <p>상대가 지뢰를 밟으면 상대 고양이가 깜짝 놀라요. 어느 칸이었는지는 표시되지 않아요.</p>
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
+    <h3>대전 코인 보상</h3>
+    <p>회원으로 빠른 대전이나 친구 대전에서 상위 50% 안에 들면 코인을 받아요. 2·3인전은 1위, 4인전은 2위까지예요. AI와 게스트도 순위에 포함돼요. 기권하거나 연결 시간 초과로 탈락하면 코인을 받지 못해요.</p>
+    <p>사람끼리 대전하면 1위는 6코인, 4인전 2위는 3코인을 받아요. AI 대전은 난이도에 따라 보상이 달라져요. ‘고양이 꾸미기 → 상점 → 코인 모으는 법’에서 단계별 보상을 확인하세요.</p>
     <h3>빠른 대전 연승 특전</h3>
     <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 친구 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
     <h3>승리 보상</h3>

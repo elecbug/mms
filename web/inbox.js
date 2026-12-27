@@ -1,5 +1,5 @@
-import {coinLabel, giftDetails} from "./gifts.js";
-import {language, t} from "./i18n.js";
+import {giftDetails} from "./gifts.js";
+import {coinLabel, language, t} from "./i18n.js";
 import {icon} from "./icons.js";
 import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, show} from "./ui.js";

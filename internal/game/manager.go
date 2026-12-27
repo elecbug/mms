@@ -189,7 +189,7 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 				return err
 			}
 		}
-		if err := account.Record(tx, results); err != nil {
+		if err := r.recordResults(tx, results); err != nil {
 			return err
 		}
 		return tx.Put(rooms+r.ID, r, now.Add(retention))
@@ -392,7 +392,7 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 		}
 		// A leave exactly at the deadline can both start and end a match.
 		if phase != PhaseEnded && r.Phase == PhaseEnded {
-			if err := account.Record(tx, r.results()); err != nil {
+			if err := r.recordResults(tx, r.results()); err != nil {
 				return err
 			}
 		}

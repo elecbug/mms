@@ -1,6 +1,6 @@
 import {playerAvatar} from "./avatar.js";
 import {owns, parts, winRewards} from "./cat-catalog.js";
-import {language, levels, t} from "./i18n.js";
+import {language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
 import {$, api, confirmAction, el, show, sound, toast} from "./ui.js";
@@ -25,7 +25,8 @@ export function resetBoard(sender) {
   notice = "";
   $("waiting").hidden = $("arena").hidden = $("disconnect").hidden = true;
   $("invite").hidden = true;
-  for (const id of ["invite-code","seats","players","events","result-message","result-streak","disconnect"]) {
+  $("result-coins").hidden = true;
+  for (const id of ["invite-code","seats","players","events","result-message","result-streak","result-coins-label","disconnect"]) {
     $(id).replaceChildren();
   }
   resetChat();
@@ -105,7 +106,7 @@ function chooseLevel(proposal) {
 }
 
 function aiStatsNotice() {
-  return t(me.guest ? "게스트는 전적이 저장되지 않아요." : "내 전적의 ‘AI 대전’에만 기록돼요. 연승과 보상에는 영향이 없어요.");
+  return t(me.guest ? "게스트는 전적이 저장되지 않아요." : "내 전적의 ‘AI 대전’에만 기록돼요. 코인 보상은 AI 단계에 따라 달라져요.");
 }
 
 $("start-ai").onclick = async () => {
@@ -300,6 +301,8 @@ function renderResult() {
   const message = leaders.length ? t("{names} 님이 공동 1위예요.", {names:leaders.join(", ")}) :
     !practice && winner && !won ? t("{name} 님이 승리했어요.",winner) : resultMessage();
   text("result-message", message);
+  $("result-coins").hidden = !(game.coinsEarned > 0);
+  text("result-coins-label",game.coinsEarned > 0 ? matchCoins(me.outcome,game.coinsEarned) : "");
   $("result-art").src = "/assets/" + (won ? "trophy" : "mine") + ".svg";
   $("rematch").hidden = !practice;
   $("return-waiting").hidden = practice;
@@ -334,9 +337,11 @@ export function render(state, id) {
   // Storage can coalesce the final move and an immediate return.
   if (waiting && game.lastResult && previous?.phase === "playing" &&
       previous.roomId === game.roomId && previous.round === game.round) {
-    toast(t("이전 대전 · {outcome} · {score}점", {
-      outcome:t(outcomes[game.lastResult.outcome]), score:game.lastResult.score.toFixed(1)
-    }));
+    const {outcome, score, coinsEarned} = game.lastResult;
+    const summary = t("이전 대전 · {outcome} · {score}점", {
+      outcome:t(outcomes[outcome]), score:score.toFixed(1)
+    });
+    toast(coinsEarned > 0 ? summary + " · " + matchCoins(outcome,coinsEarned) : summary);
   }
   // Keep the prompt through chat updates, but never approve a new lineup.
   if (aiPrompt && (!waiting || aiPrompt.roomId !== game.roomId || aiPrompt.round !== game.round ||

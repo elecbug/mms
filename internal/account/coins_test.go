@@ -9,6 +9,45 @@ import (
 	"github.com/elecbug/mms/internal/storage"
 )
 
+func TestMatchCoinBalances(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	const limit = int(maxCoinBalance)
+	for _, tc := range []struct {
+		name            string
+		start           *int
+		earned, balance int
+	}{
+		{"legacy", nil, 6, startingCoins + 6},
+		{"spent", new(0), 6, 6},
+		{"near limit", new(limit - 2), 2, limit},
+		{"full", new(limit), 0, limit},
+		{"unlimited", new(-1), 0, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := "mms_stats/" + tc.name
+			if err := db.Run(ctx, func(tx storage.Tx) error {
+				return tx.Put(key, Stats{Coins: tc.start}, time.Time{})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			award := Match{Outcome: "win", RoomType: "quick", Capacity: 2, CoinsEarned: 6}
+			results := map[string]Match{tc.name: award, "deleted": award}
+			if err := db.Run(ctx, func(tx storage.Tx) error { return Record(tx, results) }); err != nil {
+				t.Fatal(err)
+			}
+			var saved Stats
+			if found, err := db.Get(ctx, key, &saved); err != nil || !found {
+				t.Fatal("missing stats", err)
+			}
+			if len(results) != 1 || results[tc.name].CoinsEarned != tc.earned ||
+				saved.Coins == nil || *saved.Coins != tc.balance || saved.Wins != 1 ||
+				len(saved.Recent) != 1 || saved.Recent[0].CoinsEarned != tc.earned {
+				t.Fatalf("balance and receipts disagree: %+v, %+v", saved, results)
+			}
+		})
+	}
+}
+
 func TestCoinsSignupAndAdminRole(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)

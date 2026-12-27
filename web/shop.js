@@ -3,6 +3,10 @@ import {owns, parts, shopItems} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, confirmAction, el, picture, show, sound} from "./ui.js";
 
+$("shop-rewards").ontoggle = function() {
+  if (this.open) this.scrollIntoView({block:"nearest"});
+};
+
 function listing({item,price}) {
   const [part,value] = item.split(":");
   const slot = part === "hand" ? "left" : part;
@@ -61,6 +65,7 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
   }
   function enter() {
     if (!active() || buying || !catalog.length) return;
+    $("shop-rewards").open = false;
     $("shop-items").replaceChildren(...catalog.map(o => o.card));
     select(catalog.find(o => !available(o)) || catalog[0]);
     show("shop");

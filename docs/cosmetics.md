@@ -52,6 +52,8 @@ The server saves each grant and its [inbox notification](../README.md#inbox) in 
 
 Members can see their balance under the cat in **Customize cat**. The server sets `coins` to 100 at signup and initializes missing balances once on the first profile load. A zero balance stays at zero. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
 
+Members earn [match coins](../README.md#match-coins) for first place in a quick or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
+
 Open [**Customize cat → Shop**](en/shop.jpg) to preview an item with your current outfit. Guests can browse. Members can confirm a purchase to unlock the item permanently and try it on. Press **Save** to apply the new look. Closing the editor without saving keeps the purchase and leaves the equipped outfit unchanged.
 
 | Item | Coins | Slot | Inventory and gift key |
