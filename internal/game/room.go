@@ -108,6 +108,7 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("invalid stored room settings")
 	}
 	if r.Phase == PhaseWaiting {
+		r.Config = r.Config.portrait()
 		r.ensureHost()
 	}
 	if r.Phase == PhasePlaying || r.Phase == PhaseEnded {
@@ -229,6 +230,8 @@ func (r *Room) resetPlayers() {
 }
 
 func (r *Room) start(now time.Time) {
+	// Practice rematches skip the waiting room.
+	r.Config = r.Config.portrait()
 	r.Round++
 	r.CountdownUntil, r.ReturnedBy = time.Time{}, ""
 	r.WaitingSince = time.Time{}

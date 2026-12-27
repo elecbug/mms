@@ -80,11 +80,13 @@ for (const button of arrows) button.onclick = () => {
   });
 };
 
+// Smooth scrolling can finish one CSS pixel short of the rounded scroll size.
+const edgeTolerance = 1;
 function fitNavigation() {
   // Count the space occupied by the controls as available height when
   // deciding whether the board would fit without them.
-  const hidden = view.scrollWidth <= view.clientWidth &&
-    view.scrollHeight <= view.clientHeight + navigation.offsetHeight;
+  const hidden = view.scrollWidth <= view.clientWidth + edgeTolerance &&
+    view.scrollHeight <= view.clientHeight + navigation.offsetHeight + edgeTolerance;
   if (navigation.hidden !== hidden) navigation.hidden = hidden;
 }
 
@@ -95,10 +97,10 @@ function drawNavigation() {
   for (const button of arrows) {
     const dir = button.dataset.pan;
     const [dx,,label] = directions[dir];
-    const n = Math.max(0, Math.ceil((distances[dir] - .5) * (dx ? game.width/w : game.height/h)));
+    const n = distances[dir] <= edgeTolerance ? 0 : Math.ceil((distances[dir] - .5) * (dx ? game.width/w : game.height/h));
     view.classList.toggle("more-" + dir,n > 0);
     if (navigation.hidden) continue;
-    const hidden = !(dx ? x : y);
+    const hidden = (dx ? x : y) <= edgeTolerance;
     if (button.hidden !== hidden) button.hidden = hidden;
     const title = t(label,{n});
     if (button.title !== title) {
@@ -566,6 +568,7 @@ export function paintBoard(state, canPlay, action) {
     syncControls();
     zoom(false);
     $("map-panel").hidden = !large;
+    $("map").style.setProperty("--map-ratio",width/height);
     $("map-size").textContent = `${width} × ${height}`;
     if (!virtual) for (let i = 0; i < width * height; i++) mount(i);
   } else if (incremental) {

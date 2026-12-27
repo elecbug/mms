@@ -705,16 +705,21 @@ async function practice(p) {
   await p.click("#back");
   await p.waitForSelector("#lobby");
   await p.click("#practice");
+  assert.match(await p.textContent("#levels"),/16×30/);
+  assert.match(await p.textContent("#levels"),/48×64/);
   await p.check("#levels [value=expert]");
   await p.click("#start");
-  await p.waitForSelector("[data-pan=right]:enabled");
+  await p.waitForSelector("[data-pan=down]:enabled");
+  assert.equal(await p.textContent("#map-size"),"16 × 30");
+  const map = await p.locator("#minimap").boundingBox();
+  assert.ok(Math.abs(map.width/map.height - 16/30)<.01,"portrait minimap is stretched");
   assert.equal(await p.locator("#board-nav button:visible").count(),2);
-  const offset = () => p.locator("#viewport").evaluate(v=>v.scrollLeft);
-  const left = await offset();
-  await p.tap("[data-pan=right]");
-  await p.waitForSelector("[data-pan=right]:disabled");
-  assert.ok(await offset() > left);
-  assert.equal(await p.textContent("[data-pan=right]"),"0");
+  const offset = () => p.locator("#viewport").evaluate(v=>v.scrollTop);
+  const beforePan = await offset();
+  await p.tap("[data-pan=down]");
+  await p.waitForSelector("[data-pan=down]:disabled");
+  assert.ok(await offset() > beforePan);
+  assert.equal(await p.textContent("[data-pan=down]"),"0");
   assert.equal(await p.locator(".cell.open.p1").count(),0,"navigation opened a cell");
   await p.click("#recenter");
 
@@ -747,7 +752,7 @@ async function practice(p) {
   await p.click("#back");
   await p.waitForSelector("#lobby");
   await p.setViewportSize(original);
-  console.log("PASS practice, horizontal board controls and stable grid while opening cells");
+  console.log("PASS practice, portrait board controls and stable grid while opening cells");
 }
 
 async function swipeControls(browser, base) {
@@ -1148,7 +1153,8 @@ async function aiMatches(a,b) {
   await acceptAI(b,4);
   await checkRobots(b,2,4);
   assert.ok(await b.isVisible("#idle"));
-  assert.equal(await b.locator(".cell").count(),30*16);
+  assert.equal(await b.textContent("#map-size"),"16 × 30");
+  assert.equal(await b.locator(".cell").count(),16*30);
   await b.click("#leave");
   await b.waitForSelector("#confirm-submit");
   assert.ok(await b.isHidden("#ai-level"),"AI level picker appeared in leave confirmation");

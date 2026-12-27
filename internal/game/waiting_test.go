@@ -101,7 +101,9 @@ func TestSettingsInvalidateOldVotesAndPreserveSeats(t *testing.T) {
 	}
 	next := settingsAction(r, Settings{Hardcore, 4, "normal"})
 	must(t, r.changeSettings(start, a, next, base))
-	if b.Ready || b.BotReady || r.Config != base {
+	want := base
+	want.Width, want.Height = 11, 14
+	if b.Ready || b.BotReady || r.Config != want {
 		t.Fatal("AI consent or old config carried over")
 	}
 	if _, err := r.confirmBots(b, vote); err == nil || b.Ready {

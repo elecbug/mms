@@ -105,8 +105,8 @@ Reports are kept for up to 30 days. The list holds 100 reports and removes the o
 | Beginner | 8 × 8 | 10 | 54 |
 | Intermediate (default) | 12 × 12 | 25 | 119 |
 | Advanced | 16 × 16 | 45 | 211 |
-| Expert | 30 × 16 | 99 | 381 |
-| Giant | 64 × 48 | 600 | 2,472 |
+| Expert | 16 × 30 | 99 | 381 |
+| Giant | 48 × 64 | 600 | 2,472 |
 | [Mega](docs/en/large-board.jpg) | 100 × 100 | 2,000 | 8,000 |
 
 Each round starts with the server opening the center as if someone had double-clicked a blank tile. The center 3 × 3 area is always safe. The connected blanks and the numbers around them open for everyone, and nobody scores points for this opening.
@@ -265,7 +265,7 @@ You can run the game with the defaults. To change them, copy [`.env.example`](.e
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
 | `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, and password recovery |
 | `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts, private messages and announcements. An empty value disables admin access. |
-| `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. |
+| `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. The longer side runs vertically. |
 | `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
 | `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |
 

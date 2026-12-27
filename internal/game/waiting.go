@@ -45,6 +45,7 @@ func (r *Room) reopen(now time.Time, returnedBy string) error {
 	}
 	r.Phase, r.ReturnedBy, r.BotInterval = PhaseWaiting, returnedBy, 0
 	r.Result, r.Board, r.Events, r.RevealedSafe = nil, nil, nil, 0
+	r.Config = r.Config.portrait()
 	r.Started, r.Finished, r.LastAction = time.Time{}, time.Time{}, time.Time{}
 	r.WaitingSince = now
 	r.resetPlayers()

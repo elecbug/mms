@@ -294,8 +294,11 @@ progress::-moz-progress-bar { background: var(--mint) }
 #map-panel { display: flex; align-items: center; gap: 15px; padding: 15px }
 #map-panel strong { font-family: var(--pixel); font-size: 14px }
 #map-panel p { font-size: 12px }
-#map { width: 44%; flex-shrink: 0; background: #111329; border: 3px solid #111329; cursor: crosshair; touch-action: none; border-radius: 5px; overflow: hidden }
-#minimap { width: 100%; height: auto; max-height: 135px; image-rendering: pixelated }
+#map {
+  width: min(44%,calc(135px * var(--map-ratio,1) + 6px)); flex-shrink: 0;
+  background: #111329; border: 3px solid #111329; cursor: crosshair; touch-action: none; border-radius: 5px; overflow: hidden;
+}
+#minimap { width: 100%; height: auto; image-rendering: pixelated }
 #recenter { min-height: 32px; gap: 5px; margin-top: 4px; font-size: 13px; color: var(--mint) }
 #room[data-rules="hardcore"] #room-title { color: #ffb3bd }
 #resign { color: var(--red); background: transparent; border-color: #593957; min-height: 46px }

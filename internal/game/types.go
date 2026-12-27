@@ -72,6 +72,15 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// Only orient a board before play. Saved tile and mark indices depend on
+// the original width for the lifetime of a round.
+func (c Config) portrait() Config {
+	if c.Width > c.Height {
+		c.Width, c.Height = c.Height, c.Width
+	}
+	return c
+}
+
 func (c Config) Level(level string) (Config, error) {
 	switch level {
 	case "easy":
@@ -80,15 +89,15 @@ func (c Config) Level(level string) (Config, error) {
 	case "hard":
 		c.Width, c.Height, c.MineCount = 16, 16, 45
 	case "expert":
-		c.Width, c.Height, c.MineCount = 30, 16, 99
+		c.Width, c.Height, c.MineCount = 16, 30, 99
 	case "giant":
-		c.Width, c.Height, c.MineCount = 64, 48, 600
+		c.Width, c.Height, c.MineCount = 48, 64, 600
 	case "mega":
 		c.Width, c.Height, c.MineCount = 100, 100, 2000
 	default:
 		return c, ErrRequest
 	}
-	return c, nil
+	return c.portrait(), nil
 }
 
 type Cell struct {
