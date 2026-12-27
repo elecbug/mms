@@ -56,6 +56,7 @@ type InboxEntry struct {
 	ID            int64  `json:"id"`
 	CreatedAt     int64  `json:"createdAt"`
 	Item          string `json:"item,omitempty"`
+	Coins         int    `json:"coins,omitempty"`
 	Text          string `json:"text,omitempty"`
 	Announcement  bool   `json:"announcement,omitempty"`
 	IncludeGuests bool   `json:"includeGuests,omitempty"`
@@ -73,6 +74,7 @@ type mailbox struct {
 	Inbox
 	ShownThrough     int64
 	LastAnnouncement int64  `json:",omitempty"`
+	LastGift         int64  `json:",omitempty"`
 	Claim            string `json:",omitempty"`
 	ClaimUntil       int64  `json:",omitempty"`
 }
@@ -93,6 +95,9 @@ func (b *mailbox) add(entry InboxEntry, now int64) error {
 		b.Entries = b.Entries[:inboxLimit-1]
 	}
 	entry.ID, entry.CreatedAt = b.latest()+1, now
+	if entry.Coins > 0 || entry.Item != "" {
+		b.LastGift = entry.ID
+	}
 	b.Entries = append([]InboxEntry{entry}, b.Entries...)
 	return nil
 }
@@ -110,9 +115,10 @@ func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
 }
 
 type InboxStatus struct {
-	Latest  int64 `json:"latest"`
-	Unread  int   `json:"unread"`
-	Pending bool  `json:"pending"`
+	Latest   int64 `json:"latest"`
+	LastGift int64 `json:"lastGift,omitempty"`
+	Unread   int   `json:"unread"`
+	Pending  bool  `json:"pending"`
 }
 
 func (s *Service) updateInbox(ctx context.Context, session Session, change func(*mailbox) (bool, error)) error {

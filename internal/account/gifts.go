@@ -29,10 +29,19 @@ func giftItem(item string) (reward, error) {
 		if value == "" || !held(value) {
 			return reward{}, ErrAvatar
 		}
+		if isShopItem("hand:" + value) {
+			item = "hand:" + value
+		}
 		return reward{id: item, slot: "hand", value: value}, nil
 	}
-	if part == "decoration" && item != earlyWingsGift {
+	if item == "decoration:admin" {
 		return reward{}, ErrAvatar
+	}
+	// These named cosmetics are represented by empty avatar fields. Empty
+	// equipment slots and automatic colors have no corresponding item.
+	switch item {
+	case "head:default", "fur:default", "mark:default", "mood:default":
+		return reward{id: item, slot: part}, nil
 	}
 	var look Avatar
 	slot := look.slot(part)
@@ -141,16 +150,9 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		if err != nil {
 			return err
 		}
-		var box mailbox
-		if _, err := tx.Get(inboxKey(id), &box); err != nil {
-			return err
-		}
-		// Keep offline broadcasts ahead of later gifts and private messages.
-		if err := box.collectAnnouncements(tx); err != nil {
-			return err
-		}
 		now := time.Now().UnixMilli()
-		if err := box.add(entry, now); err != nil {
+		var box mailbox
+		if err := box.prepareDelivery(tx, id, entry, now); err != nil {
 			return err
 		}
 		if entry.Item != "" {
@@ -160,6 +162,18 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 		}
 		return tx.Put(inboxKey(id), box, time.Time{})
 	})
+}
+
+// Read the inbox and collect earlier broadcasts before writing a gift or
+// private message. A full inbox must reject the entire transaction.
+func (b *mailbox) prepareDelivery(tx storage.Tx, id string, entry InboxEntry, now int64) error {
+	if _, err := tx.Get(inboxKey(id), b); err != nil {
+		return err
+	}
+	if err := b.collectAnnouncements(tx); err != nil {
+		return err
+	}
+	return b.add(entry, now)
 }
 
 func grantGift(tx storage.Tx, id string, r reward, item string, now int64) error {
@@ -179,6 +193,8 @@ func grantGift(tx storage.Tx, id string, r reward, item string, now int64) error
 			}
 		}
 	}
+	// Wings earned by score can be lost. Only an inventory grant counts
+	// as permanent ownership when checking for duplicate gifts.
 	if err := r.grant(&stats, now, item); err != nil {
 		return err
 	}

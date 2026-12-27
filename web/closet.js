@@ -1,6 +1,7 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
-import {colors, looks, normalize, owns, parts, winRewards} from "./cat-catalog.js";
+import {colors, looks, normalize, owns, parts, shopItems, winRewards} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
+import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
 import {language, t} from "./i18n.js";
 import {$, el, setting, show, sound, toast} from "./ui.js";
@@ -21,6 +22,8 @@ function allowed(part, value, profile) {
   if (part === "decoration" && value) return profile?.decorations?.includes(value);
   if (profile?.admin) return true;
   if (part === "head" && value === "trophy") return owns(profile,"quick10");
+  const key = (part === "left" || part === "right" ? "hand" : part) + ":" + value;
+  if (Object.hasOwn(shopItems,key)) return owns(profile,key);
   const reward = winRewards.find(item => item.part === part && item.value === value);
   return !reward || owns(profile,reward.id);
 }
@@ -65,16 +68,8 @@ function randomLook(profile) {
 }
 
 let speechTimer;
-export function customize(user, profile, save, initial = "looks") {
+export function customize(user, profile, save, initial = "looks", offers = []) {
   const member = user && !user.guest;
-  // A server still running the previous release can omit the balance.
-  $("cat-coins").hidden = !member || !Number.isSafeInteger(profile.coins);
-  if (!$("cat-coins").hidden) {
-    const unlimited = profile.coins === -1;
-    $("coin-balance").textContent = unlimited ? "∞" : profile.coins.toLocaleString(language);
-    $("cat-coins").title = t(unlimited ? "무제한 코인" : "보유 코인");
-  }
-  const owned = allowed("head","trophy",profile);
   const savedSlots = member ? slots(profile.wardrobe, profile) : guestWardrobe();
   const dialog = $("customizer"), form = $("cat-form"), options = $("cat-options");
   const tabs = [...$("cat-menu").children], seats = [...$("cat-seats").querySelectorAll("button")];
@@ -206,6 +201,7 @@ export function customize(user, profile, save, initial = "looks") {
   }
 
   function trophyCard() {
+    const owned = allowed("head","trophy",profile);
     const card = button(t("금빛 트로피"),"trophy-item",() => { if (owned) wear("head","trophy"); });
     card.id = "cat-trophy";
     card.disabled = !owned;
@@ -270,23 +266,22 @@ export function customize(user, profile, save, initial = "looks") {
 
   function decorations() {
     const heading = el("div",undefined,"decoration-heading");
-    const average = profile?.scores?.averageScore ?? 0;
+    const total = profile?.scores?.totalScore ?? 0;
     const info = !member ? t("로그인하면 장식을 획득할 수 있어요.") :
       profile.admin ? t("관리자 · 모든 장식 사용 가능") :
-      t("전체 평균 {score}점",{score:average.toLocaleString(language,{minimumFractionDigits:1})});
+      t("누적 {score}점",{score:total.toLocaleString(language)});
     const clear = button(t("장식 해제"),"plain",() => wear("decoration",""));
     clear.textContent = clear.title;
     heading.append(el("strong",info),clear);
     refreshers.push(() => clear.disabled = !state.cat.decoration);
     const grid = el("div",undefined,"decoration-grid");
     options.append(heading,grid);
-    for (const [value,threshold] of Object.entries({robot:1000,demon:2000,angel:5000,admin:0,early:0})) {
+    for (const [value,threshold] of Object.entries({robot:100000,demon:500000,angel:1000000,admin:0,early:0})) {
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
-      let condition = threshold ? t("평균 {score}점 이상",{score:threshold.toLocaleString(language)}) : t("관리자 전용");
-      if (value === "early") {
-        condition = t(unlocked && !profile.admin ? "관리자 선물 · 영구 소장" : "관리자 지급 전용");
-      }
+      let condition = threshold ? t("누적 {score}점",{score:threshold.toLocaleString(language)}) :
+        t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
+      if (owns(profile,"decoration:"+value)) condition = t("관리자 선물 · 영구 소장");
       const card = button(name,"decoration-card",() => wear("decoration",value));
       card.dataset.decoration = value;
       card.disabled = !unlocked;
@@ -300,8 +295,8 @@ export function customize(user, profile, save, initial = "looks") {
         art.replaceChildren(avatar({...state.cat,decoration:value,effect:"",left:"",right:""},seat));
       });
     }
-    const note = profile?.admin ? "장식 중에서는 얼리어답터 날개만 선물할 수 있어요." :
-      "로봇·악마·천사 날개는 전체 평균 점수가 기준 이상일 때 착용할 수 있어요.";
+    const note = profile?.admin ? "관리자 배지를 제외한 모든 아이템을 선물할 수 있어요." :
+      "사람끼리 대전한 점수만 합산해요. 선물받은 날개는 점수와 관계없이 착용할 수 있어요.";
     options.append(el("p",t(note),"decoration-note"));
   }
 
@@ -411,13 +406,31 @@ export function customize(user, profile, save, initial = "looks") {
       if (form.onsubmit === submit) form.inert = false;
     }
   };
-  setupGifts(profile, (part,value) => {
-    if (part !== "hand") return wear(part,value);
+  function slotFor(part,value) {
+    if (part !== "hand") return part;
     const other = hand === "left" ? "right" : "left";
-    if (state.cat[hand] && state.cat[hand] !== value && !state.cat[other]) hand = other;
-    wear(hand,value);
-    tab = "hands";
+    return state.cat[hand] && state.cat[hand] !== value && !state.cat[other] ? other : hand;
+  }
+  function wearItem(part,value,message) {
+    const slot = slotFor(part,value);
+    if (part === "hand") hand = slot;
+    wear(slot,value);
+    tab = {head:"head",hat:"head",hand:"hands",neck:"extras",effect:"extras",accent:"extras",
+      decoration:"decorations",mark:"coat",fur:"coat",glasses:"face",frame:"face",mood:"face"}[part];
     panel();
+    if (message) $("cat-save-info").textContent = message;
+  }
+  setupGifts(profile,wearItem);
+  setupShop(profile, offers, {
+    wear:wearItem,
+    preview:(part,value) => liveAvatar({...state.cat,[slotFor(part,value)]:value},seat),
+    refreshInventory(fresh) {
+      if (equal(profile.inventory,fresh.inventory) && equal(profile.decorations,fresh.decorations)) return;
+      profile.inventory = fresh.inventory;
+      profile.decorations = fresh.decorations;
+      setupGifts(profile,wearItem);
+      panel();
+    }
   });
   panel();
   show("customizer");

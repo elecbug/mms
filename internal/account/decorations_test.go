@@ -10,19 +10,22 @@ import (
 
 func TestDecorationThresholds(t *testing.T) {
 	for _, tc := range []struct {
-		average float64
-		want    []string
+		total float64
+		want  []string
 	}{
-		{999.9, []string{}},
-		{1000, []string{"robot"}},
-		{1999.9, []string{"robot"}},
-		{2000, []string{"robot", "demon"}},
-		{4999.9, []string{"robot", "demon"}},
-		{5000, []string{"robot", "demon", "angel"}},
+		{99_999.9, []string{}},
+		{100_000, []string{"robot"}},
+		{499_999.9, []string{"robot"}},
+		{500_000, []string{"robot", "demon"}},
+		{999_999.9, []string{"robot", "demon"}},
+		{1_000_000, []string{"robot", "demon", "angel"}},
 	} {
-		stats := Stats{Scores: ScoreSummary{Games: 1, AverageScore: tc.average}}
+		stats := Stats{
+			Scores: ScoreSummary{Games: 10_000, TotalScore: tc.total, AverageScore: tc.total / 10_000},
+			AI:     &AIStats{Scores: ScoreSummary{TotalScore: 1_000_000}},
+		}
 		if got := stats.Decorations(false); got == nil || !slices.Equal(got, tc.want) {
-			t.Fatalf("average %v grants %v, want %v", tc.average, got, tc.want)
+			t.Fatalf("total %v grants %v, want %v", tc.total, got, tc.want)
 		}
 		for _, id := range []string{"admin", "robot", "demon", "angel", "early"} {
 			look := Avatar{Decoration: id}
@@ -31,13 +34,29 @@ func TestDecorationThresholds(t *testing.T) {
 				want = nil
 			}
 			if err := (Wardrobe{}).check(look, &stats, false); err != want {
-				t.Fatalf("average %v, decoration %s: %v", tc.average, id, err)
+				t.Fatalf("total %v, decoration %s: %v", tc.total, id, err)
 			}
 		}
 	}
 }
 
-func TestDecorationAverageChanges(t *testing.T) {
+func TestDecorationGiftAccess(t *testing.T) {
+	stats := Stats{
+		Scores: ScoreSummary{Games: 1, TotalScore: 5000, AverageScore: 5000},
+		Inventory: Inventory{
+			"decoration:admin": {Gift: "decoration:admin", GrantedAt: 1},
+			"decoration:robot": {Gift: "decoration:robot", GrantedAt: 1, ExpiresAt: 2},
+			"decoration:demon": {Gift: "decoration:robot", GrantedAt: 1},
+			"decoration:angel": {Gift: "decoration:angel", GrantedAt: 1},
+			"decoration:early": {GrantedAt: 1},
+		},
+	}
+	if got := stats.Decorations(false); !slices.Equal(got, []string{"angel"}) {
+		t.Fatalf("only an active matching gift should apply, got %v", got)
+	}
+}
+
+func TestDecorationTotalChanges(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)
 	in := Input{Name: "WingCat", Password: "wing-cat-test"}
@@ -47,18 +66,18 @@ func TestDecorationAverageChanges(t *testing.T) {
 	}
 	// Legacy accounts only have recent scores. A high best score does not qualify.
 	if err := db.Run(ctx, func(tx storage.Tx) error {
-		legacy := Stats{Wins: 12, BestScore: 7000, Recent: []Match{{Score: 2000}}}
+		legacy := Stats{Wins: 12, BestScore: 1_000_000, Recent: []Match{{Score: 200_000}, {Score: 300_000}}}
 		return tx.Put("mms_stats/"+user.Session.ID, legacy, time.Time{})
 	}); err != nil {
 		t.Fatal(err)
 	}
 	look := Avatar{Fur: "tabby", Decoration: "demon"}
 	if err := s.SetAvatar(ctx, user.Token, look); err != nil {
-		t.Fatal("legacy average ignored when equipping", err)
+		t.Fatal("legacy total ignored when equipping", err)
 	}
 	login, err := s.Authenticate(ctx, "login", in, "", "")
 	if err != nil || login.Session.Avatar != look {
-		t.Fatal("legacy average ignored on login", err)
+		t.Fatal("legacy total ignored on login", err)
 	}
 	if err := s.SetOutfit(ctx, user.Token, look, Wardrobe{&look, {Decoration: "angel"}}); err != ErrLocked {
 		t.Fatal("saved an unearned decoration", err)
@@ -66,9 +85,9 @@ func TestDecorationAverageChanges(t *testing.T) {
 	if err := s.SetOutfit(ctx, user.Token, look, Wardrobe{&look, {Decoration: "robot"}}); err != nil {
 		t.Fatal(err)
 	}
-	// A small drop below 2,000 removes only the demon wings.
+	// A small drop below 500,000 removes only the demon wings.
 	if err := db.Run(ctx, func(tx storage.Tx) error {
-		return Record(tx, map[string]Match{user.Session.ID: {Score: 1999.8, Outcome: "win"}})
+		return Record(tx, map[string]Match{user.Session.ID: {Score: -0.1, Outcome: "loss"}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +97,7 @@ func TestDecorationAverageChanges(t *testing.T) {
 		t.Fatal("stale decoration on reconnect", session.Avatar, err)
 	}
 	stats, err := s.Stats(ctx, session)
-	if err != nil || stats.Scores.AverageScore != 1999.9 || len(stats.Wardrobe) != 2 ||
+	if err != nil || stats.Scores.TotalScore != 499_999.9 || len(stats.Wardrobe) != 2 ||
 		*stats.Wardrobe[0] != basic || stats.Wardrobe[1].Decoration != "robot" || len(stats.Inventory) != 0 {
 		t.Fatal("incorrect saved outfits after score change", stats, err)
 	}
@@ -117,7 +136,7 @@ func TestDecorationRoleAndGiftRestrictions(t *testing.T) {
 		if _, err := s.Authenticate(ctx, "signup", Input{Name: "Other", Wardrobe: Wardrobe{&look}}, "", ""); err != ErrLocked {
 			t.Fatal("signup smuggled decoration", id, err)
 		}
-		if id != "early" {
+		if id == "admin" {
 			if err := s.SendGift(ctx, admin.Token, "Other", "decoration:"+id); err != ErrAvatar {
 				t.Fatal("accepted a restricted decoration as a gift", id, err)
 			}
@@ -143,6 +162,7 @@ func TestDecorationRoleAndGiftRestrictions(t *testing.T) {
 }
 
 func TestEarlyAdopterWingsGift(t *testing.T) {
+	const earlyWingsGift = "decoration:early"
 	ctx, s := t.Context(), googleService(openTest(t))
 	admin, err := registerTest(ctx, s, Input{Name: "WingAdmin", Password: "wing-admin-test"}, "")
 	if err != nil {

@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/chat.css">
   <link rel="stylesheet" href="/controls.css">
   <link rel="stylesheet" href="/closet.css">
+  <link rel="stylesheet" href="/shop.css">
   <link rel="stylesheet" href="/inbox.css">
   <link rel="stylesheet" href="/moderation.css">
   <link rel="modulepreload" href="/i18n.js">
@@ -308,7 +309,7 @@
 
   <dialog id="gifts" aria-labelledby="gifts-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <h2 id="gifts-title">꾸미기 선물</h2>
+    <h2 id="gifts-title">선물</h2>
     <form id="gift-form" hidden>
       <div class="gift-feature">
         <div id="gift-preview"></div>
@@ -319,8 +320,13 @@
       </div>
       <div class="gift-picker">
         <div><label for="gift-part">분류</label><select id="gift-part"></select></div>
-        <div><label for="gift-item">아이템</label><select id="gift-item"></select></div>
+        <div id="gift-item-field"><label for="gift-item">아이템</label><select id="gift-item"></select></div>
+        <div id="gift-amount-field" hidden>
+          <label for="gift-amount">코인 수량</label>
+          <input id="gift-amount" type="number" inputmode="numeric" min="1" max="100000" step="1" value="100" required disabled aria-describedby="gift-amount-hint">
+        </div>
       </div>
+      <small id="gift-amount-hint" hidden>한 번에 1개부터 100,000개까지 보낼 수 있어요.</small>
       <label for="gift-name">받는 회원</label>
       <div class="recipient-row">
         <input id="gift-name" type="text" placeholder="닉네임 또는 계정 ID" required minlength="2" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gift-lookup">
@@ -354,10 +360,11 @@
               <span id="cat-preview"></span>
             </button>
             <span id="cat-speech" role="status" hidden></span>
-            <span id="cat-coins" hidden>
+            <button type="button" id="cat-shop" aria-haspopup="dialog" hidden>
               <img src="/assets/coin.svg" width="20" height="20" alt="">
-              <b id="coin-balance"></b><span>코인</span>
-            </span>
+              <span id="cat-coins" hidden><b id="coin-balance"></b><span class="sr-only">코인</span></span>
+              <span>상점</span>
+            </button>
           </div>
           <span id="cat-look" class="sr-only" role="status"></span>
           <div id="cat-seats" role="group" aria-label="자리별 미리보기">
@@ -393,6 +400,24 @@
         <button class="primary" id="cat-save">저장</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="shop" aria-labelledby="shop-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <div class="shop-header">
+      <h2 id="shop-title">코인 상점</h2>
+      <span id="shop-wallet" hidden><img src="/assets/coin.svg" width="20" height="20" alt="보유 코인"><b id="shop-balance"></b></span>
+    </div>
+    <div class="shop-display">
+      <div class="shop-scene">
+        <div id="shop-preview"></div>
+        <div class="shop-caption"><small id="shop-category"></small><strong id="shop-name"></strong></div>
+      </div>
+      <div id="shop-items" role="group" aria-label="상점 아이템"></div>
+    </div>
+    <p id="shop-hint" role="status"></p>
+    <small class="error" id="shop-error" role="alert"></small>
+    <button id="shop-buy" class="primary"></button>
   </dialog>
 
   <dialog id="languages" aria-labelledby="language-title">

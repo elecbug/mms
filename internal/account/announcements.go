@@ -160,7 +160,8 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 			cursor = box.LastAnnouncement
 			pending = box.latest() - box.ShownThrough
 			status = &InboxStatus{
-				Latest: box.latest(), Pending: pending > 0,
+				LastGift: box.LastGift,
+				Latest:   box.latest(), Pending: pending > 0,
 				Unread: min(len(box.Entries), int(box.latest()-box.ReadThrough)),
 			}
 		}

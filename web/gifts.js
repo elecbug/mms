@@ -2,7 +2,7 @@ import {avatar, liveAvatar} from "./avatar.js";
 import {colors, hand, parts} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {recipientCheck} from "./recipient.js";
-import {$, api, confirmAction, el, show, sound} from "./ui.js";
+import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./ui.js";
 
 const categories = {
   head:"모자 디자인", hat:"모자 색", fur:"털색", mark:"얼굴 무늬", mood:"표정",
@@ -12,10 +12,30 @@ const categories = {
 const catalog = {...parts, hand};
 const resetLookup = recipientCheck("gift");
 
-function giftValues(part) {
-  if (part === "decoration") return ["early"];
-  return Object.keys(catalog[part]).filter(id => id && id !== "bare");
+export function coinLabel(amount) {
+  return amount === 1 ? t("1코인") : t("{amount}코인",{amount:amount.toLocaleString(language)});
 }
+
+// Reuse the request ID if the admin retries a send after losing the response.
+let pending;
+async function sendCoins(name, amount) {
+  if (pending?.marker !== sessionMarker || pending?.name !== name || pending?.amount !== amount) {
+    const id = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2,"0")).join("");
+    pending = {marker:sessionMarker,name,amount,id};
+  }
+  const requestId = pending.id;
+  await api("auth/gift-coins",{name,amount,requestId});
+  if (pending?.id === requestId) pending = null;
+}
+
+function giftValues(part) {
+  // White, blush, neutral and the miner's helmet are real items even though
+  // their avatar fields use the empty string.
+  const namedDefault = ["fur","mark","mood","head"].includes(part);
+  return Object.keys(catalog[part]).filter(id => id ? id !== "bare" && !(part === "decoration" && id === "admin") : namedDefault);
+}
+
+const giftKey = (part,value) => part + ":" + (value || "default");
 
 function label(part, value) {
   if (value === "trophy") return t("금빛 #1 트로피");
@@ -33,7 +53,9 @@ const fullLabel = (part,value) => t(categories[part]) + " · " + label(part,valu
 
 export function giftDetails(item) {
   if (typeof item !== "string") return null;
-  const [slot,value,extra] = item.split(":");
+  const [slot,code,extra] = item.split(":");
+  if (!code) return null;
+  const value = code === "default" ? "" : code;
   // Inbox entries and keepsakes received before the two categories merged.
   const part = slot === "left" || slot === "right" ? "hand" : slot;
   if (extra !== undefined || !Object.hasOwn(categories,part) || !giftValues(part).includes(value)) return null;
@@ -42,54 +64,75 @@ export function giftDetails(item) {
 
 function sender() {
   const form = $("gift-form"), part = $("gift-part"), item = $("gift-item");
+  const amount = $("gift-amount"), marker = sessionMarker;
   const recipient = $("gift-name"), send = $("gift-send");
   const error = $("gift-error"), status = $("gift-status");
   function clear() { error.textContent = status.textContent = ""; }
   function render() {
     clear();
+    if (part.value === "coins") {
+      $("gift-preview").replaceChildren(picture("coin"));
+      $("gift-kind").textContent = t("코인 선물");
+      $("gift-title").textContent = amount.validity.valid ? coinLabel(amount.valueAsNumber) : "—";
+      return;
+    }
     $("gift-preview").replaceChildren(preview(part.value,item.value,liveAvatar));
     $("gift-kind").textContent = t(categories[part.value]);
     $("gift-title").textContent = label(part.value,item.value);
   }
   function populate() {
     const key = part.value;
+    const coins = key === "coins";
+    $("gift-item-field").hidden = item.disabled = coins;
+    $("gift-amount-field").hidden = $("gift-amount-hint").hidden = amount.disabled = !coins;
+    if (coins) return render();
     const values = giftValues(key);
     item.replaceChildren(...values.map(id => new Option(label(key,id),id)));
     if (key === "head") item.value = "trophy";
     render();
   }
   recipient.value = "";
+  amount.value = amount.defaultValue;
   resetLookup();
   part.replaceChildren(...Object.entries(categories).map(([key,title]) => new Option(t(title),key)));
+  part.add(new Option(t("코인"),"coins"),1);
   part.onchange = populate;
   item.onchange = render;
+  amount.oninput = render;
   recipient.oninput = clear;
   populate();
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (send.disabled) return;
+    if (send.disabled || marker !== sessionMarker) return;
     clear();
     const name = recipient.value.trim();
-    const key = part.value + ":" + item.value;
-    const details = {name, item:fullLabel(part.value,item.value)};
+    const coins = part.value === "coins", count = amount.valueAsNumber;
+    const key = giftKey(part.value,item.value);
+    const details = coins ? {name,coins:coinLabel(count)} : {name,item:fullLabel(part.value,item.value)};
     send.disabled = true;
     try {
-      if (!await confirmAction(t("선물을 보낼까요?"),
-        t("{name} 님에게 ‘{item}’ 선물을 보내면 취소할 수 없어요.",details), t("보내기"))) return;
+      const confirmed = await confirmAction(t(coins ? "코인을 보낼까요?" : "선물을 보낼까요?"),
+        t(coins ? "{name} 님에게 {coins}을 보내면 취소할 수 없어요." :
+          "{name} 님에게 ‘{item}’ 선물을 보내면 취소할 수 없어요.",details), t("보내기"));
+      if (!confirmed || marker !== sessionMarker) return;
       form.inert = true;
-      await api("auth/gift",{name,item:key});
-      status.textContent = t("{name} 님에게 ‘{item}’ 선물을 보냈어요.",details);
+      if (coins) await sendCoins(name,count);
+      else await api("auth/gift",{name,item:key});
+      if (marker !== sessionMarker) return;
+      status.textContent = t(coins ? "{name} 님에게 {coins}을 보냈어요." :
+        "{name} 님에게 ‘{item}’ 선물을 보냈어요.",details);
       recipient.value = "";
       resetLookup();
       sound("win");
     } catch (err) {
+      if (marker !== sessionMarker) return;
       if (err.code === "gift_recipient") resetLookup();
       error.textContent = err.message;
     } finally {
       form.inert = false;
       send.disabled = false;
-      recipient.focus();
+      if ($("gifts").open) recipient.focus();
     }
   };
 }
@@ -111,7 +154,7 @@ export function setupGifts(profile, wear) {
       const details = giftDetails(gift);
       if (!details) continue;
       const {part,value} = details;
-      const item = part + ":" + value;
+      const item = giftKey(part,value);
       if (shown.has(item)) continue;
       shown.add(item);
       const card = el("button");

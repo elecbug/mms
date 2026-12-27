@@ -33,16 +33,16 @@ function clearAccount() {
   setupInbox(false);
   setupModeration(false);
   stopGoogle();
-  for (const id of ["confirm","manage","auth","gifts","customizer","profile","languages"]) {
+  for (const id of ["confirm","manage","auth","gifts","shop","customizer","profile","languages"]) {
     $(id).close("cancel");
   }
   $("account-id").value = $("gift-name").value = "";
   $("admin-badge").hidden = true;
   $("gift-form").hidden = $("cat-gifts").hidden = true;
-  $("cat-coins").hidden = true;
-  $("coin-balance").textContent = "";
+  $("cat-coins").hidden = $("shop-wallet").hidden = true;
+  $("coin-balance").textContent = $("shop-balance").textContent = "";
   for (const id of ["profile-name","profile-cat","history","score-trend","score-rows","gift-list","gift-status","cat-options",
-    "cat-preview","cat-look","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
+    "cat-preview","cat-look","shop-preview","shop-items","shop-hint","shop-error","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
     "score-coverage","play-count","average-opened","average-mines","average-duration","streak-summary",
     "streak-cat","streak-target","wins-summary","wins-cat","wins-target","recent-average","trend-value","link-status","link-info"]) {
     $(id).replaceChildren();
@@ -372,7 +372,7 @@ async function dressUp(initial) {
       if (!user) return;
       await api("auth/avatar", {avatar, wardrobe:isMember() ? wardrobe : undefined});
       config.user.avatar = avatar;
-    }, initial);
+    }, initial, profile?.shop || config.shop);
   } catch (err) { toast(err.message); }
 }
 $("customize").onclick = () => dressUp("looks");

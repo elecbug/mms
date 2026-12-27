@@ -2,32 +2,35 @@ package account
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
 type decoration struct {
-	id         string
-	minAverage float64
-	gift       string
+	id       string
+	minTotal float64
 }
-
-const earlyWingsGift = "decoration:early"
 
 var decorations = []decoration{
 	{id: "admin"},
-	{id: "robot", minAverage: 1000},
-	{id: "demon", minAverage: 2000},
-	{id: "angel", minAverage: 5000},
-	{id: "early", gift: earlyWingsGift},
+	{id: "robot", minTotal: 100_000},
+	{id: "demon", minTotal: 500_000},
+	{id: "angel", minTotal: 1_000_000},
+	{id: "early"},
 }
 
-// A decoration without a score threshold or a gift is admin-only.
+// A gift unlocks wings independently of the current human match total.
+// The early adopter wings have no score threshold and require a gift.
 func (d decoration) unlocked(s *Stats, now int64) bool {
-	if d.gift != "" {
-		item := s.Inventory[d.gift]
-		return item.Gift == d.gift && item.active(now)
+	if d.id == "admin" {
+		return false
 	}
-	return d.minAverage > 0 && s.Scores.AverageScore >= d.minAverage
+	if d.minTotal > 0 && s.Scores.TotalScore >= d.minTotal {
+		return true
+	}
+	key := "decoration:" + d.id
+	item := s.Inventory[key]
+	return item.Gift == key && item.active(now)
 }
 
 // Decorations reports access without changing inventory.
@@ -46,7 +49,7 @@ func (s *Stats) Decorations(admin bool) []string {
 type Ownership struct {
 	GrantedAt int64  `json:"grantedAt"`
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
-	Gift      string `json:"gift,omitempty"` // slot:value for a gift, empty for a match reward
+	Gift      string `json:"gift,omitempty"` // slot:value for a gift, empty for a reward or purchase
 }
 
 type Inventory map[string]Ownership
@@ -130,6 +133,22 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 	for _, r := range rewards {
 		slot := a.slot(r.slot)
 		if *slot == r.value && !stats.Inventory[r.id].active(now) {
+			*slot = ""
+		}
+	}
+	for _, offer := range shopItems {
+		if stats.Inventory[offer.Item].active(now) {
+			continue
+		}
+		part, value, _ := strings.Cut(offer.Item, ":")
+		if part == "hand" {
+			if a.Left == value {
+				a.Left = ""
+			}
+			if a.Right == value {
+				a.Right = ""
+			}
+		} else if slot := a.slot(part); *slot == value {
 			*slot = ""
 		}
 	}

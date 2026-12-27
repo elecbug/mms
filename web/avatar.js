@@ -66,7 +66,7 @@ function draw(a, seat, step = 0) {
     if (a.decoration === "admin") {
       // A gilt shield and laurel. Leave room for the trophy handles.
       const metal = {"#":ink,W:white,Y:"#fff4a5",G:gold,O:"#d87b26",A:"#5f1831"};
-      stamp(0,0,a.head === "trophy" || a.head === "laurel" ? [
+      stamp(0,0,a.head === "trophy" || a.head === "laurel" || a.head === "orbit" ? [
         ".#####.", "#WWWWW#", "#GYAYG#", "#GAYAG#", "#GAAAG#",
         "#GAGAG#", "#GAGAG#", ".#OGO#.", "..###.."
       ] : [
@@ -225,6 +225,33 @@ function draw(a, seat, step = 0) {
   function headwear() {
     switch (a.head) {
       case "bare": return;
+      case "orbit": {
+        // The back of the ring disappears behind the planet. The little
+        // satellite follows the tilt of its two arcs.
+        const space = {"#":ink,W:white,Y:"#fff6a8",G:gold,B:"#608fff",C:"#86f3ff",
+          L:light,H:hat,D:dark,V:"#643da9",P:"#bc81ff"};
+        const [x,y] = [[10,9],[15,10],[21,9],[27,7],[30,4],[27,2],[21,2],[13,5]][step];
+        const satellite = () => stamp(x-2,y-2,["..B..","..C..","BCWCB","..C..","..B.."],space);
+        stamp(8,1,[
+          "..............#########.", "..........####GGYYYYYYG#",
+          ".......###YYYY####....G#", "....###YYG####",
+          "..##YYG###", ".#YG###", "#YG#"
+        ],space);
+        if (step > 4) satellite();
+        stamp(14,0,[
+          "....####....", "..##LLHH##..", ".#LWWLHHHD#.", ".#LLHHHHHD#.",
+          "#LHHHHLHHDD#", "#HLLLHHDDDV#", "#HHHHDDVVVV#", "#DDDDVVPPVV#",
+          ".#VVPPPVVV#.", ".#PPVVVVVV#.", "..##VVVV##..", "....####...."
+        ],space);
+        stamp(8,4,[
+          ".....................#G#", "...................##YG#",
+          "................###YYG#.", ".............###YYGG##..",
+          "#G#......####YYGG###....", "#YG######YYGGG###.......",
+          ".#YYYYYYGG###...........", "..########.............."
+        ],space);
+        if (step <= 4) satellite();
+        return;
+      }
       case "laurel": {
         const metal = {"#":ink,W:white,Y:"#fff9a4",G:gold,O:"#ce6725"};
         pair(() => stamp(7,1,[
@@ -413,13 +440,17 @@ function draw(a, seat, step = 0) {
   function glasses() {
     if (!a.glasses) return;
     if (a.glasses === "comet") {
-      // A pair of star lenses with swept-back tails.
-      box(18,17,4,1,ink);
-      pair(() => stamp(6,13,[
-        "BB.....##....","..CW..#YY#...",".B..##YWWY###",
-        "...#YYVBWVYY#","..CC#VBWWWV#.",".....#VVWVV#.",
-        ".....#YPVVY#.",".....#Y#YY#Y#",".....##.##.##"
-      ],{"#":ink,W:white,Y:a.frame ? frame : gold,V:"#3a3379",B:"#59c8ff",C:"#a3fffa",P:"#f994ff"}));
+      // Swept temples and matching star rims around the two tinted lenses.
+      box(18,17,4,2,ink);
+      const comet = {"#":ink,W:white,Y:a.frame ? frame : gold,L:a.frame ? glint : "#fff5ab",
+        V:"#393178",B:"#6469dd",C:"#6de6ff"};
+      pair(() => {
+        stamp(5,13,["BB....",".CCB..","...WC.","..BBBC"],comet);
+        stamp(9,13,[
+          ".....#.....","....#Y#....","...#YLY#...","###YBBBY###",
+          "#YLWCVVVYY#",".#YVVVVVY#.","..#YVBVY#..","..#YY#YY#..","..###.###.."
+        ],comet);
+      });
       return;
     }
     if (a.glasses === "patch") {
@@ -471,6 +502,18 @@ function draw(a, seat, step = 0) {
     tile(12,23,16,4,accent);
     box(13,25,14,1,trim);
     switch (a.neck) {
+      case "prism": {
+        const gem = ["#8affed","#61dfff","#7897ff","#b585ff","#ff9bed","#ffb376","#fff7a7","#93ffd3"];
+        const facets = {"#":ink,G:gold,W:white,Y:"#ffef93",V:"#693ab6",
+          L:gem[step],C:gem[(step+1)%8],R:gem[(step+2)%8]};
+        pair(() => stamp(13,24,["YG...","..YG.","....G"],facets));
+        stamp(15,25,[
+          "..######..", ".#YGGGGG#.", "#YWWLLRRG#", "#GWLCCRVG#",
+          ".#GLCRVG#.", "..#GCVG#..", "...#GG#...", "....##...."
+        ],facets);
+        if (step < 5) stamp(14+step*2,25,[".L.","LWL",".L."],facets);
+        break;
+      }
       case "medal":
         pair(() => stamp(13,23,["#SAA#..",".#SAA#.","..#SAT#","...#AT#"],
           {"#":ink,S:spark,A:accent,T:trim}));
@@ -513,6 +556,30 @@ function draw(a, seat, step = 0) {
     }
     const palette = {D:ink,A:accent,T:trim,W:white,S:spark,G:gold,P:cheek,B:"#84d2ff",L:"#78d47b",R:"#ff516d",O:"#ed9043"};
     switch (which) {
+      case "phoenix": {
+        const fire = {"#":ink,W:white,Y:"#fff3a0",G:"#ffbf37",O:"#ff7627",R:"#f82d4c",P:"#a51756"};
+        // Tail plumes hang outside the paw. Folding the wing only changes
+        // the outer silhouette, leaving the eye and beak clear.
+        stamp(0,19,[
+          "....##...","...#RR###","..#OGOOR#",".#GYGRR#.",".#YOR#G#.",
+          "#GGR#.#..","#OR#.....","#R#......","#P#......",".#......."
+        ],fire);
+        stamp(1,11-sway,[
+          "..#...#...","..#R.#O#..",".#RO#YG#..",".#OGGGO#..",
+          "..#YYYGG#.","..#WWG#G##",".#OGGGGYY#",".#OGGYY##.",
+          "#ROGYW#...","#ROGYY#...",".#ROG#....","..###....."
+        ],fire);
+        const wings = [
+          ["#.....","#R#...","#GO#..","#YGO#.","#GYGO#","#OGYO#",".#OGR#","..#R#."],
+          ["#.....","#O##..","#YGO#.","#GYGO#","#OGYO#",".#OGR#","..#R#."],
+          ["##....","#YGO#.","#GYGO#","#OGYO#",".#OGR#","..#R#."],
+          ["..###.",".#GGO#","#GYGO#","#YGO#.","#O##..","#....."]
+        ];
+        const wing = [0,1,2,3,3,2,1,0][step];
+        stamp(0,13+[0,1,2,5][wing]-sway,wings[wing],fire);
+        dot(1+(step%3),11-step,step < 4 ? gold : fire.O);
+        break;
+      }
       case "pick":
         stamp(1,14,["....DDD....","..DDWBBDD..",".DWWWBABBD.","DWBBTDTTTBD","DBDDD.DDDTD","DD.......DD"],palette);
         break;
@@ -560,6 +627,29 @@ function draw(a, seat, step = 0) {
 
   function effects() {
     const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    if (a.effect === "aurora") {
+      const wave = [0,1,2,1,0,-1,-2,-1];
+      const curtain = ["#acfff2","#33f5ba","#2ae0dd","#45b2fc","#797dfa","#9867f3","#aa73e8a0","#ba87e960"];
+      function glow(phase) {
+        const age = (step+phase)%8;
+        for (let x=0; x<12; x++) {
+          const edge = (a.decoration ? 6 : 11) + wave[(Math.floor(x/2)+age)%8];
+          const height = 5 + wave[(x+age)%8];
+          for (let y=0; y<=height && y<=edge; y++) dot(x,edge-y,curtain[y]);
+        }
+        for (let x=0; x<9; x++) {
+          const foot = 31 + wave[(Math.floor(x/2)+age+2)%8];
+          dot(x,foot,curtain[2]);
+          dot(x,foot-1,curtain[4]);
+          if (x%2) dot(x,foot-2,curtain[6]);
+        }
+        stamp(3+wave[age],0,["..B..","..W..","BWWWB","..W..","..B.."],palette);
+        stamp(1+age,32,[".B.","BWB",".B."],palette);
+      }
+      glow(0);
+      mirror(() => glow(3));
+      return;
+    }
     if (a.effect === "fireworks") {
       // Stagger two bursts. Leave the badge and the center of the face clear.
       function burst(x, y, color, phase) {
@@ -728,6 +818,7 @@ document.addEventListener("visibilitychange",updateMotion);
 export function liveAvatar(choice,seat = "p1") {
   const a = normalize(choice);
   const moving = a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
+    a.head === "orbit" || a.neck === "prism" || a.effect === "aurora" || a.left === "phoenix" || a.right === "phoenix" ||
     a.left === "balloon" || a.right === "balloon" || (a.decoration === "early" && !a.effect);
   const cat = copySprite(catSprite(a,seat,moving ? currentStep() : 0),"full");
   Object.assign(cat.dataset,a);

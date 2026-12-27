@@ -1,8 +1,8 @@
-import {giftDetails} from "./gifts.js";
+import {coinLabel, giftDetails} from "./gifts.js";
 import {language, t} from "./i18n.js";
 import {icon} from "./icons.js";
 import {recipientCheck} from "./recipient.js";
-import {$, api, confirmAction, el, sessionMarker, show} from "./ui.js";
+import {$, api, confirmAction, el, picture, sessionMarker, show} from "./ui.js";
 
 const inbox = $("inbox"), list = $("inbox-list"), banner = $("mail-alert");
 const guestDialog = $("guest-announcement");
@@ -21,24 +21,30 @@ function badge(count) {
 function render(container, entry, preview = false, unread = false) {
   container.dataset.id = entry.id;
   container.toggleAttribute("data-announcement",!!entry.announcement);
-  if (entry.item) container.dataset.item = entry.item;
+  if (entry.coins) container.dataset.coins = entry.coins;
+  else delete container.dataset.coins;
+  if (entry.item || entry.coins) container.dataset.item = entry.item || "coins";
   else delete container.dataset.item;
   const gift = entry.item && giftDetails(entry.item);
   const art = el("span",undefined,"mail-art");
-  if (gift) art.append(gift.preview);
+  if (entry.coins) art.append(picture("coin"));
+  else if (gift) art.append(gift.preview);
   else {
     const glyph = el("i");
     icon(glyph,entry.announcement ? "announcement" : entry.item ? "gift" : "mail");
     art.append(glyph);
   }
   const copy = el("span",undefined,"mail-copy");
-  const title = entry.announcement ? "전체 공지" : entry.item ? (preview ? "선물이 도착했어요!" : "관리자 선물") : "관리자 메시지";
+  const title = entry.announcement ? "전체 공지" :
+    entry.coins ? (preview ? "코인 선물이 도착했어요!" : "관리자 코인 선물") :
+    entry.item ? (preview ? "선물이 도착했어요!" : "관리자 선물") : "관리자 메시지";
   copy.append(el("b",t(title)));
   if (unread) {
     container.classList.add("unread");
     copy.append(el("small",t("새 메시지")));
   }
-  const body = el("span",entry.item ? gift?.label || t("꾸미기 선물") : entry.text,"mail-body");
+  const content = entry.coins ? "+" + coinLabel(entry.coins) : entry.item ? gift?.label || t("꾸미기 선물") : entry.text;
+  const body = el("span",content,"mail-body");
   body.dir = "auto";
   copy.append(body);
   if (!preview) {
@@ -173,6 +179,7 @@ function dismiss() {
   banner.hidden = true;
   delete banner.dataset.id;
   delete banner.dataset.item;
+  delete banner.dataset.coins;
   delete banner.dataset.announcement;
   $("mail-preview").replaceChildren();
   document.body.append(banner);
@@ -249,6 +256,12 @@ function receive(state, event) {
     state.queue.push(event);
     showNextGuestAlert(state);
     return;
+  }
+  // Every open editor needs fresh ownership and coins, even if another tab
+  // claimed the popup.
+  if (event.lastGift && event.lastGift !== state.lastGift) {
+    state.lastGift = event.lastGift;
+    window.dispatchEvent(new Event("mms-gifts-changed"));
   }
   const changed = event.latest !== state.latest;
   Object.assign(state,{latest:event.latest,unread:event.unread,pending:event.pending});

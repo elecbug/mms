@@ -116,4 +116,34 @@ func TestAdminGifts(t *testing.T) {
 		t.Fatal("gifts changed stats, streaks, wardrobe or recipient identity")
 	}
 	request(t, plain, avatar, outfit, member, 200)
+	request(t, server, gift, `{"name":"Bob","item":"decoration:admin"}`, admin, 400)
+	request(t, server, avatar, `{"avatar":{"decoration":"admin"}}`, member, 403)
+	adjustScore := func(score float64) {
+		t.Helper()
+		if err := s.db.Run(t.Context(), func(tx storage.Tx) error {
+			return account.Record(tx, map[string]account.Match{id: {RoomType: "quick", Score: score}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, wing := range []string{"robot", "demon", "angel", "early"} {
+		key := "decoration:" + wing
+		body := `{"name":"Bob","item":"` + key + `"}`
+		wear := `{"avatar":{"decoration":"` + wing + `"}}`
+		request(t, server, avatar, wear, member, 403)
+		if wing == "robot" {
+			// A temporary score unlock must not prevent a permanent gift.
+			adjustScore(100000)
+			request(t, server, avatar, wear, member, 200)
+		}
+		request(t, server, gift, body, admin, 200)
+		if wing == "robot" {
+			adjustScore(-100000)
+		}
+		request(t, server, gift, body, admin, 409)
+		request(t, server, avatar, wear, member, 200)
+		if item := get(server, member).Inventory[key]; item.Gift != key || item.ExpiresAt != 0 {
+			t.Fatalf("missing permanent gift %s: %+v", key, item)
+		}
+	}
 }

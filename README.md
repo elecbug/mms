@@ -148,7 +148,9 @@ In both modes, when an opponent hits a mine, their cat flinches on the scoreboar
 
 Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eight featured looks or build your own.
 
-Your **coin balance** appears under the cat. New members start with **100 coins**. Existing members receive the same amount once when they first load their profile after the update. Administrators see **∞**. Guests have no balance. Coins are reserved for future cosmetic purchases.
+Select [**Shop**](docs/en/shop.jpg) under your cat to preview animated items with your current outfit. New members start with **100 coins**. Members who joined before coins were introduced receive the same amount once when their profile first loads. Administrators see **∞** and can try on every item for free. Guests can preview the items.
+
+Unlock the **Prism pendant** for 20 coins, **Phoenix** for 30, **Orbit crown** for 40, or **Aurora** for 50. [See the four items in motion](docs/shop-items.gif). Confirming a purchase [permanently unlocks the item](docs/cosmetics.md#coins) and puts it on your preview. Press **Save** to wear it in matches. You keep the item even if you close the preview without saving.
 
 | Tab | What you can change |
 | --- | --- |
@@ -188,25 +190,28 @@ Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/
 
 ### Decorations
 
-Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check your overall average in [My stats](#my-stats) for the three score requirements below.
+Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check **Total score** under [My stats → Players only](#my-stats). Both quick and private matches count.
 
 | Decoration | Requirement |
 | --- | --- |
-| Robot wings | At least 1,000 points on average |
-| Demon wings | At least 2,000 points on average |
-| Angel wings | At least 5,000 points on average |
+| Robot wings | 100,000 total points or an admin gift |
+| Demon wings | 500,000 total points or an admin gift |
+| Angel wings | 1,000,000 total points or an admin gift |
 | Early adopter wings | Permanent gift from the administrator |
 | Admin badge | Your account ID matches `MMS_ADMIN_ID` |
 
-The server rechecks access when you equip a decoration, sign in, or load a saved look. If your average drops below a threshold, those wings become unavailable until your average recovers. Early adopter wings are the only decoration the administrator can gift. To send them, select **Customize cat → Gifts → Decorations → Early adopter wings**.
+If a negative score takes your total below a threshold, you can wear those wings again once you reach it. Gifted wings are yours permanently, regardless of score.
 
 ### Admin access and gifts
 
 Open the person icon in the lobby and copy your game **Account ID** from **Account**. Set `MMS_ADMIN_ID` to that value in the shell and restart the server or run a [regular Cloud Run deployment](docs/cloud-run.md). The designated account can wear all items without earning them.
 
-In [Customize cat → Gifts](docs/en/gifts.jpg), select an item and enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending. A single **Paws** gift works in either paw, including gifts previously sent for one side.
+In [Customize cat → Gifts](docs/en/gifts.jpg), enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending.
 
-Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it. [Sending a gift](docs/cosmetics.md#administrator-access-and-gifts) leaves the recipient's outfit, coins and match stats unchanged.
+- **Items** include all wings, shop items and rewards. Only the Admin badge is excluded. A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
+- Select [**Coins**](docs/en/coin-gifts.jpg) to send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
+
+Both [gift types](docs/cosmetics.md#administrator-access-and-gifts) appear in the recipient's inbox and leave their outfit and match stats unchanged.
 
 ### Inbox
 

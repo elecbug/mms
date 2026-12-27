@@ -242,11 +242,18 @@ async function wardrobe(page) {
   const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
   const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-left="pick"][data-right="fish"]';
   await page.evaluate(() => localStorage.setItem("mms:avatar",JSON.stringify({
-    fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel"
+    fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel", left:"phoenix"
   })));
   await page.click("#customize");
-  await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""]');
+  await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""][data-left=""]');
   assert.ok(await page.isHidden("#cat-coins"));
+  await page.click("#cat-shop");
+  assert.ok(await page.isDisabled("#shop-buy"));
+  assert.ok(await page.isHidden("#shop-wallet"));
+  await page.click('#shop-items [data-item="head:orbit"]');
+  await page.waitForSelector('#shop-preview [data-fur="tabby"][data-head="orbit"]');
+  await audit(page,"guest shop preview");
+  await page.keyboard.press("Escape");
   await tab("wins");
   assert.equal(await page.locator('[id^="cat-wins"]:disabled').count(),4);
   await audit(page,"guest win rewards");
@@ -1893,20 +1900,20 @@ async function adminGifts(browser, base, secondBase) {
   await admin.click("#customize");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"100");
   await admin.click("[data-tab=decorations]");
-  assert.equal(await admin.locator(".decoration-card:enabled").count(),3);
+  // This legacy player's average exceeds 5,000 but the total is below 100,000.
+  assert.equal(await admin.locator(".decoration-card:enabled").count(),0);
+  assert.match(await admin.textContent(".decoration-heading"),/26,750\.6 total pts/);
+  for (const [id,score] of [["robot","100,000"],["demon","500,000"],["angel","1,000,000"]]) {
+    assert.equal(await admin.textContent(".decoration-card[data-decoration="+id+"] small"),score+" total pts");
+  }
   assert.ok(await admin.isDisabled(".decoration-card[data-decoration=admin]"));
   assert.ok(await admin.isDisabled(".decoration-card[data-decoration=early]"));
   assert.ok(await admin.locator("#cat-menu").evaluate(el=>el.scrollWidth<=el.clientWidth));
   await audit(admin,"decorations on a narrow screen");
-  const sprites = new Set();
-  for (const id of ["robot","demon","angel"]) {
-    await admin.click(".decoration-card[data-decoration="+id+"]");
-    const sprite = await admin.waitForSelector('#cat-preview [data-decoration="'+id+'"]');
-    sprites.add(await sprite.evaluate(canvas=>canvas.toDataURL()));
-  }
+  const sprites = new Set(await admin.locator(".decoration-card:is([data-decoration=robot],[data-decoration=demon],[data-decoration=angel]) canvas")
+    .evaluateAll(items=>items.map(canvas=>canvas.toDataURL())));
   assert.equal(sprites.size,3,"wings should have distinct artwork");
-  await admin.click("#cat-save");
-  await admin.waitForSelector('#cat-badge [data-decoration="angel"]');
+  await admin.keyboard.press("Escape");
 
   // Restart on the same origin to keep both cookies and the existing database.
   const child = servers.get(base);
@@ -1915,7 +1922,7 @@ async function adminGifts(browser, base, secondBase) {
   await exited;
   await startServer(base,true,id);
   await admin.reload();
-  await admin.waitForSelector('#cat-badge [data-decoration="angel"]');
+  await admin.waitForSelector('#cat-badge [data-decoration=""]');
   await admin.click("#account");
   await admin.waitForSelector("#admin-badge");
   assert.equal(await admin.inputValue("#account-id"),id);
@@ -1925,6 +1932,11 @@ async function adminGifts(browser, base, secondBase) {
   await admin.click("#customize");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"∞");
   assert.equal((await (await admin.request.get(base+"/api/profile")).json()).coins,-1);
+  await admin.click("#cat-shop");
+  assert.equal(await admin.textContent("#shop-balance"),"∞");
+  assert.equal(await admin.textContent("#shop-buy"),"Try on");
+  await admin.click("#shop-buy");
+  await admin.waitForSelector('#cat-preview [data-head="orbit"]');
   await admin.click("[data-tab=wins]");
   assert.equal(await admin.locator('[id^="cat-wins"]:enabled').count(),4);
   await fits(admin);
@@ -1952,7 +1964,7 @@ async function adminGifts(browser, base, secondBase) {
   for (const [part,item] of [["head","trophy"],["hand","fish"],["neck","medal"],["decoration","early"]]) {
     await admin.selectOption("#gift-part",part);
     if (part === "decoration") {
-      assert.deepEqual(await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value)),["early"]);
+      assert.deepEqual(await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value)),["robot","demon","angel","early"]);
       await member.click("#account");
       await member.click("#logout");
       await member.waitForSelector("#mail",{state:"hidden"});
@@ -2017,15 +2029,127 @@ async function adminGifts(browser, base, secondBase) {
   await member.waitForSelector("#cat-badge "+look);
   await member.reload();
   await member.waitForSelector("#cat-badge "+look);
+  await admin.keyboard.press("Escape"); // Finish composing the previous announcement.
+  await admin.keyboard.press("Escape"); // Close the inbox.
+  await admin.waitForSelector("#inbox",{state:"hidden"});
+  await coinShop(admin,member,name,memberID);
   await moderateChat(admin,member,name);
   await Promise.all([admin.context().close(),member.context().close()]);
   console.log("PASS admin role, gift confirmation, early adopter wings and trophy without match wins");
 }
 
+async function coinShop(admin,member,name,memberID) {
+  const choose = item => member.click('#shop-items [data-item="'+item+'"]');
+  async function unlock(item,price,remaining) {
+    await choose(item);
+    await member.click("#shop-buy");
+    assert.ok((await member.textContent("#confirm-text")).includes(remaining+"코인"));
+    const [response] = await Promise.all([member.waitForResponse("**/api/shop/buy"), member.click("#confirm-submit")]);
+    assert.equal(response.status(),200);
+    assert.deepEqual(response.request().postDataJSON(),{item,expectedPrice:price});
+    await member.waitForSelector("#shop",{state:"hidden"});
+    assert.equal(await member.textContent("#coin-balance"),String(remaining));
+    assert.match(await member.textContent("#cat-save-info"),/해금 완료/);
+  }
+  await member.click("#customize");
+  await member.click("#cat-shop");
+  await fits(member);
+  await audit(member,"mobile coin shop");
+  assert.equal(await member.locator("#shop-items button").count(),4);
+  for (const item of ["head:orbit","neck:prism","effect:aurora","hand:phoenix"]) {
+    await choose(item);
+    const frame = await member.locator("#shop-preview canvas[data-motion]").evaluate(canvas=>canvas.toDataURL());
+    await member.waitForFunction(before=>document.querySelector("#shop-preview canvas").toDataURL()!==before,frame);
+  }
+  await member.click("#shop-buy");
+  await member.click('#confirm [value="cancel"]');
+  assert.equal(await member.textContent("#shop-balance"),"100");
+  await unlock("head:orbit",40,60);
+  await member.keyboard.press("Escape"); // Discard the look but keep the purchase.
+  await member.click("#customize");
+  await member.waitForSelector('#cat-preview [data-head="trophy"]');
+  await member.click("#cat-shop");
+  await choose("head:orbit");
+  assert.equal(await member.textContent("#shop-buy"),"입어 보기");
+  await member.click("#shop-buy");
+  await member.click("#cat-shop");
+  await unlock("effect:aurora",50,10);
+  await member.click("#cat-shop");
+  await choose("hand:phoenix");
+  assert.ok(await member.isDisabled("#shop-buy"));
+  assert.match(await member.textContent("#shop-hint"),/20/);
+
+  await admin.click("#customize");
+  await admin.click("#cat-gifts");
+  await admin.selectOption("#gift-part","coins");
+  await checkRecipient(admin,"gift",memberID);
+  await admin.fill("#gift-amount","0");
+  await admin.click("#gift-send");
+  assert.ok(await admin.isHidden("#confirm"));
+  await admin.fill("#gift-amount","40");
+  await audit(admin,"coin gift");
+  await admin.click("#gift-send");
+  assert.match(await admin.textContent("#confirm-text"),/40 coins/);
+  await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
+  await admin.waitForSelector("#gift-status:not(:empty)");
+  await member.waitForSelector('#mail-alert[data-coins="40"]');
+  await member.click("#mail-dismiss");
+  await member.waitForSelector("#shop-buy:enabled");
+  assert.equal(await member.textContent("#shop-balance"),"50");
+  await unlock("hand:phoenix",30,20);
+  await member.waitForSelector('#cat-preview [data-left="fish"][data-right="phoenix"]');
+  await member.click("#left-hand");
+  await member.check('#left [value="phoenix"]');
+  await member.click("#cat-shop");
+  await unlock("neck:prism",20,0);
+  await member.click("#cat-save");
+  const all = '[data-head="orbit"][data-neck="prism"][data-effect="aurora"][data-left="phoenix"][data-right="phoenix"]';
+  await member.waitForSelector("#cat-badge "+all);
+  await member.reload();
+  await member.waitForSelector("#cat-badge "+all);
+  await member.click("#mail");
+  await member.waitForSelector('#inbox-list li[data-coins="40"]');
+  await member.keyboard.press("Escape");
+
+  // A gift should also unlock a card in an already-open wardrobe.
+  await member.click("#customize");
+  await member.click("[data-tab=decorations]");
+  assert.ok(await member.isDisabled(".decoration-card[data-decoration=angel]"));
+  await admin.selectOption("#gift-part","decoration");
+  await admin.selectOption("#gift-item","angel");
+  await checkRecipient(admin,"gift",name);
+  await admin.click("#gift-send");
+  await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
+  await member.waitForSelector('#mail-alert [data-decoration="angel"]');
+  await member.click("#mail-dismiss");
+  await member.waitForSelector(".decoration-card[data-decoration=angel]:enabled");
+  await admin.selectOption("#gift-part","head");
+  await admin.selectOption("#gift-item","");
+  await checkRecipient(admin,"gift",name);
+  await admin.click("#gift-send");
+  const [gift] = await Promise.all([
+    admin.waitForResponse("**/api/auth/gift"),notificationAck(member),admin.click("#confirm-submit")
+  ]);
+  assert.equal(gift.request().postDataJSON().item,"head:default");
+  await member.waitForSelector('#mail-alert[data-item="head:default"]');
+  assert.match(await member.textContent("#mail-alert"),/광부 헬멧/);
+  await member.click("#mail-dismiss");
+  await admin.keyboard.press("Escape");
+  await admin.keyboard.press("Escape");
+  assert.equal(await member.textContent("#coin-balance:visible"),"0");
+  await member.click("#cat-gifts");
+  await member.click('#gift-list [data-item="head:default"]');
+  await member.waitForSelector('#cat-preview [data-head=""]');
+  await member.click("#cat-undo");
+  await member.click("[data-tab=decorations]");
+  assert.match(await member.textContent(".decoration-card[data-decoration=angel] small"),/영구 소장/);
+  await member.click(".decoration-card[data-decoration=angel]");
+  await member.click("#cat-save");
+  await member.waitForSelector("#cat-badge "+all+'[data-decoration="angel"]');
+  console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
+}
+
 async function moderateChat(admin,member,name) {
-  await admin.keyboard.press("Escape"); // Finish composing the previous announcement.
-  await admin.keyboard.press("Escape"); // Close the inbox.
-  await admin.waitForSelector("#inbox",{state:"hidden"});
   await member.click("#account");
   await member.waitForSelector("#account-id");
   assert.ok(await member.isHidden("#open-reports"));

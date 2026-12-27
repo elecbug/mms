@@ -50,6 +50,8 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /api/auth/session", s.session)
 	s.mux.HandleFunc("GET /api/profile", s.profile)
+	s.mux.HandleFunc("POST /api/shop/buy", s.buyItem)
+	s.mux.HandleFunc("POST /api/auth/gift-coins", s.giftCoins)
 	s.mux.HandleFunc("GET /api/chat/blocks", s.chatBlocks)
 	s.mux.HandleFunc("POST /api/chat/{action}", s.moderateChat)
 	s.mux.HandleFunc("GET /api/reports", s.reports)
@@ -248,6 +250,22 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "gift_owned", http.StatusConflict
 	case account.ErrGiftUnavailable:
 		code, status = "gift_unavailable", http.StatusConflict
+	case account.ErrCoinGiftAmount:
+		code = "coin_gift_amount"
+	case account.ErrCoinGiftRequest:
+		code = "coin_gift_request"
+	case account.ErrCoinGiftConflict:
+		code, status = "coin_gift_conflict", http.StatusConflict
+	case account.ErrCoinGiftBalance:
+		code, status = "coin_gift_balance", http.StatusConflict
+	case account.ErrShopItem:
+		code = "shop_item"
+	case account.ErrShopOwned:
+		code, status = "shop_owned", http.StatusConflict
+	case account.ErrPriceChanged:
+		code, status = "price_changed", http.StatusConflict
+	case account.ErrInsufficientCoins:
+		code, status = "insufficient_coins", http.StatusConflict
 	case game.ErrRequest:
 	default:
 		log.Printf("request failed: %v", err)
@@ -288,10 +306,11 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	admin := s.accounts.IsAdmin(session.Identity)
 	jsonResponse(w, 200, struct {
 		account.Stats
-		AccountID   string   `json:"accountId"`
-		Admin       bool     `json:"admin"`
-		Decorations []string `json:"decorations"`
-	}{stats, session.ID, admin, stats.Decorations(admin)})
+		AccountID   string             `json:"accountId"`
+		Admin       bool               `json:"admin"`
+		Decorations []string           `json:"decorations"`
+		Shop        []account.ShopItem `json:"shop"`
+	}{stats, session.ID, admin, stats.Decorations(admin), account.ShopItems()})
 }
 
 type publicUser struct {
@@ -330,7 +349,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		"user": user, "signupMode": s.options.Account.SignupMode, "googleClientId": s.options.Account.GoogleClientID,
 		"levels": levels, "idleSeconds": cfg.IdleAfter.Seconds(), "graceSeconds": cfg.DisconnectGrace.Seconds(),
 		"scoreRate": cfg.ScoreRate, "cellBonus": cfg.CellBonus, "minePenalty": game.MinePenalty,
-		"stunSeconds": game.MineStun.Seconds(), "botLevels": game.BotLevels,
+		"stunSeconds": game.MineStun.Seconds(), "botLevels": game.BotLevels, "shop": account.ShopItems(),
 	})
 }
 

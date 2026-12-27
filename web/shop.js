@@ -1,0 +1,143 @@
+import {avatar} from "./avatar.js";
+import {owns, parts, shopItems} from "./cat-catalog.js";
+import {language, t} from "./i18n.js";
+import {$, api, confirmAction, el, picture, show, sound} from "./ui.js";
+
+function listing({item,price}) {
+  const [part,value] = item.split(":");
+  const slot = part === "hand" ? "left" : part;
+  const name = t(parts[slot][value]);
+  const card = el("button");
+  card.dataset.item = item;
+  const status = el("span");
+  card.append(avatar({head:"bare",[slot]:value}), el("b",name), status);
+  return {item,price,part,value,name,card,status};
+}
+
+export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
+  const catalog = offers.filter(o => Object.hasOwn(shopItems,o.item)).map(listing);
+  const editor = $("customizer"), shop = $("shop"), open = $("cat-shop"), buy = $("shop-buy");
+  const hint = $("shop-hint"), error = $("shop-error");
+  const hasWallet = Number.isSafeInteger(profile?.coins);
+  const available = offer => profile?.admin || owns(profile,offer.item);
+  let selected, buying = false, revision = 0, pendingRefresh = false;
+  const active = () => editor.open && open.onclick === enter;
+
+  function balance() {
+    $("cat-coins").hidden = $("shop-wallet").hidden = !hasWallet;
+    if (hasWallet) {
+      const unlimited = profile.coins === -1;
+      $("coin-balance").textContent = $("shop-balance").textContent = unlimited ? "∞" : profile.coins.toLocaleString(language);
+      $("cat-coins").title = t(unlimited ? "무제한 코인" : "보유 코인");
+    }
+  }
+  function update() {
+    for (const offer of catalog) {
+      offer.card.disabled = buying;
+      offer.card.setAttribute("aria-pressed",String(offer === selected));
+      if (available(offer)) offer.status.textContent = t(profile.admin ? "관리자 권한" : "보유 중");
+      else {
+        const coin = picture("coin");
+        coin.alt = t("코인");
+        offer.status.replaceChildren(coin,String(offer.price));
+      }
+    }
+    const owned = available(selected);
+    const missing = selected.price - (profile?.coins || 0);
+    hint.textContent = owned ? t("저장을 누르면 착용한 모습이 적용돼요.") :
+      !hasWallet ? t("회원으로 로그인하면 코인으로 해금할 수 있어요.") :
+      missing > 0 ? t("코인이 {n}개 더 필요해요.",{n:missing}) :
+      t("해금한 아이템은 계정에 영구 보관돼요.");
+    buy.disabled = buying || !hasWallet || (!owned && missing > 0);
+    buy.textContent = owned ? t("입어 보기") : t("{n}코인으로 해금",{n:selected.price});
+  }
+  function select(offer) {
+    selected = offer;
+    error.textContent = "";
+    $("shop-preview").replaceChildren(preview(offer.part,offer.value));
+    $("shop-name").textContent = offer.name;
+    $("shop-category").textContent = t(shopItems[offer.item]);
+    update();
+  }
+  function enter() {
+    if (!active() || buying || !catalog.length) return;
+    $("shop-items").replaceChildren(...catalog.map(o => o.card));
+    select(catalog.find(o => !available(o)) || catalog[0]);
+    show("shop");
+    selected.card.focus({preventScroll:true});
+  }
+  // A gift can arrive while a purchase is in flight. Fetch the final balance
+  // after that write, and ignore older reads and responses for closed drafts.
+  async function refresh() {
+    if (buying) { pendingRefresh = true; return; }
+    const current = ++revision;
+    try {
+      const fresh = await api("profile");
+      if (!active() || current !== revision) return;
+      profile.coins = fresh.coins;
+      refreshInventory(fresh);
+      for (const offer of catalog) {
+        const latest = fresh.shop?.find(o => o.item === offer.item);
+        if (latest) offer.price = latest.price;
+      }
+      balance();
+      if (shop.open) update();
+    } catch (err) {
+      if (active() && current === revision) (shop.open ? error : $("cat-error")).textContent = err.message;
+    }
+  }
+  async function purchase() {
+    if (buy.disabled || !active()) return;
+    const {item,price,name,part,value} = selected;
+    if (available(selected)) {
+      shop.close();
+      wear(part,value);
+      return;
+    }
+    const ok = await confirmAction(t("아이템을 해금할까요?"),
+      t("‘{item}’ 해금에 {n}코인을 사용해요. 구매 후 잔액은 {balance}코인이에요.", {
+        item:name, n:price, balance:(profile.coins-price).toLocaleString(language)
+      }), t("해금하기"));
+    if (!ok || !active() || !shop.open || buying) return;
+    buying = open.disabled = true;
+    revision++;
+    update();
+    try {
+      const result = await api("shop/buy",{item,expectedPrice:price});
+      if (!active()) return;
+      profile.coins = result.coins;
+      profile.inventory = result.inventory;
+      balance();
+      if (shop.open) {
+        shop.close();
+        wear(part,value,t("{item} 해금 완료! 저장을 눌러 착용하세요.",{item:name}));
+        sound("win");
+      }
+    } catch (err) {
+      if (!active()) return;
+      (shop.open ? error : $("cat-error")).textContent = err.message;
+      pendingRefresh = true;
+    } finally {
+      buying = false;
+      if (active()) {
+        open.disabled = false;
+        if (shop.open) update();
+        if (pendingRefresh) {
+          pendingRefresh = false;
+          refresh();
+        }
+      }
+    }
+  }
+
+  balance();
+  open.hidden = !catalog.length;
+  open.disabled = false;
+  open.onclick = enter;
+  buy.onclick = purchase;
+  for (const offer of catalog) offer.card.onclick = () => select(offer);
+  if (hasWallet) {
+    window.addEventListener("mms-gifts-changed",refresh);
+    editor.addEventListener("close",() => window.removeEventListener("mms-gifts-changed",refresh),{once:true});
+  }
+}

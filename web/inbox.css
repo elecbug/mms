@@ -21,6 +21,7 @@
   width: 51px; aspect-ratio: 1; border-radius: 12px; font-size: 19px;
 }
 [data-item] > .mail-art, #mail-alert[data-item] .mail-art { background: #49374b; color: var(--gold) }
+.mail-art img { width: 68% }
 [data-announcement] .mail-art { background: #46366c; color: #dbc3ff }
 [data-announcement] .mail-copy b { color: #dbc3ff }
 .mail-copy { min-width: 0; flex: 1; display: block }

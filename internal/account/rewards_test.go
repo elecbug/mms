@@ -306,9 +306,15 @@ func TestTimedReward(t *testing.T) {
 }
 
 func TestGiftCatalogAndValidity(t *testing.T) {
-	for _, item := range []string{"", "head:", "head:bare", "head:trophy:xxx", "fur:trophy", "frame:fish", "unknown:cap"} {
+	for _, item := range []string{"", "head:", "head:bare", "head:trophy:xxx", "fur:trophy", "frame:fish", "unknown:cap", "decoration:admin", "decoration:default", "hand:default"} {
 		if _, err := giftItem(item); err != ErrAvatar {
 			t.Errorf("accepted invalid item %q", item)
+		}
+	}
+	for _, part := range []string{"head", "fur", "mark", "mood"} {
+		item := part + ":default"
+		if gift, err := giftItem(item); err != nil || gift.id != item || gift.slot != part || gift.value != "" {
+			t.Errorf("missing default cosmetic %q: %+v %v", item, gift, err)
 		}
 	}
 	for _, r := range rewards {

@@ -73,7 +73,7 @@ You can designate one administrator. Sign in and select **your nickname in the l
 
 Set `export MMS_ADMIN_ID='YOUR_GAME_ACCOUNT_ID'` before a regular `deploy`. Omitting the variable keeps the current Cloud Run setting. To revoke access, run `export MMS_ADMIN_ID=''` and redeploy. A `deploy --source-only` always preserves the setting.
 
-The administrator can wear any cosmetic without earning the associated achievement. Use **Customize cat → Gifts** to send an item, including Early adopter wings, or **Inbox → Send message** for a private message or [announcement](../README.md#inbox). Gifts and private messages require a nickname. Announcements reach all current members. Revoking administrator access leaves deliveries intact.
+The administrator can wear any cosmetic without earning the associated achievement. Use [Customize cat → Gifts](cosmetics.md#administrator-access-and-gifts) to send coins or any item except the Admin badge. Use **Inbox → Send message** for a private message or [announcement](../README.md#inbox). Address gifts and private messages by nickname or case-sensitive account ID. Announcements reach all current members and can include active guests. Revoking administrator access leaves deliveries intact.
 
 ## 3. Deploy from source and verify the service
 
@@ -103,9 +103,9 @@ gcloud firestore fields ttls update expiresAt \
   --collection-group=mms_presence --enable-ttl --async
 ```
 
-The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, and [rewards and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
+The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, coin balance, [inventory and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
 
-Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, gift keys, timestamps and individual delivery and read status. Deleting an account removes its inbox.
+Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
 
 The server publishes each announcement once in a shared history of the last 100 announcements. Signup records the current announcement number to skip earlier posts. Each member's inbox imports newer announcements in order when connected or on the next visit. If all 100 inbox alerts are waiting for display, new gifts and private sends fail for that recipient. Pending announcements can still be imported as space opens while they remain in the shared history.
 

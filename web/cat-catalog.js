@@ -15,7 +15,7 @@ export const mood = {
 export const head = {
   "":"광부 헬멧", "bare":"맨머리", "cap":"야구 모자", "beanie":"털모자",
   "wizard":"마법사", "crown":"왕관", "sprout":"새싹", "chef":"요리사",
-  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관"
+  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관", "orbit":"궤도 왕관"
 };
 export const glasses = {
   "":"없음", "round":"동그리", "square":"네모", "shades":"선글라스",
@@ -23,16 +23,16 @@ export const glasses = {
 };
 export const neck = {
   "":"없음", "scarf":"목도리", "bell":"방울", "bow":"나비넥타이",
-  "bandana":"반다나", "gem":"보석", "sailor":"세일러", "camera":"카메라", "medal":"승리 메달"
+  "bandana":"반다나", "gem":"보석", "sailor":"세일러", "camera":"카메라", "medal":"승리 메달", "prism":"프리즘 펜던트"
 };
 export const hand = {
   "":"빈손", "pick":"곡괭이", "flag":"깃발", "fish":"생선",
   "milk":"우유", "wand":"요술봉", "balloon":"풍선", "flower":"꽃다발",
-  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드"
+  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", "phoenix":"불사조"
 };
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
-  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포"
+  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포", "aurora":"오로라"
 };
 export const decoration = {
   "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개"
@@ -61,6 +61,11 @@ export const looks = [
 ];
 
 export const parts = {fur, mark, head, hat:colors, mood, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect, decoration};
+
+// Keep paid items locked even if the current server omits a shop listing.
+export const shopItems = {
+  "head:orbit":"모자", "neck:prism":"목 장식", "effect:aurora":"주변 효과", "hand:phoenix":"손"
+};
 
 export const winRewards = [
   {wins:100, id:"wins100", part:"neck", value:"medal"},

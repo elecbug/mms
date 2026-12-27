@@ -73,8 +73,12 @@ func color(value string) bool {
 	return option(value, "blue", "gold", "mint", "violet", "rose", "coral", "ice", "ink", "lime")
 }
 
+func catalogOption(slot, value string, allowed ...string) bool {
+	return option(value, allowed...) || isShopItem(slot+":"+value)
+}
+
 func held(value string) bool {
-	return option(value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad")
+	return catalogOption("hand", value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad")
 }
 
 func (a Avatar) valid() bool {
@@ -83,10 +87,10 @@ func (a Avatar) valid() bool {
 		option(a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
 		option(a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
 		option(a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
-		option(a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy", "laurel") &&
+		catalogOption("head", a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy", "laurel") &&
 		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch", "comet") &&
-		option(a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera", "medal") &&
-		option(a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves", "fireworks")
+		catalogOption("neck", a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera", "medal") &&
+		catalogOption("effect", a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves", "fireworks")
 }
 
 // Empty slots stay in place. An omitted wardrobe preserves all saved looks.
@@ -130,11 +134,13 @@ func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wa
 			if err := wardrobe.check(avatar, nil, false); err != nil {
 				return err
 			}
-			if err := session.Check(tx); err != nil {
+			// Preserve any guest restrictions applied since the first read.
+			current, err := session.current(tx)
+			if err != nil {
 				return err
 			}
-			session.Avatar = avatar
-			return tx.Put(session.key, session, session.ExpiresAt)
+			current.Avatar = avatar
+			return current.save(tx)
 		}
 		c, err := session.account(tx)
 		if err != nil {

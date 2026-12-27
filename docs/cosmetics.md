@@ -4,7 +4,7 @@
 
 [How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
 
-Signed-in players can earn four permanent [win rewards](../README.md#win-rewards) for total quick match wins and a **Gold #1 trophy** for a quick match streak. [Decorations](#decorations) depend on your current average score, administrator role or a gift. The server also supports limited-time offers and items that expire after a set period. The game has no storefront, payment system, or item management dashboard.
+Signed-in players can earn four permanent [win rewards](../README.md#win-rewards) for total quick match wins and a **Gold #1 trophy** for a quick match streak. [Decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock animated items. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
@@ -28,22 +28,23 @@ Choose items in **Customize cat → Win rewards** and press **Save**. The four i
 
 **Customize cat → Decorations** adds a separate slot for one badge or pair of wings. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
 
-The server checks the current overall average shown in [My stats](../README.md#my-stats). Robot wings require at least **1,000** points, Demon wings at least **2,000**, and Angel wings at least **5,000**. Only the account matching `MMS_ADMIN_ID` can wear the Admin badge. That administrator can also wear any wings regardless of score.
+Check **Total score** in [My stats → Players only](../README.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Quick and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
 
-The server rechecks eligibility when players equip a decoration, sign in, or load a saved look. Score-based wings become inactive if the average falls below the required score and become available again once it recovers.
-
-[Early adopter wings](en/decorations.jpg) are the only giftable decoration. The administrator grants them in **Customize cat → Gifts → Decorations**. Members keep them permanently with the inventory key and gift value `decoration:early`. Match results and signup dates have no effect on this grant.
+The administrator can send any pair of wings through **Customize cat → Gifts → Decorations**, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](en/decorations.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
 
 ## Administrator access and gifts
 
 To designate one administrator, have the player open the person icon in the lobby and copy their permanent **Account ID** from **Account**. Set the optional server variable `MMS_ADMIN_ID` to that ID. While designated, the administrator can equip any valid item and save it in a look. This access grants no achievements or ownership. Removing or changing the setting ends the previous administrator's privileges and leaves all gifts already sent intact.
 
 - To **send a gift**, open **Customize cat → Gifts**, choose an item and enter another member's nickname or case-sensitive account ID. The optional **Check** button also works for private messages. Only administrators can check recipients. The server verifies the recipient again at delivery.
-- You can send free items as keepsakes or give any of the five rewards to a member who has yet to earn it. **Paws** gifts use a shared key such as `hand:fish`. Earlier `left:fish` and `right:fish` gifts count as the same item. Outfits still save each paw separately.
+- Every item except the Admin badge can be a gift, including free items, match rewards, wings and shop items. **Paws** gifts use a shared key such as `hand:fish`. Earlier `left:fish` and `right:fish` gifts count as the same item. Outfits still save each paw separately.
+- To [**send coins**](en/coin-gifts.jpg), choose **Coins** as the category, enter a whole number from 1 to 100,000, and confirm the recipient and amount. The balance updates immediately. The [coin gift service](../internal/account/coin_gifts.go) recognizes retries with the same request ID for 24 hours to prevent duplicate credits.
 - To **wear a gift**, reopen **Customize cat → Gifts**, select the item, then choose **Save**. Receiving a gift leaves the recipient's stats and current outfit unchanged.
-- You cannot send gifts to yourself or guests. The server also rejects rewards the recipient already owns and duplicates of active gifts.
+- You cannot send gifts to yourself or guests. The server also rejects items the recipient already owns through a purchase, reward or active gift.
 
-The [gift service](../internal/account/gifts.go) checks each `slot:value` pair and enforces the reward's grant window and lifetime. `Stats.Inventory` uses the reward ID (such as `quick10`) for rewards and the `slot:value` pair for free items. `Ownership.Gift` (JSON field `gift`) stores the pair, such as `head:trophy`, for gifts and stays empty for earned rewards.
+The [gift service](../internal/account/gifts.go) checks each `slot:value` pair and enforces the reward's grant window and lifetime. `Stats.Inventory` uses the reward ID (such as `quick10`) for match rewards and the `slot:value` pair for other items. `Ownership.Gift` (JSON field `gift`) stores the pair, such as `head:trophy`, for gifts and stays empty for earned or purchased items.
+
+The miner's helmet, White coat, blush and neutral expression use empty values in an outfit. Their gift keys are `head:default`, `fur:default`, `mark:default` and `mood:default`. Removing an item and selecting automatic colors are editor controls and do not appear in the gift list.
 
 The server saves each grant and its [inbox notification](../README.md#inbox) in one transaction. A rejected or duplicate gift creates no notification. Gifts from before the inbox update remain in **Gifts** without triggering old alerts.
 
@@ -51,11 +52,20 @@ The server saves each grant and its [inbox notification](../README.md#inbox) in 
 
 Members can see their balance under the cat in **Customize cat**. The server sets `coins` to 100 at signup and initializes missing balances once on the first profile load. A zero balance stays at zero. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
 
-There is no shop yet. For a future purchase, call [SpendCoins](../internal/account/coins.go) with a positive server-defined price inside the transaction that grants the item. Return any error to roll back the purchase. The service checks the session and skips the debit for the current administrator.
+Open [**Customize cat → Shop**](en/shop.jpg) to preview an item with your current outfit. Guests can browse. Members can confirm a purchase to unlock the item permanently and try it on. Press **Save** to apply the new look. Closing the editor without saving keeps the purchase and leaves the equipped outfit unchanged.
+
+| Item | Coins | Slot | Inventory and gift key |
+| --- | ---: | --- | --- |
+| Prism pendant | 20 | Neckwear | `neck:prism` |
+| Phoenix | 30 | Either or both paws | `hand:phoenix` |
+| Orbit crown | 40 | Headwear | `head:orbit` |
+| Aurora | 50 | Effects | `effect:aurora` |
+
+The [shop service](../internal/account/shop.go) sets prices and checks the price shown at confirmation. [SpendCoins](../internal/account/coins.go) debits the balance and grants the item in a single transaction. A price change, insufficient funds or an existing unlock cancels the purchase without charging the player.
 
 ## Add an item
 
-1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and to `Avatar.valid` on the server. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js).
+1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key in both `shopItems` lists, with a category in the client catalog and a positive price on the server.
 2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot` as a string (such as `"head"`), and the award criteria. Set `totalQuickWins` for total quick match wins or `quickWins` for consecutive quick match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
 3. Set the award window and the item's lifetime independently. The server checks the timestamps in Unix milliseconds. To give players seven full days of use even if they earn an item just before the event ends, set `lifetime` to `7 * 24 * time.Hour`.
 
