@@ -507,18 +507,32 @@ async function changeSettings(p, mode, count, level) {
 }
 
 async function checkCountdown(a,b) {
+  await b.click("#sound");
+  assert.equal(await b.getAttribute("#sound","aria-pressed"),"false");
   // Record the UI transitions in each tab so a busy test runner cannot
   // miss an entire second between Playwright calls.
   const watching = await Promise.all([a,b].map(p=>p.evaluateHandle(()=>{
     const countdown = document.getElementById("countdown");
-    const digits = [];
+    const number = document.getElementById("countdown-number");
+    const digits = [], chimes = [];
+    // Observe real Web Audio starts only while the countdown is visible,
+    // excluding the separate sound that plays when the board opens.
+    const source = AudioScheduledSourceNode.prototype, start = source.start;
+    source.start = function(...args) {
+      if (countdown.getClientRects().length) chimes.push(number.textContent.trim());
+      return start.apply(this,args);
+    };
     const observer = new MutationObserver(()=>{
       if (!countdown.getClientRects().length) return;
-      const digit = document.getElementById("countdown-number").textContent.trim();
+      const digit = number.textContent.trim();
       if (digit && digit !== digits.at(-1)) digits.push(digit);
     });
     observer.observe(countdown,{attributes:true,characterData:true,childList:true,subtree:true});
-    return {observer,digits};
+    return () => {
+      observer.disconnect();
+      source.start = start;
+      return {digits,chimes};
+    };
   })));
   await b.click("#ready");
   await Promise.all([a,b].map(async (p,i)=>{
@@ -527,13 +541,12 @@ async function checkCountdown(a,b) {
     assert.ok(await p.isEnabled("#ready"));
     await fits(p);
     await p.waitForSelector("#arena #chat-input");
-    const digits = await watching[i].evaluate(({observer,digits})=>{
-      observer.disconnect();
-      return digits;
-    });
+    const {digits,chimes} = await watching[i].evaluate(finish=>finish());
     await watching[i].dispose();
     assert.deepEqual(digits,["3","2","1"]);
+    assert.deepEqual(chimes,p===a ? digits : []);
   }));
+  await b.click("#sound");
 }
 
 async function play(a,b,secondBase) {

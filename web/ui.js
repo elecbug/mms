@@ -71,7 +71,7 @@ function updateSound() {
 }
 export function sound(kind) {
   if (muted || !window.AudioContext) return;
-  const melodies = {start: [440, 660, 880], win: [523, 659, 784, 1047], loss: [330, 262, 196], click: [660], flag: [880, 740]};
+  const melodies = {countdown: [1047], start: [440, 660, 880], win: [523, 659, 784, 1047], loss: [330, 262, 196], click: [660], flag: [880, 740]};
   try {
     audio ||= new AudioContext();
     if (audio.state === "suspended") audio.resume().catch(() => {});
@@ -90,17 +90,19 @@ export function sound(kind) {
       }
       return;
     }
+    const chime = kind === "countdown";
+    const duration = chime ? .42 : .14;
     melodies[kind].forEach((hz, index) => {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       const start = audio.currentTime + index * .088;
-      osc.type = "triangle";
+      osc.type = chime ? "sine" : "triangle";
       osc.frequency.value = hz;
       gain.gain.setValueAtTime(.09, start);
-      gain.gain.exponentialRampToValueAtTime(.0001, start + .14);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
       osc.connect(gain).connect(audio.destination);
       osc.start(start);
-      osc.stop(start + .15);
+      osc.stop(start + duration + .01);
     });
   } catch { /* Audio is optional. */ }
 }

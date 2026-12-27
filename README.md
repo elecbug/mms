@@ -48,7 +48,7 @@ In quick and private matches, the player marked **Host** in the [waiting room](d
 
 Changing settings clears everyone's ready status and votes to play with AI. Quick match fills open seats using the new settings. The room code and existing seats stay the same.
 
-When every seat is filled and everyone selects **Ready**, the [3–2–1 countdown](docs/en/countdown.png) begins. Selecting **Unready** or losing a connection cancels it. The countdown starts again from three once everyone is ready. The center opens and the match clock and scoring start at the end of the countdown.
+When every seat is filled and everyone selects **Ready**, the [3–2–1 countdown](docs/en/countdown.png) begins. A short chime sounds with each number when sound effects are on. Selecting **Unready** or losing a connection cancels the countdown. It starts again from three once everyone is ready. The center opens and the match clock and scoring start at the end of the countdown.
 
 After a match, choose **Back to room** to prepare for another round with the same group. Other players can finish reading their results before they return. Select **Back to lobby** to leave the room.
 

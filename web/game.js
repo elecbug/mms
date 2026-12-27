@@ -9,6 +9,7 @@ import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./ch
 
 let game, me, playerId, received, send;
 let waitingRoom, returning;
+let countdownDigit = 0;
 let notice = "", connection = "";
 const rules = {normal:"일반", hardcore:"하드코어"};
 const eliminated = {mine:"지뢰", resign:"기권", disconnect:"연결 종료"};
@@ -353,6 +354,7 @@ export function render(state, id) {
   if (waiting && !game.returnedBy && previous && (previous.phase !== "waiting" || previous.returnedBy)) resetChat();
   renderChat(waitingRoom || game, playerId, send, waiting);
   if (waiting) {
+    if (!game.countdownMsLeft || previous?.roomId !== game.roomId || previous.roster !== game.roster) countdownDigit = 0;
     renderWaiting();
     resetGrid();
     if (previous?.phase === "ended") window.scrollTo(0,0);
@@ -407,10 +409,15 @@ function updateTime() {
   const status = t(notice) || (absent.length ? t("재접속 대기 · ") + reconnecting.join(" · ") : "");
   $("disconnect").hidden = !status;
   text("disconnect", status);
-  if (game?.phase === "waiting" && game.countdownMsLeft > 0) {
+  if (!notice && game?.phase === "waiting" && game.countdownMsLeft > 0) {
     const left = Math.max(0,game.countdownMsLeft-delta);
-    const digit = String(Math.min(3,Math.max(1,Math.ceil(left/1000))));
-    if ($("countdown-number").textContent !== digit) $("countdown-number").replaceChildren(el("span",digit));
+    const digit = Math.min(3,Math.max(1,Math.ceil(left/1000)));
+    // A delayed room update can briefly raise the estimate by a digit.
+    if (!countdownDigit || digit < countdownDigit) {
+      countdownDigit = digit;
+      $("countdown-number").replaceChildren(el("span",digit));
+      sound("countdown");
+    }
     $("countdown-bar").value = left;
   }
   if (!game || game.phase === "waiting") return;
