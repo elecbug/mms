@@ -382,7 +382,7 @@ async function dressUp(initial) {
 }
 $("customize").onclick = () => dressUp("looks");
 $("open-shop").onclick = () => dressUp("shop");
-for (const [id,tab] of [["streak-outfit","head"],["wins-outfit","wins"]]) {
+for (const [id,tab] of [["streak-outfit","head"],["wins-outfit","wins"],["wings-outfit","decorations"]]) {
   $(id).onclick = () => {
     $("profile").close();
     dressUp(tab);

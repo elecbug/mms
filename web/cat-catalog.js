@@ -64,6 +64,9 @@ export const effect = {
 export const decoration = {
   "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개"
 };
+// Both the wardrobe and stats show these milestones. The profile reports
+// which decorations the player can currently wear, including gifts.
+export const scoreWings = {robot:100_000, demon:500_000, angel:1_000_000};
 export const colors = {
   "":["자동","","",""],
   "blue":["파랑","#7db9ff","#3b76d4","#d0efff"],

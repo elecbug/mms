@@ -1,5 +1,5 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
-import {colors, itemLabel, looks, normalize, owns, paletteColors, palettes, parts, shopItems, winRewards} from "./cat-catalog.js";
+import {colors, itemLabel, looks, normalize, owns, paletteColors, palettes, parts, scoreWings, shopItems, winRewards} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
 import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
@@ -280,7 +280,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     refreshers.push(() => clear.disabled = !state.cat.decoration);
     const grid = el("div",undefined,"decoration-grid");
     options.append(heading,grid);
-    for (const [value,threshold] of Object.entries({robot:100000,demon:500000,angel:1000000,admin:0,early:0})) {
+    for (const [value,threshold] of Object.entries({...scoreWings,admin:0,early:0})) {
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
       let condition = threshold ? t("누적 {score}점",{score:threshold.toLocaleString(language)}) :

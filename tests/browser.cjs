@@ -1259,6 +1259,7 @@ async function aiHistory(p) {
   assert.equal(await p.textContent('#score-rows [data-category="3"] small'),"1경기");
   assert.ok(await p.isHidden("#streak-summary"));
   assert.ok(await p.isHidden("#wins-summary"));
+  assert.ok(await p.isHidden("#wings-progress"));
   await audit(p,"AI stats by difficulty");
   await p.click('[aria-controls="recent"]');
   assert.equal(await p.textContent("#history .match-ai"),"AI 2명 · Lv.3");
@@ -1693,6 +1694,8 @@ async function multi(browser,a,b,base,secondBase) {
   console.log("PASS 4-player 100×100, map, keyboard, private updates, resume and new round");
 }
 
+const wingThresholds = [["robot","100,000"],["demon","500,000"],["angel","1,000,000"]];
+
 async function legacyLinks(browser, base, secondBase) {
   const a = await open(browser,base,false);
   const b = await open(browser,secondBase,true,"en-US");
@@ -1749,6 +1752,17 @@ async function legacyLinks(browser, base, secondBase) {
     assert.equal(await page.textContent("#best-score"),"35,145.6");
     assert.equal(await page.textContent("#lowest-score"),"-30.0");
     assert.equal(await page.textContent("#total-score"),"26,750.6");
+    assert.ok(await page.isVisible("#wings-progress"));
+    assert.match(await page.textContent("#wings-target"),/73,249\.4/);
+    assert.equal(await page.locator("#wings-list > li").count(),wingThresholds.length);
+    assert.deepEqual(await page.locator("#wings-meter").evaluate(el=>[el.value,el.max]),[26750.6,100000]);
+    for (const [id,points] of wingThresholds) {
+      const wing = page.locator('#wings-list [data-wing="'+id+'"]');
+      assert.equal(await wing.getAttribute("data-status"),"locked");
+      assert.ok((await wing.textContent()).includes(points));
+      assert.ok(await wing.locator('canvas[data-decoration="'+id+'"]').isVisible());
+    }
+    assert.ok(await page.locator("#wings-progress").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.ok(await page.locator("#score-rows td").evaluateAll(cells => cells.every(cell => {
       const range = document.createRange();
       range.selectNodeContents(cell);
@@ -2200,14 +2214,14 @@ async function adminGifts(browser) {
   assert.ok(await admin.isHidden("#admin-badge"));
   await admin.click("#copy-account-id");
   await admin.waitForSelector("#copy-status");
-  await admin.keyboard.press("Escape");
-  await admin.click("#customize");
+  await admin.click('[aria-controls="overview"]');
+  await admin.click("#wings-outfit");
+  await admin.waitForSelector('[data-tab=decorations][aria-pressed=true]');
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"10");
-  await admin.click("[data-tab=decorations]");
   // This legacy player's average exceeds 5,000 but the total is below 100,000.
   assert.equal(await admin.locator(".decoration-card:enabled").count(),0);
   assert.match(await admin.textContent(".decoration-heading"),/26,750\.6 total pts/);
-  for (const [id,score] of [["robot","100,000"],["demon","500,000"],["angel","1,000,000"]]) {
+  for (const [id,score] of wingThresholds) {
     assert.equal(await admin.textContent(".decoration-card[data-decoration="+id+"] small"),score+" total pts");
   }
   assert.ok(await admin.isDisabled(".decoration-card[data-decoration=admin]"));
@@ -2232,6 +2246,9 @@ async function adminGifts(browser) {
   assert.equal(await admin.inputValue("#account-id"),id);
   await fits(admin);
   await audit(admin,"admin account");
+  await admin.click('[aria-controls="overview"]');
+  assert.equal(await admin.locator('#wings-list li[data-status="admin"]').count(),wingThresholds.length);
+  assert.ok(await admin.isHidden("#wings-meter"));
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"∞");
@@ -2503,6 +2520,10 @@ async function coinShop(admin,member,name,memberID) {
   await member.click(".decoration-card[data-decoration=angel]");
   await member.click("#cat-save");
   await member.waitForSelector("#cat-badge "+colored+'[data-lens="blue"][data-decoration="angel"]');
+  await member.click("#record");
+  await member.waitForSelector('#wings-list [data-wing="angel"][data-status="gift"]');
+  assert.equal(await member.locator('#wings-list li[data-status="locked"]').count(),2);
+  await member.keyboard.press("Escape");
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
 }
 

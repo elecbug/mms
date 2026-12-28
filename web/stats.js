@@ -1,5 +1,6 @@
 import {avatar, liveAvatar} from "./avatar.js";
-import {owns, parts, winRewards} from "./cat-catalog.js";
+import {owns, parts, scoreWings, winRewards} from "./cat-catalog.js";
+import {icon} from "./icons.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {$, el, picture} from "./ui.js";
 
@@ -167,6 +168,40 @@ function history(matches) {
   select(0, false);
 }
 
+function wingRewards(stats, user) {
+  const total = stats.scores.totalScore ?? 0;
+  const labels = {locked:"잠김",available:"착용 가능",gift:"관리자 선물",admin:"관리자 권한"};
+  let next;
+  const wings = Object.entries(scoreWings).map(([id,threshold]) => {
+    const name = t(parts.decoration[id]);
+    const item = el("li");
+    item.dataset.wing = id;
+    let status = "locked";
+    if (stats.decorations.includes(id)) {
+      if (owns(stats,"decoration:"+id)) status = "gift";
+      else status = stats.admin && total < threshold ? "admin" : "available";
+    } else if (!next) next = {name,threshold};
+    item.dataset.status = status;
+    const badge = el("span",t(labels[status]));
+    const glyph = el("i");
+    icon(glyph,{locked:"lock",available:"check",gift:"gift",admin:"shield"}[status]);
+    badge.prepend(glyph);
+    item.append(avatar({fur:user.avatar?.fur,head:"bare",decoration:id}),
+      el("b",name),el("small",t("{score}점",{score:threshold.toLocaleString(language)})),badge);
+    return item;
+  });
+  $("wings-list").replaceChildren(...wings);
+  const meter = $("wings-meter");
+  meter.hidden = !next;
+  if (next) {
+    meter.max = next.threshold;
+    meter.value = Math.max(0,total);
+    $("wings-target").textContent = t("{name}까지 {points}점 남았어요.",{
+      name:next.name,points:(next.threshold-total).toLocaleString(language,{maximumFractionDigits:1})
+    });
+  } else $("wings-target").textContent = t("세 가지 날개를 모두 착용할 수 있어요.");
+}
+
 export function renderStats(stats, user, initial) {
   $("profile-cat").replaceChildren(liveAvatar(user.avatar));
   $("profile-name").textContent = user.name;
@@ -185,7 +220,8 @@ export function renderStats(stats, user, initial) {
   $("wins-target").textContent = next ? t("다음 보상 · {n}승에 {item}",{
     n:next.wins.toLocaleString(language),item:t(parts[part][value])
   }) : t("승리 보상을 모두 모았어요!");
-  $("wins-outfit").hidden = $("streak-outfit").hidden = $("account-tab").hidden;
+  wingRewards(stats,user);
+  for (const button of document.querySelectorAll("#overview .reward-progress button")) button.hidden = $("account-tab").hidden;
   let current;
   const groups = [...document.querySelectorAll("#profile [data-group]")];
   function compare(selection) {

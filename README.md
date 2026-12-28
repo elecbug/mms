@@ -278,6 +278,8 @@ Review the audience, message and any deadline, then select **Publish**. The form
 
 [Stats](docs/en/stats.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
 
+Under **Players only**, [Wing rewards](docs/en/wing-rewards.png) shows all three score milestones, which wings you can wear and how many points you need for the next pair. Gifted wings count as available. From the lobby, select **View wings** to open [Decorations](#decorations).
+
 Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
 
 [Recent matches](docs/en/recent.jpg) charts your last 10 scores and their average. Select a bar to see the opponents, result, score, and how that match ended. Negative scores appear below the baseline.
