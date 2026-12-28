@@ -107,22 +107,26 @@ The `mms_stats` collection stores each member’s score summary, last 10 matches
 
 ### Inbox and announcements
 
-Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
+Leave TTL disabled on `mms_inbox`, `mms_announcements` and `mms_announcement_removals`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
 
 For live announcements, `POST /api/auth/announcement` accepts an optional `deliveryUntil` value in Unix milliseconds. The server requires a future timestamp and `live: true`. Omit the deadline for delivery only to current connections. At the deadline, delivery and alerts stop. Already delivered entries remain in member inboxes under the usual 100-entry limit.
 
 `GET /api/announcements/latest` returns the member’s newest unexpired announcement without changing read status. The inbox retains the latest announcement without a deadline in `LobbyPost`. It also keeps up to 100 timed entries in `TimedLobby` so the lobby can restore an earlier announcement when a newer one expires.
 
-The [announcement service](../internal/account/announcements.go) keeps two independent lists in `mms_announcements`.
+Only the administrator can list retained announcements with `GET /api/announcements` and delete one with `POST /api/announcements/delete`. Send `{"key":"<announcementKey>"}` using the string from the selected entry. Each recipient’s inbox assigns its own local `id`.
+
+The [announcement service](../internal/account/announcements.go) keeps these records in `mms_announcements`.
 
 - `history` keeps the last 100 standard announcements. Signup records the current standard announcement number from `latest` to skip earlier posts. Members import newer posts in order while connected or on their next visit.
-- `feed` keeps the last 100 live announcements without deadlines and guest-inclusive standard announcements combined, plus up to 100 live announcements with deadlines. New connections receive only unexpired timed posts from the initial snapshot. The server skips expired posts immediately and removes them on the next feed write. An account-level cursor prevents duplicate delivery across tabs and instances.
+- `live_history` keeps up to 100 recent live announcements for the administrator, including expired posts.
+- `feed` keeps the last 100 live announcements without deadlines and guest-inclusive standard announcements combined, plus up to 100 timed posts and 100 deletion events. Only unexpired timed announcements qualify for delivery on connection. The server removes expired posts from the feed on its next write. An account-level cursor prevents duplicate delivery across tabs and instances.
+- `removals` tracks the deletion revision and a batch of up to 100 removed keys. The server [applies deletions](../internal/account/announcement_removal.go) when it next loads a mailbox, including older inboxes. If an inbox’s revision predates the batch, the server checks its retained keys against permanent, per-key markers in `mms_announcement_removals`. These markers contain no message text.
 
 If 100 alerts await display, new gifts and private messages to that member fail. Standard announcements can still be imported as space opens while they remain in `history`. Each stream can queue up to 200 live announcements while waiting for space. Disconnecting clears that queue. A new connection can still retrieve unexpired timed posts from `feed`.
 
-Visible member tabs subscribe to `/api/inbox/events`. Each stream uses one HTTP request and watches the inbox, session, `latest` and `feed`. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
+Visible member tabs subscribe to `/api/inbox/events`. Each stream uses one HTTP request and watches the inbox, session, `latest` and `feed`. The stream sends counters and a deletion revision so tabs refresh their inbox and lobby even if the latest local ID stays the same. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
 
-Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener on `feed` across its connected guests and stops it when the last guest disconnects. **Include active guests** makes the announcement public to connected guests and, if a deadline is set, to guests who arrive or reload before the deadline. Guests have no inbox or read receipts. The browser stores the last timed alert number to suppress repeat banners.
+Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener on `feed` across its connected guests and stops it when the last guest disconnects. **Include active guests** makes the announcement public to connected guests and, if a deadline is set, to guests who arrive or reload before the deadline. On deletion or reconnect, the stream sends removal keys only for guest-visible announcements. Guests have no inbox or read receipts. The browser stores the last timed alert number to suppress repeat banners.
 
 ## 4. Map multiminesweeper.cloud.run
 

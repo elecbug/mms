@@ -3,19 +3,31 @@
   color: #28182b; background: var(--gold); border-radius: 12px;
   font: 700 11px/15px var(--pixel); box-shadow: 0 0 0 2px var(--page);
 }
-#inbox { width: min(515px,calc(100% - 28px)) }
-#inbox[open] { display: flex; flex-direction: column }
-#inbox > p { font-size: 14px }
-#inbox #message-compose { margin-top: 14px; color: var(--mint); min-height: 42px }
-#inbox-empty, #inbox-loading { padding: 30px 0 12px; text-align: center }
+#inbox, #announcements { width: min(515px,calc(100% - 28px)) }
+#inbox[open], #announcements[open] { display: flex; flex-direction: column }
+#inbox > p, #announcements > p { font-size: 14px }
+#mail-actions { display: flex; gap: 8px }
+#mail-actions button { flex: 1; min-width: 0; margin-top: 14px; min-height: 42px; padding: 6px 9px; font-size: 14px }
+html:lang(en) #manage-announcements { flex: 1.4 }
+#message-compose { color: var(--mint) }
+#manage-announcements { color: #dbc3ff }
+#inbox-status:not(:empty), #announcements-status:not(:empty) { color: var(--mint); margin-top: 12px }
+#inbox-empty, #inbox-loading, #announcements-empty, #announcements-loading { padding: 30px 0 12px; text-align: center }
 #inbox-empty i { display: flex; justify-content: center; font-size: 32px; color: var(--blue); margin-bottom: 10px }
-#inbox-list {
+.mail-list {
   display: grid; align-content: start; gap: 10px; margin-top: 18px;
   overflow: auto; scrollbar-width: thin; overscroll-behavior: contain;
 }
-#inbox-list li, #mail-preview { display: flex; align-items: center; gap: 13px }
-#inbox-list li { border-radius: 13px; padding: 13px; background: #151831; border: 1px solid var(--edge) }
+.mail-list li, #mail-preview { display: flex; align-items: center; gap: 13px }
+.mail-list li { border-radius: 13px; padding: 13px; background: #151831; border: 1px solid var(--edge) }
 #inbox-list li.unread { background: #22294e; border-color: #47558a }
+.mail-meta { display: flex; align-items: center; gap: 3px 8px; flex-wrap: wrap; margin-top: 5px }
+.announcement-delete {
+  min-height: 36px; gap: 5px; font-size: 13px; color: #ffabb8; padding: 5px 9px;
+  margin-left: auto; background: #39223d; border-radius: 8px;
+}
+.announcement-delete:hover { background: #5a2844; color: white }
+.announcement-delete:focus-visible { outline-offset: 1px }
 .mail-art {
   display: grid; place-items: center; flex: none; background: #263a5b; color: var(--blue);
   width: 51px; aspect-ratio: 1; border-radius: 12px; font-size: 19px;
@@ -89,7 +101,7 @@
 #message-deadline::-webkit-calendar-picker-indicator { cursor: pointer }
 #guest-announcement-title { display: flex; gap: 9px; align-items: center; color: #dbc3ff }
 #guest-announcement-text { color: inherit; white-space: pre-wrap; unicode-bidi: plaintext; overflow-wrap: anywhere }
-body:has(#compose[open] #announcement-options:not([hidden])) #confirm-text { white-space: pre-wrap }
+body:has(#inbox[open]) #confirm-text { white-space: pre-wrap }
 #message-text {
   display: block; width: 100%; font: inherit; color: inherit; resize: vertical;
   border-radius: 10px; background: #10132c; border: 1px solid #444975; padding: 10px 14px;
@@ -122,8 +134,8 @@ dialog #mail-alert, body:has(#room:not([hidden])) #mail-alert { top: max(8px,env
   #mail-open { padding: 7px 0 7px 8px }
   #mail-dismiss { width: 36px }
   #mail-open .mail-art { width: 42px }
-  #inbox-list li { align-items: start; gap: 10px; padding: 10px }
-  #inbox-list .mail-art { width: 38px; font-size: 15px }
+  .mail-list li { align-items: start; gap: 10px; padding: 10px }
+  .mail-list .mail-art { width: 38px; font-size: 15px }
   .mail-body { font-size: 14px }
 }
 @media (max-width: 390px) {
@@ -131,6 +143,13 @@ dialog #mail-alert, body:has(#room:not([hidden])) #mail-alert { top: max(8px,env
   #compose { padding: 20px 14px }
   #message-scope label, #announcement-options p { font-size: 13px }
   #message-deadline { font-size: 12px; padding-inline: 4px }
+  #mail-actions button { font-size: 13px; gap: 4px; padding-inline: 6px }
+  html:lang(en) #mail-actions i { display: none }
+}
+@media (max-height: 480px) {
+  #inbox[open], #announcements[open] { padding-block: 14px }
+  #inbox > p:first-of-type, #announcements > p:first-of-type { display: none }
+  .mail-list, #mail-actions button { margin-top: 8px }
 }
 @media (max-width: 425px) {
   html:lang(en) #message-scope { grid-template-columns: repeat(2,minmax(0,1fr)) }

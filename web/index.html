@@ -267,11 +267,26 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="inbox-title">메시지함</h2>
     <p>선물, 개인 메시지, 공지를 합쳐 최근 100개까지 보관해요.</p>
-    <button class="secondary" id="message-compose" aria-haspopup="dialog" hidden><i data-icon="edit"></i>메시지 보내기</button>
+    <div id="mail-actions">
+      <button class="secondary" id="message-compose" aria-haspopup="dialog" hidden><i data-icon="edit"></i>메시지 보내기</button>
+      <button class="secondary" id="manage-announcements" aria-haspopup="dialog" hidden><i data-icon="announcement"></i>공지 관리</button>
+    </div>
     <p id="inbox-empty" hidden><i data-icon="mail"></i>아직 받은 메시지가 없어요.</p>
     <p id="inbox-loading" role="status">메시지를 불러오는 중이에요.</p>
     <small class="error" id="inbox-error" role="alert"></small>
-    <ol id="inbox-list" aria-label="받은 메시지" tabindex="0" hidden></ol>
+    <small id="inbox-status" role="status"></small>
+    <ol id="inbox-list" class="mail-list" aria-label="받은 메시지" tabindex="0" hidden></ol>
+  </dialog>
+
+  <dialog id="announcements" aria-labelledby="announcements-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="announcements-title">공지 관리</h2>
+    <p>삭제하면 모든 회원의 메시지함과 로비에서 공지가 사라져요.</p>
+    <p id="announcements-empty" hidden>관리할 공지가 없어요.</p>
+    <p id="announcements-loading" role="status">공지를 불러오는 중이에요.</p>
+    <small class="error" id="announcements-error" role="alert"></small>
+    <small id="announcements-status" role="status"></small>
+    <ol id="announcements-list" class="mail-list" aria-label="발송한 공지" tabindex="0" hidden></ol>
   </dialog>
 
   <dialog id="compose" aria-labelledby="compose-title">

@@ -2181,12 +2181,74 @@ async function announcement(admin, member, browser, secondBase) {
     assert.equal(await p.textContent("#lobby-notice-text"),timed);
     assert.ok(await p.isHidden("#mail-alert"));
   }));
-  await lateGuest.context().close();
   await member.click("#mail");
   await member.waitForSelector("#inbox-list li[data-live]");
   assert.equal(await member.locator("#inbox-list li[data-live]").filter({hasText:timed}).count(),1);
-  await member.keyboard.press("Escape");
   console.log("PASS live deadline validation, late arrivals, one alert and persistent lobby notice");
+
+  // The same broadcast has different inbox IDs for its author and recipient.
+  // Deleting it must remove just that publication on every connected page.
+  const privateMail = member.locator("#inbox-list li:not([data-announcement]) .mail-body");
+  const keep = await privateMail.allTextContents();
+  assert.equal(keep.length,6);
+  assert.ok(await member.isHidden("#manage-announcements"));
+  assert.equal(await member.locator("#inbox-list .announcement-delete").count(),0);
+  await lateGuest.click("#lobby-notice");
+  await lateGuest.waitForSelector("#guest-announcement[open]");
+  await admin.keyboard.press("Escape"); // Close the composer and refresh the inbox.
+  const row = (p,list,body) => p.locator(list+" li[data-announcement]").filter({hasText:body});
+  const timedRow = row(admin,"#inbox-list",timed);
+  await timedRow.locator(".announcement-delete").click();
+  assert.ok((await admin.textContent("#confirm-text")).includes(timed));
+  await audit(admin,"confirm announcement deletion");
+  await admin.click('#confirm [value="cancel"]');
+  assert.ok(await timedRow.isVisible() && await lateGuest.isVisible("#guest-announcement"));
+
+  async function remove(list,body) {
+    const target = row(admin,list,body);
+    const key = await target.getAttribute("data-key");
+    assert.ok(key);
+    await target.locator(".announcement-delete").click();
+    const [response] = await Promise.all([
+      admin.waitForResponse("**/api/announcements/delete"),admin.click("#confirm-submit")
+    ]);
+    assert.equal(response.status(),200);
+    assert.deepEqual(response.request().postDataJSON(),{key});
+    await target.waitFor({state:"detached"});
+    await row(member,"#inbox-list",body).waitFor({state:"detached"});
+  }
+  await remove("#inbox-list",timed);
+  await lateGuest.waitForSelector("#guest-announcement",{state:"hidden"});
+  await lateGuest.waitForSelector("#lobby-notice",{state:"hidden"});
+  await reloadGuest(lateGuest);
+  assert.ok(await lateGuest.isHidden("#mail-alert") && await lateGuest.isHidden("#lobby-notice"));
+  await lateGuest.context().close();
+  for (const p of [admin,member]) {
+    await p.waitForFunction(value=>document.getElementById("lobby-notice-text").textContent===value,live);
+    assert.ok(await p.isHidden("#mail-alert"));
+  }
+  await admin.click("#manage-announcements");
+  await admin.waitForSelector("#announcements-list .announcement-delete");
+  assert.equal(await admin.locator("#announcements-list li").count(),3);
+  await fits(admin);
+  await audit(admin,"manage announcements on a narrow screen");
+  for (const [body,previous] of [[live,shared],[shared,text],[text,""]]) {
+    await remove("#announcements-list",body);
+    await member.waitForFunction(value=>document.getElementById("lobby-notice-text").textContent===value,previous);
+  }
+  await admin.waitForSelector("#announcements-empty");
+  await admin.keyboard.press("Escape");
+  await admin.waitForSelector("#inbox-empty");
+  await admin.keyboard.press("Escape");
+  await admin.waitForSelector("#inbox",{state:"hidden"});
+  await member.reload();
+  await member.click("#mail");
+  await member.waitForSelector("#inbox-list li");
+  assert.equal(await member.locator("#inbox-list li[data-announcement]").count(),0);
+  assert.deepEqual(await privateMail.allTextContents(),keep);
+  assert.ok(await member.isHidden("#lobby-notice") && await member.isHidden("#mail-alert"));
+  await member.keyboard.press("Escape");
+  console.log("PASS admin deletion, guest dialog dismissal, lobby fallback and private mail retention");
 }
 
 // Isolate the admin scenarios so earlier signups and settings changes on
@@ -2368,9 +2430,6 @@ async function adminGifts(browser) {
   await member.waitForSelector("#cat-badge "+look);
   await member.reload();
   await member.waitForSelector("#cat-badge "+look);
-  await admin.keyboard.press("Escape"); // Finish composing the previous announcement.
-  await admin.keyboard.press("Escape"); // Close the inbox.
-  await admin.waitForSelector("#inbox",{state:"hidden"});
   await coinShop(admin,member,name,memberID);
   await moderateChat(admin,member,name);
   await Promise.all([admin.context().close(),member.context().close()]);

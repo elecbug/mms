@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elecbug/mms/internal/account"
+	"github.com/elecbug/mms/internal/game"
 )
 
 // Like profiles, inboxes are private to the account in the current session.
@@ -42,6 +43,53 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 		account.Inbox
 		Admin bool `json:"admin"`
 	}{box, s.accounts.IsAdmin(session.Identity)})
+}
+
+func (s *Server) announcements(w http.ResponseWriter, r *http.Request) {
+	// A same-origin GET from the browser can omit Origin.
+	if len(r.Header.Values("Origin")) > 0 && !s.origin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if !s.sessionMatches(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	entries, err := s.accounts.Announcements(ctx, s.cookie(r, "session"))
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	if entries == nil {
+		entries = []account.InboxEntry{}
+	}
+	jsonResponse(w, http.StatusOK, map[string][]account.InboxEntry{"entries": entries})
+}
+
+func (s *Server) deleteAnnouncement(w http.ResponseWriter, r *http.Request) {
+	// The same announcement has a different local ID in each inbox.
+	var in struct {
+		Key string `json:"key"`
+	}
+	if !s.jsonRequest(w, r, &in) {
+		return
+	}
+	if in.Key == "" {
+		apiError(w, game.ErrRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if err := s.accounts.Limit(ctx, "auth:"+s.remoteIP(r), 60, 5*time.Minute); err != nil {
+		apiError(w, err)
+		return
+	}
+	if err := s.accounts.DeleteAnnouncement(ctx, s.cookie(r, "session"), in.Key); err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) latestAnnouncement(w http.ResponseWriter, r *http.Request) {

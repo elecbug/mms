@@ -16,6 +16,7 @@ var (
 	ErrInboxFull            = errors.New("받는 사람에게 아직 표시하지 못한 알림이 100개 있어요. 나중에 다시 보내 주세요.")
 	ErrNotice               = errors.New("알림 상태가 바뀌었어요. 다시 확인해 주세요.")
 	ErrAnnouncementDeadline = errors.New("공지 마감 시각을 현재보다 늦게 설정해 주세요.")
+	ErrAnnouncementMissing  = errors.New("이미 삭제됐거나 찾을 수 없는 공지예요.")
 )
 
 const (
@@ -65,15 +66,17 @@ func validMessage(text string) bool {
 }
 
 type InboxEntry struct {
-	ID            int64  `json:"id"`
-	CreatedAt     int64  `json:"createdAt"`
-	Item          string `json:"item,omitempty"`
-	Coins         int    `json:"coins,omitempty"`
-	Text          string `json:"text,omitempty"`
-	Announcement  bool   `json:"announcement,omitempty"`
-	Live          bool   `json:"live,omitempty"`
-	DeliveryUntil int64  `json:"deliveryUntil,omitempty"`
-	IncludeGuests bool   `json:"includeGuests,omitempty"`
+	ID              int64  `json:"id"`
+	CreatedAt       int64  `json:"createdAt"`
+	Item            string `json:"item,omitempty"`
+	Coins           int    `json:"coins,omitempty"`
+	Text            string `json:"text,omitempty"`
+	Announcement    bool   `json:"announcement,omitempty"`
+	AnnouncementKey string `json:"announcementKey,omitempty"`
+	Removed         string `json:"removed,omitempty"` // Feed events only, never delivered as mail.
+	Live            bool   `json:"live,omitempty"`
+	DeliveryUntil   int64  `json:"deliveryUntil,omitempty"`
+	IncludeGuests   bool   `json:"includeGuests,omitempty"`
 }
 
 // Entries are newest first. Only this projection is returned to the reader.
@@ -86,6 +89,8 @@ type Inbox struct {
 // visible client can hold the oldest unacknowledged entry at a time.
 type mailbox struct {
 	Inbox
+	Revision         int64 `json:",omitempty"`
+	LastID           int64 `json:",omitempty"`
 	ShownThrough     int64
 	LastAnnouncement int64            `json:",omitempty"`
 	LastLive         int64            `json:",omitempty"`
@@ -99,9 +104,27 @@ type mailbox struct {
 
 func (b *mailbox) latest() int64 {
 	if len(b.Entries) == 0 {
-		return 0
+		return b.LastID
 	}
-	return b.Entries[0].ID
+	return max(b.LastID, b.Entries[0].ID)
+}
+
+// Removing announcements leaves gaps. Local IDs are never reused, including
+// after deleting the last entry while a browser still holds its popup lease.
+func (b *mailbox) countAfter(id int64) int {
+	for i, entry := range b.Entries {
+		if entry.ID <= id {
+			return i
+		}
+	}
+	return len(b.Entries)
+}
+
+func (b *mailbox) nextNotice() *InboxEntry {
+	if n := b.countAfter(b.ShownThrough); n > 0 {
+		return &b.Entries[n-1]
+	}
+	return nil
 }
 
 func (b *mailbox) add(entry InboxEntry, now int64) error {
@@ -122,7 +145,7 @@ func (b *mailbox) add(entry InboxEntry, now int64) error {
 
 func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
 	var box Inbox
-	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
 		box = b.Inbox
 		if box.Entries == nil {
 			box.Entries = []InboxEntry{}
@@ -133,13 +156,14 @@ func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
 }
 
 type InboxStatus struct {
+	Revision int64 `json:"revision,omitempty"`
 	Latest   int64 `json:"latest"`
 	LastGift int64 `json:"lastGift,omitempty"`
 	Unread   int   `json:"unread"`
 	Pending  bool  `json:"pending"`
 }
 
-func (s *Service) updateInbox(ctx context.Context, session Session, change func(*mailbox) (bool, error)) error {
+func (s *Service) updateInbox(ctx context.Context, session Session, change func(storage.Tx, *mailbox) (bool, error)) error {
 	if session.Guest || session.key == "" {
 		return ErrSession
 	}
@@ -152,11 +176,11 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 		if _, err := tx.Get(key, &b); err != nil {
 			return err
 		}
-		cursor := b.LastAnnouncement
+		cursor, revision := b.LastAnnouncement, b.Revision
 		if err := b.collectAnnouncements(tx); err != nil {
 			return err
 		}
-		if write, err := change(&b); err != nil || (!write && cursor == b.LastAnnouncement) {
+		if write, err := change(tx, &b); err != nil || (!write && cursor == b.LastAnnouncement && revision == b.Revision) {
 			return err
 		}
 		return tx.Put(key, b, time.Time{})
@@ -164,7 +188,7 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 }
 
 func (s *Service) ReadInbox(ctx context.Context, session Session, id int64) error {
-	return s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+	return s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
 		if id <= 0 || id > b.latest() {
 			return false, ErrNotice
 		}
@@ -186,17 +210,19 @@ type Notice struct {
 // the same entry after the lease. Firestore may retry this callback.
 func (s *Service) ClaimNotice(ctx context.Context, session Session) (Notice, error) {
 	var result Notice
-	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
 		result = Notice{}
 		// A member may have disconnected after delivery, before a tab
 		// showed the alert. Keep the mail, but skip outdated popups.
 		now := time.Now().UnixMilli()
 		before := b.ShownThrough
-		for b.latest() > b.ShownThrough && b.Entries[b.latest()-b.ShownThrough-1].expired(now) {
-			b.ShownThrough++
+		next := b.nextNotice()
+		for next != nil && next.expired(now) {
+			b.ShownThrough = next.ID
 			b.Claim, b.ClaimUntil = "", 0
+			next = b.nextNotice()
 		}
-		if b.latest() <= b.ShownThrough {
+		if next == nil {
 			return before != b.ShownThrough, nil
 		}
 		if b.ClaimUntil > now {
@@ -205,18 +231,18 @@ func (s *Service) ClaimNotice(ctx context.Context, session Session) (Notice, err
 		}
 		b.Claim, b.ClaimUntil = randomID(), now+noticeLease.Milliseconds()
 		result.Token = b.Claim
-		result.Entry = &b.Entries[b.latest()-b.ShownThrough-1]
+		result.Entry = next
 		return true, nil
 	})
 	return result, err
 }
 
 func (s *Service) AcknowledgeNotice(ctx context.Context, session Session, id int64, token string) error {
-	return s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+	return s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
 		if id > 0 && id <= b.ShownThrough {
 			return false, nil // Safe to retry after a lost response.
 		}
-		if token == "" || token != b.Claim || id != b.ShownThrough+1 {
+		if next := b.nextNotice(); token == "" || token != b.Claim || next == nil || id != next.ID {
 			return false, ErrNotice
 		}
 		b.ShownThrough, b.Claim, b.ClaimUntil = id, "", 0

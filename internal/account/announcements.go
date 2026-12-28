@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -26,14 +27,19 @@ func (e InboxEntry) expired(now int64) bool {
 	return e.DeliveryUntil != 0 && e.DeliveryUntil <= now
 }
 
-// Keep separate bounded windows for active deadlines and one-time events.
-// A burst of guest broadcasts cannot evict a still-active timed notice.
+// Keep separate bounded windows for active deadlines, one-time events and
+// deletions. Withdrawing a post cannot displace an unrelated notification.
 func feedWindow(posts []InboxEntry, now int64) []InboxEntry {
-	timed, ordinary := 0, 0
+	timed, ordinary, removed := 0, 0, 0
 	start := len(posts)
 	for i := len(posts) - 1; i >= 0; i-- {
 		post := posts[i]
-		if post.DeliveryUntil != 0 {
+		if post.Removed != "" {
+			if removed == inboxLimit {
+				continue
+			}
+			removed++
+		} else if post.DeliveryUntil != 0 {
 			if post.expired(now) || timed == inboxLimit {
 				continue
 			}
@@ -75,9 +81,22 @@ func publishAnnouncement(tx storage.Tx, entry InboxEntry) error {
 		latest = max(latest, feed[n-1].ID)
 	}
 	entry.ID = latest + 1
+	entry.AnnouncementKey = strconv.FormatInt(entry.ID, 10)
 	entry.CreatedAt = time.Now().UnixMilli()
 	if entry.DeliveryUntil != 0 && (!entry.Live || entry.expired(entry.CreatedAt) || entry.DeliveryUntil > maxAnnouncementDeadline) {
 		return ErrAnnouncementDeadline
+	}
+	if entry.Live {
+		// Expired posts can still be in readers' mail. Keep an admin-only
+		// window independent of delivery eligibility and the publisher's tab.
+		var archive []InboxEntry
+		if _, err := tx.Get(liveArchive, &archive); err != nil {
+			return err
+		}
+		archive = append(archive, entry)
+		if err := tx.Put(liveArchive, archive[max(0, len(archive)-inboxLimit):], time.Time{}); err != nil {
+			return err
+		}
 	}
 	if entry.Live || entry.IncludeGuests {
 		feed = feedWindow(append(feed, entry), entry.CreatedAt)
@@ -105,7 +124,10 @@ func startInbox(tx storage.Tx, id string) error {
 // A member's local IDs, popup lease and read cursor stay independent of
 // the global sequence. Save imported entries and the cursor atomically.
 func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
-	if b.latest()-b.ShownThrough >= inboxLimit {
+	if err := b.applyRemovals(tx); err != nil {
+		return err
+	}
+	if b.countAfter(b.ShownThrough) >= inboxLimit {
 		return nil
 	}
 	var latest int64
@@ -123,12 +145,14 @@ func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
 		if err := b.addAnnouncement(entry); err != nil {
 			if err == ErrInboxFull {
 				// Resume as soon as another notification is acknowledged.
-				break
+				return nil
 			}
 			return err
 		}
 		b.LastAnnouncement = entry.ID
 	}
+	// The head stays spent even when the latest publication was removed.
+	b.LastAnnouncement = latest
 	return nil
 }
 
@@ -141,6 +165,7 @@ type timedLobbyPost struct {
 }
 
 func (b *mailbox) addAnnouncement(entry InboxEntry) error {
+	entry.ensureKey()
 	entry.IncludeGuests = false
 	if err := b.add(entry, entry.CreatedAt); err != nil {
 		return err
@@ -174,27 +199,26 @@ func (b *mailbox) addAnnouncement(entry InboxEntry) error {
 
 func (s *Service) LatestAnnouncement(ctx context.Context, session Session) (*InboxEntry, error) {
 	var post *InboxEntry
-	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
 		now := time.Now().UnixMilli()
-		for i := len(b.TimedLobby) - 1; i >= 0; i-- {
-			if p := &b.TimedLobby[i].Entry; !p.expired(now) {
-				post = p
-				return false, nil
-			}
-		}
 		post = b.LobbyPost
-		if post != nil && !post.expired(now) {
-			return false, nil
-		}
-		// Backfill older accounts once, using only their delivered mail.
-		post = nil
-		for i := range b.Entries {
-			if b.Entries[i].Announcement && b.Entries[i].DeliveryUntil == 0 {
-				post = &b.Entries[i]
-				b.LobbyPost = post
-				b.LobbyPublication = max(b.LastAnnouncement, b.LastLive)
-				return true, nil
+		consider := func(p *InboxEntry) {
+			if p.Announcement && !p.expired(now) && (post == nil || comparePosts(*p, *post) > 0) {
+				post = p
 			}
+		}
+		for i := range b.TimedLobby {
+			consider(&b.TimedLobby[i].Entry)
+		}
+		// Deletion can make an earlier, previously superseded announcement
+		// eligible again. Only look at posts actually delivered to this user.
+		for i := range b.Entries {
+			consider(&b.Entries[i])
+		}
+		if b.LobbyPost == nil && post != nil && post.DeliveryUntil == 0 {
+			b.LobbyPost = post
+			b.LobbyPublication = max(b.LastAnnouncement, b.LastLive)
+			return true, nil
 		}
 		return false, nil
 	})
@@ -207,7 +231,7 @@ func (s *Service) deliverLive(ctx context.Context, session Session, posts []Inbo
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var awaitSnapshot bool
-	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(tx storage.Tx, b *mailbox) (bool, error) {
 		// Recheck on transaction retries. If every queued post has expired,
 		// there may be no further inbox event to wake this stream.
 		now := time.Now().UnixMilli()
@@ -217,10 +241,21 @@ func (s *Service) deliverLive(ctx context.Context, session Session, posts []Inbo
 			if post.expired(now) {
 				continue
 			}
-			awaitSnapshot = true
 			if post.ID <= b.LastLive {
+				awaitSnapshot = true
 				continue
 			}
+			// A queued live event can outlast a deletion, including on a
+			// different instance while this mailbox was full.
+			if post.ID < b.Revision {
+				post.ensureKey()
+				if gone, err := removedAnnouncement(tx, post.AnnouncementKey); err != nil {
+					return false, err
+				} else if gone {
+					continue
+				}
+			}
+			awaitSnapshot = true
 			if err := b.addAnnouncement(post); err != nil {
 				if err == ErrInboxFull {
 					break
@@ -237,8 +272,9 @@ func (s *Service) deliverLive(ctx context.Context, session Session, posts []Inbo
 // On connection only unexpired timed posts qualify. After that a single
 // storage update can include several new publications of either kind.
 type feedCursor struct {
-	ready bool
-	last  int64
+	ready    bool
+	last     int64
+	revision int64
 }
 
 func (c *feedCursor) advance(raw []byte) ([]InboxEntry, error) {
@@ -258,6 +294,11 @@ func (c *feedCursor) consume(posts []InboxEntry, now int64) []InboxEntry {
 			continue
 		}
 		c.last = entry.ID
+		if entry.Removed != "" {
+			c.revision = entry.ID
+			fresh = append(fresh, InboxEntry{Removed: entry.Removed})
+			continue
+		}
 		if entry.Announcement && !entry.expired(now) && (c.ready || entry.Live && entry.DeliveryUntil != 0) {
 			fresh = append(fresh, entry)
 		}
@@ -290,12 +331,20 @@ func (s *Service) WatchGuestFeed(ctx context.Context, emit func(fresh, active []
 		now := time.Now().UnixMilli()
 		var public, active []InboxEntry
 		for _, entry := range posts {
+			if entry.Removed != "" && entry.IncludeGuests {
+				// Reconnects must also clear posts retained on a hidden page.
+				removal := InboxEntry{Removed: entry.Removed}
+				active = append(active, removal)
+				public = append(public, entry)
+				continue
+			}
 			if !entry.Announcement || !entry.IncludeGuests || entry.expired(now) {
 				continue
 			}
+			entry.ensureKey()
 			post := InboxEntry{
 				ID: entry.ID, CreatedAt: entry.CreatedAt, Text: entry.Text, Announcement: true,
-				Live: entry.Live, DeliveryUntil: entry.DeliveryUntil,
+				Live: entry.Live, DeliveryUntil: entry.DeliveryUntil, AnnouncementKey: entry.AnnouncementKey,
 			}
 			public = append(public, post)
 			if post.Live && post.DeliveryUntil != 0 {
@@ -336,7 +385,8 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 	var events feedCursor
 	var live []InboxEntry
 	var status, last *InboxStatus
-	var cursor, lastLive, pending int64
+	var cursor, lastLive int64
+	var pending int
 	latest := int64(-1)
 	for {
 		var fresh []InboxEntry
@@ -365,11 +415,11 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 				}
 			}
 			cursor, lastLive = box.LastAnnouncement, box.LastLive
-			pending = box.latest() - box.ShownThrough
+			pending = box.countAfter(box.ShownThrough)
 			status = &InboxStatus{
-				LastGift: box.LastGift,
-				Latest:   box.latest(), Pending: pending > 0,
-				Unread: min(len(box.Entries), int(box.latest()-box.ReadThrough)),
+				LastGift: box.LastGift, Revision: box.Revision,
+				Latest: box.latest(), Pending: pending > 0,
+				Unread: box.countAfter(box.ReadThrough),
 			}
 		}
 		// A full inbox may free space after a popup is acknowledged.
@@ -379,11 +429,24 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 			return p.ID <= lastLive || p.expired(now)
 		})
 		for _, post := range fresh {
+			if post.Removed != "" {
+				live = slices.DeleteFunc(live, func(queued InboxEntry) bool {
+					queued.ensureKey()
+					return queued.AnnouncementKey == post.Removed
+				})
+				continue
+			}
 			if post.Live && post.ID > lastLive && len(live) < 2*inboxLimit {
 				live = append(live, post)
 			}
 		}
 		if status == nil || latest < 0 || !events.ready {
+			continue
+		}
+		if status.Revision < events.revision {
+			if err := s.syncInbox(ctx, session); err != nil {
+				return err
+			}
 			continue
 		}
 		if len(live) > 0 && pending < inboxLimit {
@@ -392,6 +455,8 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 			} else if awaitSnapshot {
 				continue
 			}
+			// Nothing in this batch still qualifies for delivery.
+			live = nil
 		}
 		if latest > cursor && pending < inboxLimit {
 			// Import under the same session check as a claim. The inbox watch

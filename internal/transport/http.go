@@ -58,6 +58,8 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("POST /api/reports/review", s.reviewReport)
 	s.mux.HandleFunc("GET /api/inbox", s.inbox)
 	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
+	s.mux.HandleFunc("GET /api/announcements", s.announcements)
+	s.mux.HandleFunc("POST /api/announcements/delete", s.deleteAnnouncement)
 	s.mux.HandleFunc("GET /api/announcements/events", s.guestEvents)
 	s.mux.HandleFunc("GET /api/announcements/latest", s.latestAnnouncement)
 	s.mux.HandleFunc("POST /api/inbox/{action}", s.updateInbox)
@@ -241,6 +243,8 @@ func apiError(w http.ResponseWriter, err error) {
 		code = "message"
 	case account.ErrAnnouncementDeadline:
 		code = "announcement_deadline"
+	case account.ErrAnnouncementMissing:
+		code, status = "announcement_missing", http.StatusNotFound
 	case account.ErrInboxFull:
 		code, status = "inbox_full", http.StatusConflict
 	case account.ErrNotice:

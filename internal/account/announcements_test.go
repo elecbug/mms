@@ -112,6 +112,20 @@ func TestTimedAnnouncements(t *testing.T) {
 		if _, err := db.Get(ctx, announcementFeed, &feed); err != nil || len(feed) != 3 || feed[2].ID != 5 {
 			t.Fatalf("unexpected feed after expiry: %+v (%v)", feed, err)
 		}
+		// The publisher never connected. Expired posts must remain manageable
+		// even after the live feed drops them.
+		posts, err := s.Announcements(ctx, admin.Token)
+		if err != nil || len(posts) != 5 || posts[1].Text != "Members" {
+			t.Fatalf("missing archived announcement: %+v (%v)", posts, err)
+		}
+		if err := s.DeleteAnnouncement(ctx, admin.Token, posts[1].AnnouncementKey); err != nil {
+			t.Fatal(err)
+		}
+		if inbox, err := s.Inbox(ctx, reader.Session); err != nil || len(inbox.Entries) != 2 ||
+			inbox.Entries[0].Text != "Public" || inbox.Entries[1].Text != "Standard" {
+			t.Fatalf("unexpected inbox after removal: %+v (%v)", inbox, err)
+		}
+		latest(reader, "Standard")
 	})
 }
 
@@ -308,6 +322,8 @@ func TestLatestAnnouncementFromExistingInbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.LatestAnnouncement(ctx, player.Session)
+	// Only the cross-inbox deletion key is new on the legacy copy.
+	old.Entries[1].ensureKey()
 	if err != nil || got == nil || *got != old.Entries[1] || got.Live {
 		t.Fatalf("wrong legacy post: %+v (%v)", got, err)
 	}

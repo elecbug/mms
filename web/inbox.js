@@ -5,6 +5,7 @@ import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, setting, show} from "./ui.js";
 
 const inbox = $("inbox"), list = $("inbox-list"), banner = $("mail-alert");
+const management = $("announcements");
 const noticeDialog = $("guest-announcement"), lobbyNotice = $("lobby-notice");
 const compose = $("compose"), direct = $("message-private"), live = $("message-live");
 const deadline = $("message-deadline");
@@ -20,6 +21,7 @@ function formatDeadline(ms) {
     year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"
   });
 }
+const deadlineLabel = entry => t("마감 · {time}",{time:formatDeadline(entry.deliveryUntil)});
 
 function renderPost(node, entry, title, body, time) {
   node.toggleAttribute("data-live",!!entry?.live);
@@ -60,10 +62,21 @@ function setPost(state,entry) {
 }
 function showPost(entry) {
   if (!entry) return;
+  noticeDialog.dataset.key = entry.announcementKey;
   renderPost(noticeDialog,entry,"announcement-kind","guest-announcement-text","announcement-time");
   show("guest-announcement");
 }
 lobbyNotice.onclick = () => showPost(active?.post);
+
+function removePost(state,key) {
+  if (!state.member) {
+    state.posts = state.posts.filter(post => post.announcementKey !== key && !expired(post));
+    state.queue = state.queue.filter(post => post.announcementKey !== key);
+  }
+  if (state.post?.announcementKey === key) setPost(state,state.posts.at(-1));
+  if (noticeDialog.dataset.key === key) noticeDialog.close();
+  if (state.shown?.announcementKey === key) dismiss();
+}
 
 // Reading the lobby never acknowledges a banner or marks other mail read.
 async function loadPost(state, expiredID) {
@@ -73,12 +86,26 @@ async function loadPost(state, expiredID) {
     return;
   }
   clearTimeout(state.postRetry);
-  const latest = state.latest;
-  state.postRequest = latest;
+  const request = state.postRequest = {latest:state.latest};
+  const valid = () => current(state) && state.postRequest === request;
   try {
     const {entry} = await api("announcements/latest");
-    if (!current(state) || state.latest !== latest) return;
+    if (!valid()) return;
     setPost(state,entry);
+    // A deletion can leave the latest mail ID unchanged. Keep unrelated
+    // banners and full announcements open, including an older lobby post.
+    if (state.verifyPosts) {
+      const keys = [noticeDialog.dataset.key, !banner.hidden && state.shown?.announcementKey]
+        .filter(key => key && key !== entry?.announcementKey);
+      if (keys.length) {
+        const {entries} = await api("inbox");
+        if (!valid()) return;
+        for (const key of keys) {
+          if (!entries.some(post => post.announcementKey === key)) removePost(state,key);
+        }
+      }
+      state.verifyPosts = false;
+    }
     // A response may cross the cutoff in transit. Ask for the fallback
     // once per expired post, even if the browser clock runs ahead.
     if (entry && !state.post && entry.id !== expiredID) {
@@ -86,7 +113,7 @@ async function loadPost(state, expiredID) {
       if (!state.stopped) state.postRetry = setTimeout(() => loadPost(state,entry.id),1000);
     }
   } catch {
-    if (!current(state) || state.latest !== latest) return;
+    if (!valid()) return;
     state.postRequest = null;
     if (!state.stopped) state.postRetry = setTimeout(() => loadPost(state,expiredID),10000);
   }
@@ -100,6 +127,8 @@ function badge(count) {
 
 function render(container, entry, preview = false, unread = false) {
   container.dataset.id = entry.id;
+  if (entry.announcementKey) container.dataset.key = entry.announcementKey;
+  else delete container.dataset.key;
   container.toggleAttribute("data-announcement",!!entry.announcement);
   container.toggleAttribute("data-live",!!entry.live);
   if (entry.coins) container.dataset.coins = entry.coins;
@@ -137,30 +166,106 @@ function render(container, entry, preview = false, unread = false) {
   (preview ? $("mail-preview") : container).replaceChildren(art,copy);
 }
 
-async function refresh(state) {
-  const request = ++state.request;
-  const valid = () => current(state) && request === state.request && inbox.open;
-  $("inbox-error").textContent = "";
+function mailRow(entry,admin,unread) {
+  const row = el("li");
+  render(row,entry,false,unread);
+  if (admin && entry.announcement && entry.announcementKey) {
+    const button = el("button",t("삭제"),"announcement-delete");
+    const glyph = el("i");
+    icon(glyph,"trash");
+    button.prepend(glyph);
+    button.setAttribute("aria-haspopup","dialog");
+    button.onclick = () => deleteAnnouncement(entry,button.closest("dialog"));
+    const time = row.querySelector("time");
+    const meta = el("span",undefined,"mail-meta");
+    const dates = el("span");
+    time.replaceWith(meta);
+    dates.append(time);
+    if (entry.deliveryUntil) {
+      const until = el("time",deadlineLabel(entry));
+      until.dateTime = new Date(entry.deliveryUntil).toISOString();
+      dates.append(until);
+    }
+    meta.append(dates,button);
+  }
+  return row;
+}
+
+async function refresh(state, panel = inbox) {
+  const id = panel.id, request = state.requests[id] = {};
+  const valid = () => current(state) && request === state.requests[id] && panel.open;
+  $(id+"-error").textContent = "";
   try {
-    const {admin,entries,readThrough} = await api("inbox");
+    const {admin,entries,readThrough} = await api(id);
     if (!valid()) return;
-    $("message-compose").hidden = !admin;
-    $("inbox-empty").hidden = entries.length > 0;
-    list.hidden = !entries.length;
-    list.replaceChildren(...entries.map(entry => {
-      const row = el("li");
-      render(row,entry,false,entry.id > readThrough);
-      return row;
-    }));
-    const id = entries[0]?.id;
+    const rows = $(id+"-list");
+    $(id+"-empty").hidden = entries.length > 0;
+    rows.hidden = !entries.length;
+    rows.replaceChildren(...entries.map(entry => mailRow(entry,admin || panel === management,entry.id > readThrough)));
+    if (panel === management) return;
+    $("message-compose").hidden = $("manage-announcements").hidden = !admin;
+    const latest = entries[0]?.id;
     // Mark only the entries that were fetched. A later arrival stays unread.
-    if (id > readThrough && !document.hidden && !compose.open) await api("inbox/read",{id});
+    if (latest > readThrough && !document.hidden && !compose.open && !management.open) await api("inbox/read",{id:latest});
   } catch (error) {
-    if (valid()) $("inbox-error").textContent = error.message;
+    if (valid()) $(id+"-error").textContent = error.message;
   } finally {
-    if (valid()) $("inbox-loading").hidden = true;
+    if (valid()) $(id+"-loading").hidden = true;
   }
 }
+
+function refreshLists(state) {
+  if (inbox.open && !compose.open) refresh(state);
+  if (management.open) refresh(state,management);
+}
+
+async function deleteAnnouncement(entry, panel) {
+  const state = active;
+  if (!state || state.deleting || !panel?.open) return;
+  state.deleting = true;
+  const status = $(panel.id+"-status");
+  status.textContent = "";
+  try {
+    const dates = [t("발송 · {time}",{time:formatDeadline(entry.createdAt)})];
+    if (entry.deliveryUntil) dates.push(deadlineLabel(entry));
+    const yes = await confirmAction(t(entry.live ? "실시간 공지를 삭제할까요?" : "기본 공지를 삭제할까요?"),
+      t("모든 회원의 메시지함과 로비에서 사라지고 전달이 중단돼요. 삭제한 공지는 복구할 수 없어요.") +
+      "\n\n"+dates.join("\n")+"\n\n"+entry.text,t("삭제"));
+    if (!yes || !current(state) || !panel.open) return;
+    try {
+      await api("announcements/delete",{key:entry.announcementKey});
+      if (!current(state)) return;
+      status.textContent = t("공지를 삭제했어요.");
+    } catch (error) {
+      if (!current(state)) return;
+      if (error.code !== "announcement_missing") {
+        $(panel.id+"-error").textContent = error.message;
+        return;
+      }
+      status.textContent = error.message;
+    }
+    // Reflect the change even while reconnecting the notification stream.
+    state.revision = null;
+    removePost(state,entry.announcementKey);
+    refreshLists(state);
+    loadPost(state);
+  } finally {
+    state.deleting = false;
+  }
+}
+
+$("manage-announcements").onclick = () => {
+  if (!active || !inbox.open) return;
+  $("announcements-status").textContent = "";
+  $("announcements-list").replaceChildren();
+  $("announcements-list").hidden = $("announcements-empty").hidden = true;
+  $("announcements-loading").hidden = false;
+  show("announcements");
+  refresh(active,management);
+};
+management.onclose = () => {
+  if (active && inbox.open) refresh(active);
+};
 
 function openInbox() {
   if (!active) return;
@@ -172,14 +277,16 @@ function openInbox() {
   }
   dismiss();
   // A posted announcement can arrive while its author is still composing.
-  if (compose.open) {
+  if (compose.open || management.open) {
     $("confirm").close("cancel");
     compose.close();
+    management.close();
     list.scrollTop = 0;
     return;
   }
   if (!inbox.open) {
-    $("inbox-empty").hidden = $("message-compose").hidden = list.hidden = true;
+    $("inbox-empty").hidden = $("message-compose").hidden = $("manage-announcements").hidden = list.hidden = true;
+    $("inbox-status").textContent = "";
     list.replaceChildren();
     $("inbox-loading").hidden = false;
     show("inbox");
@@ -252,7 +359,6 @@ function confirmAnnouncement(text, isLive, includeGuests, until) {
   if (!until) details.push($("message-lobby-note").textContent);
   if (includeGuests) details.push($("message-guests-note").textContent);
   if (until) details.push("\n\n"+t("전달과 로비 표시가 {time}에 끝나요.",{time:formatDeadline(until)}));
-  details.push(t("발송 후에는 취소할 수 없어요."));
   return confirmAction(t(isLive ? "실시간 공지를 보낼까요?" : "기본 공지를 보낼까요?"),
     details.join(" ") + "\n\n" + text, t("공지 발송"));
 }
@@ -310,6 +416,7 @@ function dismiss() {
   clearTimeout(active?.dismissTimer);
   banner.hidden = true;
   delete banner.dataset.id;
+  delete banner.dataset.key;
   delete banner.dataset.item;
   delete banner.dataset.coins;
   delete banner.dataset.announcement;
@@ -340,6 +447,7 @@ function showNextGuestAlert(state) {
   }
 }
 noticeDialog.onclose = () => {
+  delete noticeDialog.dataset.key;
   renderPost(noticeDialog,null,"announcement-kind","guest-announcement-text","announcement-time");
   if (active && !active.member) showNextGuestAlert(active);
 };
@@ -358,12 +466,20 @@ async function claim(state) {
   state.busy = true;
   let delay = 0;
   try {
+    let revision = state.revision;
     const {entry,token,retryMs} = await api("inbox/claim",{});
     if (!current(state) || document.hidden) return;
     if (!entry) {
       // Another visible tab holds a lease, or got there just before us.
       delay = retryMs || 2000;
       return;
+    }
+    // The response may have been in transit when a deletion was committed.
+    // Recheck just this claim without losing a different announcement's lease.
+    while (entry.announcement && revision !== state.revision) {
+      revision = state.revision;
+      const {entries} = await api("inbox");
+      if (!current(state) || document.hidden || !entries.some(item => item.id === entry.id)) return;
     }
     if (!expired(entry) && entry.id !== state.shown?.id) display(state,entry);
     const ack = {id:entry.id,token};
@@ -392,13 +508,16 @@ async function claim(state) {
 
 function receive(state, event) {
   if (!state.member) {
-    if (document.hidden || !event.announcement || event.id <= state.lastGuestID || expired(event)) return;
-    state.lastGuestID = event.id;
-    // Only retain posts that can reappear after the newest one expires.
-    state.posts = state.posts.filter(p => event.deliveryUntil &&
-      (!p.deliveryUntil || p.deliveryUntil > event.deliveryUntil));
-    state.posts.push(event);
-    setPost(state,event);
+    if (event.removed) return removePost(state,event.removed);
+    if (document.hidden || !event.announcement || expired(event)) return;
+    if (event.id > state.lastGuestID) {
+      state.lastGuestID = event.id;
+      // A withdrawal can uncover a previously delivered post. Never fetch
+      // any history for guests or keep it beyond the current page.
+      state.posts = state.posts.filter(p => !expired(p)).slice(-99);
+      state.posts.push(event);
+      setPost(state,event);
+    } else if (!state.waiting?.delete(event.id)) return;
     state.queue.push(event);
     showNextGuestAlert(state);
     return;
@@ -409,15 +528,18 @@ function receive(state, event) {
     state.lastGift = event.lastGift;
     window.dispatchEvent(new Event("mms-gifts-changed"));
   }
-  const changed = event.latest !== state.latest;
-  Object.assign(state,{latest:event.latest,unread:event.unread,pending:event.pending});
-  if (event.latest && state.postRequest !== event.latest) loadPost(state);
+  const revision = event.revision || 0;
+  const revised = revision !== state.revision;
+  const changed = revised || event.latest !== state.latest;
+  Object.assign(state,{latest:event.latest,unread:event.unread,pending:event.pending,revision});
+  if (revised) state.verifyPosts = true;
+  if (revised || event.latest && state.postRequest?.latest !== event.latest) loadPost(state);
   badge(state.unread);
   if (changed || !state.pending) {
     clearTimeout(state.retryTimer);
     state.retryTimer = null;
   }
-  if (changed && inbox.open && !compose.open) refresh(state);
+  if (changed) refreshLists(state);
   claim(state);
 }
 
@@ -489,7 +611,12 @@ function stop() {
   active.controller?.abort();
   active.controller = null;
   if (!active.member) {
-    active.queue = active.queue.filter(post => post.deliveryUntil && !expired(post));
+    // A queued alert may be withdrawn while hidden. Only resume timed
+    // alerts that the server still delivers on reconnect.
+    if (active.queue.length) {
+      active.waiting = new Set(active.queue.filter(post => post.deliveryUntil).map(post => post.id));
+      active.queue.length = 0;
+    }
     dismiss();
   }
 }
@@ -507,7 +634,7 @@ document.addEventListener("visibilitychange",() => {
   if (document.hidden) stop();
   else {
     resume();
-    if (active && inbox.open) refresh(active);
+    if (active) refreshLists(active);
   }
 });
 window.addEventListener("mms-language",() => {
@@ -516,7 +643,7 @@ window.addEventListener("mms-language",() => {
   $("mail-open").title = t(active.member ? "메시지함 열기" : "전체 공지 열기");
   badge(active.unread);
   if (!banner.hidden) render(banner,active.shown,true);
-  if (inbox.open) refresh(active);
+  refreshLists(active);
 });
 
 export function setupInbox(member) {
@@ -524,16 +651,19 @@ export function setupInbox(member) {
   stop();
   clearTimeout(active?.dismissTimer);
   clearTimeout(active?.postTimer);
+  if (active?.deleting) $("confirm").close("cancel");
   active = null;
   dismiss();
   updateLobby(null);
   noticeDialog.close();
   $("guest-announcement-text").textContent = "";
   compose.close();
+  management.close();
+  $("announcements-list").replaceChildren();
   inbox.close();
   list.replaceChildren();
   $("inbox-error").textContent = "";
-  $("message-compose").hidden = true;
+  $("message-compose").hidden = $("manage-announcements").hidden = true;
   form.inert = false;
   form.reset();
   updateForm();
@@ -541,7 +671,7 @@ export function setupInbox(member) {
   $("mail").hidden = !member;
   $("mail-open").title = t(member ? "메시지함 열기" : "전체 공지 열기");
   if (sessionMarker) {
-    active = {member,marker:sessionMarker,backoff:1000,request:0,unread:0,queue:[],posts:[],lastGuestID:0};
+    active = {member,marker:sessionMarker,backoff:1000,requests:{},revision:0,unread:0,queue:[],posts:[],lastGuestID:0};
     resume();
   }
 }

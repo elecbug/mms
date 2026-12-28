@@ -272,6 +272,10 @@ For a maintenance warning, set the deadline to the start of maintenance. At that
 
 Review the audience, message and any deadline, then select **Publish**. The form returns to **Private** after sending.
 
+To remove a standard or live announcement, the administrator can select **Delete** beside it in the inbox or open [**Inbox → Manage announcements**](docs/en/manage-announcements.png). The management list also includes recent live announcements that have expired or never reached the administrator’s inbox. Check the text and confirm **Delete**.
+
+Deletion stops delivery and removes the announcement from member inboxes, alerts and lobbies, including guest screens where it was shared. Offline members see the change when they reconnect. The lobby shows the previous eligible announcement, if any. Deletion is permanent and cannot undo what someone has already seen.
+
 ## My stats
 
 **Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](docs/en/ai-stats.png). [Recent AI matches](docs/en/ai-history.png) show the number of AI players and their level. You can earn [match coins](#match-coins) against AI. These results have no effect on player-only scores, quick match win rewards, win streaks or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.

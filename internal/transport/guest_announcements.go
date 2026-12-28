@@ -20,7 +20,7 @@ type guestBroadcast struct {
 
 type guestFeed struct {
 	clients map[chan []account.InboxEntry]struct{}
-	active  []account.InboxEntry // bounded snapshot of timed public posts
+	active  []account.InboxEntry // timed public posts and recent removals
 	ready   bool
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -66,6 +66,12 @@ func (s *Server) guestEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, entry := range entries {
+			if entry.Removed != "" {
+				if err := enc.Encode(map[string]string{"removed": entry.Removed}); err != nil {
+					return err
+				}
+				continue
+			}
 			// A cached or queued post can expire while the feed is idle.
 			if entry.Live && entry.DeliveryUntil != 0 {
 				if time.Now().UnixMilli() >= entry.DeliveryUntil {
