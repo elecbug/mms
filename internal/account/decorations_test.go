@@ -27,7 +27,7 @@ func TestDecorationThresholds(t *testing.T) {
 		if got := stats.Decorations(false); got == nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("total %v grants %v, want %v", tc.total, got, tc.want)
 		}
-		for _, id := range []string{"admin", "robot", "demon", "angel", "early"} {
+		for _, id := range []string{"admin", "robot", "demon", "angel", "early", "cosmos"} {
 			look := Avatar{Decoration: id}
 			var want error = ErrLocked
 			if slices.Contains(tc.want, id) {
@@ -125,7 +125,7 @@ func TestDecorationRoleAndGiftRestrictions(t *testing.T) {
 		t.Fatal("admin bypassed the catalog", err)
 	}
 	var stats Stats
-	if !slices.Equal(stats.Decorations(true), []string{"admin", "robot", "demon", "angel", "early"}) {
+	if !slices.Equal(stats.Decorations(true), []string{"admin", "robot", "demon", "angel", "early", "cosmos"}) {
 		t.Fatal("administrator missing decorations")
 	}
 	for _, id := range stats.Decorations(true) {

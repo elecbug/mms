@@ -86,7 +86,7 @@ func (r *Room) results() map[string]account.Match {
 		return nil
 	}
 	// Guests and eliminated seats still count when comparing mine hits.
-	// Count each player's private marks once, before filtering out guests and bots.
+	// Compute the hit totals before filtering out guests and bots.
 	bots, level := 0, 0
 	hits := make(map[string]int, len(r.Players))
 	for id, p := range r.Players {
@@ -104,10 +104,12 @@ func (r *Room) results() map[string]account.Match {
 		}
 		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, Level: r.Level, RoomType: r.Mode,
 			BotCount: bots, BotLevel: level,
-			CoinsEarned: r.matchCoins(id, bots, level),
-			Play:        &account.Play{OpenedSafe: p.OpenedSafe, MineHits: hits[id], DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
-			At:          r.Finished.UnixMilli(),
-			Score:       p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
+			LastAtHalf: p.LastAtHalf, NoBoardActions: p.NoBoardActions, WaitBonus: p.WaitBonus,
+			PerfectFlags: r.perfectFlags(p),
+			CoinsEarned:  r.matchCoins(id, bots, level),
+			Play:         &account.Play{OpenedSafe: p.OpenedSafe, MineHits: hits[id], DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
+			At:           r.Finished.UnixMilli(),
+			Score:        p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
 		if p.Eliminated != "" {
 			m.Reason = p.Eliminated
 		} else if m.Reason == "draw" && m.Outcome == "loss" {
@@ -116,10 +118,13 @@ func (r *Room) results() map[string]account.Match {
 			m.Reason = "survival"
 		}
 		var opponents []string
-		maxOtherHits := 0
+		maxOtherHits, minedRivals := 0, 0
 		for _, other := range r.ids() {
 			if other != id {
 				peer := r.Players[other]
+				if peer.Eliminated == "mine" {
+					minedRivals++
+				}
 				maxOtherHits = max(maxOtherHits, hits[other])
 				opponents = append(opponents, peer.Name)
 				if r.Capacity == 2 {
@@ -128,10 +133,29 @@ func (r *Room) results() map[string]account.Match {
 			}
 		}
 		m.MostMineHits = compareHits && hits[id] > maxOtherHits
+		m.AllRivalsMined = r.GameMode == Hardcore && r.Capacity == 4 && minedRivals == 3
 		m.Opponent = strings.Join(opponents, ", ")
 		out[p.Owner] = m
 	}
 	return out
+}
+
+func (r *Room) perfectFlags(p *seat) bool {
+	const required = 30
+	if len(p.Marks) < required {
+		return false
+	}
+	flags := 0
+	for i, mark := range p.Marks {
+		if mark != MarkFlag {
+			continue
+		}
+		if i < 0 || i >= len(r.Board) || !r.Board[i].Mine {
+			return false
+		}
+		flags++
+	}
+	return flags >= required
 }
 
 // Count only this player's confirmed hits, not flags or exposed mines on

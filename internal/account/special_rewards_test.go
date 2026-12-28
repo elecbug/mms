@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +61,134 @@ func TestSpecialRewardsFromMatches(t *testing.T) {
 	}
 }
 
+func TestRoundPerks(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	for _, tc := range []struct {
+		name, room, mode, result string
+		seats, bots              int
+		facts                    Match
+		want                     []string
+	}{
+		{"comeback", "quick", "normal", "win", 4, 0, Match{LastAtHalf: true, WaitBonus: true, PerfectFlags: true}, []string{"comeback", "hourglass", "scope"}},
+		{"flags", "create", "hardcore", "win", 2, 0, Match{PerfectFlags: true, WaitBonus: true}, []string{"scope"}},
+		{"ghost", "create", "hardcore", "win", 4, 0, Match{AllRivalsMined: true}, []string{"ghost"}},
+		{"untouched", "quick", "hardcore", "win", 4, 0, Match{AllRivalsMined: true, NoBoardActions: true}, []string{"ghost", "superghost"}},
+		{"not all mines", "quick", "hardcore", "win", 4, 0, Match{NoBoardActions: true}, nil},
+		{"three seats", "create", "hardcore", "win", 3, 0, Match{LastAtHalf: true, AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"wrong mode", "create", "normal", "win", 4, 0, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"with bots", "create", "hardcore", "win", 4, 1, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"practice", "practice", "normal", "win", 1, 0, Match{PerfectFlags: true, WaitBonus: true}, nil},
+		{"loss", "quick", "normal", "loss", 4, 0, Match{LastAtHalf: true, PerfectFlags: true, WaitBonus: true}, nil},
+		{"draw", "create", "normal", "draw", 4, 0, Match{LastAtHalf: true, PerfectFlags: true, WaitBonus: true}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const key = "mms_stats/player"
+			if err := db.Run(ctx, func(tx storage.Tx) error {
+				return tx.Put(key, Stats{}, time.Time{})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			m := tc.facts
+			m.RoomType, m.GameMode, m.Outcome = tc.room, tc.mode, tc.result
+			m.Capacity, m.BotCount = tc.seats, tc.bots
+			for _, at := range []int64{100, 200} {
+				m.At = at
+				if err := db.Run(ctx, func(tx storage.Tx) error {
+					return Record(tx, map[string]Match{"player": m})
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var saved Stats
+			if found, err := db.Get(ctx, key, &saved); err != nil || !found {
+				t.Fatal("missing results", err)
+			}
+			want := Inventory{}
+			for _, item := range tc.want {
+				want[item] = Ownership{GrantedAt: 100}
+			}
+			if !maps.Equal(saved.Inventory, want) {
+				t.Fatalf("permanent grants = %+v, want %+v", saved.Inventory, want)
+			}
+			for _, match := range saved.Recent {
+				if match.LastAtHalf || match.WaitBonus || match.PerfectFlags || match.AllRivalsMined || match.NoBoardActions {
+					t.Fatal("private perk data in match history", match)
+				}
+			}
+		})
+	}
+}
+
+func TestCosmosSetupWins(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	s := googleService(db)
+	player, err := registerTest(ctx, s, Input{Name: "Cosmos", Password: "member-password"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "mms_stats/" + player.Session.ID
+	// Mix room types and capacities. More wins on other boards cannot
+	// replace a missing Hardcore Mega win.
+	history := Stats{Coins: new(10)}
+	for _, mode := range []string{"normal", "hardcore"} {
+		for i, level := range []string{"easy", "normal", "hard", "expert", "giant", "mega"} {
+			m := Match{RoomType: "quick", GameMode: mode, Level: level, Capacity: 2 + i%3, Outcome: "win"}
+			if i%2 != 0 {
+				m.RoomType = "create"
+			}
+			if mode == "hardcore" && level == "mega" {
+				m.Outcome = "loss"
+			}
+			history.addScore(m)
+		}
+	}
+	last := Match{RoomType: "create", GameMode: "hardcore", Level: "mega", Capacity: 3, Outcome: "win", At: 300}
+	seed := func() {
+		t.Helper()
+		if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, history, time.Time{}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := func(m Match) {
+		t.Helper()
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			return Record(tx, map[string]Match{player.Session.ID: m})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed()
+	ai, practice, duplicate := last, last, last
+	ai.BotCount, practice.RoomType, duplicate.GameMode = 1, "practice", "normal"
+	record(ai)
+	record(practice)
+	record(duplicate)
+	look := Avatar{Decoration: "cosmos"}
+	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
+		t.Fatal("unverified win completed the set", err)
+	}
+	record(last)
+	last.At = 400
+	record(last)
+	var saved Stats
+	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["cosmos"] != (Ownership{GrantedAt: 300}) {
+		t.Fatal("expected permanent grant on final victory", saved.Inventory, err)
+	}
+	// A complete historical BySetup is sufficient before the next match.
+	history.addScore(last)
+	seed()
+	profile, err := s.Stats(ctx, player.Session)
+	if err != nil || profile.Inventory["cosmos"].GrantedAt == 0 || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
+		t.Fatal("legacy setup wins did not unlock decoration", profile.Inventory, err)
+	}
+	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
+		t.Fatal("cannot equip legacy decoration", err)
+	}
+	if session, err := s.Session(ctx, player.Token); err != nil || session.Avatar != look {
+		t.Fatal("legacy decoration lost on reload", err)
+	}
+}
+
 func TestLegacyCoinGlassesSurviveSpending(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)
@@ -96,35 +226,47 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	}
 	look := Avatar{Glasses: "dollar", Left: "detector", Right: "detector"}
 	laser := Avatar{Glasses: "laser"}
-	if look.available(nil, 1) != (Avatar{}) || laser.available(nil, 1) != (Avatar{}) {
-		t.Fatal("guest equipped special items")
+	ghost := Avatar{Fur: "ghost", Head: "comeback", Glasses: "scope", Decoration: "cosmos", Left: "hourglass", Right: "hourglass"}
+	super := Avatar{Fur: "superghost"}
+	looks := Wardrobe{&look, &laser, &ghost, &super}
+	for _, outfit := range looks {
+		if outfit.available(nil, 1) != (Avatar{}) {
+			t.Fatal("guest equipped special items", outfit)
+		}
+		if err := s.SetOutfit(ctx, player.Token, Avatar{}, Wardrobe{outfit}); err != ErrLocked {
+			t.Fatal("saved unearned special items", outfit, err)
+		}
 	}
-	if err := s.SetOutfit(ctx, player.Token, Avatar{}, Wardrobe{&look}); err != ErrLocked {
-		t.Fatal("saved unearned special items", err)
-	}
-	if err := s.SetOutfit(ctx, admin.Token, look, Wardrobe{&laser}); err != nil {
+	if err := s.SetOutfit(ctx, admin.Token, super, looks); err != nil {
 		t.Fatal("admin could not wear special items", err)
 	}
 	if profile, err := s.Stats(ctx, admin.Session); err != nil || len(profile.Inventory) != 0 {
 		t.Fatal("admin access became permanent ownership", err, profile.Inventory)
 	}
-	for _, item := range []string{"hand:detector", "glasses:dollar", "glasses:laser"} {
+	items := []string{"hand:detector", "glasses:dollar", "glasses:laser", "head:comeback", "fur:ghost",
+		"fur:superghost", "glasses:scope", "decoration:cosmos", "hand:hourglass"}
+	for _, item := range items {
 		if err := s.SendGift(ctx, admin.Token, player.Session.ID, item); err != nil {
 			t.Fatal(item, err)
 		}
 	}
-	for _, item := range []string{"left:detector", "right:detector", "hand:detector", "glasses:dollar", "glasses:laser"} {
+	for _, item := range append(items, "left:detector", "right:detector", "left:hourglass", "right:hourglass") {
 		if err := s.SendGift(ctx, admin.Token, player.Session.ID, item); err != ErrGiftOwned {
 			t.Fatal("duplicate gift", item, err)
 		}
 	}
-	if err := s.SetOutfit(ctx, player.Token, look, Wardrobe{&look, &laser}); err != nil {
-		t.Fatal("cannot equip both paws and glasses", err)
+	if err := s.SetOutfit(ctx, player.Token, ghost, looks); err != nil {
+		t.Fatal("could not wear gifted perks", err)
 	}
 	profile, err := s.Stats(ctx, player.Session)
-	if err != nil || profile.Inventory["dollar"].Gift != "glasses:dollar" || profile.Inventory["detector"].Gift != "hand:detector" ||
-		profile.Inventory["laser"].Gift != "glasses:laser" {
-		t.Fatal("gift keys differ from earned items", err, profile.Inventory)
+	if err != nil || len(profile.Inventory) != len(items) || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
+		t.Fatal("missing gifted perks", err, profile.Inventory)
+	}
+	for _, item := range items {
+		_, value, _ := strings.Cut(item, ":")
+		if got := profile.Inventory[value]; got.Gift != item || got.ExpiresAt != 0 {
+			t.Fatal("gift keys differ from earned items", item, got)
+		}
 	}
 }
 

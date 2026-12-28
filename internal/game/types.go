@@ -157,6 +157,12 @@ type seat struct {
 	Left           bool
 	Marks          cellMarks
 	LastResult     *RoundSummary `json:",omitempty"`
+
+	// Private round facts. Missing fields in a pre-upgrade game cannot
+	// certify that a player has left the board untouched since the start.
+	NoBoardActions bool `json:",omitempty"`
+	LastAtHalf     bool `json:",omitempty"`
+	WaitBonus      bool `json:",omitempty"`
 }
 
 // If a room update skips directly from playing to waiting, each returning

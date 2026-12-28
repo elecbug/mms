@@ -216,6 +216,7 @@ func (r *Room) resetPlayers() {
 			p.LastResult = nil
 		}
 		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
+		p.NoBoardActions, p.LastAtHalf, p.WaitBonus = r.Phase == PhasePlaying, false, false
 		p.Eliminated = ""
 		p.BotReady = false
 		if !p.Bot {
@@ -417,7 +418,12 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		if opened == 0 {
 			return rule("더 펼칠 수 있는 빈칸이 없어요.")
 		}
-		gain := math.Round(10*(r.pool(now)*comboMultiplier(p.Combo)+float64(opened)*r.Config.CellBonus)) / 10
+		base := float64(opened) * r.Config.CellBonus
+		gain := math.Round(10*(r.pool(now)*comboMultiplier(p.Combo)+base)) / 10
+		// A rounded score alone can't distinguish a slightly shorter wait.
+		if r.GameMode == Normal && now.Sub(r.LastAction) >= 30*time.Second && gain > math.Round(10*base)/10 {
+			p.WaitBonus = true
+		}
 		p.Score = math.Round(10*(p.Score+gain)) / 10
 		p.Combo++
 		for _, peer := range r.Players {
@@ -427,6 +433,7 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		}
 		p.OpenedSafe += opened
 		p.SafeClicks++
+		r.checkHalfway(opened)
 		r.LastAction = now
 		event := r.log(now, a.Type, p.ID, fmt.Sprintf("%s · %d칸  +%.1f", p.Name, opened, gain))
 		event.Tiles, event.Points = opened, gain
@@ -434,11 +441,13 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 	default:
 		return ErrRequest
 	}
+	p.NoBoardActions = false
 	r.Seq++
 	return nil
 }
 
 func (r *Room) hitMine(now time.Time, p *seat, i int) {
+	p.NoBoardActions = false
 	// A hit belongs to the viewer in both modes. Leave the shared tile
 	// covered and every other seat's flags and chord rules unchanged.
 	p.Marks[i] = markHit
@@ -505,6 +514,28 @@ func (r *Room) finish(now time.Time, result Result) {
 }
 
 func (r *Room) safeTotal() int { return r.Config.Width*r.Config.Height - r.Config.MineCount }
+
+// Include every seat after crediting the entire move that crossed halfway.
+// If the starting flood crossed it, all scores were tied.
+func (r *Room) checkHalfway(opened int) {
+	half := (r.safeTotal() + 1) / 2
+	if r.Capacity != 4 || r.RevealedSafe < half || r.RevealedSafe-opened >= half {
+		return
+	}
+	var last *seat
+	tied := false
+	for _, p := range r.Players {
+		switch {
+		case last == nil || p.Score < last.Score:
+			last, tied = p, false
+		case p.Score == last.Score:
+			tied = true
+		}
+	}
+	if last != nil && !tied {
+		last.LastAtHalf = true
+	}
+}
 
 func (r *Room) afterReveal(now time.Time, actor *seat) {
 	if r.RevealedSafe < r.safeTotal() {
@@ -609,6 +640,7 @@ func (r *Room) advance(now time.Time) {
 	}
 	if len(candidates) > 0 {
 		r.open(candidates[randomIndex(len(candidates))], "auto")
+		r.checkHalfway(1)
 		for _, p := range r.Players {
 			p.Combo = 0
 		}

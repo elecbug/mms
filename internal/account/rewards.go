@@ -17,6 +17,7 @@ var decorations = []decoration{
 	{id: "demon", minTotal: 500_000},
 	{id: "angel", minTotal: 1_000_000},
 	{id: "early"},
+	{id: cosmosWings.value},
 }
 
 // A gift unlocks wings independently of the current human match total.
@@ -24,6 +25,9 @@ var decorations = []decoration{
 func (d decoration) unlocked(s *Stats, now int64) bool {
 	if d.id == "admin" {
 		return false
+	}
+	if r, ok := rewardFor("decoration", d.id); ok {
+		return s.Inventory[r.id].active(now)
 	}
 	if d.minTotal > 0 && s.Scores.TotalScore >= d.minTotal {
 		return true
@@ -71,6 +75,12 @@ type reward struct {
 var coinGlasses = reward{id: "dollar", slot: "glasses", value: "dollar"}
 var mineDetector = reward{id: "detector", slot: "hand", value: "detector"}
 var laserGlasses = reward{id: "laser", slot: "glasses", value: "laser"}
+var comebackHat = reward{id: "comeback", slot: "head", value: "comeback"}
+var ghostCat = reward{id: "ghost", slot: "fur", value: "ghost"}
+var superGhostCat = reward{id: "superghost", slot: "fur", value: "superghost"}
+var scopeGlasses = reward{id: "scope", slot: "glasses", value: "scope"}
+var cosmosWings = reward{id: "cosmos", slot: "decoration", value: "cosmos"}
+var hourglass = reward{id: "hourglass", slot: "hand", value: "hourglass"}
 
 var rewards = []reward{
 	{id: "quick10", slot: "head", value: "trophy", quickWins: 10},
@@ -81,6 +91,21 @@ var rewards = []reward{
 	coinGlasses,
 	mineDetector,
 	laserGlasses,
+	comebackHat,
+	ghostCat,
+	superGhostCat,
+	scopeGlasses,
+	cosmosWings,
+	hourglass,
+}
+
+func rewardFor(slot, value string) (reward, bool) {
+	for _, r := range rewards {
+		if r.slot == slot && r.value == value {
+			return r, true
+		}
+	}
+	return reward{}, false
 }
 
 func (r reward) grant(s *Stats, now int64, gift string) error {
@@ -123,6 +148,53 @@ func (s *Stats) checkLaserReward(now int64) {
 	}
 }
 
+// The human setup summaries retain every win, even after the match falls
+// out of Recent. Each mode and board size needs a win at any table size.
+func (s *Stats) checkCosmosReward(now int64) {
+	levels := [...]string{"easy", "normal", "hard", "expert", "giant", "mega"}
+	modes := [...]string{"normal", "hardcore"}
+	if s.Inventory[cosmosWings.id].GrantedAt != 0 || len(s.BySetup) < len(modes)*len(levels) {
+		return
+	}
+	for _, mode := range modes {
+		for _, level := range levels {
+			if s.BySetup[mode+"/2/"+level].Wins == 0 &&
+				s.BySetup[mode+"/3/"+level].Wins == 0 &&
+				s.BySetup[mode+"/4/"+level].Wins == 0 {
+				return
+			}
+		}
+	}
+	cosmosWings.grant(s, now, "")
+}
+
+func (s *Stats) recordWinPerks(m Match) {
+	if !m.isMultiplayer() || m.Outcome != "win" || m.BotCount != 0 {
+		return
+	}
+	if m.GameMode == "normal" {
+		if m.MostMineHits && m.Play != nil && m.Play.MineHits > 0 {
+			mineDetector.grant(s, m.At, "")
+		}
+		if m.WaitBonus {
+			hourglass.grant(s, m.At, "")
+		}
+	}
+	if m.Capacity == 4 && m.LastAtHalf {
+		comebackHat.grant(s, m.At, "")
+	}
+	if m.Capacity == 4 && m.GameMode == "hardcore" && m.AllRivalsMined {
+		ghostCat.grant(s, m.At, "")
+		if m.NoBoardActions {
+			superGhostCat.grant(s, m.At, "")
+		}
+	}
+	if m.PerfectFlags {
+		scopeGlasses.grant(s, m.At, "")
+	}
+	s.checkCosmosReward(m.At)
+}
+
 // addScore already counted this match toward cumulative wins. Only a
 // newly settled quick match may change the streak or grant its trophy.
 func (s *Stats) recordStreak(m Match) {
@@ -159,7 +231,8 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 		}
 	}
 	for _, r := range rewards {
-		if !stats.Inventory[r.id].active(now) {
+		// Decorations were checked above, along with score and gift rules.
+		if r.slot != "decoration" && !stats.Inventory[r.id].active(now) {
 			remove(r.slot, r.value)
 		}
 	}

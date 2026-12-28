@@ -23,7 +23,9 @@ const coats = {
   marble:  ["#c58b68","#8f5143","#61384a","#fff0cc","#271835"],
   cloud:   ["#7fdfff","#539ae4","#d3f6ff","#ffffff","#193365"],
   galaxy:  ["#393472","#23204e","#8356ca","#8470bb","#fff298"],
-  koi:     ["#fff8e9","#cbbec5","#f45334","#ffffff","#272137"]
+  koi:     ["#fff8e9","#cbbec5","#f45334","#ffffff","#272137"],
+  ghost:   ["#b1f8ffc9","#66ccf2cf","#6680dfda","#ebffffed","#232964"],
+  superghost:["#6a45c5df","#4d3197e6","#ab83ffed","#ddcaffed","#9dfff5"]
 };
 const seats = {p1:"blue", p2:"gold", p3:"mint", p4:"violet"};
 const ink = "#15132f", white = "#fffdf4", cheek = "#ff8d9f", gold = "#ffce50";
@@ -56,6 +58,7 @@ function draw(a, seat, step = 0, crop) {
   if (crop) ctx.translate(-x,-y);
   const sway = [0,1,1,0,0,-1,-1,0][step];
   const [fur, shade, stripe, muzzle, naturalEye] = coats[a.fur];
+  const spirit = a.fur === "ghost" || a.fur === "superghost";
   const socks = a.fur === "siamese" || a.fur === "panda" || a.fur === "redpanda";
   const [,hat, dark, light] = colors[a.hat || seats[seat] || "blue"];
   const [,accent, trim, spark] = colors[a.accent || a.hat || seats[seat] || "blue"];
@@ -93,10 +96,33 @@ function draw(a, seat, step = 0, crop) {
   }
 
   function decoration() {
+    if (a.decoration === "cosmos") {
+      const space = {"#":ink,W:white,Y:"#fff095",G:gold,O:"#ff8444",R:"#ba395e",
+        C:"#9affff",B:"#499bff",V:"#6546c6",P:"#c59bff",L:"#987bffad"};
+      // The two stars trade places after eight frames, keeping the loop seamless.
+      const orbit = [[4,22],[3,16],[5,11],[10,7],[17,4],[24,3],[30,5],[35,9],
+        [37,14],[36,20],[33,26],[28,30],[22,32],[15,32],[9,30],[6,27]];
+      orbit.forEach(([x,y],i) => {
+        const [nx,ny] = orbit[(i+1)%orbit.length];
+        dot(x,y,space.L);
+        dot(Math.round((x+nx)/2),Math.round((y+ny)/2),space.L);
+        if (i%8 === step) stamp(x-1,y-1,[".C.","CWC",".C."],space);
+      });
+      stamp(0,6-sway,[
+        "....###....","..##YYY##..",".#YWYYGGO#.",".#YYGGOO#PP",
+        "#GGGO#PPPW#","#O#PPPW#R#.","PPP##OORR#.","..##RRR##..","....###...."
+      ],space);
+      stamp(31,16+sway,[
+        "...###...",".##CCC##.",".#CWCCB#.","#CBCCBBB#","#BBBBCCV#",
+        "#VBCCBVV#",".#BBVVV#.",".##VVV##.","...###..."
+      ],space);
+      pair(() => stamp(3+sway,1,["..G..",".GYG.","GYWYG",".GYG.","..G.."],space));
+      return;
+    }
     if (a.decoration === "admin") {
       // A gilt shield and laurel. Leave room for the trophy handles.
       const metal = {"#":ink,W:white,Y:"#fff4a5",G:gold,O:"#d87b26",A:"#5f1831"};
-      stamp(0,0,a.head === "trophy" || a.head === "laurel" || a.head === "orbit" ? [
+      stamp(0,0,a.head === "trophy" || a.head === "laurel" || a.head === "orbit" || a.head === "comeback" ? [
         ".#####.", "#WWWWW#", "#GYAYG#", "#GAYAG#", "#GAAAG#",
         "#GAGAG#", "#GAGAG#", ".#OGO#.", "..###.."
       ] : [
@@ -158,6 +184,48 @@ function draw(a, seat, step = 0, crop) {
         }
       });
     }
+  }
+
+  // Use a single translucent silhouette so the wings show through.
+  // Keep the usual eye and paw positions, but trail away into mist below them.
+  function spiritCat() {
+    const royal = a.fur === "superghost";
+    const mist = {"#":royal ? "#392071" : "#374690da",F:fur,S:shade,B:stripe,W:muzzle,
+      C:royal ? "#70fff4" : "#e1fffa",M:royal ? "#50cafbbe" : "#76f1ff94",
+      V:royal ? "#a173ff91" : "#8093e685",G:gold,Y:"#ffffbe"};
+    if (royal && !a.decoration) {
+      // Two little spirits hover out of phase with one another.
+      function wisp(dy) {
+        stamp(1,4+dy,[
+          "....V..","...VM..","..VMC.V",".VMCMCM","VMCWCCM","MCW#W#C",
+          "MCWWWWC",".MCCCMM","..VMVM.","...V..."
+        ],mist);
+      }
+      wisp(sway);
+      mirror(() => wisp(-sway));
+    }
+    pair(() => stamp(8,6,[
+      "..##........","..#C#.......",".#CWC#......",".#CBBC######",
+      ".#CBBBCWWWWW",".#CBBCWWWWWW",".#CCWFFFFFFF",".#CWFFFFFFFF",
+      ".#CFFFFFFFFF",".#WFFFFFFFFF","#CFFFFFFFFFF","#CFFFFFFFFFF",
+      "#CFFFFFFFFFF","#CSFFFFFFFFF","#CSSSSFFFFFW",".#CCSSSSWWWW",
+      "..##CWSSSWWW","....##CCCCCC","......######"
+    ],mist));
+    if (royal) {
+      stamp(17,10,["..YY..",".YG...",".YG..Y",".GGYG.","..GG.."],mist);
+      pair(() => stamp(9,12,["..C...",".BC...","BBCC..","...C..","......","..B..."],mist));
+    } else {
+      stamp(17,10,["..BB..",".BWWB.","BWCWWB",".BWWB.","..BB.."],mist);
+    }
+    stamp(11,25,[
+      "..#CFFWWWWWWFFCC#","..#CSFFWWWWFFSSC#","..#CSSFFFFFFSSSC#........V",
+      "..#CSSSFFFFSSSSCC#......MV","...#CSSSSSSSSSSSCCM...VMM","...#CBBSSSSSSSSSSCCCMMCCM",
+      "....#MCBBBBBBBBSSSSSSCCM",".....VMMCCBBBBBBBBCCCMV",".......VMMCCCCCCCCMMV"
+    ],mist);
+    stamp(12+sway,34,["...V....VMMMMMV.....M","V....VMMVVV......VM"],mist);
+    const [x,y] = [[19,29],[21,30],[24,31],[27,31],[30,31],[33,30],[35,28],[36,26]][step];
+    stamp(x-1,y-1,[".M.","CWC",".M."],mist);
+    pair(() => stamp(5+sway,20-sway,[".V.",".M.","MC.",".M."],mist));
   }
 
   function body() {
@@ -337,15 +405,30 @@ function draw(a, seat, step = 0, crop) {
       box(17,20,6,3,muzzle);
       box(16,21,8,1,muzzle);
     }
-    // Layer the half mask's steel brow under hats, keeping the optic visible.
-    if (mask) stamp(20,10,[
-      ".######.....", "#WWSSSB##...", "#SBB#DSWB#..", "#BDSWWSSBD#.", "#SBBDDD#AD#."
-    ],mask);
   }
 
   function headwear() {
     switch (a.head) {
       case "bare": return;
+      case "comeback": {
+        const ember = {"#":ink,K:"#2c213e",S:"#574963",H:"#998398",W:white,
+          Y:"#fff494",G:gold,O:"#ff7e25",R:"#ff294a",D:"#b51248"};
+        pair(() => {
+          stamp(7,1+sway,[
+            ".......R.....",".R....RO.....",".RO...ROR....",".ROR.OGO.R...",
+            "ROGORGYOOR...","ROYGYYYGGR...",".ROYYYYYOR...","..RROOOOR...."
+          ],ember);
+          stamp(9,0,[
+            "..........#",".........#G","..#......#Y","..#G#...#GS",
+            "..#HS#.#HSK","..#KS###SKK","...#KSSKKKG","...#KGGKKGY",
+            "...#GYRG#GW","...#KGDK#GR","...#KKKKK#G","..#SHSSSSS#",
+            "..#KKKKKKKK","...########"
+          ],ember);
+          dot(10+sway,2-sway,ember.O);
+        });
+        stamp(17,6,["..GG..",".GWRG.","GWRRRG","GRRRDG",".GDDG.","..GG.."],ember);
+        return;
+      }
       case "orbit": {
         // The back of the ring disappears behind the planet. The little
         // satellite follows the tilt of its two arcs.
@@ -642,6 +725,24 @@ function draw(a, seat, step = 0, crop) {
 
   function glasses() {
     if (!a.glasses) return;
+    if (a.glasses === "scope") {
+      const scope = {"#":ink,F:a.frame ? frame : "#46607c",H:a.frame ? glint : "#a5d4e6",
+        D:"#032d3a",B:"#146557",C:"#22e57d",W:"#beffad"};
+      stamp(20,12,[
+        "...#####.....","..#HHFFF#....",".#HBBDDBF#...","#HBDDDDDB####",
+        "#FBDDDDDBF#C#","#FDDDDDDDF#C#","#FBDDDDDBF###","#FBDDDDDB#...",
+        ".#FBBDBBF#...","..#FFFFF#....","...#####....."
+      ],scope);
+      const x = 25+sway, y = 17+[0,0,1,1,0,0,-1,-1][step];
+      for (const sign of [-1,1]) {
+        dot(x+sign*3,y,scope.C);
+        dot(x+sign*2,y,scope.W);
+        dot(x,y+sign*3,scope.C);
+        dot(x,y+sign*2,scope.W);
+      }
+      dot(x,y,white);
+      return;
+    }
     if (mask) {
       stamp(20,15,[
         "#WS#######B#", "#D#MRPRRM#D#", "#B#RPWPRR#B#",
@@ -793,6 +894,28 @@ function draw(a, seat, step = 0, crop) {
     }
     const palette = {D:ink,A:accent,T:trim,W:white,S:spark,G:gold,P:cheek,B:"#84d2ff",L:"#78d47b",R:"#ff516d",O:"#ed9043"};
     switch (which) {
+      case "hourglass": {
+        const sand = {"#":ink,W:white,Y:"#fff7ae",G:gold,O:"#cc6330",C:"#8ffaff",B:"#4d69c6",V:"#30225c"};
+        // Tip the empty top bulb onto its side before the loop starts again.
+        ctx.save();
+        if (step === 7) ctx.transform(0,1,-1,0,25,14);
+        stamp(0,14,[
+          ".#########.","#YWYGGGGOO#",".#WCCCCCB#.",".#CWVVVVB#.","..#CVVVB#..",
+          "...#CVB#...","..#CVVVB#..",".#CWVVVVB#.",".#CCCCCCB#.","#YWYGGGGOO#",".#########."
+        ],sand);
+        if (step < 2) box(3,17,5,1,sand.G);
+        if (step < 4) box(4,18,3,1,sand.Y);
+        if (step < 6) {
+          dot(5,19,sand.G);
+          dot(5,20+step%2,sand.Y);
+        }
+        if (step < 2) box(4,22,3,1,sand.G);
+        else box(3,22,5,1,sand.G);
+        if (step >= 4) box(4,21,3,1,sand.Y);
+        if (step >= 6) dot(5,20,sand.G);
+        ctx.restore();
+        break;
+      }
       case "detector": {
         const radar = {"#":ink,S:"#a1bdd4",B:"#526484",M:"#134541",L:"#58ffc0",D:"#198768",
           Y:"#fff2a6",G:gold,O:"#e98421",R:step < 2 ? "#ffac80" : "#ff455d",W:white};
@@ -873,6 +996,11 @@ function draw(a, seat, step = 0, crop) {
 
   function paw(holding) {
     const x = holding ? 5 : 9;
+    if (spirit) {
+      stamp(x,25,[".MCCCM.","CFBFBFS","CFFFFFS",".MSSSM.","..MMM.."],
+        {F:fur,B:stripe,S:shade,C:"#bdfffc",M:"#6adff7a8"});
+      return;
+    }
     const pad = a.fur === "panda" || a.fur === "redpanda" ? ink : shade;
     tile(x,25,7,5,socks ? stripe : fur);
     box(x+1,28,5,1,pad);
@@ -971,8 +1099,15 @@ function draw(a, seat, step = 0, crop) {
     return sprite;
   }
   if (a.decoration) decoration();
-  body();
-  face();
+  if (spirit) spiritCat();
+  else {
+    body();
+    face();
+  }
+  // Layer the half mask's steel brow under hats, keeping the optic visible.
+  if (mask) stamp(20,10,[
+    ".######.....", "#WWSSSB##...", "#SBB#DSWB#..", "#BDSWWSSBD#.", "#SBBDDD#AD#."
+  ],mask);
   headwear();
   expression();
   markings();
@@ -1085,7 +1220,9 @@ document.addEventListener("visibilitychange",updateMotion);
 
 export function liveAvatar(choice,seat = "p1") {
   const a = normalize(choice);
-  const moving = a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
+  const moving = a.fur === "ghost" || a.fur === "superghost" || a.head === "comeback" || a.glasses === "scope" ||
+    a.decoration === "cosmos" || a.left === "hourglass" || a.right === "hourglass" ||
+    a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
     a.head === "orbit" || a.neck === "prism" || a.effect === "aurora" || a.left === "phoenix" || a.right === "phoenix" ||
     a.glasses === "dollar" || a.glasses === "laser" || a.left === "detector" || a.right === "detector" ||
     a.left === "balloon" || a.right === "balloon" || (a.decoration === "early" && !a.effect);

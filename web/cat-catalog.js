@@ -29,7 +29,8 @@ export function paletteColors(value) {
 export const fur = {
   "":"화이트", "tabby":"고등어", "ginger":"노랑", "siamese":"샴",
   "calico":"삼색", "tortie":"카오스", "black":"까망", "tuxedo":"턱시도",
-  "cream":"크림", "silver":"실버", "lilac":"라일락", "peach":"복숭아", ...shopFur
+  "cream":"크림", "silver":"실버", "lilac":"라일락", "peach":"복숭아", ...shopFur,
+  "ghost":"유령 고양이", "superghost":"슈퍼 유령 고양이"
 };
 export const mark = {
   "":"홍조", "heart":"볼하트", "freckle":"주근깨", "bandage":"반창고",
@@ -42,12 +43,13 @@ export const mood = {
 export const head = {
   "":"광부 헬멧", "bare":"맨머리", "cap":"야구 모자", "beanie":"털모자",
   "wizard":"마법사", "crown":"왕관", "sprout":"새싹", "chef":"요리사",
-  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관", "orbit":"궤도 왕관"
+  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관", "orbit":"궤도 왕관",
+  "comeback":"역전의 제왕"
 };
 export const glasses = {
   "":"없음", "round":"동그리", "square":"네모", "shades":"선글라스",
   "heart":"하트", "visor":"고글", "mono":"외알 안경", "patch":"안대", "comet":"혜성 안경",
-  "dollar":"$-$ 안경", "laser":"터미네이터 안경"
+  "dollar":"$-$ 안경", "laser":"터미네이터 안경", "scope":"저격수의 조준경"
 };
 export const neck = {
   "":"없음", "scarf":"목도리", "bell":"방울", "bow":"나비넥타이",
@@ -56,14 +58,16 @@ export const neck = {
 export const hand = {
   "":"빈손", "pick":"곡괭이", "flag":"깃발", "fish":"생선",
   "milk":"우유", "wand":"요술봉", "balloon":"풍선", "flower":"꽃다발",
-  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", "phoenix":"불사조", "detector":"폭발물 탐지기"
+  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", "phoenix":"불사조", "detector":"폭발물 탐지기",
+  "hourglass":"시간의 모래시계"
 };
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
   "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포", "aurora":"오로라"
 };
 export const decoration = {
-  "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개"
+  "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개",
+  cosmos:"우주의 지배자"
 };
 export const colors = {
   "":["자동","","",""],
@@ -130,7 +134,13 @@ export const milestones = {
   special:[
     {id:"dollar",part:"glasses",value:"dollar"},
     {id:"detector",part:"hand",value:"detector"},
-    {id:"laser",part:"glasses",value:"laser"}
+    {id:"laser",part:"glasses",value:"laser"},
+    {id:"comeback",part:"head",value:"comeback"},
+    {id:"ghost",part:"fur",value:"ghost"},
+    {id:"superghost",part:"fur",value:"superghost"},
+    {id:"scope",part:"glasses",value:"scope"},
+    {id:"cosmos",part:"decoration",value:"cosmos"},
+    {id:"hourglass",part:"hand",value:"hourglass"}
   ]
 };
 const rewards = Object.values(milestones).flat();

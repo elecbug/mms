@@ -27,6 +27,13 @@ type Match struct {
 
 	// Sole highest positive count in a qualifying match, including guest seats.
 	MostMineHits bool `json:"-"`
+
+	// Server-only round facts for secret perks. Never expose them in history.
+	LastAtHalf     bool `json:"-"`
+	AllRivalsMined bool `json:"-"`
+	NoBoardActions bool `json:"-"`
+	PerfectFlags   bool `json:"-"`
+	WaitBonus      bool `json:"-"`
 }
 
 // Play is absent for matches saved before move and timing statistics.
@@ -130,7 +137,7 @@ func (s *matchDetails) add(m Match) {
 	capacity := strconv.Itoa(m.Capacity)
 	// One row per matchmaking configuration, independent of how the player joined.
 	setup := ""
-	if m.Level != "" {
+	if m.Level != "" && m.isMultiplayer() {
 		setup = m.GameMode + "/" + capacity + "/" + m.Level
 	}
 	s.ByGameMode.add(m.GameMode, m)
@@ -156,9 +163,12 @@ func recentWith(recent []Match, m Match) []Match {
 	return append([]Match{m}, recent[:min(len(recent), 9)]...)
 }
 
+func (m Match) isMultiplayer() bool {
+	return (m.GameMode == "normal" || m.GameMode == "hardcore") && (m.RoomType == "quick" || m.RoomType == "create")
+}
+
 func (m Match) isSoloWin() bool {
-	return m.Outcome == "win" && m.Capacity == 4 && m.BotCount == 3 && m.BotLevel == 5 &&
-		(m.GameMode == "normal" || m.GameMode == "hardcore") && (m.RoomType == "quick" || m.RoomType == "create")
+	return m.isMultiplayer() && m.Outcome == "win" && m.Capacity == 4 && m.BotCount == 3 && m.BotLevel == 5
 }
 
 // Older summaries by level include games with multiple human players.
@@ -195,6 +205,7 @@ func (s *Stats) backfill(now int64) {
 	s.backfillScores()
 	s.checkCoinReward(now)
 	s.checkLaserReward(now)
+	s.checkCosmosReward(now)
 	for _, r := range rewards {
 		// A profile read must never renew an expired grant.
 		if r.reachedQuickWins(s) && s.Inventory[r.id].GrantedAt == 0 {
@@ -307,10 +318,7 @@ func Record(tx storage.Tx, results map[string]Match) error {
 		stats.backfill(time.Now().UnixMilli())
 		stats.addScore(match)
 		stats.recordStreak(match)
-		if match.Outcome == "win" && match.GameMode == "normal" && (match.RoomType == "quick" || match.RoomType == "create") &&
-			match.MostMineHits && match.Play != nil && match.Play.MineHits > 0 {
-			mineDetector.grant(&stats, match.At, "")
-		}
+		stats.recordWinPerks(match)
 		// A first normal-mode score can be negative.
 		if stats.Wins+stats.Losses+stats.Draws == 0 || stats.BestScore < match.Score {
 			stats.BestScore = match.Score

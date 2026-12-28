@@ -31,7 +31,7 @@ function rewardStatus(profile, {id,part,value,threshold}) {
   if (!allowed(part,value,profile)) return "locked";
   if (owns(profile,id)) return profile.inventory[id].gift ? "gift" : "available";
   // The server includes all wings for admins, even below the score threshold.
-  if (part === "decoration" && profile.scores?.totalScore >= threshold) return "available";
+  if (part === "decoration" && threshold && profile.scores?.totalScore >= threshold) return "available";
   return profile.admin ? "admin" : "available";
 }
 function wearable(choice, profile) {
@@ -292,7 +292,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     const item = el("li");
     item.dataset.reward = id;
     item.dataset.status = status;
-    if (part === "decoration") item.dataset.wing = value;
+    if (milestones.wings.includes(reward)) item.dataset.wing = value;
     const slots = part === "hand" ? ["left","right"] : [part];
     const wearing = () => slots.filter(slot => state.cat[slot] === value);
     const name = perkName(reward);
@@ -399,13 +399,15 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       const reward = rewardFor("decoration",value);
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
-      const goal = reward ? t("누적 {score}점",{score:number(reward.threshold)}) :
-        t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
+      const hint = reward ? condition(reward) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
       const card = button(name,"decoration-card",() => wear("decoration",value));
       card.dataset.decoration = value;
       card.removeAttribute("aria-label");
-      const art = setupReward(card,reward ? condition(reward) : goal,!unlocked);
-      const detail = owns(profile,"decoration:"+value) ? t("관리자 선물 · 영구 소장") : goal;
+      const art = setupReward(card,hint,!unlocked);
+      const id = reward?.id ?? "decoration:"+value;
+      const gifted = owns(profile,id) && profile.inventory[id].gift;
+      const detail = gifted ? t("관리자 선물 · 영구 소장") :
+        reward?.threshold ? t("누적 {score}점",{score:number(reward.threshold)}) : hint;
       card.append(el("b",name),el("small",detail));
       grid.append(card);
       refreshers.push(() => {

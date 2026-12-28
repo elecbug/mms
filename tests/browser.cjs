@@ -304,6 +304,11 @@ async function customize(p, hat, glasses) {
   await p.waitForSelector("#cat-badge " + appearance);
 }
 
+const specialPerks = {
+  dollar:"glasses", detector:"hand", laser:"glasses", comeback:"head", ghost:"fur",
+  superghost:"fur", scope:"glasses", cosmos:"decoration", hourglass:"hand"
+};
+
 async function wardrobe(page) {
   const tab = name => page.click("#cat-menu [data-tab="+name+"]");
   const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
@@ -354,8 +359,8 @@ async function wardrobe(page) {
   await page.waitForSelector('#cat-preview [data-mark="heart"]');
   assert.equal(await page.locator("#cat-menu [data-tab=wins]").count(),0);
   await tab("perks");
-  assert.equal(await page.locator('.reward-progress li[data-status="locked"] .item-lock').count(),11);
-  for (const id of ["dollar","detector","laser"]) {
+  assert.equal(await page.locator('.reward-progress li[data-status="locked"] .item-lock').count(),17);
+  for (const id of Object.keys(specialPerks)) {
     const perk = page.locator("#cat-"+id);
     assert.equal(await perk.locator("small").textContent(),"???");
     assert.equal(await perk.getAttribute("aria-description"),"???");
@@ -372,9 +377,12 @@ async function wardrobe(page) {
   assert.ok(await page.isVisible("#cat-speech"));
   await page.click('.outfits button:nth-of-type(2)');
   await tab("decorations");
-  assert.equal(await page.locator('.decoration-card[aria-disabled="true"] .item-lock').count(),5);
+  assert.equal(await page.locator('.decoration-card[aria-disabled="true"] .item-lock').count(),6);
+  assert.equal(await page.textContent(".decoration-card[data-decoration=cosmos] small"),"???");
   await audit(page,"locked decorations");
   await tab("coat");
+  await lockedPart("fur","ghost",/^\?\?\?$/);
+  await lockedPart("fur","superghost",/^\?\?\?$/);
   for (const fur of ["","tabby","ginger","siamese","calico","tortie"]) {
     await choose("fur",fur);
     await page.waitForSelector('#cat-preview [data-fur="'+fur+'"]');
@@ -396,11 +404,13 @@ async function wardrobe(page) {
   await lockedPart("glasses","comet",/200승/);
   await lockedPart("glasses","dollar",/^\?\?\?$/);
   await lockedPart("glasses","laser",/^\?\?\?$/);
+  await lockedPart("glasses","scope",/^\?\?\?$/);
   await tab("head");
   await choose("head","beanie");
   await choose("hat","mint");
   await lockedPart("head","trophy",/10연승/);
   await lockedPart("head","laurel",/1,000승/);
+  await lockedPart("head","comeback",/^\?\?\?$/);
   await audit(page,"guest hats");
   await tab("extras");
   await choose("neck","scarf");
@@ -411,9 +421,11 @@ async function wardrobe(page) {
   await audit(page,"cat accessories");
   await tab("hands");
   await lockedPart("left","detector",/^\?\?\?$/);
+  await lockedPart("left","hourglass",/^\?\?\?$/);
   await choose("left","fish");
   await page.click("#right-hand");
   await lockedPart("right","detector",/^\?\?\?$/);
+  await lockedPart("right","hourglass",/^\?\?\?$/);
   await choose("right","pick");
   await page.click(".which-hand .swap");
   await page.waitForSelector("#cat-preview "+outfit);
@@ -1883,8 +1895,8 @@ async function legacyLinks(browser, base, secondBase) {
     await openPerks(page);
     assert.equal(await page.locator("#cat-options .reward-progress").count(),4);
     assert.deepEqual(await page.locator("#special-list li").evaluateAll(items=>items.map(item=>item.dataset.reward)),
-      ["dollar","detector","laser"]);
-    assert.deepEqual(await page.locator("#special-list small").allTextContents(),["???","???","???"]);
+      Object.keys(specialPerks));
+    assert.deepEqual(await page.locator("#special-list small").allTextContents(),Object.keys(specialPerks).map(()=>"???"));
     assert.ok(await page.isVisible('#streak-list [data-reward="quick10"][data-status="locked"]'));
     assert.deepEqual(await page.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.reward)),
       ["wins100","wins200","wins500","wins1000"]);
@@ -2430,7 +2442,7 @@ async function adminGifts(browser) {
   await admin.tap("[data-tab=decorations]");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"10");
   // This legacy player's average exceeds 5,000 but the total is below 100,000.
-  assert.equal(await admin.locator('.decoration-card[aria-disabled="true"]').count(),5);
+  assert.equal(await admin.locator('.decoration-card[aria-disabled="true"]').count(),6);
   assert.match(await admin.textContent(".decoration-heading"),/26,750\.6 total pts/);
   for (const [id,score] of wingThresholds) {
     assert.equal(await admin.textContent(".decoration-card[data-decoration="+id+"] small"),score+" total pts");
@@ -2483,10 +2495,16 @@ async function adminGifts(browser) {
   await admin.click("#shop-buy");
   await admin.waitForSelector('#cat-preview [data-head="orbit"]');
   await admin.click("[data-tab=perks]");
-  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),11);
+  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),17);
   assert.equal(await admin.locator(".reward-progress progress:visible, .reward-progress .item-lock").count(),0);
   await catDialogFits(admin,"#customizer");
   await audit(admin,"mobile admin perks");
+  for (const [id,part] of Object.entries(specialPerks)) {
+    await admin.tap("#cat-"+id);
+    await admin.waitForSelector('#cat-preview [data-'+(part==="hand"?"left":part)+'="'+id+'"]');
+    assert.equal(await admin.textContent("#cat-hint"),"???");
+    await admin.tap("#cat-"+id);
+  }
   await admin.tap("#cat-laser");
   await admin.waitForSelector('#cat-preview [data-glasses="laser"]');
   assert.equal(await admin.textContent("#cat-hint"),"???");
@@ -2507,7 +2525,7 @@ async function adminGifts(browser) {
   assert.ok(await admin.isHidden("#received"));
   assert.equal(await admin.inputValue("#gift-part"),"coins");
   assert.equal(await admin.locator("#gift-part option").first().getAttribute("value"),"coins");
-  for (const [part,value] of [["glasses","dollar"],["hand","detector"],["glasses","laser"]]) {
+  for (const [value,part] of Object.entries(specialPerks)) {
     await admin.selectOption("#gift-part",part);
     await admin.selectOption("#gift-item",value);
     await admin.waitForSelector('#gift-preview [data-'+(part==="hand"?"left":part)+'="'+value+'"]');
@@ -2530,7 +2548,7 @@ async function adminGifts(browser) {
   for (const [part,item] of [["head","trophy"],["hand","fish"],["neck","medal"],["decoration","early"]]) {
     await admin.selectOption("#gift-part",part);
     if (part === "decoration") {
-      assert.deepEqual(await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value)),["robot","demon","angel","early"]);
+      assert.deepEqual(await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value)),["robot","demon","angel","early","cosmos"]);
       await member.click("#account");
       await member.click("#logout");
       await member.waitForSelector("#mail",{state:"hidden"});

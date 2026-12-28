@@ -4,7 +4,7 @@
 
 [How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
 
-Signed-in players can earn three [special perks](../README.md#special-perks), four [win rewards](../README.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. All eight are permanent. [Decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
+Signed-in players can permanently unlock nine [special perks](../README.md#special-perks), four [win rewards](../README.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
@@ -17,13 +17,19 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 | `???` | `$-$` glasses | `dollar` | `glasses:dollar` |
 | `???` | Mine detector | `detector` | `hand:detector` |
 | `???` | Terminator glasses | `laser` | `glasses:laser` |
+| `???` | Comeback king | `comeback` | `head:comeback` |
+| `???` | Ghost cat | `ghost` | `fur:ghost` |
+| `???` | Super ghost cat | `superghost` | `fur:superghost` |
+| `???` | Sniper scope | `scope` | `glasses:scope` |
+| `???` | Master of the cosmos | `cosmos` | `decoration:cosmos` |
+| `???` | Hourglass | `hourglass` | `hand:hourglass` |
 | 100 quick match wins | Victory medal | `wins100` | `neck:medal` |
 | 200 quick match wins | Comet glasses | `wins200` | `glasses:comet` |
 | 500 quick match wins | Fireworks | `wins500` | `effect:fireworks` |
 | 1,000 quick match wins | Golden laurel | `wins1000` | `head:laurel` |
 | 10 consecutive quick match wins | Gold #1 trophy | `quick10` | `head:trophy` |
 
-- The administrator can gift any of the three special perks. Equip either pair of glasses under **Face → Glasses** or put the **Mine detector** in either paw under **Paws**.
+- The administrator can gift all nine special perks. Both ghost coats work with other equipment. The **Mine detector** and **Hourglass** fit either paw.
 - Only completed quick matches between people count toward the four win rewards and the trophy. Private matches, AI matches, practice and abandoned games are excluded.
 - [The stats service](../internal/account/stats.go) checks `Stats.ByRoomType["quick"].Wins` for milestones. Earlier wins count if the match type identifies them as quick matches. Existing accounts see eligible rewards when the profile loads, without playing another match. The next stats write saves those grants.
 - A quick match win increases both the total and the streak. A loss or draw resets only the streak. Importing old scores leaves the streak unchanged. The server records new awards in the same transaction as the match result. Earning a reward again preserves its original grant time and any gift details.
@@ -32,7 +38,7 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 
 ## Decorations
 
-**Customize cat → Decorations** adds a separate slot for one badge or pair of wings. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
+**Customize cat → Decorations** adds a separate slot for a badge, a pair of wings or the orbiting planets of **Master of the cosmos**. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
 
 Check **Total score** in [My stats → Players only](../README.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Quick and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
 

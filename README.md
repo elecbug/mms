@@ -173,12 +173,12 @@ Select the cat in the lobby to open [Customize cat](docs/en/customize.jpg). Star
 | Tab | What you can change |
 | --- | --- |
 | Looks | Select an empty slot to save your current outfit. Keep up to four looks and select one to wear it again. |
-| [Fur](docs/en/coats.jpg) | Pair face markings with a coat. Start with 12 free coats or unlock eight more in the shop. |
+| [Fur](docs/en/coats.jpg) | Pair face markings with one of 12 free coats, eight shop coats or two special ghost coats. |
 | Face | Set your eye color under **Lenses**, then choose an expression, glasses and frame color independently. **Natural** uses the coat's original eye color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
 | Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
 | [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
-| [Decorations](docs/cosmetics.md#decorations) | Wear one badge or pair of wings alongside the rest of your outfit. |
+| [Decorations](docs/cosmetics.md#decorations) | Add a badge, a pair of wings or orbiting planets to your outfit. |
 | [Perks](#perks) | Track your progress and equip special items and match rewards. |
 
 Use the preview controls to switch seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
@@ -213,13 +213,19 @@ Choose an item in **Perks** or in its usual slot and press **Save** to wear it. 
 
 #### Special perks
 
-All three special perks are permanent and can be gifted by the administrator. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
+All nine special perks are permanent. The administrator can gift any of them. **Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and decorations with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
 
 | Item | Slot | Requirement |
 | --- | --- | --- |
 | `$-$` glasses | Face → Glasses | `???` |
 | Mine detector | Paws → Either paw | `???` |
 | Terminator glasses | Face → Glasses | `???` |
+| Comeback king | Hats | `???` |
+| Ghost cat | Fur | `???` |
+| Super ghost cat | Fur | `???` |
+| Sniper scope | Face → Glasses | `???` |
+| Master of the cosmos | Decorations | `???` |
+| Hourglass | Paws → Either paw | `???` |
 
 #### Win rewards
 
@@ -252,6 +258,7 @@ Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decora
 | Demon wings | 500,000 total points or an admin gift |
 | Angel wings | 1,000,000 total points or an admin gift |
 | Early adopter wings | Permanent gift from the administrator |
+| Master of the cosmos | `???` or an admin gift |
 | Admin badge | Your account ID matches `MMS_ADMIN_ID` |
 
 If a negative score takes your total below a threshold, you can wear those wings again once you reach it. Gifted wings are yours permanently, regardless of score.

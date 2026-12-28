@@ -29,10 +29,8 @@ func giftItem(item string) (reward, error) {
 	if part == "left" || part == "right" {
 		part = "hand"
 	}
-	for _, r := range rewards {
-		if part == r.slot && value == r.value {
-			return r, nil
-		}
+	if r, ok := rewardFor(part, value); ok {
+		return r, nil
 	}
 	if part == "hand" {
 		if value == "" || !held(value) {

@@ -178,13 +178,8 @@
 .decoration-card[data-decoration=demon] { --glow: #713052 }
 .decoration-card[data-decoration=angel] { --glow: #554e88 }
 .decoration-card[data-decoration=admin] { --glow: #714e37 }
-.decoration-card[data-decoration=early] {
-  --glow: #205c63; grid-column: 1 / -1; display: grid;
-  grid-template-columns: auto auto; gap: 2px 14px; text-align: left;
-}
-.decoration-card[data-decoration=early] > span { grid-row: 1 / 3 }
-.decoration-card[data-decoration=early] b { align-self: end }
-.decoration-card[data-decoration=early] small { align-self: start }
+.decoration-card[data-decoration=early] { --glow: #205c63 }
+.decoration-card[data-decoration=cosmos] { --glow: #573395 }
 .decoration-card[data-decoration=early]:not([aria-disabled]) small { color: var(--mint) }
 .decoration-card:hover { border-color: #888ed0 }
 .decoration-card[aria-pressed=true] { border-color: var(--gold); color: var(--gold) }
@@ -201,6 +196,7 @@
 .reward-progress:has(#streak-list) { --accent: var(--gold) }
 .reward-progress:has(#wins-list) { --accent: var(--mint) }
 .reward-progress:has(#special-list) { --accent: #e3b4ff }
+#special-list { grid-auto-flow: row; grid-template-columns: repeat(3,minmax(0,1fr)) }
 #special-list .perk-card { background: linear-gradient(145deg,#322855,#151631 80%) }
 #special-list .perk-card[aria-pressed=true] { background: #35304d }
 #special-list small { color: #e3b4ff; font-weight: 700; letter-spacing: 2px }

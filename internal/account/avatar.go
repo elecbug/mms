@@ -88,11 +88,15 @@ func color(value string) bool {
 }
 
 func catalogOption(slot, value string, allowed ...string) bool {
-	return option(value, allowed...) || isShopItem(slot+":"+value)
+	if option(value, allowed...) || isShopItem(slot+":"+value) {
+		return true
+	}
+	_, ok := rewardFor(slot, value)
+	return ok
 }
 
 func held(value string) bool {
-	return catalogOption("hand", value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad", "detector")
+	return catalogOption("hand", value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad")
 }
 
 func (a Avatar) valid() bool {
@@ -102,10 +106,10 @@ func (a Avatar) valid() bool {
 		catalogOption("fur", a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
 		catalogOption("mark", a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
 		catalogOption("mood", a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
-		catalogOption("head", a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy", "laurel") &&
-		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch", "comet", "dollar", "laser") &&
-		catalogOption("neck", a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera", "medal") &&
-		catalogOption("effect", a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves", "fireworks")
+		catalogOption("head", a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog") &&
+		catalogOption("glasses", a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch") &&
+		catalogOption("neck", a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera") &&
+		catalogOption("effect", a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves")
 }
 
 // Empty slots stay in place. An omitted wardrobe preserves all saved looks.
