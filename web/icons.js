@@ -42,7 +42,7 @@ const paths = {
   grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   clock:"M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0Z M12 6v6l4 2",
   zoom:"M18 10a8 8 0 1 1-16 0a8 8 0 0 1 16 0Z M16 16l6 6 M6 10h8 M10 6v8",
-  shrink:"M18 10a8 8 0 1 1-16 0a8 8 0 0 1 16 0Z M16 16l6 6 M6 10h8",
+  fit:"M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 12h8",
   flag:"M5 21V4 Q8 1 12 4T20 4V14 Q16 17 12 14T5 14",
   pointer:"M4 3l17 8-8 2-3 8z M13 13l7 7",
   bolt:"M14 2 4 14h7l-1 8 10-12h-7z",

@@ -119,7 +119,11 @@ A number counts the mines in the eight surrounding tiles. When your flags and co
 | Cycle marks | Right-click to cycle through flag → question mark → clear | F |
 | Choose a tool | Select Open, Flag, Mark ?, or Neighbors | 1–4 |
 | Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
-| Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter and Zoom | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
+| Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
+
+**Board zoom** starts at 100% each round. Beginner through Expert fit the full width of the play area. Giant and Mega start at the center with 16 columns in view, matching Expert’s tile size on the same screen.
+
+Hold **Ctrl** and scroll over the board, or **pinch with two fingers**, to zoom around the pointer or the midpoint of your fingers. Select the percentage to jump to 200% or return to 100% after zooming. When you zoom far out on Giant or Mega, tap the overview to enlarge that area before opening a tile.
 
 On a phone, the tools sit below the board in [portrait](docs/en/match-mobile.jpg). In [landscape](docs/en/match-landscape.jpg), the scoreboard moves to the right and the tools run down the side when there is enough room. When you rotate a large board, the game keeps the area you were playing in view.
 

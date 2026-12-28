@@ -625,6 +625,44 @@ async function checkCountdown(a,b) {
   await b.click("#sound");
 }
 
+// Fit the width through Expert. Larger boards start at the same scale
+// as Expert, centered on the opening rather than on the top-left tile.
+async function boardWidth(p, columns, centered = true) {
+  await p.waitForFunction(([columns,centered])=>{
+    const v=document.getElementById("viewport");
+    const width=document.getElementById("board").getBoundingClientRect().width;
+    return v.clientWidth && Math.abs(width / Math.max(1,columns/16) - v.clientWidth) < 1 &&
+      (!centered || Math.abs(v.scrollLeft + (v.clientWidth-v.scrollWidth)/2) < 2 &&
+        Math.abs(v.scrollTop + (v.clientHeight-v.scrollHeight)/2) < 2);
+  },[columns,centered]);
+}
+
+async function wheelZoom(p) {
+  const view = p.locator("#viewport"), board = p.locator("#board");
+  const box = await view.boundingBox();
+  const x = Math.round(box.x + box.width*.32), y = Math.round(box.y + box.height*.61);
+  const start = await board.boundingBox();
+  await p.mouse.move(x,y);
+  await p.keyboard.down("Control");
+  await p.mouse.wheel(0,-120);
+  await p.waitForFunction(w=>document.getElementById("board").clientWidth>w+1,start.width);
+  const zoomed = await board.boundingBox();
+  const factor = zoomed.width/start.width;
+  assert.ok(Math.abs(x-zoomed.x - (x-start.x)*factor)<2 && Math.abs(y-zoomed.y - (y-start.y)*factor)<2,
+    "Ctrl+wheel moved the tile under the pointer");
+  await p.mouse.wheel(0,60);
+  await p.keyboard.up("Control");
+  await p.waitForFunction(w=>document.getElementById("board").clientWidth<w-1,zoomed.width);
+  const before = await view.evaluate(v=>[v.scrollWidth,v.scrollTop]);
+  await p.mouse.wheel(0,60);
+  await p.waitForFunction(top=>document.getElementById("viewport").scrollTop>top,before[1]);
+  assert.equal(await view.evaluate(v=>v.scrollWidth),before[0],"plain wheel changed zoom");
+  assert.ok(await p.locator(".hud").evaluate(el=>el.dispatchEvent(new WheelEvent("wheel",
+    {bubbles:true,cancelable:true,ctrlKey:true,deltaY:-120}))),"intercepted browser zoom outside the grid");
+  await p.click("#zoom");
+  await boardWidth(p,12,false);
+}
+
 async function play(a,b,secondBase) {
   await a.click("#create");
   await audit(a,"board settings");
@@ -655,14 +693,12 @@ async function play(a,b,secondBase) {
     assert.ok(await page.locator(".cell.open").count()>=9);
     assert.ok(await page.isVisible(".cell.zero.start[data-i='78']"));
     assert.equal(await page.locator(".cell.mine").count(),0);
-    assert.ok(await page.isHidden("#board-nav"));
+    await boardWidth(page,12);
+    if (page === b) assert.ok(await page.isHidden("#board-nav"));
     await fits(page);
     await audit(page,page === a ? "desktop game" : "mobile game");
-    assert.ok(await page.evaluate(()=>{
-      const box=document.getElementById("viewport");
-      return box.scrollHeight<=box.clientHeight+1 && box.scrollWidth<=box.clientWidth+1;
-    }),"12×12 board clipped");
   }
+  await wheelZoom(a);
   await b.waitForSelector('#players .p1 [data-hat="rose"][data-glasses="shades"][data-fur="tortie"][data-right="fish"]');
   await a.waitForSelector('#players .p2 [data-hat="mint"][data-glasses="round"]');
   await playingChat(a,b);
@@ -759,6 +795,12 @@ async function practice(p) {
   await p.click("#practice");
   await p.click("#start");
   await p.waitForSelector(".cell");
+  const original = p.viewportSize(), desktop = {width:1280,height:768};
+  await boardWidth(p,8);
+  await p.setViewportSize(desktop);
+  await boardWidth(p,8);
+  await p.setViewportSize(original);
+  await boardWidth(p,8);
   await audit(p,"practice");
   assert.ok(await p.isHidden("#chat") && await p.isHidden("#chat-jump"));
   assert.equal(await p.locator(".cell").count(),64);
@@ -782,6 +824,7 @@ async function practice(p) {
   await p.check("#levels [value=expert]");
   await p.click("#start");
   await p.waitForSelector("[data-pan=down]:enabled");
+  await boardWidth(p,16);
   assert.equal(await p.textContent("#map-size"),"16 × 30");
   const map = await p.locator("#minimap").boundingBox();
   assert.ok(Math.abs(map.width/map.height - 16/30)<.01,"portrait minimap is stretched");
@@ -797,8 +840,8 @@ async function practice(p) {
 
   // Hold a press, then fill the side log. Neither action should displace
   // the grid under the pointer, even when the sidebar becomes taller.
-  const original = p.viewportSize();
-  await p.setViewportSize({width:1280,height:768});
+  await p.setViewportSize(desktop);
+  await boardWidth(p,16);
   await p.click("#recenter");
   const top = () => p.locator("#viewport").evaluate(v=>v.getBoundingClientRect().top);
   const initial = await top();
@@ -823,8 +866,21 @@ async function practice(p) {
   await resign(p);
   await p.click("#back");
   await p.waitForSelector("#lobby");
+  for (const [level,columns] of [["hard",16],["giant",48]]) {
+    await p.setViewportSize(original);
+    await p.click("#practice");
+    await p.check("#levels [value="+level+"]");
+    await p.click("#start");
+    await p.waitForSelector("#tools");
+    await boardWidth(p,columns);
+    await p.setViewportSize(desktop);
+    await boardWidth(p,columns);
+    await p.click("#leave");
+    await p.click("#confirm-submit");
+    await p.waitForSelector("#lobby");
+  }
   await p.setViewportSize(original);
-  console.log("PASS practice, portrait board controls and stable grid while opening cells");
+  console.log("PASS practice, width fitting, centered giant board and stable grid while opening cells");
 }
 
 async function swipeControls(browser, base) {
@@ -835,6 +891,41 @@ async function swipeControls(browser, base) {
   await p.tap("#start");
   await p.waitForSelector("#swipe-mode");
   assert.equal(await p.getAttribute("#swipe-mode","aria-checked"),"false");
+  const cdp = await p.context().newCDPSession(p);
+  async function pinch(hold) {
+    const tile = await p.locator('.cell[data-i="5050"]').boundingBox();
+    const x = tile.x+tile.width/2, y = tile.y+tile.height/2;
+    const touch = (type,points)=>cdp.send("Input.dispatchTouchEvent",
+      {type,touchPoints:points.map((dx,id)=>({id,x:x+dx,y}))});
+    const width = await p.locator("#board").evaluate(el=>el.clientWidth);
+    await touch("touchStart",[0]);
+    if (hold) await p.waitForSelector("#swipe-wheel");
+    await touch("touchStart",[0,60]);
+    await touch("touchMove",[-25,85]);
+    await p.waitForFunction(w=>document.getElementById("board").clientWidth>w*1.3,width);
+    await touch("touchEnd",[]);
+    assert.ok(await p.isHidden("#swipe-wheel") && await p.isHidden("#swipe-tip"));
+    assert.equal(await p.evaluate(()=>visualViewport.scale),1,"pinch zoomed the whole page");
+    await p.tap("#zoom");
+    await boardWidth(p,100,false);
+    assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
+  }
+  await pinch(false);
+  // Zoom out to the full 100 columns. A tap here should only magnify the
+  // selected area. Even a covered tile must not send a move.
+  await p.locator("#viewport").evaluate(v=>{
+    const r = v.getBoundingClientRect();
+    for (let i=0; i<5; i++) v.dispatchEvent(new WheelEvent("wheel",{
+      ctrlKey:true,deltaY:240,clientX:r.left+r.width/2,clientY:r.top+r.height/2,cancelable:true
+    }));
+  });
+  await p.waitForFunction(()=>{
+    const v=document.getElementById("viewport");
+    return v.scrollWidth === v.clientWidth;
+  });
+  await p.tap("#board",{position:{x:72,y:90}});
+  await boardWidth(p,100,false);
+  assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
   await p.tap("#swipe-mode");
   await p.waitForSelector("#swipe-guide");
   assert.equal(await p.textContent("#toast"),"Hold a tile to show the wheel.");
@@ -843,9 +934,10 @@ async function swipeControls(browser, base) {
   await p.reload();
   await p.waitForSelector("#swipe-guide");
   assert.equal(await p.getAttribute("#swipe-mode","aria-checked"),"true");
+  await pinch(true);
+  await p.tap("#zoom");
 
   // Exercise real touch capture, native click synthesis and pointercancel.
-  const cdp = await p.context().newCDPSession(p);
   async function slide(tile, dx, dy, action, {hold=false,cancel=false,center=false} = {}) {
     const box = await p.locator(tile).boundingBox();
     const x = box.x + box.width/2, y = box.y + box.height/2;
@@ -1516,6 +1608,7 @@ async function multi(browser,a,b,base,secondBase) {
     await p.waitForSelector(".cell.zero.start[data-i='5050']");
     assert.ok(await p.isVisible("#idle"));
     assert.ok(await p.isVisible("#map-panel"));
+    await boardWidth(p,100);
     assert.equal(await p.locator("#board-nav button:visible:enabled").count(),4);
     assert.ok(await p.locator(".cell").count() < 1500,"mounted the entire 10,000-cell board");
     await fits(p);
@@ -1525,13 +1618,16 @@ async function multi(browser,a,b,base,secondBase) {
   // Keep the same patch of a large board within reach when rotating a phone.
   await d.click("#map",{position:{x:32,y:39}});
   await d.evaluate(()=>window.scrollTo(0,0));
-  const center=await d.locator("#viewport").evaluate(v=>[v.scrollLeft+v.clientWidth/2,v.scrollTop+v.clientHeight/2]);
+  const center=await d.locator("#viewport").evaluate(v=>[
+    (v.scrollLeft+v.clientWidth/2)/v.scrollWidth,(v.scrollTop+v.clientHeight/2)/v.scrollHeight]);
   for (const [width,height] of [[320,568],[740,360],[390,844]]) {
     await d.setViewportSize({width,height});
     await fits(d);
+    await boardWidth(d,100,false);
     await d.waitForFunction(([x,y])=>{
       const v=document.getElementById("viewport");
-      return Math.abs(v.scrollLeft+v.clientWidth/2-x)<3 && Math.abs(v.scrollTop+v.clientHeight/2-y)<3;
+      return Math.abs(v.scrollLeft+v.clientWidth/2-x*v.scrollWidth)<3 &&
+        Math.abs(v.scrollTop+v.clientHeight/2-y*v.scrollHeight)<3;
     },center);
     const board = await d.locator("#viewport").boundingBox();
     const tools = await d.locator("#tile-controls").boundingBox();

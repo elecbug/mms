@@ -125,11 +125,17 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .scores[data-count="3"] strong { grid-row: 2; grid-column: 1; white-space: nowrap; font-size: 16px }
 .scores[data-count="3"] .me { position: absolute; top: 10px; right: 9px; margin: 0 }
 .field { min-width: 0; padding: 0 14px 14px; grid-row: 2; grid-column: 1 }
-.hud { min-height: 49px; padding: 0 4px; gap: 10px }
+.hud { min-height: 49px; padding: 0 4px; gap: 10px; container-type: inline-size }
 .hud span { display: inline-flex; align-items: center; gap: 8px; font: 700 15px var(--pixel) }
 .hud img { height: 24px; width: 24px }
 .hud i { color: var(--muted); font-size: 15px }
-#zoom { margin-right: -9px }
+#zoom {
+  flex: none; min-width: 68px; height: 34px; padding-inline: 6px; border-radius: 9px;
+  font: 700 13px/1 var(--pixel); gap: 5px; background: #2d315b; color: var(--mint);
+}
+#zoom i { color: inherit; font-size: 18px }
+#zoom[aria-pressed=true] { background: #25414f }
+#zoom:hover { color: var(--gold) }
 #board-area { position: relative; display: flex; flex-direction: column; max-height: max(400px,100svh - 350px) }
 #stun {
   position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
@@ -187,52 +193,50 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 #pan-hint { flex: 2 0 auto; text-align: center; font-size: 13px; font-weight: 600; color: #d6dafb }
 #viewport {
   overflow: auto; overflow-anchor: none; min-height: 0; border-radius: 10px;
-  background: #111329; border: 4px solid #111329; overscroll-behavior: contain; scrollbar-width: thin;
+  background: #111329; border: 4px solid #111329; overscroll-behavior: contain;
+  scrollbar-width: none; touch-action: pan-x pan-y;
 }
+#viewport::-webkit-scrollbar { display: none }
 #viewport.more-left { border-left-color: #797fc4 }
 #viewport.more-right { border-right-color: #797fc4 }
 #viewport.more-up { border-top-color: #797fc4 }
 #viewport.more-down { border-bottom-color: #797fc4 }
 #board {
-  --size: clamp(335px, calc(100svh - 370px), 610px);
-  display: grid;
-  grid-template-columns: repeat(var(--cols),minmax(0,1fr));
-  width: min(100%,calc(var(--size) * var(--cols) / var(--rows)),calc(var(--cols) * 62px));
-  min-width: calc(var(--cols) * 22px);
+  position: relative;
   margin-inline: auto;
+  aspect-ratio: var(--cols) / var(--rows);
   user-select: none;
   -webkit-touch-callout: none;
-  gap: 2px;
   container-type: inline-size;
-  touch-action: manipulation;
 }
-#board.zoomed { width: max(100%,calc(var(--cols) * 48px)); max-width: none }
-#board.virtual {
-  display: block;
-  position: relative;
-  width: calc(var(--cols) * var(--unit));
-  min-width: 0;
-  height: calc(var(--rows) * var(--unit));
+#board.overview { cursor: zoom-in }
+#board.overview canvas {
+  width: 100%; height: 100%; position: absolute; inset: 0;
+  image-rendering: pixelated; pointer-events: none;
 }
-#board.virtual .cell {
-  position: absolute;
-  top: calc(var(--y) * var(--unit));
-  left: calc(var(--x) * var(--unit));
-  width: calc(var(--unit) - 2px);
-  font-size: calc(var(--unit) * .52);
-  border-radius: 4px;
+#board.overview::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(to right,#11132966 1px,transparent 1px),
+    linear-gradient(to bottom,#11132966 1px,transparent 1px);
+  background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
 }
+#board.overview .cell { pointer-events: none }
+#board.overview .cell:not(:focus-visible) { opacity: 0 }
 .cell {
+  --unit: calc(100cqw / var(--cols));
+  --gap: clamp(1px, calc(var(--unit) * .06), 2px);
   display: grid;
   place-items: center;
-  position: relative;
-  width: 100%;
+  position: absolute;
+  top: calc(var(--y) * var(--unit) + var(--gap) / 2);
+  left: calc(var(--x) * var(--unit) + var(--gap) / 2);
+  width: calc(var(--unit) - var(--gap));
   aspect-ratio: 1;
   min-width: 0;
-  border-radius: clamp(3px,.85cqw,6px);
+  border-radius: clamp(1px,calc(var(--unit) * .15),6px);
   background: #575e9c;
   box-shadow: inset 0 2px #737bb6, inset 0 -4px #393f77;
-  font: 700 clamp(13px,calc(53cqw / var(--cols)),27px)/1 var(--pixel);
+  font: 700 min(calc(var(--unit) * .56),64px)/1 var(--pixel);
   padding: 0 0 2px;
   transition: background-color .13s ease-out, box-shadow .13s ease-out;
 }

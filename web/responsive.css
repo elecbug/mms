@@ -1,5 +1,4 @@
 @media (min-width: 801px) and (min-height: 601px) {
-  #arena:has(.scores[data-count="4"]) #board { --size: clamp(310px,calc(100svh - 447px),610px) }
   #arena:has(.scores[data-count="4"]) #board-area { max-height: max(320px,100svh - 431px) }
 }
 @media (max-width: 1040px) {
@@ -73,11 +72,9 @@
     padding: 0 6px 6px;
   }
   .hud { min-height: 40px }
-  #board { --size: calc(var(--board-height) - 10px) }
   #board-area { max-height: var(--board-height) }
   #board-nav button { min-height: 40px }
-  #zoom { margin-right: -4px; color: var(--mint) }
-  #zoom[aria-pressed=true] { background: #25414f }
+  #zoom { min-width: 62px; font-size: 12px; gap: 3px }
   #map-panel, #chat, #practice-panel, .journal, #resign { margin-top: 4px }
   #recenter { min-height: 40px }
   #practice-panel, .match-side .journal { padding: 14px }
@@ -213,7 +210,6 @@
   #board-nav { gap: 3px; padding-bottom: 5px }
   #board-nav button { font-size: 12px; gap: 2px }
   #pan-hint { font-size: 12px }
-  #board { gap: 1px }
   .cell { box-shadow: inset 0 1.5px #737bb6,inset 0 -2.5px #393f77 }
   .hud { gap: 6px; padding: 0 5px }
   .hud span { font-size: 13px; gap: 5px }
@@ -405,7 +401,6 @@ html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
   #board-nav { gap: 3px; padding-bottom: 5px }
   #board-nav button { font-size: 12px; gap: 1px }
   #pan-hint { font-size: 11px }
-  #board { gap: 1px }
 }
 @media (orientation: landscape) and (min-width: 540px) and (max-width: 659px) {
   .hud span { font-size: 11px; gap: 2px }
@@ -419,4 +414,15 @@ html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
   }
   #board-area { min-width: 0 }
   .field:has(#tile-controls[hidden]) { grid-template-columns: minmax(0,1fr) }
+}
+@container (max-width: 320px) {
+  .hud span { gap: 3px; font-size: 12px }
+  .hud img { width: 16px; height: 16px }
+  #zoom { padding-inline: 3px; min-width: 56px }
+  #zoom i { font-size: 15px }
+}
+@container (max-width: 270px) {
+  .hud span { font-size: 11px; gap: 2px }
+  #zoom { min-width: 40px }
+  #zoom i { display: none }
 }

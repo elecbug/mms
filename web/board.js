@@ -12,11 +12,11 @@ const swipeMode = $("swipe-mode"), guide = $("swipe-guide"), tip = $("swipe-tip"
 const wheel = $("swipe-wheel"), choices = [...guide.children, ...wheel.children];
 let swipe = setting("swipe") === "true";
 const opened = new Map(), marks = new Map(), buttons = new Map();
-let game, send, active, virtual, large, zoomed, focusIndex = 0;
+let game, send, active, virtual, large, overview, focusIndex = 0;
+let columns, scale, pinch;
 let tool = "reveal", lastTap, frame, pan, lastView;
 let stunUntil = 0, stunTimer;
 const index = c => c.y * game.width + c.x;
-const step = () => zoomed ? 48 : 32;
 
 // Only the affected viewer receives a countdown. Do not depend on a new
 // match event to restore input, or restart the effect on a score update.
@@ -97,7 +97,7 @@ function drawNavigation() {
   for (const button of arrows) {
     const dir = button.dataset.pan;
     const [dx,,label] = directions[dir];
-    const n = distances[dir] <= edgeTolerance ? 0 : Math.ceil((distances[dir] - .5) * (dx ? game.width/w : game.height/h));
+    const n = Math.ceil(Math.max(0,distances[dir] - edgeTolerance) * (dx ? game.width/w : game.height/h));
     view.classList.toggle("more-" + dir,n > 0);
     if (navigation.hidden) continue;
     const hidden = (dx ? x : y) <= edgeTolerance;
@@ -187,15 +187,22 @@ function tap(i, event, mode = tool) {
   if (event.detail <= 1) activate(i, mode);
 }
 board.addEventListener("click", event => {
+  if (pinch || stunUntil) return;
+  if (overview && event.detail) {
+    // In the overview a tile is too small to target safely. Zoom first.
+    if (event.detail === 1) setZoom(1,boardPoint(event));
+    return;
+  }
   // Swipe pointers commit on release. Only keyboard/assistive clicks
   // should reach this path in swipe mode.
-  if (stunUntil || (swipe && event.detail)) return;
+  if (swipe && event.detail) return;
   const cell = event.target.closest(".cell");
   if (cell) tap(Number(cell.dataset.i), event);
 });
 stun.addEventListener("contextmenu", event => event.preventDefault());
 board.addEventListener("contextmenu", event => {
   event.preventDefault();
+  if (pinch || overview) return;
   if (swipe && (pan || event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents)) return;
   lastTap = null;
   const cell = event.target.closest(".cell");
@@ -261,8 +268,8 @@ function showWheel() {
 // In button mode, only mouse dragging needs custom panning. Touch and
 // trackpad gestures retain native scrolling.
 view.addEventListener("pointerdown", e => {
-  if (!e.isPrimary || e.button !== 0 || stunUntil || !board.contains(e.target)) return;
-  const cell = swipe && active && e.target.closest(".cell");
+  if (!e.isPrimary || e.button !== 0 || stunUntil || pinch || !board.contains(e.target)) return;
+  const cell = !overview && swipe && active && e.target.closest(".cell");
   const scrollable = view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight;
   if (!cell && (e.pointerType !== "mouse" || !scrollable)) return;
   pan = {id:e.pointerId, x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop, cell, scrollable};
@@ -340,7 +347,7 @@ window.addEventListener("pointerup", e => {
 window.addEventListener("pointerdown", e => { if (pan && e.pointerId !== pan.id) stopPan(); },true);
 view.addEventListener("lostpointercapture", e => { if (e.target === view) stopPan(e); });
 window.addEventListener("pointercancel", stopPan);
-window.addEventListener("blur", () => stopPan());
+window.addEventListener("blur", () => { pinch = null; stopPan(); });
 window.addEventListener("resize", () => { if (pan?.cell) stopPan(); });
 document.addEventListener("keydown", event => {
   if (event.key === "Escape") stopPan();
@@ -386,10 +393,8 @@ function mount(i) {
   const button = el("button");
   button.dataset.i = i;
   button.tabIndex = i === focusIndex ? 0 : -1;
-  if (virtual) {
-    button.style.setProperty("--x", i % game.width);
-    button.style.setProperty("--y", Math.floor(i / game.width));
-  }
+  button.style.setProperty("--x", i % game.width);
+  button.style.setProperty("--y", Math.floor(i / game.width));
   buttons.set(i, button);
   paintCell(button, i);
   board.append(button);
@@ -400,14 +405,21 @@ function mount(i) {
 // normalized center avoids accumulating scroll rounding on every resize.
 function positionWindow(center) {
   const {clientWidth,clientHeight,scrollWidth,scrollHeight} = view;
-  if (!center && lastView && (lastView.clientWidth !== clientWidth || lastView.clientHeight !== clientHeight ||
-      lastView.scrollWidth !== scrollWidth || lastView.scrollHeight !== scrollHeight)) center = lastView;
+  const resized = !lastView || lastView.clientWidth !== clientWidth || lastView.clientHeight !== clientHeight ||
+    lastView.scrollWidth !== scrollWidth || lastView.scrollHeight !== scrollHeight;
+  if (!center && resized) center = lastView;
   if (center) {
-    view.scrollLeft = scrollWidth*center.x - clientWidth/2;
-    view.scrollTop = scrollHeight*center.y - clientHeight/2;
+    // Zoom may make the navigation row appear or disappear above the grid.
+    // Measure the new viewport before pinning the tile under the gesture.
+    const rect = center.pointer && view.getBoundingClientRect();
+    const x = rect ? center.pointer.clientX - rect.left - view.clientLeft : clientWidth/2;
+    const y = rect ? center.pointer.clientY - rect.top - view.clientTop : clientHeight/2;
+    view.scrollLeft = scrollWidth*center.x - x;
+    view.scrollTop = scrollHeight*center.y - y;
   }
   const {scrollLeft,scrollTop} = view;
-  if (center || scrollLeft !== lastView?.scrollLeft || scrollTop !== lastView?.scrollTop) {
+  if (center || resized || scrollLeft !== lastView.scrollLeft || scrollTop !== lastView.scrollTop) {
+    if (center?.pointer) center = null;
     lastView = {clientWidth,clientHeight,scrollWidth,scrollHeight,scrollLeft,scrollTop,
       x:center?.x ?? (scrollLeft + clientWidth/2)/scrollWidth,
       y:center?.y ?? (scrollTop + clientHeight/2)/scrollHeight};
@@ -422,19 +434,32 @@ function renderWindow(center) {
   positionWindow(center);
   drawNavigation();
   if (virtual) {
-    const w = game.width, unit = step();
+    const w = game.width, unit = board.getBoundingClientRect().width / w;
+    if (!unit) return;
+    // Reuse the private map when zoomed far out instead of mounting up
+    // to 10,000 tiny buttons. Keep the keyboard cursor available.
+    const small = unit < 14 && scale < 1;
+    if (small !== overview) {
+      overview = small;
+      board.classList.toggle("overview",small);
+      if (small) board.prepend(terrain);
+      else terrain.remove();
+    }
     const x0 = Math.max(0, Math.floor(view.scrollLeft / unit) - 2);
     const y0 = Math.max(0, Math.floor(view.scrollTop / unit) - 2);
     const x1 = Math.min(w, Math.ceil((view.scrollLeft + view.clientWidth) / unit) + 2);
     const y1 = Math.min(game.height, Math.ceil((view.scrollTop + view.clientHeight) / unit) + 2);
     for (const [i, button] of buttons) {
       const x = i % w, y = Math.floor(i / w);
-      if (i !== focusIndex && (x < x0 || x >= x1 || y < y0 || y >= y1)) {
+      // A detached touch target stops delivering move and end events.
+      if (i === focusIndex || pinch?.targets?.includes(button)) continue;
+      if (overview || x < x0 || x >= x1 || y < y0 || y >= y1) {
         button.remove();
         buttons.delete(i);
       }
     }
-    for (let y = y0; y < y1; y++) {
+    if (overview && !buttons.has(focusIndex)) mount(focusIndex);
+    for (let y = y0; !overview && y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const i = y*w+x;
         if (!buttons.has(i)) mount(i);
@@ -455,6 +480,7 @@ resize.observe(board);
 const colors = {p1:"#9bcbff",p2:"#ffbf6b",p3:"#74ebbf",p4:"#d8a5ff",start:"#d8ddf5",auto:"#8be1cd"};
 // This image is derived solely from the local player's public view.
 const terrain = document.createElement("canvas");
+terrain.setAttribute("aria-hidden","true");
 const ink = terrain.getContext("2d");
 function updateMap() {
   const {width:w, height:h} = game;
@@ -505,26 +531,110 @@ $("map").onpointermove = e => {
 $("map").onclick = e => { if (!e.detail) moveTo(); };
 $("recenter").onclick = () => moveTo();
 
-function zoom(value) {
-  zoomed = value;
-  board.classList.toggle("zoomed", value);
-  board.style.setProperty("--unit",step()+"px");
-  $("zoom").setAttribute("aria-pressed", String(value));
-  $("zoom").title = value ? t("보드 축소") : t("보드 확대");
-  $("zoom").setAttribute("aria-label", $("zoom").title);
-  icon($("zoom").firstElementChild, value ? "shrink" : "zoom");
+function boardPoint({clientX,clientY}) {
+  const rect = board.getBoundingClientRect();
+  return {x:(clientX-rect.left)/rect.width, y:(clientY-rect.top)/rect.height};
 }
-window.addEventListener("mms-language", () => { if (game) zoom(zoomed); });
+
+function zoomLabel() {
+  const button = $("zoom"), percent = Math.round(scale*100) + "%";
+  const label = scale === 1 ? t("보드 확대") : t("기본 배율로 복귀");
+  button.title = label + " · " + t("Ctrl + 휠 또는 두 손가락으로 확대·축소");
+  button.setAttribute("aria-label",label + " · " + percent);
+  button.setAttribute("aria-pressed",String(scale !== 1));
+  $("zoom-level").textContent = percent;
+  const glyph = scale === 1 ? "zoom" : "fit";
+  const image = button.firstElementChild;
+  if (image.dataset.icon !== glyph) {
+    image.dataset.icon = glyph;
+    icon(image,glyph);
+  }
+}
+
+// 100% means the starting view, including after rotation. A percentage
+// width lets CSS fit the grid to the available space without rounding tiles.
+function setZoom(value, center) {
+  stopPan();
+  lastTap = null;
+  // Smaller fields can shrink below their starting width to show more
+  // rows. Large ones can shrink all the way to the full-width overview.
+  const min = columns < game.width ? columns / game.width :
+    Math.min(1, Math.max(.5, 14 * columns / view.clientWidth));
+  const next = Math.abs(value-1) < .0001 ? 1 : Math.min(4, Math.max(min, value));
+  if (scale !== next) {
+    scale = next;
+    board.style.width = (100 * game.width / columns * scale) + "%";
+    zoomLabel();
+  }
+  renderWindow(center);
+}
+window.addEventListener("mms-language", () => { if (game) zoomLabel(); });
 $("zoom").onclick = () => {
-  const x = (view.scrollLeft + view.clientWidth/2)/view.scrollWidth;
-  const y = (view.scrollTop + view.clientHeight/2)/view.scrollHeight;
-  zoom(!zoomed);
-  moveTo(x,y);
+  if (game && !stunUntil) setZoom(scale === 1 ? 2 : 1);
 };
+
+// Browser trackpad pinches are also reported as Ctrl+wheel. Only take
+// ownership over the play surface. Plain wheel movement still scrolls.
+view.addEventListener("wheel", e => {
+  if (!game || !e.ctrlKey || !e.deltaY) return;
+  e.preventDefault();
+  if (stunUntil || pinch) return;
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
+  const delta = Math.max(-.5,Math.min(.5,e.deltaY * unit * .003));
+  setZoom(scale * Math.exp(-delta),{...boardPoint(e),pointer:e});
+},{passive:false});
+
+// Safari trackpads use gesture events instead of Ctrl+wheel.
+view.addEventListener("gesturestart", e => {
+  if (!game) return;
+  e.preventDefault();
+  if (!pinch) pinch = {origin:boardPoint(e),start:scale};
+});
+view.addEventListener("gesturechange", e => {
+  if (!pinch || pinch.targets || stunUntil) return;
+  e.preventDefault();
+  setZoom(pinch.start * e.scale,{...pinch.origin,pointer:e});
+});
+window.addEventListener("gestureend", () => { if (!pinch?.targets) pinch = null; });
+
+function fingers(touches) {
+  const [a,b] = touches;
+  return {clientX:(a.clientX+b.clientX)/2, clientY:(a.clientY+b.clientY)/2,
+    distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+}
+view.addEventListener("touchstart", e => {
+  if (!game || e.touches.length !== 2) return;
+  const targets = Array.from(e.touches,t=>t.target);
+  if (!targets.every(target=>view.contains(target))) return;
+  if (e.cancelable) e.preventDefault();
+  stopPan();
+  lastTap = null;
+  const point = fingers(e.touches);
+  pinch = {origin:boardPoint(point),start:scale,distance:point.distance,targets};
+},{passive:false});
+view.addEventListener("touchmove", e => {
+  if (!pinch?.targets) return;
+  if (e.cancelable) e.preventDefault();
+  if (e.touches.length !== 2 || stunUntil) return;
+  const pointer = fingers(e.touches);
+  setZoom(pinch.start * pointer.distance / pinch.distance,{...pinch.origin,pointer});
+},{passive:false});
+// One finger lifting must not turn the other one into a tap or a swipe.
+function endPinch(e) {
+  if (!pinch?.targets) return;
+  if (e.cancelable) e.preventDefault();
+  if (!e.touches.length) {
+    pinch = null;
+    scheduleWindow();
+  }
+}
+view.addEventListener("touchend",endPinch,{passive:false});
+view.addEventListener("touchcancel",endPinch);
 
 export function resetGrid() {
   clearStun();
   stopPan();
+  pinch = null;
   game = null;
   if (large) map.width = terrain.width = 0;
   active = large = false;
@@ -561,12 +671,15 @@ export function paintBoard(state, canPlay, action) {
     board.replaceChildren();
     large = Math.max(width,height) > 16;
     virtual = width * height >= 1024 || Math.max(width,height) > 30;
-    board.classList.toggle("virtual", virtual);
+    board.classList.remove("overview");
+    overview = false;
     board.style.setProperty("--cols", width);
     board.style.setProperty("--rows", height);
     focusIndex = Math.floor(height/2)*width + Math.floor(width/2);
     syncControls();
-    zoom(false);
+    // Giant and Mega start at Expert's 16-column scale.
+    columns = game.level === "giant" || game.level === "mega" ? 16 : width;
+    pinch = scale = null;
     $("map-panel").hidden = !large;
     $("map").style.setProperty("--map-ratio",width/height);
     $("map-size").textContent = `${width} × ${height}`;
@@ -587,6 +700,6 @@ export function paintBoard(state, canPlay, action) {
   const known = opened.size - game.revealedSafe;
   $("flags").textContent = Math.max(0, game.mineCount - known - flags);
   $("opened").textContent = game.revealedSafe + " / " + game.safeTotal;
-  if (fresh) moveTo();
+  if (fresh) setZoom(1,{x:.5,y:.5});
   else renderWindow();
 }

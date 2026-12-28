@@ -154,7 +154,7 @@
             <span title="전체 지뢰에서 확인한 지뢰와 깃발을 뺀 값"><img src="/assets/flag.svg" alt="남은 지뢰 추정치"><b id="flags">0</b></span>
             <span title="열린 안전한 칸"><i data-icon="grid"></i><b id="opened"></b></span>
             <span title="경과 시간"><i data-icon="clock"></i><b id="clock"></b></span>
-            <button class="plain icon-button" id="zoom" title="보드 확대" aria-label="보드 확대" aria-pressed="false"><i data-icon="zoom"></i></button>
+            <button type="button" id="zoom" title="보드 확대" aria-label="보드 확대" aria-pressed="false"><i data-icon="zoom"></i><b id="zoom-level">100%</b></button>
           </div>
           <div id="board-area">
             <div id="board-nav" role="group" aria-label="보드 이동 · 방향별로 더 볼 수 있는 칸 수" hidden>
@@ -756,7 +756,8 @@
     <p id="swipe-help">‘밀기’를 켜고 칸을 길게 누르면 원형 메뉴가 열려요. 아이콘 쪽으로 밀었다가 떼면 선택돼요. 방향을 고르지 않거나 가운데로 돌아오면 취소돼요.</p>
     <p>짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 표시를 다시 선택하면 지워져요. 메뉴를 기다리지 않고 바로 밀어도 돼요. 큰 보드를 이동하려면 누르자마자 멀리 드래그하세요.</p>
     <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
-    <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그해 이동하세요. 지도에서 원하는 위치를 누르거나 확대 버튼으로 칸 크기를 바꿀 수 있어요.</p>
+    <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그하거나 지도에서 원하는 위치를 누르세요.</p>
+    <p>보드 위에서 Ctrl을 누르고 휠을 굴리거나 두 손가락을 벌리고 오므려 확대·축소하세요. 배율 버튼을 누르면 2배로 확대되고, 배율을 바꾼 뒤 누르면 기본 크기로 돌아와요. 대형과 초대형에서 칸이 아주 작아지면 원하는 곳을 눌러 먼저 확대하세요.</p>
     <h3>대기 보너스와 연속 점수</h3>
     <p id="score-rule"></p><p id="idle-rule"></p>
     <h3>키보드 조작</h3>

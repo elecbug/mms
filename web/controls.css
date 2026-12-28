@@ -25,7 +25,7 @@
 #swipe-guide .current b { color: var(--gold) }
 #swipe-guide .selected { background: var(--gold); color: #171933 }
 #swipe-guide .selected b { color: inherit }
-#board.swipe:not(.ended) { touch-action: pinch-zoom }
+#board.swipe:not(.ended,.overview) { touch-action: none }
 #board .cell.swipe-origin { outline: 3px solid var(--gold); outline-offset: -2px; z-index: 1 }
 /* A transparent center leaves the starting tile visible. The four slices
    meet on the same diagonals used to choose an action. */
