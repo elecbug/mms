@@ -24,7 +24,7 @@ func TestShopCatalog(t *testing.T) {
 		var look Avatar
 		switch part {
 		case "palette":
-			look.Hat, look.Frame, look.Accent = value, value, value
+			look.Hat, look.Frame, look.Accent, look.Lens = value, value, value, value
 		case "hand":
 			look.Left, look.Right = value, value
 		default:
@@ -36,13 +36,13 @@ func TestShopCatalog(t *testing.T) {
 			t.Fatalf("invalid access rules for %s", offer.Item)
 		}
 	}
-	for _, item := range []string{"palette:blue", "hat:sunset", "frame:sunset", "accent:sunset"} {
+	for _, item := range []string{"palette:", "palette:default", "palette:unknown", "hat:sunset", "frame:sunset", "accent:sunset", "lens:sunset", "lens:blue"} {
 		if _, err := giftItem(item); err != ErrAvatar || isShopItem(item) {
 			t.Fatalf("accepted a palette alias: %q", item)
 		}
 	}
-	for _, item := range []string{"hat:blue", "frame:blue", "accent:blue"} {
-		if gift, err := giftItem(item); err != nil || gift.id != item {
+	for _, item := range []string{"palette:blue", "hat:blue", "frame:blue", "accent:blue"} {
+		if gift, err := giftItem(item); err != nil || gift.id != item || gift.slot != "palette" || isShopItem(item) {
 			t.Fatalf("lost free color keepsake: %s", item)
 		}
 	}
@@ -61,6 +61,7 @@ func TestShopOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedPreviousGrant(t, db, player.Session)
 	all := Avatar{
 		Head: "orbit", Neck: "prism", Left: "phoenix", Right: "phoenix", Effect: "aurora",
 		Fur: "galaxy", Mark: "paw", Mood: "smug", Hat: "sunset", Frame: "berry", Accent: "midnight",
@@ -140,6 +141,7 @@ func TestConcurrentShopPurchases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedPreviousGrant(t, db, user.Session)
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {

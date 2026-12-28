@@ -22,6 +22,7 @@ type Avatar struct {
 	Fur        string `json:"fur,omitempty"`
 	Mark       string `json:"mark,omitempty"`
 	Mood       string `json:"mood,omitempty"`
+	Lens       string `json:"lens,omitempty"`
 	Head       string `json:"head,omitempty"`
 	Frame      string `json:"frame,omitempty"`
 	Neck       string `json:"neck,omitempty"`
@@ -41,6 +42,8 @@ func (a *Avatar) slot(name string) *string {
 		return &a.Mark
 	case "mood":
 		return &a.Mood
+	case "lens":
+		return &a.Lens
 	case "head":
 		return &a.Head
 	case "hat":
@@ -82,7 +85,8 @@ func held(value string) bool {
 }
 
 func (a Avatar) valid() bool {
-	return color(a.Hat) && color(a.Frame) && color(a.Accent) && held(a.Left) && held(a.Right) &&
+	return color(a.Hat) && color(a.Frame) && color(a.Accent) && color(a.Lens) &&
+		held(a.Left) && held(a.Right) &&
 		(a.Decoration == "" || slices.ContainsFunc(decorations, func(d decoration) bool { return d.id == a.Decoration })) &&
 		catalogOption("fur", a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
 		catalogOption("mark", a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&

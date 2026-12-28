@@ -50,7 +50,7 @@ The server saves each grant and its [inbox notification](../README.md#inbox) in 
 
 ## Coins
 
-Members can see their balance at the top of **Customize cat** and the **Coin shop**. The server sets `coins` to 100 at signup and initializes missing balances once on the first profile load. A zero balance stays at zero. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
+Members can see their balance at the top of **Customize cat** and the **Coin shop**. The server grants 10 coins at signup or when it first initializes an older account with no `coins` field. Existing balances, including zero and previous 100-coin grants, stay unchanged. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
 
 Members earn [match coins](../README.md#match-coins) for first place in a quick or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
 
@@ -65,7 +65,7 @@ Confirming a purchase permanently unlocks the item and adds it to the preview in
 | Mood | 15 | Angry, Tears, Pleading, Dizzy, Smug, Content, Tongue out, Sparkle | `mood:` |
 | Colors | 20 | Sunset, Lagoon, Sakura, Nebula, Honey, Matcha, Berry, Midnight | `palette:` |
 
-One purchase or **Color palette** gift unlocks all three color slots. For example, `palette:sunset` lets you choose Sunset for a hat, glasses frames or accessories. Trying it on sets all three colors in one edit and keeps the current gear. You can then adjust each slot independently or undo all three changes at once.
+One purchase or **Color palette** gift unlocks a color for hats, eyes, glasses frames and accessories. Trying it on sets all four colors in one edit and keeps the current gear. Choose **Face → Lenses** to change just the eyes or return to the coat's natural color. The gift list includes all 17 colors. Earlier `hat:blue`, `frame:blue` and `accent:blue` gifts count as the same `palette:blue` gift.
 
 | Gear | Coins | Slot | Inventory and gift key |
 | --- | ---: | --- | --- |

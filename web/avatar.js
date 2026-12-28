@@ -55,7 +55,7 @@ function draw(a, seat, step = 0, crop) {
   const ctx = sprite.getContext("2d");
   if (crop) ctx.translate(-x,-y);
   const sway = [0,1,1,0,0,-1,-1,0][step];
-  const [fur, shade, stripe, muzzle, eye] = coats[a.fur];
+  const [fur, shade, stripe, muzzle, naturalEye] = coats[a.fur];
   const socks = a.fur === "siamese" || a.fur === "panda" || a.fur === "redpanda";
   const [,hat, dark, light] = colors[a.hat || seats[seat] || "blue"];
   const [,accent, trim, spark] = colors[a.accent || a.hat || seats[seat] || "blue"];
@@ -211,9 +211,9 @@ function draw(a, seat, step = 0, crop) {
       dot(26,32,"#6efcff");
     } else if (a.fur === "koi") {
       box(15,25,3,4,stripe);
-      box(23,27,3,3,eye);
+      box(23,27,3,3,naturalEye);
       box(23,31,3,1,stripe);
-      box(31,25,3,2,eye);
+      box(31,25,3,2,naturalEye);
     }
   }
 
@@ -327,7 +327,7 @@ function draw(a, seat, step = 0, crop) {
         "BBB..............R.BBB","BB..................BB",".........RR......RRRR.",
         ".RR......RR......RRRRR","RRRRR...........RRRBB.","..RRRR..........R.BB..",
         "....BB..........RR...."
-      ],{R:stripe,B:eye});
+      ],{R:stripe,B:naturalEye});
     } else if (a.fur !== "") {
       pair(() => box(10,17,2,1,shade));
     }
@@ -501,7 +501,16 @@ function draw(a, seat, step = 0, crop) {
   }
 
   function expression() {
+    // Only tint the eyes. A coat can reuse its natural eye color for markings.
+    const [,iris,edge,shine] = colors[a.lens];
+    // Thin eyelids need more contrast than the pupils on light coats.
+    const eye = a.lens === "ice" ? edge : iris || naturalEye;
     function openEye() {
+      if (iris) {
+        stamp(13,16,[".##.","#WI#","#I##",".SL."],
+          {"#":ink,W:white,I:iris,S:edge,L:shine});
+        return;
+      }
       box(14,17,2,3,eye);
       dot(14,17,white);
     }
@@ -517,16 +526,20 @@ function draw(a, seat, step = 0, crop) {
         pair(() => { box(13,19,4,1,eye); dot(12,18,eye); dot(17,18,eye); });
         break;
       case "star":
-        pair(() => stamp(12,16,["..D..",".DWD.","DWGWD",".DWD.","..D.."],{D:ink,G:gold,W:white}));
+        pair(() => stamp(12,16,["..D..",".DWD.","DWGWD",".DWD.","..D.."],{D:ink,G:iris || gold,W:shine || white}));
         break;
       case "heart":
-        pair(() => stamp(12,16,[".R.R.","RWRRR","RRRRR",".RRR.","..R.."],{R:"#ee3772",W:white}));
+        pair(() => stamp(12,16,[".R.R.","RWRRR","RRRRR",".RRR.","..R.."],{R:iris ? eye : "#ee3772",W:white}));
         break;
       case "shock":
-        pair(() => { tile(12,16,5,5,white); box(14,17,1,2,ink); });
+        pair(() => {
+          tile(12,16,5,5,white);
+          if (iris) box(13,17,3,2,iris);
+          box(14,17,1,2,ink);
+        });
         break;
       case "grin":
-        pair(() => { box(14,17,2,3,eye); box(12,16,2,1,eye); dot(16,18,eye); });
+        pair(() => { box(14,17,2,3,eye); box(12,16,2,1,edge || eye); dot(16,18,eye); });
         break;
       case "angry":
         pair(() => stamp(12,16,["EE....",".EEE..","..EWEE","..EE.."],{E:eye,W:white}));
@@ -537,7 +550,7 @@ function draw(a, seat, step = 0, crop) {
         break;
       case "pleading":
         pair(() => stamp(12,16,["..###.",".#WW##",".#W###",".#BBWC","..CCC."],
-          {"#":ink,W:white,B:"#6755b6",C:"#50caff"}));
+          {"#":ink,W:white,B:edge || "#6755b6",C:iris || "#50caff"}));
         break;
       case "dizzy":
         pair(() => stamp(12,16,["EEEEE","EWWWE","EWEWE","EWEEE","EWWWW"],{E:eye,W:muzzle}));
@@ -555,7 +568,7 @@ function draw(a, seat, step = 0, crop) {
         break;
       case "sparkle":
         pair(() => stamp(13,15,[".###.","##Y##","#WY##","YYWYY","#VYV#",".###."],
-          {"#":"#292553",V:"#8156ce",Y:gold,W:white}));
+          {"#":"#292553",V:edge || "#8156ce",Y:iris || gold,W:white}));
         break;
       default: pair(openEye);
     }

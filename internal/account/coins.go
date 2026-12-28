@@ -8,7 +8,7 @@ import (
 	"github.com/elecbug/mms/internal/storage"
 )
 
-const startingCoins = 100
+const startingCoins = 10
 
 // Keep every balance exactly representable by both Go and the browser.
 const maxCoinBalance = min(int64(math.MaxInt), 1<<53-1)

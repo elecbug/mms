@@ -21,7 +21,8 @@ const interruptedStreams = new Map();
 const accessibility = process.env.MMS_A11Y === "1";
 const audited = new Set();
 
-async function startServer(previousBase, google = true, adminID = "") {
+const seeded = new Set();
+async function startServer(previousBase, google = true, adminID = "", database = google ? "test" : "guest") {
   let addr;
   if (previousBase) {
     addr = new URL(previousBase).host;
@@ -34,16 +35,17 @@ async function startServer(previousBase, google = true, adminID = "") {
   const child = spawn(bin, ["-test.run=^TestBrowserServer$"], {
     cwd: tmp,
     env: {
-      MMS_BROWSER_LEGACY:servers.size ? "" : "1",
+      MMS_BROWSER_LEGACY:google && !seeded.has(database) ? "1" : "",
       MMS_ADMIN_ID:adminID,
-      MMS_BROWSER_FIXTURE:"1", MMS_DB_PATH:join(tmp,google ? "test.db" : "guest.db"),
+      MMS_BROWSER_FIXTURE:"1", MMS_DB_PATH:join(tmp,database+".db"),
       MMS_GOOGLE_CLIENT_ID:google ? "123-test.apps.googleusercontent.com" : "",
-      ADDR:addr, MMS_DB_BACKEND:emulator ? "firestore" : "file", GOOGLE_CLOUD_PROJECT:project,
+      ADDR:addr, MMS_DB_BACKEND:emulator ? "firestore" : "file", GOOGLE_CLOUD_PROJECT:project+"-"+database,
       FIRESTORE_EMULATOR_HOST:emulator || "", IDLE_AFTER:"60"
     },
     stdio:"inherit"
   });
   const base = "http://" + addr;
+  seeded.add(database);
   servers.set(base,child);
   for (let n=0;n<80;n++){
     if (child.exitCode !== null) throw Error("server failed");
@@ -253,14 +255,14 @@ async function customize(p, hat, glasses) {
 async function wardrobe(page) {
   const tab = name => page.click("#cat-menu [data-tab="+name+"]");
   const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
-  const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-left="pick"][data-right="fish"]';
+  const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-lens="mint"][data-left="pick"][data-right="fish"]';
   await page.evaluate(() => localStorage.setItem("mms:avatar",JSON.stringify({
     fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel", left:"phoenix",
-    hat:"sunset", frame:"nebula", accent:"matcha", mark:"paw", mood:"smug"
+    hat:"sunset", frame:"nebula", lens:"berry", accent:"matcha", mark:"paw", mood:"smug"
   })));
   await page.click("#customize");
   await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""][data-left=""]');
-  await page.waitForSelector('#cat-preview [data-hat=""][data-frame=""][data-accent=""][data-mark=""][data-mood=""]');
+  await page.waitForSelector('#cat-preview [data-hat=""][data-frame=""][data-lens=""][data-accent=""][data-mark=""][data-mood=""]');
   assert.ok(await page.isHidden("#cat-coins"));
   await tab("coat");
   await choose("mark","heart");
@@ -298,6 +300,14 @@ async function wardrobe(page) {
   await choose("mark","whiskers");
   await audit(page,"fur and markings");
   await tab("face");
+  await choose("mood","");
+  await choose("glasses","");
+  const eyes = new Set();
+  for (const lens of ["","gold","mint"]) {
+    await choose("lens",lens);
+    eyes.add(await page.locator("#cat-preview canvas").evaluate(canvas=>canvas.toDataURL()));
+  }
+  assert.equal(eyes.size,3,"lens color should visibly change the eyes without glasses");
   await choose("mood","wink");
   await choose("glasses","square");
   await choose("frame","gold");
@@ -406,7 +416,7 @@ async function preferences(browser, base, a, b) {
     assert.doesNotMatch(await english.textContent("#shop"),/[가-힣]|undefined/);
     await cards.last().tap();
     const value = ids.at(-1).split(":")[1];
-    for (const slot of part==="palette" ? ["hat","frame","accent"] : [part]) {
+    for (const slot of part==="palette" ? ["hat","frame","lens","accent"] : [part]) {
       await english.waitForSelector('#shop-preview [data-'+slot+'="'+value+'"]');
     }
     assert.ok(await english.isDisabled("#shop-buy"));
@@ -1117,7 +1127,7 @@ async function aiHistory(p) {
   const profile = async () => (await p.request.get(new URL("/api/profile",p.url()).href)).json();
   const before = await profile();
   assert.equal(before.scores.games,2);
-  assert.equal(before.coins,106);
+  assert.equal(before.coins,16);
   assert.ok(!before.ai);
   await p.click("#record");
   await p.click("#stats-ai");
@@ -1706,7 +1716,7 @@ async function quickReward(browser, base, secondBase) {
     await a.waitForSelector("#result-streak");
     await b.waitForSelector("#result");
     const info = await (await a.request.get(base+"/api/profile")).json();
-    assert.equal(info.coins,100+6*Math.min(n,10));
+    assert.equal(info.coins,10+6*Math.min(n,10));
     assert.equal(info.recent[0].coinsEarned,n===11 ? undefined : 6);
     assert.equal(await a.isVisible("#result-coins"),n!==11);
     assert.ok(await b.isHidden("#result-coins"),"guest received a reward");
@@ -1724,7 +1734,7 @@ async function quickReward(browser, base, secondBase) {
   }
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
   await a.click("#customize");
-  assert.equal(await a.textContent("#coin-balance:visible"),"160");
+  assert.equal(await a.textContent("#coin-balance:visible"),"70");
   await a.click("[data-tab=wins]");
   for (const n of [100,200,500,1000]) await a.click("#cat-wins"+n);
   const full = set+'[data-head="laurel"]';
@@ -1751,19 +1761,19 @@ async function quickReward(browser, base, secondBase) {
   // Spend match rewards while keeping the equipped trophy, glasses and medal.
   await a.click("#customize");
   for (const [part,item,price,balance] of [
-    ["fur","koi",30,130], ["mark","paw",10,120], ["mood","smug",15,105], ["palette","sunset",20,85]
+    ["fur","koi",30,40], ["mood","smug",15,25], ["palette","sunset",20,5]
   ]) {
     await a.click("#cat-shop");
     await a.click('#shop-filters [data-filter="'+part+'"]');
     await unlockShopItem(a,part+":"+item,price,balance);
   }
-  const look = set+'[data-head="trophy"][data-fur="koi"][data-mark="paw"][data-mood="smug"]';
-  const colored = look+'[data-hat="sunset"][data-frame="sunset"][data-accent="sunset"]';
+  const look = set+'[data-head="trophy"][data-fur="koi"][data-mood="smug"]';
+  const colored = look+'[data-hat="sunset"][data-frame="sunset"][data-lens="sunset"][data-accent="sunset"]';
   await a.waitForSelector("#cat-preview "+colored);
   await a.click("#cat-undo");
-  await a.waitForSelector("#cat-preview "+look+'[data-hat=""][data-frame=""][data-accent=""]');
+  await a.waitForSelector("#cat-preview "+look+'[data-hat=""][data-frame=""][data-lens=""][data-accent=""]');
   await a.click("#cat-redo");
-  for (const [tab,slot] of [["head","hat"],["face","frame"],["extras","accent"]]) {
+  for (const [tab,slot] of [["head","hat"],["face","frame"],["face","lens"],["extras","accent"]]) {
     await a.click('#cat-menu [data-tab="'+tab+'"]');
     assert.ok(await a.isChecked('#cat-options [name="'+slot+'"][value="sunset"]'));
     assert.equal(await a.locator('#cat-options [name="'+slot+'"][value="nebula"]').count(),0);
@@ -1776,7 +1786,7 @@ async function quickReward(browser, base, secondBase) {
   await queue(b,"hardcore",2);
   await b.waitForSelector("#seats "+colored);
   await Promise.all([a,b].map(async page=>{await page.click("#leave");await page.waitForSelector("#lobby");await page.context().close()}));
-  console.log("PASS quick win rewards, 10-win streak, paid coats, marks, moods and shared palettes after reload and in remote seats");
+  console.log("PASS quick win rewards, 10-win streak, paid coats, moods and shared palettes after reload and in remote seats");
 }
 
 function notificationAck(member) {
@@ -2021,7 +2031,11 @@ async function announcement(admin, member, browser, secondBase) {
   console.log("PASS live announcements in the lobby, no read side effects or popup replay");
 }
 
-async function adminGifts(browser, base, secondBase) {
+// Isolate the admin scenarios so earlier signups and settings changes on
+// loopback do not consume their per-IP quota, or receive test broadcasts.
+async function adminGifts(browser) {
+  const base = await startServer(undefined,true,"","gifts");
+  const secondBase = emulator ? await startServer(undefined,true,"","gifts") : base;
   const admin = await open(browser,base,true,"en-US");
   const member = await open(browser,secondBase,true);
   for (const p of [admin,member]) await p.setViewportSize({width:320,height:700});
@@ -2029,7 +2043,7 @@ async function adminGifts(browser, base, secondBase) {
   await login(member,true,"gift-password");
   const name = await member.textContent("#account-label");
   const {accountId:memberID,coins} = await (await member.request.get(secondBase+"/api/profile")).json();
-  assert.equal(coins,100);
+  assert.equal(coins,10);
   await admin.click("#account");
   await admin.fill("#name","OldPlayer");
   await admin.fill("#password","legacy-cat-secret");
@@ -2044,7 +2058,7 @@ async function adminGifts(browser, base, secondBase) {
   await admin.waitForSelector("#copy-status");
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
-  assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"100");
+  assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"10");
   await admin.click("[data-tab=decorations]");
   // This legacy player's average exceeds 5,000 but the total is below 100,000.
   assert.equal(await admin.locator(".decoration-card:enabled").count(),0);
@@ -2066,7 +2080,7 @@ async function adminGifts(browser, base, secondBase) {
   const exited = once(child,"exit");
   child.kill("SIGTERM");
   await exited;
-  await startServer(base,true,id);
+  await startServer(base,true,id,"gifts");
   await admin.reload();
   await admin.waitForSelector('#cat-badge [data-decoration=""]');
   await admin.click("#account");
@@ -2110,15 +2124,16 @@ async function adminGifts(browser, base, secondBase) {
   await admin.click("#cat-gifts");
   await admin.waitForSelector("#gift-form");
   assert.ok(await admin.isHidden("#received"));
-  assert.equal(await admin.locator("#gift-part option:is([value=left],[value=right])").count(),0);
-  for (const part of ["hat","frame","accent"]) {
-    await admin.selectOption("#gift-part",part);
-    assert.equal(await admin.locator('#gift-item [value="sunset"]').count(),0);
-  }
+  assert.equal(await admin.locator("#gift-part option:is([value=left],[value=right],[value=hat],[value=frame],[value=lens],[value=accent])").count(),0);
   await admin.selectOption("#gift-part","palette");
-  assert.equal(await admin.locator("#gift-item option").count(),8);
-  await admin.selectOption("#gift-item","sunset");
-  await admin.waitForSelector('#gift-preview [data-hat="sunset"][data-frame="sunset"][data-accent="sunset"]');
+  const colors = await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value));
+  assert.equal(colors.length,17);
+  assert.equal(new Set(colors).size,17);
+  assert.ok(!colors.includes(""));
+  for (const color of ["blue","sunset"]) {
+    await admin.selectOption("#gift-item",color);
+    await admin.waitForSelector('#gift-preview [data-hat="'+color+'"][data-frame="'+color+'"][data-lens="'+color+'"][data-accent="'+color+'"]');
+  }
   await checkRecipient(admin,"gift","MissingCat",false);
   await checkRecipient(admin,"gift",name);
   await fits(admin);
@@ -2147,7 +2162,7 @@ async function adminGifts(browser, base, secondBase) {
       await admin.waitForSelector("#gift-send:enabled");
       await member.click("#customize");
       await member.click("[data-tab=head]");
-      assert.equal(await member.textContent("#cat-coins:visible #coin-balance"),"100");
+      assert.equal(await member.textContent("#cat-coins:visible #coin-balance"),"10");
       assert.ok(await member.isDisabled("#cat-trophy"));
       assert.ok(await member.isHidden("#cat-gifts"));
       await member.keyboard.press("Escape");
@@ -2215,9 +2230,38 @@ async function unlockShopItem(member,item,price,remaining) {
 
 async function coinShop(admin,member,name,memberID) {
   const choose = item => member.click('#shop-items [data-item="'+item+'"]');
+  async function sendCoins(amount) {
+    await admin.fill("#gift-name",memberID);
+    await admin.fill("#gift-amount",String(amount));
+    await audit(admin,"coin gift");
+    await admin.click("#gift-send");
+    assert.ok((await admin.textContent("#confirm-text")).includes(amount+" coins"));
+    await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
+    await admin.waitForSelector("#gift-status:not(:empty)");
+    await member.waitForSelector('#mail-alert[data-coins="'+amount+'"]');
+    await member.click("#mail-dismiss");
+    await member.waitForSelector("#shop-buy:enabled");
+  }
+  // Spend the signup grant exactly, then verify that opening the shop again
+  // does not top up an empty wallet.
+  await member.click("#open-shop");
+  await member.click('[data-filter="mark"]');
+  await unlockShopItem(member,"mark:paw",10,0);
+  await member.click("#cat-save");
+  await member.waitForSelector('#cat-badge [data-mark="paw"]');
   await member.click("#open-shop");
   await catDialogFits(member,"#shop");
   await audit(member,"mobile coin shop");
+  assert.equal(await member.textContent("#shop-balance"),"0");
+  assert.ok(await member.isDisabled("#shop-buy"));
+  await admin.click("#customize");
+  await admin.click("#cat-gifts");
+  await admin.selectOption("#gift-part","coins");
+  await admin.fill("#gift-name",memberID);
+  await admin.fill("#gift-amount","0");
+  await admin.click("#gift-send");
+  assert.ok(await admin.isHidden("#confirm"));
+  await sendCoins(100);
   assert.equal(await member.locator("#shop-items button").count(),4);
   for (const item of ["head:orbit","neck:prism","effect:aurora","hand:phoenix"]) {
     await choose(item);
@@ -2246,22 +2290,7 @@ async function coinShop(admin,member,name,memberID) {
   assert.ok(await member.isDisabled("#shop-buy"));
   assert.match(await member.textContent("#shop-hint"),/20/);
 
-  await admin.click("#customize");
-  await admin.click("#cat-gifts");
-  await admin.selectOption("#gift-part","coins");
-  await checkRecipient(admin,"gift",memberID);
-  await admin.fill("#gift-amount","0");
-  await admin.click("#gift-send");
-  assert.ok(await admin.isHidden("#confirm"));
-  await admin.fill("#gift-amount","40");
-  await audit(admin,"coin gift");
-  await admin.click("#gift-send");
-  assert.match(await admin.textContent("#confirm-text"),/40 coins/);
-  await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
-  await admin.waitForSelector("#gift-status:not(:empty)");
-  await member.waitForSelector('#mail-alert[data-coins="40"]');
-  await member.click("#mail-dismiss");
-  await member.waitForSelector("#shop-buy:enabled");
+  await sendCoins(40);
   assert.equal(await member.textContent("#shop-balance"),"50");
   await unlockShopItem(member,"hand:phoenix",30,20);
   await member.waitForSelector('#cat-preview [data-left="fish"][data-right="phoenix"]');
@@ -2270,7 +2299,7 @@ async function coinShop(admin,member,name,memberID) {
   await member.click("#cat-shop");
   await unlockShopItem(member,"neck:prism",20,0);
   await member.click("#cat-save");
-  const all = '[data-head="orbit"][data-neck="prism"][data-effect="aurora"][data-left="phoenix"][data-right="phoenix"]';
+  const all = '[data-mark="paw"][data-head="orbit"][data-neck="prism"][data-effect="aurora"][data-left="phoenix"][data-right="phoenix"]';
   await member.waitForSelector("#cat-badge "+all);
   await member.reload();
   await member.waitForSelector("#cat-badge "+all);
@@ -2302,13 +2331,15 @@ async function coinShop(admin,member,name,memberID) {
   assert.match(await member.textContent("#mail-alert"),/광부 헬멧/);
   await member.click("#mail-dismiss");
   await admin.selectOption("#gift-part","palette");
-  await admin.selectOption("#gift-item","midnight");
-  await checkRecipient(admin,"gift",name);
-  await admin.click("#gift-send");
-  await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
-  await member.waitForSelector('#mail-alert[data-item="palette:midnight"]');
-  assert.match(await member.textContent("#mail-alert"),/한밤중/);
-  await member.click("#mail-dismiss");
+  for (const [color,title] of [["blue","파랑"],["midnight","한밤중"]]) {
+    await admin.selectOption("#gift-item",color);
+    await admin.fill("#gift-name",name);
+    await admin.click("#gift-send");
+    await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
+    await member.waitForSelector('#mail-alert[data-item="palette:'+color+'"]');
+    assert.ok((await member.textContent("#mail-alert")).includes(title));
+    await member.click("#mail-dismiss");
+  }
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   assert.equal(await member.textContent("#coin-balance:visible"),"0");
@@ -2318,12 +2349,16 @@ async function coinShop(admin,member,name,memberID) {
   await member.click("#cat-undo");
   await member.click("#cat-gifts");
   await member.click('#gift-list [data-item="palette:midnight"]');
-  await member.waitForSelector("#cat-preview "+all+'[data-hat="midnight"][data-frame="midnight"][data-accent="midnight"]');
+  const colored = all+'[data-hat="midnight"][data-frame="midnight"][data-accent="midnight"]';
+  await member.waitForSelector("#cat-preview "+colored+'[data-lens="midnight"]');
+  await member.click("[data-tab=face]");
+  await member.check('#lens [value="blue"]');
+  await member.waitForSelector("#cat-preview "+colored+'[data-lens="blue"]');
   await member.click("[data-tab=decorations]");
   assert.match(await member.textContent(".decoration-card[data-decoration=angel] small"),/영구 소장/);
   await member.click(".decoration-card[data-decoration=angel]");
   await member.click("#cat-save");
-  await member.waitForSelector("#cat-badge "+all+'[data-decoration="angel"]');
+  await member.waitForSelector("#cat-badge "+colored+'[data-lens="blue"][data-decoration="angel"]');
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
 }
 
@@ -2537,7 +2572,7 @@ async function main() {
     await aiMatches(a,b);
     await legacyLinks(browser,base,secondBase);
     await quickReward(browser,base,secondBase);
-    await adminGifts(browser,base,secondBase);
+    await adminGifts(browser);
     await googleButtonRetry(browser,base);
     await withoutGoogle(browser);
     assert.deepEqual(errors,[]);

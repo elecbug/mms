@@ -83,7 +83,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   function render(message) {
     const cat = state.cat;
     $("cat-preview").replaceChildren(liveAvatar(cat,seat));
-    $("cat-look").textContent = ["fur","mark","mood","head","hat","glasses","frame","neck","accent","left","right","effect","decoration"]
+    $("cat-look").textContent = ["fur","mark","mood","lens","head","hat","glasses","frame","neck","accent","left","right","effect","decoration"]
       .map(key => optionName(key,cat[key])).join(", ");
     $("cat-undo").disabled = !past.length;
     $("cat-redo").disabled = !future.length;
@@ -261,8 +261,8 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       grid.append(card);
       refreshers.push(() => {
         card.setAttribute("aria-pressed",String(state.cat[part] === value));
-        const {fur,mark,mood,frame,accent,hat} = state.cat;
-        art.replaceChildren(avatar({fur,mark,mood,frame,accent,hat,head:"bare",[part]:value},seat));
+        const {fur,mark,mood,lens,frame,accent,hat} = state.cat;
+        art.replaceChildren(avatar({fur,mark,mood,lens,frame,accent,hat,head:"bare",[part]:value},seat));
       });
     }
     options.append(el("p",t("사람끼리 한 빠른 대전만 집계해요. 패배해도 승수는 유지돼요."),"decoration-note"));
@@ -343,6 +343,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         choices("mark","얼굴 무늬",4,"face",a => { a.glasses = ""; });
         break;
       case "face":
+        choices("lens","렌즈 · 눈 색",10);
         choices("mood","표정",4,"face",a => { a.glasses = ""; });
         choices("glasses","안경",4,"face");
         choices("frame","안경 색",10);

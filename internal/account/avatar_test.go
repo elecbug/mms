@@ -6,7 +6,7 @@ func TestAvatarPreferences(t *testing.T) {
 	ctx := t.Context()
 	s := googleService(openTest(t))
 	first := Avatar{Hat: "mint", Glasses: "round"}
-	next := Avatar{Hat: "rose", Glasses: "shades"}
+	next := Avatar{Hat: "rose", Glasses: "round", Frame: "gold", Lens: "mint"}
 	guest, err := s.Authenticate(ctx, "guest", Input{Avatar: first}, "", "")
 	if err != nil || guest.Session.Avatar != first {
 		t.Fatal("guest appearance", err)
@@ -18,7 +18,10 @@ func TestAvatarPreferences(t *testing.T) {
 	if err != nil || updated.Avatar != next || !updated.ExpiresAt.Equal(guest.Session.ExpiresAt) {
 		t.Fatal("guest update changed session lifetime or lost appearance", err)
 	}
-	for _, bad := range []Avatar{{Hat: "url(unsafe)"}, {Glasses: "javascript:alert"}, {Hat: "red"}, {Glasses: "sunglasses"}} {
+	if err := s.SetAvatar(ctx, guest.Token, Avatar{Lens: "sunset"}); err != ErrLocked {
+		t.Fatal("guest could equip a paid eye color", err)
+	}
+	for _, bad := range []Avatar{{Hat: "url(unsafe)"}, {Glasses: "javascript:alert"}, {Hat: "red"}, {Glasses: "sunglasses"}, {Lens: "unknown"}} {
 		if err := s.SetAvatar(ctx, guest.Token, bad); err != ErrAvatar {
 			t.Fatal("accepted invalid style", bad, err)
 		}

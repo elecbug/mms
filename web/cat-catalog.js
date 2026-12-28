@@ -10,7 +10,7 @@ const shopMoods = {
   angry:"버럭", tears:"엉엉", pleading:"애원", dizzy:"빙글빙글",
   smug:"으쓱", content:"흐뭇", tongue:"메롱", sparkle:"초롱초롱"
 };
-// Each palette supplies a base, shadow and highlight for all three color slots.
+// Each palette supplies a base, shadow and highlight for all color slots.
 export const palettes = {
   sunset:   ["노을","#ff8761","#af3474","#ffec81"],
   lagoon:   ["라군","#20d5dc","#2855b5","#baffbe"],
@@ -23,7 +23,7 @@ export const palettes = {
 };
 
 export function paletteColors(value) {
-  return {hat:value, frame:value, accent:value};
+  return {hat:value, frame:value, accent:value, lens:value};
 }
 
 export const fur = {
@@ -88,12 +88,13 @@ export const looks = [
   ["왕실 셰프", {fur:"cream",head:"chef",hat:"ice",glasses:"mono",frame:"gold",neck:"bow",accent:"coral",left:"fish",right:"balloon",mood:"wink",mark:"freckle"}]
 ];
 
-export const parts = {fur, mark, head, hat:colors, mood, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect, decoration};
+export const parts = {fur, mark, head, hat:colors, mood, lens:colors, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect, decoration};
 
 // A shop listing or gift may represent more than one equipped slot.
-export const catalog = {...parts, hand, palette:palettes};
+export const catalog = {...parts, hand, palette:colors};
 
 export function itemLabel(part,value) {
+  if (part === "lens" && !value) return "원래 눈 색";
   const choice = catalog[part][value];
   return Array.isArray(choice) ? choice[0] : choice;
 }

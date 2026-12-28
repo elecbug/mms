@@ -170,7 +170,7 @@ Select the cat in the lobby to open [Customize cat](docs/en/customize.jpg). Star
 | --- | --- |
 | Looks | Select an empty slot to save your current outfit. Keep up to four looks and select one to wear it again. |
 | [Fur](docs/en/coats.jpg) | Pair face markings with a coat. Start with 12 free coats or unlock eight more in the shop. |
-| Face | Choose an expression, glasses, and frame color. |
+| Face | Set your eye color under **Lenses**, then choose an expression, glasses and frame color independently. **Natural** uses the coat's original eye color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
 | Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
 | [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
@@ -185,7 +185,7 @@ Cats bob gently in the lobby, fitting preview, waiting room, and scoreboard. Spr
 
 Select the shopping bag in the lobby or **Shop** at the top of **Customize cat** to open the [Coin shop](docs/en/shop.jpg). Select an item to see it on your cat beside the grid or above it on [mobile](docs/en/shop-mobile.jpg). Guests can preview items too. If you open the shop while editing, close it to pick up where you left off.
 
-New members start with **100 coins**. Members who joined before coins were introduced receive the same amount once when their profile first loads. Administrators see **∞** and can wear every item for free. Expand **How to earn coins** to see [match rewards](#match-coins).
+New members start with **10 coins**, enough for one face marking. Existing balances stay unchanged. Administrators see **∞** and can wear every item for free. Expand **How to earn coins** to see [match rewards](#match-coins).
 
 The shop has [34 items](docs/cosmetics.md#coins) across five categories. Prices are per item.
 
@@ -197,7 +197,7 @@ The shop has [34 items](docs/cosmetics.md#coins) across five categories. Prices 
 | Mood | 8 expressions including Dizzy and Tongue out | 15 |
 | Colors | 8 palettes including Sunset, Matcha and Midnight | 20 |
 
-One palette unlocks colors for hats, glasses frames and accessories together. Change each color separately in **Hats**, **Face** or **Extras**.
+One palette unlocks a color for hats, eyes, glasses frames and accessories. Change each color separately in **Hats**, **Face** or **Extras**.
 
 Confirm a purchase or select **Try on** for an item you own. The item appears in **Customize cat**. Press **Save** to wear it in matches. [Purchases are permanent](docs/cosmetics.md#coins), even if you close the editor without saving.
 
@@ -243,6 +243,7 @@ Open the person icon in the lobby and copy your game **Account ID** from **Accou
 In [Customize cat → Gifts](docs/en/gifts.jpg), enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending.
 
 - **Items** include all wings, shop items and rewards. Only the Admin badge is excluded. A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
+- **Color palette** groups all nine free colors and eight shop colors. Earlier hat, frame and accessory color gifts appear here too.
 - Select [**Coins**](docs/en/coin-gifts.jpg) to send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
 
 Both [gift types](docs/cosmetics.md#administrator-access-and-gifts) appear in the recipient's inbox and leave their outfit and match stats unchanged.

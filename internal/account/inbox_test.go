@@ -107,7 +107,7 @@ func TestInboxDeliveryAndRecovery(t *testing.T) {
 	}
 }
 
-func TestHandGiftAliases(t *testing.T) {
+func TestSharedGiftAliases(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)
 	admin, err := registerTest(ctx, s, Input{Name: "Admin", Password: "admin-password"}, "")
@@ -125,20 +125,25 @@ func TestHandGiftAliases(t *testing.T) {
 			t.Fatalf("invalid prop %s: %v", invalid, err)
 		}
 	}
-	for _, item := range []string{"left:fish", "right:flag", "hand:milk"} {
-		if err := send(item); err != nil {
-			t.Fatal(item, err)
-		}
-		_, prop, _ := strings.Cut(item, ":")
-		for _, slot := range []string{"hand", "left", "right"} {
-			if err := send(slot + ":" + prop); err != ErrGiftOwned {
-				t.Fatalf("%s after %s: %v", slot, item, err)
+	for _, group := range []struct{ items, slots []string }{
+		{[]string{"left:fish", "right:flag", "hand:milk"}, []string{"hand", "left", "right"}},
+		{[]string{"hat:blue", "frame:mint", "accent:gold", "palette:rose"}, []string{"palette", "hat", "frame", "accent"}},
+	} {
+		for _, item := range group.items {
+			if err := send(item); err != nil {
+				t.Fatal(item, err)
+			}
+			_, value, _ := strings.Cut(item, ":")
+			for _, slot := range group.slots {
+				if err := send(slot + ":" + value); err != ErrGiftOwned {
+					t.Fatalf("%s after %s: %v", slot, item, err)
+				}
 			}
 		}
 	}
 	box, err := s.Inbox(ctx, member.Session)
-	if err != nil || len(box.Entries) != 3 {
-		t.Fatalf("expected one notification per prop: %+v %v", box, err)
+	if err != nil || len(box.Entries) != 7 || box.Entries[0].Item != "palette:rose" || box.Entries[1].Item != "accent:gold" {
+		t.Fatalf("expected one notification per distinct gift: %+v %v", box, err)
 	}
 }
 

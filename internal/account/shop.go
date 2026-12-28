@@ -82,7 +82,7 @@ func shopSlots(part string) []string {
 	case "hand":
 		return []string{"left", "right"}
 	case "palette":
-		return []string{"hat", "frame", "accent"}
+		return []string{"hat", "frame", "accent", "lens"}
 	}
 	return []string{part}
 }

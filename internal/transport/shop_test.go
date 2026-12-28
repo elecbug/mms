@@ -5,13 +5,15 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/elecbug/mms/internal/account"
 	"github.com/elecbug/mms/internal/game"
+	"github.com/elecbug/mms/internal/storage"
 )
 
 func TestShopAPI(t *testing.T) {
-	_, server := testServer(t, game.DefaultConfig())
+	s, server := testServer(t, game.DefaultConfig())
 	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
 	_, member := signup(t, server, "Buyer", "member-password", nil)
 	const buy, avatar = "/api/shop/buy", "/api/auth/avatar"
@@ -47,6 +49,17 @@ func TestShopAPI(t *testing.T) {
 		}
 	}
 	conflict(`{"item":"hand:phoenix","expectedPrice":1}`, "price_changed")
+	conflict(prop, "insufficient_coins")
+	// A buyer with the previous starting balance can still spend all of it.
+	buyer, err := s.accounts.Session(t.Context(), member.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Run(t.Context(), func(tx storage.Tx) error {
+		return tx.Put("mms_stats/"+buyer.ID, account.Stats{Coins: new(100)}, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	data, _ := request(t, server, buy, prop, member, 200)
 	var purchase account.Purchase
 	if err := json.Unmarshal(data, &purchase); err != nil || purchase.Coins != 70 || purchase.Inventory["hand:phoenix"].GrantedAt == 0 {

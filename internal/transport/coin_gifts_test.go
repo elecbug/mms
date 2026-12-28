@@ -51,7 +51,7 @@ func TestCoinGiftEndpoint(t *testing.T) {
 	request(t, server, path, gift, admin, 200)
 	request(t, server, path, `{"name":"Carol","amount":25,"requestId":"first-test-request"}`, admin, 409)
 	request(t, server, path, `{"name":"Bob","amount":25,"requestId":"second-test-request"}`, admin, 200)
-	for user, want := range map[*http.Cookie]int{member: 150, other: 100, admin: -1} {
+	for user, want := range map[*http.Cookie]int{member: 60, other: 10, admin: -1} {
 		body, _ := request(t, server, "/api/profile", "", user, 200)
 		var stats account.Stats
 		if err := json.Unmarshal(body, &stats); err != nil || stats.Coins == nil || *stats.Coins != want {

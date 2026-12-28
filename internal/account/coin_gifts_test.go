@@ -42,7 +42,7 @@ func TestCoinGiftDelivery(t *testing.T) {
 		t.Fatal("changed retry amount", err)
 	}
 	stats, err := s.Stats(ctx, player.Session)
-	if err != nil || stats.Coins == nil || *stats.Coins != 100100 || stats.Wins != 8 {
+	if err != nil || stats.Coins == nil || *stats.Coins != startingCoins+100000 || stats.Wins != 8 {
 		t.Fatal("missing or duplicate grant", stats, err)
 	}
 	notice, err := s.ClaimNotice(ctx, player.Session)

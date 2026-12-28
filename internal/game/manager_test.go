@@ -90,7 +90,7 @@ func TestReconnectAwardsSurvivorOnce(t *testing.T) {
 	if won.Wins != 1 || won.QuickStreak != 1 || lost.Losses != 1 || len(won.Recent) != 1 || len(lost.Recent) != 1 {
 		t.Fatal("the reconnect must record one win and one loss")
 	}
-	if *won.Coins != 106 || won.Recent[0].CoinsEarned != 6 || *lost.Coins != 100 || lost.Recent[0].CoinsEarned != 0 {
+	if *won.Coins != 16 || won.Recent[0].CoinsEarned != 6 || *lost.Coins != 10 || lost.Recent[0].CoinsEarned != 0 {
 		t.Fatal("the reconnect must credit only the survivor, exactly once")
 	}
 }
@@ -148,7 +148,7 @@ func TestAICoinPlacements(t *testing.T) {
 	for l, want := range awards {
 		stats, err := service.Stats(ctx, l.session)
 		must(t, err)
-		if *stats.Coins != 100+want || stats.AI == nil || len(stats.AI.Recent) != 1 ||
+		if *stats.Coins != 10+want || stats.AI == nil || len(stats.AI.Recent) != 1 ||
 			stats.AI.Recent[0].CoinsEarned != want || len(stats.Recent) != 0 || stats.QuickStreak != 0 {
 			t.Fatalf("incorrect AI settlement for %s: %+v", l.PlayerID, stats)
 		}
@@ -526,8 +526,8 @@ func testSharedGame(t *testing.T, a, b storage.DB) {
 		t.Fatalf("inconsistent stats: %+v %+v", stats1, stats2)
 	}
 	for _, stats := range []account.Stats{stats1, stats2} {
-		if want := 6 * stats.Wins; *stats.Coins != 100+want || stats.Recent[0].CoinsEarned != want {
-			t.Fatalf("concurrent resignations awarded %d coins for %s", *stats.Coins-100, stats.Recent[0].Outcome)
+		if want := 6 * stats.Wins; *stats.Coins != 10+want || stats.Recent[0].CoinsEarned != want {
+			t.Fatalf("concurrent resignations awarded %d coins for %s", *stats.Coins-10, stats.Recent[0].Outcome)
 		}
 	}
 	must(t, service.Logout(ctx, alice.Token))

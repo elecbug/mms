@@ -18,6 +18,7 @@ func TestMatchCoinBalances(t *testing.T) {
 		earned, balance int
 	}{
 		{"legacy", nil, 6, startingCoins + 6},
+		{"previous grant", new(100), 6, 106},
 		{"spent", new(0), 6, 6},
 		{"near limit", new(limit - 2), 2, limit},
 		{"full", new(limit), 0, limit},
@@ -48,6 +49,16 @@ func TestMatchCoinBalances(t *testing.T) {
 	}
 }
 
+// Model a member who received the original grant and has not spent it yet.
+func seedPreviousGrant(t *testing.T, db storage.DB, member Session) {
+	t.Helper()
+	if err := db.Run(t.Context(), func(tx storage.Tx) error {
+		return tx.Put("mms_stats/"+member.ID, Stats{Coins: new(100)}, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCoinsSignupAndAdminRole(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)
@@ -56,8 +67,12 @@ func TestCoinsSignupAndAdminRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	var saved Stats
-	if ok, err := db.Get(ctx, "mms_stats/"+user.Session.ID, &saved); err != nil || !ok || saved.Coins == nil || *saved.Coins != 100 {
+	if ok, err := db.Get(ctx, "mms_stats/"+user.Session.ID, &saved); err != nil || !ok || saved.Coins == nil || *saved.Coins != 10 {
 		t.Fatal("signup did not persist the starting balance", err, saved)
+	}
+	seedPreviousGrant(t, db, user.Session)
+	if profile, err := s.Stats(ctx, user.Session); err != nil || profile.Coins == nil || *profile.Coins != 100 {
+		t.Fatal("an existing grant changed on profile load", err, profile)
 	}
 	spend := func(session Session, price int) error {
 		return db.Run(ctx, func(tx storage.Tx) error { return s.SpendCoins(tx, session, price, nil) })
@@ -136,11 +151,11 @@ func TestLegacyCoinsInitializeOnce(t *testing.T) {
 	if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, legacy, time.Time{}) }); err != nil {
 		t.Fatal(err)
 	}
-	if profile, err := s.Stats(ctx, user.Session); err != nil || profile.Coins == nil || *profile.Coins != 100 {
+	if profile, err := s.Stats(ctx, user.Session); err != nil || profile.Coins == nil || *profile.Coins != 10 {
 		t.Fatal("missing legacy grant", err, profile)
 	}
 	var saved Stats
-	legacy.Coins = new(100)
+	legacy.Coins = new(startingCoins)
 	if _, err := db.Get(ctx, key, &saved); err != nil || !reflect.DeepEqual(saved, legacy) {
 		t.Fatal("migration must persist coins and preserve all other fields", err, saved)
 	}
@@ -148,7 +163,7 @@ func TestLegacyCoinsInitializeOnce(t *testing.T) {
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
-			results <- db.Run(ctx, func(tx storage.Tx) error { return s.SpendCoins(tx, user.Session, 100, nil) })
+			results <- db.Run(ctx, func(tx storage.Tx) error { return s.SpendCoins(tx, user.Session, startingCoins, nil) })
 		}()
 	}
 	a, b := <-results, <-results

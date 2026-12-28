@@ -38,16 +38,13 @@ func giftItem(item string) (reward, error) {
 	if item == "decoration:admin" {
 		return reward{}, ErrAvatar
 	}
-	// Free colors remain individual keepsakes. Paid colors unlock all
-	// three slots together and must always use the palette inventory key.
-	if part == "palette" {
-		if !isShopItem(item) {
+	// Older clients used per-slot keys for free colors. Keep their records
+	// readable, but only the shared palette key can unlock a paid color.
+	if part == "palette" || slices.Contains(shopSlots("palette"), part) {
+		if value == "" || !color(value) || part == "lens" || (part != "palette" && isShopItem("palette:"+value)) {
 			return reward{}, ErrAvatar
 		}
-		return reward{id: item, slot: part, value: value}, nil
-	}
-	if slices.Contains(shopSlots("palette"), part) && isShopItem("palette:"+value) {
-		return reward{}, ErrAvatar
+		return reward{id: item, slot: "palette", value: value}, nil
 	}
 	// These named cosmetics are represented by empty avatar fields. Empty
 	// equipment slots and automatic colors have no corresponding item.
@@ -197,8 +194,8 @@ func grantGift(tx storage.Tx, id string, r reward, item string, now int64) error
 		return ErrGiftRecipient
 	}
 	stats.backfill(now)
-	if r.slot == "hand" {
-		for _, part := range []string{"hand", "left", "right"} {
+	if r.slot == "hand" || r.slot == "palette" {
+		for _, part := range append(shopSlots(r.slot), r.slot) {
 			owned := stats.Inventory[part+":"+r.value]
 			if owned.GrantedAt > now || owned.active(now) {
 				return ErrGiftOwned

@@ -76,7 +76,7 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     const missing = selected.price - (profile?.coins || 0);
     hint.textContent = !hasWallet ? t("회원으로 로그인하면 코인으로 해금할 수 있어요.") :
       !owned && missing > 0 ? t("코인이 {n}개 더 필요해요.",{n:missing}) :
-      selected.part === "palette" ? t("모자·안경테·장식에 함께 적용한 뒤 따로 바꿀 수 있어요.") :
+      selected.part === "palette" ? t("모자·렌즈·안경테·장식에 함께 적용한 뒤 따로 바꿀 수 있어요.") :
       owned ? t("저장을 누르면 착용한 모습이 적용돼요.") :
       t("해금한 아이템은 계정에 영구 보관돼요.");
     buy.disabled = buying || !hasWallet || (!owned && missing > 0);

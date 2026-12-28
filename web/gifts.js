@@ -1,13 +1,12 @@
 import {avatar, liveAvatar} from "./avatar.js";
-import {catalog, colors, itemLabel, paletteColors, palettes} from "./cat-catalog.js";
+import {catalog, itemLabel, paletteColors} from "./cat-catalog.js";
 import {coinLabel, language, t} from "./i18n.js";
 import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./ui.js";
 
 const categories = {
-  head:"모자 디자인", hat:"모자 색", fur:"털색", mark:"얼굴 무늬", mood:"표정",
-  glasses:"안경", frame:"안경 색", neck:"목 장식", accent:"장식 색",
-  hand:"손", effect:"주변 효과", decoration:"장식", palette:"색상 팔레트"
+  head:"모자 디자인", palette:"색상 팔레트", fur:"털색", mark:"얼굴 무늬", mood:"표정",
+  glasses:"안경", neck:"목 장식", hand:"손", effect:"주변 효과", decoration:"장식"
 };
 const resetLookup = recipientCheck("gift");
 
@@ -24,8 +23,6 @@ async function sendCoins(name, amount) {
 }
 
 function giftValues(part) {
-  // Paid palettes are a single gift shared by all three color slots.
-  if (catalog[part] === colors) return Object.keys(colors).filter(id => id && !Object.hasOwn(palettes,id));
   // White, blush, neutral and the miner's helmet are real items even though
   // their avatar fields use the empty string.
   const namedDefault = ["fur","mark","mood","head"].includes(part);
@@ -40,10 +37,8 @@ function label(part, value) {
 }
 
 function preview(part, value, draw = avatar) {
-  // Show a color on its matching accessory, even on a plain cat.
   if (part === "palette") return draw({...paletteColors(value),glasses:"round",neck:"scarf"});
-  const sample = {frame:{glasses:"round"}, accent:{neck:"scarf"}};
-  return draw({...sample[part], [part === "hand" ? "left" : part]:value});
+  return draw({[part === "hand" ? "left" : part]:value});
 }
 
 const fullLabel = (part,value) => t(categories[part]) + " · " + label(part,value);
@@ -53,8 +48,9 @@ export function giftDetails(item) {
   const [slot,code,extra] = item.split(":");
   if (!code) return null;
   const value = code === "default" ? "" : code;
-  // Inbox entries and keepsakes received before the two categories merged.
-  const part = slot === "left" || slot === "right" ? "hand" : slot;
+  // Old inbox messages and keepsakes used separate keys for each slot.
+  const part = ["left","right"].includes(slot) ? "hand" :
+    ["hat","frame","accent"].includes(slot) ? "palette" : slot;
   if (extra !== undefined || !Object.hasOwn(categories,part) || !giftValues(part).includes(value)) return null;
   return {part,value,label:fullLabel(part,value),preview:preview(part,value)};
 }
