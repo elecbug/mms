@@ -44,6 +44,25 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 	}{box, s.accounts.IsAdmin(session.Identity)})
 }
 
+func (s *Server) latestAnnouncement(w http.ResponseWriter, r *http.Request) {
+	if !s.sessionMatches(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	session, err := s.member(ctx, r)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	entry, err := s.accounts.LatestAnnouncement(ctx, session)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]*account.InboxEntry{"entry": entry})
+}
+
 func (s *Server) updateInbox(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID    int64  `json:"id"`

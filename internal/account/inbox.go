@@ -32,6 +32,10 @@ func (s *Service) SendAnnouncement(ctx context.Context, token, text string, incl
 	return s.deliver(ctx, token, "", InboxEntry{Text: text, Announcement: true, IncludeGuests: includeGuests})
 }
 
+func (s *Service) SendLiveAnnouncement(ctx context.Context, token, text string, includeGuests bool) error {
+	return s.deliver(ctx, token, "", InboxEntry{Text: text, Announcement: true, Live: true, IncludeGuests: includeGuests})
+}
+
 func cleanMessage(text string) string {
 	return strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
 }
@@ -59,6 +63,7 @@ type InboxEntry struct {
 	Coins         int    `json:"coins,omitempty"`
 	Text          string `json:"text,omitempty"`
 	Announcement  bool   `json:"announcement,omitempty"`
+	Live          bool   `json:"live,omitempty"`
 	IncludeGuests bool   `json:"includeGuests,omitempty"`
 }
 
@@ -73,10 +78,12 @@ type Inbox struct {
 type mailbox struct {
 	Inbox
 	ShownThrough     int64
-	LastAnnouncement int64  `json:",omitempty"`
-	LastGift         int64  `json:",omitempty"`
-	Claim            string `json:",omitempty"`
-	ClaimUntil       int64  `json:",omitempty"`
+	LastAnnouncement int64       `json:",omitempty"`
+	LastLive         int64       `json:",omitempty"`
+	LobbyPost        *InboxEntry `json:",omitempty"`
+	LastGift         int64       `json:",omitempty"`
+	Claim            string      `json:",omitempty"`
+	ClaimUntil       int64       `json:",omitempty"`
 }
 
 func (b *mailbox) latest() int64 {

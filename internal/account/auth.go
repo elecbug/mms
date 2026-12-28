@@ -21,6 +21,7 @@ type Input struct {
 	Item          string   `json:"item,omitempty"`
 	Text          string   `json:"text,omitempty"`
 	IncludeGuests bool     `json:"includeGuests,omitempty"`
+	Live          bool     `json:"live,omitempty"`
 	Password      string   `json:"password"`
 	NewPassword   string   `json:"newPassword"`
 	Invite        string   `json:"invite"`

@@ -239,15 +239,19 @@ Both [gift types](docs/cosmetics.md#administrator-access-and-gifts) appear in th
 
 ### Inbox
 
-Sign in and select the envelope in the top bar to open your [inbox](docs/en/inbox.png). It keeps the last 100 gifts, private messages and announcements. A purple megaphone marks announcements. Opening the inbox marks the displayed entries as read. Dismissing a banner leaves them unread.
+Sign in and select the envelope in the top bar to open your [inbox](docs/en/inbox.png). It keeps the last 100 gifts, private messages and announcements. Opening the inbox marks the displayed entries as read.
 
-Each new entry appears once in a visible tab, including during a match. If you are away, you will see it the next time you open the game while signed in.
+The [lobby](docs/en/notice.jpg) shows the latest announcement you received. Select it to read the full text. Viewing it there or dismissing a banner leaves the inbox read status unchanged.
 
-Administrators can open **Inbox → Send message** and enter up to 500 characters.
+Each new entry triggers a single banner in one visible tab, even during a match. When you return, you’ll see banners for gifts, private messages and standard announcements you received while away.
+
+Administrators can open [**Inbox → Send message**](docs/en/announcement.png), choose an audience and enter up to 500 characters.
 
 - **Private** is the default. Enter a member’s nickname or account ID. You can select **Check** before sending.
-- [**Announcement**](docs/en/announcement.png) reaches all current members, including the sender. People who sign up later won’t find it in their inbox. Select **Send to all**, review the audience and text, then select **Publish**. The form returns to **Private** after sending.
-- **Include active guests** is off by default. Check it to notify signed-out visitors currently viewing the lobby or playing, even if they haven’t chosen a nickname. Guests can tap the live banner to read the full announcement. They have no inbox or replay on reconnect.
+- **Standard announcement** reaches everyone who has an account when you publish, including you. People who sign up later won’t receive it.
+- **Live announcement** goes to the inboxes of members with a visible game tab connected to notifications when you publish. Offline members get no inbox entry or later alert.
+
+Both types of announcement offer **Include active guests**, off by default. When enabled, guests see a banner and the latest announcement in the lobby only on their current page. Guests have no inbox, and reloading clears the announcement. Review the audience and text, then select **Publish**. The form returns to **Private** after sending.
 
 ## My stats
 

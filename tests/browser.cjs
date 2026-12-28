@@ -1841,6 +1841,7 @@ async function announcement(admin, member, browser, secondBase) {
   await Promise.all([visitor,guest].map(reloadGuest));
   assert.match(await guest.textContent("#nickname-text"),/GuestCat/);
   const text = "새로운 대회가 시작됩니다!";
+  assert.ok(await member.isHidden("#lobby-notice"),"private mail appeared as an announcement");
   const sends = [];
   admin.on("request", request=>{
     if (request.url().endsWith("/api/auth/announcement")) sends.push(request.postDataJSON());
@@ -1870,8 +1871,9 @@ async function announcement(admin, member, browser, secondBase) {
     await page.waitForSelector("#mail-alert[data-announcement]");
     assert.equal(await page.textContent("#mail-alert .mail-body"),text);
   }
-  assert.match(await admin.textContent("#mail-alert"),/Announcement/);
-  assert.match(await member.textContent("#mail-alert"),/전체 공지/);
+  assert.match(await admin.textContent("#mail-alert"),/Standard announcement/);
+  assert.match(await member.textContent("#mail-alert"),/기본 공지/);
+  for (const p of [guest,visitor]) assert.ok(await p.isHidden("#lobby-notice"));
   await admin.click("#mail-open");
   await admin.waitForSelector("#compose",{state:"hidden"});
   await admin.waitForSelector("#inbox-list li[data-announcement]");
@@ -1880,6 +1882,11 @@ async function announcement(admin, member, browser, secondBase) {
   // The same announcement should still be unread on reload without a second popup.
   await member.reload();
   await member.waitForSelector("#mail-unread");
+  await member.waitForSelector("#lobby-notice");
+  assert.equal(await member.textContent("#lobby-notice-text"),text);
+  await member.click("#lobby-notice");
+  assert.equal(await member.textContent("#guest-announcement-text"),text);
+  await member.keyboard.press("Escape");
   assert.equal(await member.textContent("#mail-unread"),"1");
   assert.ok(await member.isHidden("#mail-alert"));
   await member.click("#mail");
@@ -1910,10 +1917,13 @@ async function announcement(admin, member, browser, secondBase) {
   await Promise.all([notificationAck(admin),notificationAck(member),admin.click("#confirm-submit")]);
   assert.deepEqual(sends,[{text},{text:shared,includeGuests:true}]);
   await admin.waitForSelector("#message-status:not(:empty)");
+  await admin.click("#mail-dismiss");
   assert.ok(await admin.isChecked("#message-private") && !await admin.isChecked("#message-guests"));
   for (const p of [visitor,guest,member]) {
     await p.waitForSelector("#mail-alert[data-announcement]");
     assert.equal(await p.textContent("#mail-alert .mail-body"),shared);
+    await p.waitForFunction(value=>document.getElementById("lobby-notice-text").textContent===value,shared);
+    assert.equal(await p.locator("#lobby-notice-text b").count(),0);
   }
   await member.click("#mail-dismiss");
   await visitor.click("#mail-open");
@@ -1926,9 +1936,42 @@ async function announcement(admin, member, browser, secondBase) {
     assert.ok(await p.isHidden("#mail"));
     await reloadGuest(p);
     assert.ok(await p.isHidden("#mail-alert") && await p.isHidden("#guest-announcement"));
+    assert.ok(await p.isHidden("#lobby-notice"));
     await p.context().close();
   }));
   console.log("PASS optional live guest announcements, full plain text and no guest replay");
+
+  await admin.check("#message-live");
+  assert.ok(await admin.isVisible("#message-live-note"));
+  assert.ok(!await admin.isChecked("#message-guests"));
+  const live = "지금 접속한 분들께만 보내는 공지입니다.\n" + "한".repeat(350);
+  await admin.fill("#message-text",live);
+  await fits(admin);
+  await audit(admin,"compose live announcement");
+  await admin.click("#message-send");
+  assert.match(await admin.textContent("#confirm-text"),/offline/i);
+  await Promise.all([notificationAck(admin),notificationAck(member),admin.click("#confirm-submit")]);
+  await admin.waitForSelector("#message-status:not(:empty)");
+  assert.deepEqual(sends.at(-1),{text:live,live:true});
+  assert.ok(await admin.isChecked("#message-private"));
+  for (const p of [admin,member]) {
+    await p.waitForSelector("#mail-alert[data-live]");
+    await p.click("#mail-dismiss");
+  }
+  await member.waitForSelector("#lobby-notice[data-live]");
+  await fits(member);
+  assert.equal(await member.textContent("#lobby-notice-kind"),"실시간 공지");
+  await audit(member,"latest live announcement in lobby");
+  await member.click("#lobby-notice");
+  await member.waitForSelector("#guest-announcement[open]");
+  assert.equal(await member.textContent("#guest-announcement-text"),live);
+  await fits(member);
+  await member.keyboard.press("Escape");
+  await member.reload();
+  await member.waitForSelector("#lobby-notice[data-live]");
+  assert.ok(await member.isHidden("#mail-alert"));
+  assert.equal(await member.textContent("#lobby-notice-text"),live);
+  console.log("PASS live announcements in the lobby, no read side effects or popup replay");
 }
 
 async function adminGifts(browser, base, secondBase) {

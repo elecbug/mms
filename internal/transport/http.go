@@ -59,6 +59,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /api/inbox", s.inbox)
 	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
 	s.mux.HandleFunc("GET /api/announcements/events", s.guestEvents)
+	s.mux.HandleFunc("GET /api/announcements/latest", s.latestAnnouncement)
 	s.mux.HandleFunc("POST /api/inbox/{action}", s.updateInbox)
 	s.mux.HandleFunc("POST /api/presence", s.online)
 	s.mux.HandleFunc("POST /api/auth/{method}", s.auth)
@@ -401,7 +402,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	method := r.PathValue("method")
 	token := s.cookie(r, "session")
-	if in.IncludeGuests && method != "announcement" {
+	if (in.IncludeGuests || in.Live) && method != "announcement" {
 		apiError(w, game.ErrRequest)
 		return
 	}
@@ -434,7 +435,11 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			apiError(w, game.ErrRequest)
 			return
 		}
-		if err := s.accounts.SendAnnouncement(ctx, token, in.Text, in.IncludeGuests); err != nil {
+		send := s.accounts.SendAnnouncement
+		if in.Live {
+			send = s.accounts.SendLiveAnnouncement
+		}
+		if err := send(ctx, token, in.Text, in.IncludeGuests); err != nil {
 			apiError(w, err)
 			return
 		}

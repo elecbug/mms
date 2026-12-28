@@ -10,27 +10,50 @@ import (
 )
 
 // Publish once, independent of the number of members. The small sequence
-// document lets signups and connected tabs skip reading the message history.
+// document lets signups and connected tabs skip reading the standard history.
 const (
 	announcementHead = "mms_announcements/latest"
 	announcementLog  = "mms_announcements/history"
+	// Only active streams consume this window. Live posts must never
+	// displace a standard post from the backlog for absent members.
+	announcementFeed = "mms_announcements/feed"
 )
 
 func publishAnnouncement(tx storage.Tx, entry InboxEntry) error {
-	var history []InboxEntry // oldest first
-	if _, err := tx.Get(announcementLog, &history); err != nil {
+	// Use one publication order for both audiences, even on different
+	// instances. Only standard announcements advance the offline cursor.
+	var history, feed []InboxEntry
+	if _, err := tx.Get(announcementFeed, &feed); err != nil {
 		return err
 	}
-	entry.ID = 1
-	if n := len(history); n != 0 {
-		entry.ID += history[n-1].ID
+	var latest int64
+	if entry.Live {
+		if _, err := tx.Get(announcementHead, &latest); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Get(announcementLog, &history); err != nil {
+			return err
+		}
+		if n := len(history); n > 0 {
+			latest = history[n-1].ID
+		}
 	}
+	if n := len(feed); n > 0 {
+		latest = max(latest, feed[n-1].ID)
+	}
+	entry.ID = latest + 1
 	entry.CreatedAt = time.Now().UnixMilli()
-	history = append(history, entry)
-	if len(history) > inboxLimit {
-		history = history[len(history)-inboxLimit:]
+	appendPost := func(key string, posts []InboxEntry) error {
+		posts = append(posts, entry)
+		return tx.Put(key, posts[max(0, len(posts)-inboxLimit):], time.Time{})
 	}
-	if err := tx.Put(announcementLog, history, time.Time{}); err != nil {
+	if entry.Live || entry.IncludeGuests {
+		if err := appendPost(announcementFeed, feed); err != nil || entry.Live {
+			return err
+		}
+	}
+	if err := appendPost(announcementLog, history); err != nil {
 		return err
 	}
 	return tx.Put(announcementHead, entry.ID, time.Time{})
@@ -64,8 +87,7 @@ func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
 		if entry.ID <= b.LastAnnouncement {
 			continue
 		}
-		entry.IncludeGuests = false // Only the shared log needs the audience flag.
-		if err := b.add(entry, entry.CreatedAt); err != nil {
+		if err := b.addAnnouncement(entry); err != nil {
 			if err == ErrInboxFull {
 				// Resume as soon as another notification is acknowledged.
 				break
@@ -77,40 +99,116 @@ func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
 	return nil
 }
 
-// WatchGuestAnnouncements establishes a baseline without replaying history.
-// A single storage update can include several posts. Filter every entry on
-// the server and send only explicitly public announcements, in order.
-func (s *Service) WatchGuestAnnouncements(ctx context.Context, emit func([]InboxEntry)) error {
-	var cursor int64
-	ready := false
-	return s.db.Watch(ctx, announcementLog, func(raw []byte) error {
-		var history []InboxEntry
-		if raw != nil {
-			if err := json.Unmarshal(raw, &history); err != nil {
-				return err
+func (b *mailbox) addAnnouncement(entry InboxEntry) error {
+	entry.IncludeGuests = false
+	if err := b.add(entry, entry.CreatedAt); err != nil {
+		return err
+	}
+	// The two watches can arrive in either order. Retain the newest
+	// published post even if private mail pushes it out of the inbox.
+	if entry.ID > max(b.LastAnnouncement, b.LastLive) {
+		post := b.Entries[0]
+		b.LobbyPost = &post
+	}
+	return nil
+}
+
+func (s *Service) LatestAnnouncement(ctx context.Context, session Session) (*InboxEntry, error) {
+	var post *InboxEntry
+	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+		post = b.LobbyPost
+		if post != nil {
+			return false, nil
+		}
+		// Backfill older accounts once, using only their delivered mail.
+		for i := range b.Entries {
+			if b.Entries[i].Announcement {
+				post = &b.Entries[i]
+				b.LobbyPost = post
+				return true, nil
 			}
 		}
-		var public []InboxEntry
-		for _, entry := range history {
-			if entry.ID <= cursor {
+		return false, nil
+	})
+	return post, err
+}
+
+// Each connected tab has its own baseline. The account cursor prevents
+// two browsers or two servers from delivering the same live event twice.
+func (s *Service) deliverLive(ctx context.Context, session Session, posts []InboxEntry) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	return s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
+		before := b.LastLive
+		for _, post := range posts {
+			if post.ID <= b.LastLive {
 				continue
 			}
-			cursor = entry.ID
-			if ready && entry.Announcement && entry.IncludeGuests {
+			if err := b.addAnnouncement(post); err != nil {
+				if err == ErrInboxFull {
+					break
+				}
+				return false, err
+			}
+			b.LastLive = post.ID
+		}
+		return before != b.LastLive, nil
+	})
+}
+
+// Each stream starts from its own first snapshot and receives only later
+// publications. A single storage update can include multiple announcements.
+type feedCursor struct {
+	ready bool
+	last  int64
+}
+
+func (c *feedCursor) advance(raw []byte) ([]InboxEntry, error) {
+	var posts []InboxEntry
+	if raw != nil {
+		if err := json.Unmarshal(raw, &posts); err != nil {
+			return nil, err
+		}
+	}
+	var fresh []InboxEntry
+	for _, entry := range posts {
+		if entry.ID <= c.last {
+			continue
+		}
+		c.last = entry.ID
+		if c.ready && entry.Announcement {
+			fresh = append(fresh, entry)
+		}
+	}
+	c.ready = true
+	return fresh, nil
+}
+
+// Only explicitly public announcements may be sent to a guest.
+func (s *Service) WatchGuestAnnouncements(ctx context.Context, emit func([]InboxEntry)) error {
+	var cursor feedCursor
+	return s.db.Watch(ctx, announcementFeed, func(raw []byte) error {
+		initial := !cursor.ready
+		posts, err := cursor.advance(raw)
+		if err != nil {
+			return err
+		}
+		var public []InboxEntry
+		for _, entry := range posts {
+			if entry.IncludeGuests {
 				public = append(public, InboxEntry{
-					ID: entry.ID, CreatedAt: entry.CreatedAt, Text: entry.Text, Announcement: true,
+					ID: entry.ID, CreatedAt: entry.CreatedAt, Text: entry.Text, Announcement: true, Live: entry.Live,
 				})
 			}
 		}
-		if !ready || len(public) > 0 {
+		if initial || len(public) > 0 {
 			emit(public)
 		}
-		ready = true
 		return nil
 	})
 }
 
-// WatchInbox combines the two initial snapshots and all later updates. The
+// WatchInbox combines the initial snapshots and all later updates. The
 // client only receives counters. Message text requires an authenticated read.
 func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(InboxStatus) error) error {
 	if session.Guest || session.key == "" {
@@ -135,13 +233,26 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 		return ch
 	}
 	inbox, announcements := watch(inboxKey(session.ID)), watch(announcementHead)
+	feed := watch(announcementFeed)
+	var events feedCursor
+	var live []InboxEntry
 	var status, last *InboxStatus
-	var cursor, pending int64
+	var cursor, lastLive, pending int64
 	latest := int64(-1)
 	for {
 		select {
 		case <-ctx.Done():
 			return context.Cause(ctx)
+		case raw := <-feed:
+			posts, err := events.advance(raw)
+			if err != nil {
+				return err
+			}
+			for _, post := range posts {
+				if post.Live && len(live) < inboxLimit {
+					live = append(live, post)
+				}
+			}
 		case raw := <-announcements:
 			latest = 0
 			if raw != nil {
@@ -150,14 +261,14 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 				}
 			}
 		case raw := <-inbox:
-			// Keep only counters between events, never the member's message history.
+			// Keep only counters from the member's inbox between events.
 			var box mailbox
 			if raw != nil {
 				if err := json.Unmarshal(raw, &box); err != nil {
 					return err
 				}
 			}
-			cursor = box.LastAnnouncement
+			cursor, lastLive = box.LastAnnouncement, box.LastLive
 			pending = box.latest() - box.ShownThrough
 			status = &InboxStatus{
 				LastGift: box.LastGift,
@@ -165,7 +276,18 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 				Unread: min(len(box.Entries), int(box.latest()-box.ReadThrough)),
 			}
 		}
-		if status == nil || latest < 0 {
+		if status == nil || latest < 0 || !events.ready {
+			continue
+		}
+		// A full inbox may free space after a popup is acknowledged.
+		// Only this connection retains the pending live deliveries.
+		for len(live) > 0 && live[0].ID <= lastLive {
+			live = live[1:]
+		}
+		if len(live) > 0 && pending < inboxLimit {
+			if err := s.deliverLive(ctx, session, live); err != nil {
+				return err
+			}
 			continue
 		}
 		if latest > cursor && pending < inboxLimit {

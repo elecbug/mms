@@ -73,7 +73,7 @@ You can designate one administrator. Sign in and select **your nickname in the l
 
 Set `export MMS_ADMIN_ID='YOUR_GAME_ACCOUNT_ID'` before a regular `deploy`. Omitting the variable keeps the current Cloud Run setting. To revoke access, run `export MMS_ADMIN_ID=''` and redeploy. A `deploy --source-only` always preserves the setting.
 
-The administrator can wear any cosmetic without earning the associated achievement. Use [Customize cat → Gifts](cosmetics.md#administrator-access-and-gifts) to send coins or any item except the Admin badge. Use **Inbox → Send message** for a private message or [announcement](../README.md#inbox). Address gifts and private messages by nickname or case-sensitive account ID. Announcements reach all current members and can include active guests. Revoking administrator access leaves deliveries intact.
+The administrator can wear any cosmetic without earning the associated achievement. Use [Customize cat → Gifts](cosmetics.md#administrator-access-and-gifts) to send coins or any item except the Admin badge. Use **Inbox → Send message** for private messages and [announcements](../README.md#inbox). Address gifts and private messages by nickname or case-sensitive account ID. Standard announcements reach all current members. Live announcements reach only members connected at publication. Both can include active guests. Revoking administrator access leaves deliveries intact.
 
 ## 3. Deploy from source and verify the service
 
@@ -105,13 +105,20 @@ gcloud firestore fields ttls update expiresAt \
 
 The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, coin balance, [inventory and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
 
-Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
+### Inbox and announcements
 
-The server publishes each announcement once in a shared history of the last 100 announcements. Signup records the current announcement number to skip earlier posts. Each member's inbox imports newer announcements in order when connected or on the next visit. If all 100 inbox alerts are waiting for display, new gifts and private sends fail for that recipient. Pending announcements can still be imported as space opens while they remain in the shared history.
+Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. The `LobbyPost` field separately retains the latest announcement the member received. `GET /api/announcements/latest` returns that announcement to the signed-in member without changing read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
 
-Visible member tabs subscribe to `/api/inbox/events`. Each open stream uses one HTTP request and watches the inbox, session and latest announcement number. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
+The [announcement service](../internal/account/announcements.go) keeps two independent lists in `mms_announcements`.
 
-Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener across its connected guests and stops it when the last guest disconnects. The server skips the initial history and sends only new posts marked **Include active guests**. This option makes the announcement public while it is being sent. Guest alerts have no personal inbox, read receipts or offline delivery.
+- `history` keeps the last 100 standard announcements. Signup records the current standard announcement number from `latest` to skip earlier posts. Members import newer posts in order while connected or on their next visit.
+- `feed` keeps the last 100 posts across live announcements and standard announcements marked **Include active guests**. Each connection skips the initial snapshot. Only members connected when a live announcement arrives receive an inbox entry. An account-level cursor prevents duplicate delivery across tabs and instances.
+
+If 100 alerts await display, new gifts and private messages to that member fail. Standard announcements can still be imported as space opens while they remain in `history`. Each stream can hold up to 100 live announcements while waiting for space. Disconnecting drops any still pending on that stream.
+
+Visible member tabs subscribe to `/api/inbox/events`. Each stream uses one HTTP request and watches the inbox, session, `latest` and `feed`. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
+
+Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener on `feed` across its connected guests and stops it when the last guest disconnects. Guests receive only new posts marked **Include active guests**. This makes either kind of announcement public at publication. Guest alerts and lobby announcements last only on the current page, with no personal inbox, read receipts or offline delivery.
 
 ## 4. Map multiminesweeper.cloud.run
 
