@@ -207,7 +207,8 @@ func (s *Service) ReviewReport(ctx context.Context, token, id string, muteMinute
 	return report, nil
 }
 
-func guestIndexKey(id string) string { return "mms_moderation/guest-" + id }
+func guestIndexKey(id string) string  { return "mms_moderation/guest-" + id }
+func memberIndexKey(id string) string { return "mms_moderation/member-" + id }
 
 func (r *ChatReport) extend(current *restrictions) {
 	if r.MuteUntil > 0 {
@@ -242,8 +243,19 @@ func (r *ChatReport) enforce(tx storage.Tx) error {
 	if found, err := tx.Get(key, &c); err != nil {
 		return err
 	} else if !found || c.Guest || c.ID != r.TargetID {
-		// Never apply an old report to a newly registered namesake.
-		return ErrReportTarget
+		// Reports preserve the name shown in chat. If the player has since
+		// chosen a login ID, follow their account ID, never a new namesake.
+		if found, err := tx.Get(memberIndexKey(r.TargetID), &key); err != nil {
+			return err
+		} else if !found {
+			return ErrReportTarget
+		}
+		c = credential{}
+		if found, err := tx.Get(key, &c); err != nil {
+			return err
+		} else if !found || c.Guest || c.ID != r.TargetID {
+			return ErrReportTarget
+		}
 	}
 	r.extend(&c.restrictions)
 	if r.SuspendUntil > 0 {

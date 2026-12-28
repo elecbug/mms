@@ -33,6 +33,7 @@ var (
 	ErrGoogleTaken    = errors.New("이미 다른 회원에게 연결된 Google 계정이에요.")
 	ErrGoogleEmail    = errors.New("인증된 Gmail 또는 Google Workspace 계정을 사용해 주세요.")
 	ErrGoogleExpired  = errors.New("Google 인증이 만료됐어요. 다시 인증해 주세요.")
+	ErrSetupRequired  = errors.New("Google로 로그인한 뒤 계정 관리에서 아이디와 비밀번호를 설정해 주세요.")
 	ErrLanguage       = errors.New("지원하지 않는 언어 설정이에요.")
 	ErrClosed         = errors.New("지금은 신규 가입을 받지 않아요.")
 	ErrInvite         = errors.New("초대 코드를 확인해 주세요.")
@@ -117,6 +118,7 @@ type credential struct {
 	restrictions
 	Salt         []byte
 	PasswordHash []byte
+	AutoName     bool `json:",omitempty"` // Temporary public name until the member chooses a login ID.
 	GoogleKey    string
 	EmailKey     string
 	Language     string

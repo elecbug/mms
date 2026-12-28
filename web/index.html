@@ -538,28 +538,25 @@
     <p id="auth-sub">계정에 대전 결과와 전적을 저장하세요.</p>
     <div id="google" class="google-control" hidden></div>
     <p id="auth-verified" class="verified" role="status" hidden></p>
-    <div id="or-password" class="or" hidden>또는 닉네임으로 로그인</div>
+    <div id="or-password" class="or" hidden>또는 아이디로 로그인</div>
     <form id="auth-form">
-      <label for="name">닉네임</label>
-      <input id="name" name="name" minlength="2" maxlength="16" autocomplete="username" placeholder="한글, 영문, 숫자, _, -  2~16자" required>
+      <div id="name-row">
+        <label for="name" id="name-label">로그인 아이디 (닉네임)</label>
+        <input id="name" name="name" minlength="2" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="한글, 영문, 숫자, _, -  2~16자" required>
+      </div>
       <div id="password-row">
         <label for="password">비밀번호</label>
         <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="비밀번호 입력" required>
       </div>
-      <div id="repeat-row" hidden>
-        <label for="repeat-password">비밀번호 확인</label>
-        <input id="repeat-password" type="password" maxlength="128" autocomplete="new-password" required>
-      </div>
       <div id="invite-row" hidden>
         <label for="invite-input">가입 초대 코드</label>
-        <input id="invite-input" name="invite" autocomplete="off" minlength="8" maxlength="8" placeholder="영문, 숫자 8자리">
+        <input id="invite-input" name="invite" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="8" maxlength="8" placeholder="영문, 숫자 8자리" required>
       </div>
       <button class="primary" id="auth-submit">로그인</button>
     </form>
     <small class="error" role="alert" id="auth-error"></small>
     <div class="auth-links">
-      <button id="link-signup" class="plain text-link" hidden>새 계정 만들기</button>
-      <button id="switch-auth" class="plain text-link">새 계정 만들기</button>
+      <button id="switch-auth" class="plain text-link" hidden>기존 아이디에 Google 추가</button>
       <button id="forgot-password" class="plain text-link">비밀번호 찾기</button>
     </div>
     <p id="auth-unavailable" class="note" hidden>현재 Google 인증을 사용할 수 없어 신규 가입과 비밀번호 재설정이 중지됐어요.</p>
@@ -666,6 +663,8 @@
         <button class="plain" id="link-google"></button>
       </div>
       <p class="note" id="link-info" hidden></p>
+      <button class="secondary" id="setup-login" aria-haspopup="dialog" hidden>아이디·비밀번호 설정<i data-icon="right"></i></button>
+      <p id="login-id" class="note" hidden>로그인 아이디 (닉네임) <bdi id="login-id-value"></bdi></p>
       <div class="account-identifier">
         <label for="account-id">계정 ID</label>
         <span id="admin-badge" hidden>관리자</span>
@@ -745,6 +744,11 @@
     <p id="manage-verified" class="verified" role="status" hidden></p>
     <form id="manage-form">
       <input id="manage-name" type="text" hidden readonly autocomplete="username">
+      <div id="setup-name-row" hidden>
+        <label for="setup-name">로그인 아이디 (닉네임)</label>
+        <input id="setup-name" name="name" minlength="2" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="setup-name-hint" required disabled>
+        <small id="setup-name-hint">한글, 영문, 숫자, _, -  2~16자</small>
+      </div>
       <div id="manage-passwords">
         <label for="current-password">현재 비밀번호</label>
         <input id="current-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
@@ -838,7 +842,7 @@
     <p>메시지함에는 선물, 개인 메시지, 공지를 합쳐 최근 100개와 알림 표시 여부, 읽음 상태를 저장해요. 로비용 최신 공지와 마감 시각이 있는 공지도 따로 보관해요. 탈퇴하면 이 기록은 모두 삭제돼요.</p>
     <p>기본 공지, 즉시 발송 목록, 마감 시각이 있는 실시간 공지는 각각 최대 100건을 보관해요. 실시간 공지는 발송 당시 또는 마감 전에 접속한 회원에게만 전달돼요.</p>
     <p>게스트는 관리자가 게스트를 포함한 공지만 받아요. 서버에 게스트 메시지함을 만들지 않아요. 마감 전 중복 알림을 막기 위해 브라우저에 마지막 알림 번호를 저장해요.</p>
-    <p>계정에는 닉네임, 언어, 고양이 설정, 코인 잔액, 비밀번호 검증값을 저장해요. 사람끼리 한 대전과 AI가 참여한 대전은 각각 누적 통계와 최근 10경기를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트 대전과 연습은 내 전적에 남지 않아요.</p>
+    <p>계정에는 닉네임, 언어, 고양이 설정과 코인 잔액을 저장해요. 비밀번호를 설정하면 검증값도 저장해요. 사람끼리 한 대전과 AI가 참여한 대전은 각각 누적 통계와 최근 10경기를 저장해요. 게스트의 언어와 고양이 설정은 브라우저에 저장해요. 게스트 대전과 연습은 내 전적에 남지 않아요.</p>
     <p>가입 시 Google 인증이 필요해요. 계정 연결과 중복 가입 확인에 Google 식별자와 이메일의 해시를 사용해요. 이메일 원문과 Google 인증 토큰은 저장하지 않아요.</p>
     <p>접속자 수를 추정할 때는 90초 동안 유효한 임시 쿠키를 사용해요. 같은 브라우저의 탭은 한 번만 세고, 집계에 닉네임이나 IP 주소는 저장하지 않아요.</p>
     <p>로그인 유지에는 쿠키가 필요해요. 로그인 세션은 30일, 게스트 세션은 하루 동안 유효해요. 방 정보는 마지막 활동 후 하루 동안 유효하고 만료된 데이터는 순차적으로 정리해요.</p>

@@ -258,10 +258,20 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 .verified, .binding { display: flex; align-items: center; gap: 10px; color: var(--mint); font-size: 13px; margin-top: 17px; padding: 8px 12px; border: 1px solid #395363; background: #162c3c; border-radius: 11px }
 .verified button, .binding button { flex-shrink: 0; min-height: 32px; color: #e3eeff; margin-left: auto; text-decoration: underline; text-underline-offset: 3px }
 .verified span, .binding span { overflow-wrap: anywhere }
-#auth .or { display: flex; align-items: center; gap: 12px; font-size: 12px; margin: 18px 0 0; color: var(--muted) }
+#auth > #switch-auth { color: var(--mint); margin-top: 3px; font-size: 13px }
+#auth .or { display: flex; align-items: center; gap: 12px; font-size: 12px; margin-top: 8px; color: var(--muted) }
 .or::before, .or::after { content: ""; height: 1px; background: #434971; flex: 1 }
 .auth-links, .manage-links { display: flex; gap: 4px 18px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 14px }
 .auth-links .text-link { width: auto; margin-top: 15px }
+#auth-sub, #manage-text { font-size: 14px; line-height: 1.6 }
+#setup-name-hint { display: block; font-size: 12px; margin-top: 5px }
+@media (max-width: 460px), (max-height: 740px) {
+  :is(#auth,#manage) label { margin: 12px 0 5px }
+  :is(#auth,#manage) .primary { margin-top: 16px; font-size: 15px; padding-inline: 10px }
+  :is(#auth,#manage) .text-link { margin-top: 8px }
+  #auth-sub, #manage-text { font-size: 13px }
+  #manage-title, #auth-title { font-size: 19px }
+}
 .auth-links:has(> button:not([hidden]) + button:not([hidden])) { justify-content: space-between }
 .auth-links button:not([hidden]):has(+ button:not([hidden])) { color: var(--mint) }
 .manage-links { margin-top: 12px }

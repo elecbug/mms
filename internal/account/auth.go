@@ -84,7 +84,7 @@ func clearLoginAttempts(tx storage.Tx, name string) error {
 // in the transaction before rotating a session or making an account change.
 func (s *Service) Authenticate(ctx context.Context, method string, in Input, oldToken, secret string) (Grant, error) {
 	in.Name = norm.NFC.String(strings.TrimSpace(in.Name))
-	if method != "google" && !(method == "guest" && in.Name == "") && !validName.MatchString(in.Name) {
+	if method != "google" && method != "continue" && !(method == "guest" && in.Name == "") && !validName.MatchString(in.Name) {
 		return Grant{}, ErrName
 	}
 	if err := in.Wardrobe.check(in.Avatar, nil, false); err != nil {
@@ -104,6 +104,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		}
 		lifetime = 24 * time.Hour
 	case "signup":
+		// Older clients submit a name and password after Google verification.
 		if err := s.allowSignup(in.Invite); err != nil {
 			return Grant{}, err
 		}
@@ -113,14 +114,14 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		if in.Proof == "" || secret == "" {
 			return Grant{}, ErrGoogle
 		}
-		if in.Language == "" {
-			in.Language = "auto"
-		}
-		if !validLanguage(in.Language) {
-			return Grant{}, ErrLanguage
-		}
-		base.Language = in.Language
 		if err := s.setPassword(ctx, &base, in.Password); err != nil {
+			return Grant{}, err
+		}
+	case "setup":
+		if len(oldToken) != 43 || len(secret) != 43 || len(in.Proof) != 43 {
+			return Grant{}, ErrGoogle
+		}
+		if err := s.setPassword(ctx, &base, in.NewPassword); err != nil {
 			return Grant{}, err
 		}
 	case "login", "link-login":
@@ -132,8 +133,8 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			return Grant{}, err
 		}
 		base = c
-	case "google":
-		// Login never registers or links an unknown Google subject.
+	case "google", "continue":
+		// Only a new, verified "continue" identity may register here.
 	default:
 		return Grant{}, ErrLogin
 	}
@@ -142,34 +143,23 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 	err := s.db.Run(ctx, func(tx storage.Tx) error {
 		c := base
 		switch method {
-		case "signup":
-			g, err := s.proof(tx, "signup", oldToken, secret, in.Proof)
+		case "signup", "continue", "google", "setup":
+			intent := method
+			if method == "google" {
+				intent = "login"
+			}
+			g, err := s.proof(tx, intent, oldToken, secret, in.Proof)
 			if err != nil {
 				return err
 			}
-			var existing credential
-			if ok, err := tx.Get(nameKey(c.Name), &existing); err != nil {
-				return err
-			} else if ok {
-				return ErrTaken
-			}
-			if err := g.available(tx); err != nil {
-				return err
-			}
-			if err := startInbox(tx, c.ID); err != nil {
-				return err
-			}
-			if err := c.bind(tx, g); err != nil {
-				return err
-			}
-			c.ChangedAt = time.Now().UTC()
-			if err := tx.Put("mms_stats/"+c.ID, Stats{Coins: new(startingCoins), Wardrobe: in.Wardrobe}, time.Time{}); err != nil {
-				return err
-			}
-		case "google":
-			g, err := s.proof(tx, "login", oldToken, secret, in.Proof)
-			if err != nil {
-				return err
+			// A receipt issued for an existing account must never create a
+			// replacement, even if that account was deleted in the meantime.
+			if method == "signup" || (method == "continue" && g.Target == "") {
+				c.AutoName = method == "continue"
+				if err := s.register(tx, &c, g, in); err != nil {
+					return err
+				}
+				break
 			}
 			c, err = g.member(tx)
 			if err != nil {
@@ -177,6 +167,14 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			}
 			if err := s.checkEquipment(&c, tx.Get); err != nil {
 				return err
+			}
+			if method == "setup" {
+				if g.Owner != c.ID || len(c.PasswordHash) != 0 {
+					return ErrGoogleExpired
+				}
+				if err := c.setupLogin(tx, base, g.SessionKey); err != nil {
+					return err
+				}
 			}
 		case "login", "link-login":
 			var current credential
@@ -219,7 +217,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return ErrSuspended
 			}
 			// This may read other sessions on login, before any writes.
-			// Signup and first links start with an empty session index.
+			// Signup, first links and login setup have no other devices left.
 			if err := c.addSession(tx, tokenKey(oldToken), key); err != nil {
 				return err
 			}
@@ -227,12 +225,12 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 				return err
 			}
 		}
-		if method == "login" || method == "link-login" || method == "signup" {
+		if method == "login" || method == "link-login" || method == "signup" || method == "setup" {
 			if err := clearLoginAttempts(tx, c.Name); err != nil {
 				return err
 			}
 		}
-		if method == "signup" || method == "google" || method == "link-login" {
+		if method != "guest" && method != "login" {
 			if err := tx.Delete(nonceKey(secret)); err != nil {
 				return err
 			}
@@ -250,6 +248,75 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 		return Grant{}, err
 	}
 	return grant, nil
+}
+
+func (s *Service) register(tx storage.Tx, c *credential, g googleChallenge, in Input) error {
+	// Named signups were checked before hashing. For Google sign-in we
+	// only know whether signup is needed after resolving the receipt.
+	if c.AutoName {
+		if err := s.allowSignup(in.Invite); err != nil {
+			return err
+		}
+	}
+	if in.Language == "" {
+		in.Language = "auto"
+	}
+	if !validLanguage(in.Language) {
+		return ErrLanguage
+	}
+	c.Language = in.Language
+	if err := g.available(tx); err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		if c.AutoName {
+			// Never turn a Google address, subject or guest nickname into a
+			// public name. Reserve it under the same rules as a chosen ID.
+			c.Name = "Cat-" + strings.ToUpper(digest(randomID())[:8])
+		}
+		if taken, err := tx.Get(nameKey(c.Name), &struct{}{}); err != nil {
+			return err
+		} else if !taken {
+			break
+		}
+		if !c.AutoName || attempt >= 4 {
+			return ErrTaken
+		}
+	}
+	if err := startInbox(tx, c.ID); err != nil {
+		return err
+	}
+	if err := c.bind(tx, g); err != nil {
+		return err
+	}
+	c.ChangedAt = time.Now().UTC()
+	return tx.Put("mms_stats/"+c.ID, Stats{Coins: new(startingCoins), Wardrobe: in.Wardrobe}, time.Time{})
+}
+
+// A Google-only member can choose a public login ID once. Move the name
+// record atomically while keeping all data keyed by the immutable account ID.
+func (c *credential) setupLogin(tx storage.Tx, login credential, currentKey string) error {
+	oldKey, newKey := nameKey(c.Name), nameKey(login.Name)
+	if oldKey != newKey {
+		if taken, err := tx.Get(newKey, &struct{}{}); err != nil {
+			return err
+		} else if taken {
+			return ErrTaken
+		}
+		if err := tx.Delete(oldKey); err != nil {
+			return err
+		}
+		if err := tx.Put(memberIndexKey(c.ID), newKey, time.Time{}); err != nil {
+			return err
+		}
+	}
+	c.Name, c.AutoName = login.Name, false
+	c.Salt, c.PasswordHash = login.Salt, login.PasswordHash
+	if err := c.saveGoogleOwner(tx); err != nil {
+		return err
+	}
+	// Authenticate rotates and deletes the current session itself.
+	return c.revoke(tx, currentKey)
 }
 
 func (s *Session) save(tx storage.Tx) error {
@@ -382,7 +449,7 @@ func (s *Service) Manage(ctx context.Context, method string, in Input, token, se
 			return err
 		}
 		if method == "delete" {
-			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, "mms_chat_blocks/" + c.ID, inboxKey(c.ID), nameKey(c.Name)} {
+			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, "mms_chat_blocks/" + c.ID, memberIndexKey(c.ID), inboxKey(c.ID), nameKey(c.Name)} {
 				if key != "" {
 					if err := tx.Delete(key); err != nil {
 						return err
@@ -414,6 +481,9 @@ func (s *Service) resetPassword(ctx context.Context, in Input, token, secret str
 		c, err := g.member(tx)
 		if err != nil {
 			return err
+		}
+		if c.AutoName {
+			return ErrSetupRequired
 		}
 		if err := c.revoke(tx, ""); err != nil {
 			return err

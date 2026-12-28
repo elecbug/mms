@@ -294,15 +294,27 @@ Guests have no personal match history. Practice rounds and matches abandoned aft
 
 ## Accounts and data
 
-- **Sign in → Create account** requires verification with a Gmail or Google Workspace account. Choose a nickname and password, and enter an invitation code if required. Nicknames accept 2–16 precomposed Hangul syllables, English letters, digits, `_`, or `-`. English letters are case-insensitive. Passwords must be 10–128 characters long.
-- **Link an existing account** by signing in with your password. Select your nickname in the top bar or open **My stats**, then choose **Account → Add Google account**. Verify the Google account and enter your current game password.
-- You can also start with **Sign in → Sign in with Google**. If the Google account has no linked game account, enter your existing nickname and password and select **Link and sign in**. To register instead, select **Create account** and verify again.
-- **Account → Switch account** is the only way to replace an existing Google link. Linking or switching preserves your stats, outfits, language, and rewards and signs you out on other devices. Each Google account can link to only one game account.
-- **Sign in → Forgot password?** lets you verify your linked Google account and enter a new password twice within 10 minutes. Players with older Google-only accounts can set a password this way too. Changing or resetting a password or deleting an account signs you out everywhere.
+### Sign in or join
+
+- **New players** can select [**Sign in → Continue with Google**](docs/en/google-login.png) and verify a Gmail or Google Workspace account. When registration is open, the game creates your account and signs you in immediately. Invitation-only servers also ask for a code. You get a random nickname unrelated to your email and can keep using Google alone. You cannot register with just an ID and password.
+- **Already linked to Google?** Use the same Google account to return to your game account.
+- **Have an older account without Google?** Choose **Sign in → Link an existing account** before using the main Google button, which can create a separate account. Verify Google, enter your existing nickname and password, and select **Link and sign in**. You can also sign in with your password first and use **Account → Add Google account**. Verify Google and enter your current password to finish.
+
+### Add or manage sign-in methods
+
+To add password sign-in, open [**Account → Set up ID and password**](docs/en/google-account.png) and verify the same Google account again. Choose your sign-in ID once. It becomes your public nickname. Use 2–16 precomposed Hangul syllables, English letters, digits, `_`, or `-`. English letters are case-insensitive. Enter a password of 10–128 characters twice.
+
+You can now sign in with Google or your ID and password. Your permanent **Account ID**, stats, coins and outfits stay the same. You stay signed in on this device and other devices sign out.
+
+- **Account → Switch account** is the only way to replace an existing Google link. Set up a password first if you use Google alone. Linking or switching preserves your stats, outfits, language, and rewards and signs you out on other devices. Each Google account can link to only one game account.
+- If you forget an existing password, use **Sign in → Forgot password?**, verify your linked Google account and enter a new password twice within 10 minutes. Changing or resetting a password or deleting an account signs you out everywhere.
+
+### Sessions and stored data
+
 - The server verifies passwords with Argon2id and a random salt per account. It stores session token hashes and sends the tokens in HttpOnly cookies. Member sessions last 30 days and guest sessions last 24 hours. Rooms expire 24 hours after the last activity.
 - You can have up to 10 active sessions. Signing in again at that limit signs out the oldest active session. Tabs in the same browser share a login. When you switch accounts, the other tabs close the previous account's dialogs and return to the lobby.
 - The server stores hashes of Google account IDs and email addresses. It never stores Google ID tokens, raw email addresses, or profile photos. Each document in `mms_names` uses the SHA-256 hash of the lowercase nickname as its key and includes the original nickname for display.
-- Without a [Google web client ID](docs/cloud-run.md#google-sign-in), registration, Google sign-in, linking, and account recovery are disabled. Guests can play and existing users can sign in with their passwords.
+- Without a [Google web client ID](docs/cloud-run.md#google-sign-in), registration, Google sign-in, linking, password setup and account recovery are disabled. Guests can play and existing users can sign in with their passwords.
 
 ## Local configuration
 
@@ -316,7 +328,7 @@ You can run the game with the defaults. To change them, copy [`.env.example`](.e
 | `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | unset, `mms-game` | Project and database for `MMS_DB_BACKEND=firestore` |
 | `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
-| `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, and password recovery |
+| `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, password setup and recovery |
 | `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts, private messages and announcements. An empty value disables admin access. |
 | `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. The longer side runs vertically. |
 | `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |

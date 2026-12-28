@@ -22,7 +22,7 @@ const accessibility = process.env.MMS_A11Y === "1";
 const audited = new Set();
 
 const seeded = new Set();
-async function startServer(previousBase, google = true, adminID = "", database = google ? "test" : "guest") {
+async function startServer(previousBase, google = true, adminID = "", database = google ? "test" : "guest", signupMode = "open") {
   let addr;
   if (previousBase) {
     addr = new URL(previousBase).host;
@@ -39,6 +39,7 @@ async function startServer(previousBase, google = true, adminID = "", database =
       MMS_ADMIN_ID:adminID,
       MMS_BROWSER_FIXTURE:"1", MMS_DB_PATH:join(tmp,database+".db"),
       MMS_GOOGLE_CLIENT_ID:google ? "123-test.apps.googleusercontent.com" : "",
+      MMS_SIGNUP_MODE:signupMode, MMS_INVITE_CODE:signupMode==="invite" ? "MMS12345" : "",
       ADDR:addr, MMS_DB_BACKEND:emulator ? "firestore" : "file", GOOGLE_CLOUD_PROJECT:project+"-"+database,
       FIRESTORE_EMULATOR_HOST:emulator || "", IDLE_AFTER:"60"
     },
@@ -120,8 +121,10 @@ async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
   p.on("pageerror", e => errors.push(e.message));
   p.on("console", e => {
     if (e.type()!=="error" || e.text().includes("401")) return;
-    // The unknown recipient lookup explicitly verifies this response.
+    // Recipient, first login ID and signup policy tests exercise these errors.
     if (e.location().url===base+"/api/auth/recipient" && e.text().includes("404")) return;
+    if (e.location().url===base+"/api/auth/setup" && e.text().includes("409")) return;
+    if (e.location().url===base+"/api/auth/google-verify" && e.text().includes("403")) return;
     // The live member and guest responses are deliberately cut short by SIGKILL.
     if (interruptedStreams.get(p)===e.location().url &&
         e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
@@ -183,29 +186,72 @@ async function lobbyLabels(p) {
   await p.waitForSelector(".top nav button:focus-visible .nav-label");
 }
 
+async function googleSignup(p, password) {
+  const control = p.frameLocator("#google iframe").locator("#fixture-google");
+  await control.waitFor();
+  assert.equal(await control.evaluate(node => node.offsetHeight),40);
+  assert.ok(await control.evaluate(node => node.offsetWidth === node.parentElement.clientWidth));
+  assert.ok(await p.isHidden("#google [role=status]"));
+  const base = new URL(p.url()).origin;
+  const session = async () => (await (await p.request.get(base+"/api/auth/session")).json()).user;
+  const profile = async () => (await p.request.get(base+"/api/profile")).json();
+  await verify(p);
+  await p.waitForSelector("#auth",{state:"hidden"});
+  const user = await session(), before = await profile();
+  assert.ok(user.google && !user.guest && !user.hasPassword);
+  assert.match(user.name,/^[가-힣a-zA-Z0-9_-]{2,16}$/);
+  assert.equal(await p.textContent("#account-label"),user.name);
+  assert.ok(before.accountId);
+  assert.equal(before.coins,10);
+  await p.click("#account");
+  await p.waitForSelector("#setup-login");
+  assert.ok(await p.isHidden("#change-password") && await p.isHidden("#reset-password"));
+  await audit(p,"Google-only account");
+  await p.click("#logout");
+  await p.waitForSelector("#profile",{state:"hidden"});
+
+  // The same Google identity can play across sessions without a password.
+  await p.click("#account");
+  await verify(p);
+  await p.waitForSelector("#auth",{state:"hidden"});
+  assert.deepEqual(await session(),user);
+  assert.equal((await profile()).accountId,before.accountId);
+  await p.click("#account");
+  await p.click("#setup-login");
+  assert.ok(await p.isHidden("#manage-form"));
+  await verify(p);
+  await p.waitForSelector("#setup-name");
+  assert.equal(await p.inputValue("#setup-name"),user.name);
+  await audit(p,"first login ID and password");
+  await p.fill("#setup-name","legacycat");
+  await p.fill("#new-password",password);
+  await p.fill("#confirm-password",password);
+  const [conflict] = await Promise.all([p.waitForResponse("**/api/auth/setup"),p.click("#manage-submit")]);
+  assert.equal(conflict.status(),409);
+  assert.equal((await conflict.json()).code,"taken");
+  await p.waitForSelector("#manage-error");
+  assert.deepEqual(await session(),user,"an existing ID must not change the account");
+  await p.fill("#setup-name","테스트고양이");
+  await p.click("#manage-submit");
+  await p.waitForSelector("#profile-actions");
+  assert.ok(await p.isHidden("#setup-login") && await p.isVisible("#change-password"));
+  assert.deepEqual(await session(),{...user,name:"테스트고양이",hasPassword:true});
+  assert.deepEqual(await profile(),before,"setting up password login changed player data");
+  await p.keyboard.press("Escape");
+  console.log("PASS Google-only signup and return, optional login ID, name conflict and retained profile");
+}
+
 async function login(p, signup, password) {
   await p.click("#account");
-  if (signup) {
-    const control = p.frameLocator("#google iframe").locator("#fixture-google");
-    await control.waitFor();
-    assert.equal(await control.evaluate(node => node.offsetHeight),40);
-    assert.ok(await control.evaluate(node => node.offsetWidth === node.parentElement.clientWidth));
-    assert.ok(await p.isHidden("#google [role=status]"));
-  }
   await audit(p,"login");
   if (signup) {
-    await p.click("#switch-auth");
-    assert.ok(await p.isHidden("#auth-form"), "no signup before Google verification");
-    await audit(p,"signup");
-    await verify(p);
-    await p.waitForSelector("#auth-verified");
-    await audit(p,"verified signup");
-    await p.fill("#repeat-password",password);
+    await googleSignup(p,password);
+  } else {
+    await p.fill("#name","테스트고양이");
+    await p.fill("#password",password);
+    await p.click("#auth-submit");
+    await p.waitForSelector("#auth",{state:"hidden"});
   }
-  await p.fill("#name","테스트고양이");
-  await p.fill("#password",password);
-  await p.click("#auth-submit");
-  await p.waitForSelector("#auth",{state:"hidden"});
   assert.equal(await p.textContent("#account-label"),"테스트고양이");
 }
 
@@ -1715,18 +1761,18 @@ async function legacyLinks(browser, base, secondBase) {
   for (const [page,name,sub] of [[a,"LegacyCat","firstcat"],[b,"OldPlayer","secondcat"]]) {
     await page.click("#account");
     if (page === b) {
-      // A Google sign-in using an unlinked identity must stop for consent.
+      // Choose the legacy link path before verifying an unlinked identity.
+      await page.click("#switch-auth");
+      assert.ok(await page.isHidden("#auth-form"));
       await verify(page, sub);
       await page.waitForSelector("#auth-verified");
       assert.match(await page.textContent("#auth-verified"),/secondcat@gmail.com/);
       assert.equal(await page.textContent("#auth-submit"),"Link and sign in");
       assert.ok(await page.isVisible("#password"));
-      assert.ok(await page.isVisible("#link-signup"));
-      assert.ok(await page.isHidden("#repeat-password"));
       await audit(page,"link an existing account");
-      await page.click("#link-signup");
+      await page.click("#switch-auth");
       assert.ok(await page.isHidden("#auth-verified"));
-      assert.ok(await page.isHidden("#auth-form"),"signup requires its own Google verification");
+      assert.ok(await page.isVisible("#auth-form"));
       await page.click("#switch-auth");
       await verify(page, sub);
       await page.waitForSelector("#auth-verified");
@@ -2731,6 +2777,42 @@ async function googleButtonRetry(browser,base) {
   await p.context().close();
 }
 
+async function signupPolicies(browser) {
+  const base = await startServer(undefined,true,"","policy","invite");
+  const p = await open(browser,base,true,"en-US");
+  await p.click("#account");
+  await verify(p,"invited");
+  await p.waitForSelector("#invite-input");
+  assert.ok(await p.isHidden("#name") && await p.isHidden("#password"));
+  assert.equal((await p.request.get(base+"/api/profile")).status(),401);
+  await audit(p,"Google signup with invite");
+  await p.fill("#invite-input","MMS12345");
+  await p.click("#auth-submit");
+  await p.waitForSelector("#auth",{state:"hidden"});
+  const {accountId} = await (await p.request.get(base+"/api/profile")).json();
+  assert.ok(accountId);
+  await p.context().close();
+
+  // Closing signups must still let the invited Google-only member sign in.
+  const child = servers.get(base), exited = once(child,"exit");
+  child.kill("SIGTERM");
+  await exited;
+  await startServer(base,true,"","policy","closed");
+  const closed = await open(browser,base,true,"en-US");
+  await closed.click("#account");
+  const [denied] = await Promise.all([closed.waitForResponse("**/api/auth/google-verify"),verify(closed,"newcomer")]);
+  assert.equal(denied.status(),403);
+  assert.equal((await denied.json()).code,"closed");
+  await closed.waitForSelector("#google [role=alert]");
+  assert.equal((await closed.request.get(base+"/api/profile")).status(),401);
+  await closed.click("#google button");
+  await verify(closed,"invited");
+  await closed.waitForSelector("#auth",{state:"hidden"});
+  assert.equal((await (await closed.request.get(base+"/api/profile")).json()).accountId,accountId);
+  await closed.context().close();
+  console.log("PASS invite-only Google signup and returning member login after signups close");
+}
+
 async function withoutGoogle(browser) {
   const base = await startServer(undefined,false);
   const p = await open(browser,base,false,"fr-FR");
@@ -2828,6 +2910,7 @@ async function main() {
     await quickReward(browser,base,secondBase);
     await adminGifts(browser);
     await googleButtonRetry(browser,base);
+    await signupPolicies(browser);
     await withoutGoogle(browser);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");

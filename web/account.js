@@ -41,7 +41,7 @@ function clearAccount() {
   $("gift-form").hidden = $("cat-gifts").hidden = true;
   $("cat-coins").hidden = $("shop-wallet").hidden = true;
   $("coin-balance").textContent = $("shop-balance").textContent = "";
-  for (const id of ["profile-name","profile-cat","history","score-trend","score-rows","gift-list","gift-status","cat-options",
+  for (const id of ["profile-name","profile-cat","login-id-value","history","score-trend","score-rows","gift-list","gift-status","cat-options",
     "cat-preview","cat-look","shop-preview","shop-items","shop-hint","shop-error","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
     "score-coverage","play-count","average-opened","average-mines","average-duration","recent-average","trend-value","link-status","link-info"]) {
     $(id).replaceChildren();
@@ -109,8 +109,8 @@ for (const choice of choices) choice.onclick = async () => {
 
 const authLabels = {
   login: ["로그인", "계정에 대전 결과와 전적을 저장하세요.", "로그인"],
-  signup: ["회원가입", "먼저 Gmail 또는 Google Workspace 계정을 인증한 뒤 닉네임과 비밀번호를 정해 주세요.", "가입 완료"],
-  "link-login": ["기존 아이디에 Google 추가", "아직 연결되지 않은 Google 계정이에요. 연결할 게임 아이디의 닉네임과 현재 비밀번호를 입력하세요. 다른 기기에서는 로그아웃돼요.", "연결하고 로그인"],
+  invite: ["회원가입", "인증한 Google 계정으로 가입하려면 초대 코드를 입력하세요.", "가입 완료"],
+  "link-login": ["기존 아이디에 Google 추가", "연결할 Google 계정을 인증한 뒤 기존 아이디와 현재 비밀번호를 입력하세요. 다른 기기에서는 로그아웃돼요.", "연결하고 로그인"],
   guest: ["게스트 닉네임", "게스트는 전적이 저장되지 않아요.", "닉네임 저장"]
 };
 
@@ -143,36 +143,39 @@ function openAuth(mode, initial = "", googleCheck = null) {
   if (!inLobby()) return toast(t("계정은 로비에서 변경할 수 있어요."));
   clearAuth();
   const [title, sub, label] = authLabels[mode];
-  const signup = mode === "signup", login = mode === "login", linking = mode === "link-login";
+  const login = mode === "login", linking = mode === "link-login", invite = mode === "invite";
   const form = $("auth-form"), error = $("auth-error");
-  const invite = signup && config.signupMode === "invite";
-  let proof = googleCheck?.proof;
   $("auth-title").textContent = t(title);
   $("auth-sub").textContent = t(sub);
+  if (login && googleAvailable()) {
+    $("auth-sub").textContent = t(config.signupMode === "closed" ? "현재는 기존 회원만 로그인할 수 있어요." :
+      config.signupMode === "invite" ? "신규 가입은 Google 인증과 초대 코드가 필요해요. 아이디와 비밀번호는 가입 후 설정할 수 있어요." :
+      "처음 Google로 로그인하면 자동 닉네임으로 가입돼요. 아이디와 비밀번호는 나중에 설정할 수 있어요.");
+  }
   $("auth-submit").textContent = t(label);
   $("auth-submit").disabled = false;
   error.textContent = "";
-  form.hidden = signup;
+  form.hidden = linking && !googleCheck;
+  $("name-label").textContent = t(mode === "guest" ? "닉네임" : "로그인 아이디 (닉네임)");
   $("name").value = initial;
-  fields("password-row", login || signup || linking);
-  fields("repeat-row", signup);
+  fields("name-row", !invite);
+  fields("password-row", login || linking);
   fields("invite-row", invite);
-  $("invite-input").required = invite;
-  $("password").autocomplete = signup ? "new-password" : "current-password";
-  $("password").minLength = signup ? 10 : 1;
-  $("password").placeholder = t(signup ? "10~128자" : "비밀번호 입력");
-  $("link-signup").hidden = !linking || config.signupMode === "closed";
-  $("link-signup").onclick = () => openAuth("signup");
-  $("switch-auth").hidden = mode === "guest" || (login && (config.signupMode === "closed" || !googleAvailable()));
-  $("switch-auth").textContent = t(login ? "새 계정 만들기" : "로그인으로 돌아가기");
-  $("switch-auth").onclick = () => openAuth(login ? "signup" : "login");
+  // Keep the existing-account option beside Google before a first sign-in
+  // can create a separate account. Other views use it as a back button.
+  const change = $("switch-auth");
+  if (login) $("google").after(change);
+  else $("forgot-password").before(change);
+  change.hidden = mode === "guest" || !googleAvailable();
+  change.textContent = t(login ? "기존 아이디에 Google 추가" : "로그인으로 돌아가기");
+  change.onclick = () => openAuth(login ? "link-login" : "login", $("name").value);
   $("or-password").hidden = $("forgot-password").hidden = !login || !googleAvailable();
   $("auth-unavailable").hidden = !login || googleAvailable();
   show("auth");
 
   async function submit(action, data) {
     if ($("auth-submit").disabled) return;
-    $("auth-submit").disabled = $("switch-auth").disabled = $("link-signup").disabled = $("forgot-password").disabled = true;
+    $("auth-submit").disabled = change.disabled = $("forgot-password").disabled = true;
     error.textContent = "";
     try {
       const user = await api("auth/" + action, data);
@@ -181,36 +184,42 @@ function openAuth(mode, initial = "", googleCheck = null) {
       $("auth").close();
       toast(t(linking ? "Google 계정을 연결했어요." : user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
     } catch (err) {
-      if (action === "google") throw err;
-      if (err.code === "google_expired" && (signup || linking)) openAuth(signup ? "signup" : "login", $("name").value);
+      if (login && action === "continue") throw err;
+      if (err.code === "google_expired" && (invite || linking)) openAuth(linking ? "link-login" : "login", $("name").value);
       error.textContent = err.message;
     } finally {
-      $("auth-submit").disabled = $("switch-auth").disabled = $("link-signup").disabled = $("forgot-password").disabled = false;
+      $("auth-submit").disabled = change.disabled = $("forgot-password").disabled = false;
     }
   }
-  if (linking) {
-    verified("auth-verified", googleCheck, () => openAuth("login", $("name").value));
-  } else if (mode !== "guest" && googleAvailable()) {
-    googleButton($("google"), config.googleClientId, mode, async check => {
-      if (login && check.unlinked) return openAuth("link-login", $("name").value, check);
-      if (login) return submit("google", {proof:check.proof});
-      proof = check.proof;
-      verified("auth-verified", check, () => openAuth("signup", $("name").value));
-      form.hidden = false;
-      $("name").focus();
+  function continueWithGoogle(check, code) {
+    const data = {proof:check.proof};
+    if (check.newAccount) Object.assign(data, {
+      invite:code, language:preference, avatar:config.user?.avatar || guestAvatar(), wardrobe:guestWardrobe()
+    });
+    return submit("continue", data);
+  }
+  if (googleCheck) {
+    verified("auth-verified", googleCheck, () => openAuth(linking ? "link-login" : "login", $("name").value));
+  } else if (linking) {
+    // This explicit path can only add Google to a password-only account.
+    googleButton($("google"), config.googleClientId, "login", check => {
+      if (!check.unlinked) throw new Error(t("이미 다른 회원에게 연결된 Google 계정이에요."));
+      openAuth("link-login", $("name").value, check);
+    });
+  } else if (login && googleAvailable()) {
+    googleButton($("google"), config.googleClientId, "continue", check => {
+      if (check.newAccount && config.signupMode === "invite") return openAuth("invite", "", check);
+      return continueWithGoogle(check);
     });
   }
-  if (!signup) $("name").focus();
+  if (invite) $("invite-input").focus();
+  else if (!form.hidden && (!login || !googleAvailable())) $("name").focus();
   form.onsubmit = e => {
     e.preventDefault();
-    if ((signup || linking) && !proof) return;
-    if (signup && $("password").value !== $("repeat-password").value) {
-      error.textContent = t("비밀번호가 일치하지 않아요.");
-      return $("repeat-password").focus();
-    }
+    if (form.hidden) return;
+    if (invite) return continueWithGoogle(googleCheck, $("invite-input").value);
     const data = Object.fromEntries(new FormData(form));
-    if (signup) Object.assign(data, {proof, language:preference, avatar:config.user?.avatar || guestAvatar(), wardrobe:guestWardrobe()});
-    if (linking) data.proof = proof;
+    if (linking) data.proof = googleCheck.proof;
     if (mode === "guest") Object.assign(data, {language, avatar:config.user?.avatar || guestAvatar()});
     submit(mode, data);
   };
@@ -230,14 +239,17 @@ async function profile(panel = "overview") {
     $("link-status").textContent = t(user.google ? "Google 연결됨" : "Google 미연결");
     $("link-google").textContent = t(user.google ? "계정 교체" : "Google 계정 추가");
     $("link-google").hidden = !user.hasPassword || !googleAvailable();
+    $("setup-login").hidden = !user.google || user.hasPassword || !googleAvailable();
+    $("login-id").hidden = !user.hasPassword;
+    $("login-id-value").textContent = user.hasPassword ? user.name : "";
     const hint = !googleAvailable() ? "현재 서버에서 Google 인증을 사용할 수 없어요." :
-      !user.google ? "Google 계정을 추가하면 기존 전적과 설정을 유지하고 Google로 로그인하거나 비밀번호를 재설정할 수 있어요." : "";
+      !user.google ? "Google 계정을 추가하면 기존 전적과 설정을 유지하고 Google로 로그인하거나 비밀번호를 재설정할 수 있어요." :
+      !user.hasPassword ? "지금은 Google로 로그인할 수 있어요. 아이디와 비밀번호를 추가하면 두 가지 방법으로 로그인할 수 있어요." : "";
     $("link-info").textContent = t(hint);
     $("link-info").hidden = !hint;
     $("profile-actions").classList.toggle("unlinked", !user.google);
     $("change-password").hidden = !user.hasPassword;
-    $("reset-password").hidden = !googleAvailable() || !user.google;
-    $("reset-password").textContent = t(user.hasPassword ? "비밀번호 재설정" : "비밀번호 설정");
+    $("reset-password").hidden = !googleAvailable() || !user.google || !user.hasPassword;
     $("delete-account").hidden = !user.hasPassword && !googleAvailable();
     renderStats(stats, user, inLobby() ? panel : "overview");
     show("profile");
@@ -286,10 +298,10 @@ function manage(operation, googleDelete = false) {
   $("auth").close();
   clearManage();
   const deleting = operation === "delete", linking = operation === "link", resetting = operation === "reset";
-  const google = resetting || linking || googleDelete;
+  const setup = operation === "setup", google = setup || resetting || linking || googleDelete;
   const button = $("manage-submit"), form = $("manage-form"), error = $("manage-error");
   const title = deleting ? "회원 탈퇴" : linking ? (user.google ? "Google 계정 교체" : "Google 계정 연결") :
-    resetting ? (member && !user.hasPassword ? "비밀번호 설정" : "비밀번호 재설정") : "비밀번호 변경";
+    setup ? "아이디·비밀번호 설정" : resetting ? "비밀번호 재설정" : "비밀번호 변경";
   let proof;
   button.textContent = $("manage-title").textContent = t(title);
   button.classList.toggle("danger", deleting);
@@ -299,11 +311,15 @@ function manage(operation, googleDelete = false) {
     : linking ? (user.google
       ? "연결할 Google 계정을 인증하고 현재 비밀번호를 입력하세요. 이전 연결은 해제되고 다른 기기에서 로그아웃돼요."
       : "추가할 Google 계정을 인증하고 현재 비밀번호를 입력하세요. 기존 전적과 설정은 유지되고 다른 기기에서는 로그아웃돼요.")
+    : setup ? "이 계정에 연결된 Google 계정으로 본인 확인을 해 주세요."
     : resetting ? "연결된 Google 계정으로 본인 확인 후 새 비밀번호를 설정하세요. 모든 기기에서 로그아웃돼요."
     : "변경 후 모든 기기에서 로그아웃해요. 새 비밀번호로 다시 로그인하세요.");
   $("manage-name").value = member ? user.name : "";
-  fields("manage-passwords", !resetting && !googleDelete);
-  fields("new-row", resetting || operation === "password");
+  $("manage-name").disabled = setup;
+  fields("setup-name-row", setup);
+  if (setup) $("setup-name").value = user.name;
+  fields("manage-passwords", !setup && !resetting && !googleDelete);
+  fields("new-row", setup || resetting || operation === "password");
   $("delete-method").hidden = !deleting || !user?.google || !user?.hasPassword || !googleAvailable();
   $("delete-method").textContent = t(googleDelete ? "비밀번호로 확인" : "Google로 본인 확인");
   $("delete-method").onclick = () => manage(operation, !googleDelete);
@@ -319,7 +335,8 @@ function manage(operation, googleDelete = false) {
     googleButton($("verify-google"), config.googleClientId, resetting ? "recover" : operation, check => {
       proof = check.proof;
       if (check.name) $("manage-name").value = check.name;
-      verified("manage-verified", check, () => manage(operation,googleDelete));
+      if (setup) $("manage-text").textContent = t("아이디는 한 번만 정할 수 있고 닉네임으로 공개돼요. 저장하면 다른 기기에서 로그아웃돼요.");
+      verified("manage-verified", setup ? {email:check.email} : check, () => manage(operation,googleDelete));
       form.hidden = false;
       form.querySelector("input:not([disabled]):not([hidden]), button").focus();
     });
@@ -337,12 +354,13 @@ function manage(operation, googleDelete = false) {
     button.disabled = true;
     error.textContent = "";
     try {
-      await api("auth/" + operation, body);
+      const result = await api("auth/" + operation, body);
       $("manage").close();
-      if (linking) {
-        await loadSession();
+      if (setup || linking) {
+        if (setup) updateUser(result);
+        else await loadSession();
         await profile("profile-actions");
-        toast(t("Google 계정을 연결했어요."));
+        toast(t(setup ? "아이디와 비밀번호를 설정했어요." : "Google 계정을 연결했어요."));
       } else {
         setting("room", null, true);
         updateUser(null);
@@ -355,6 +373,7 @@ function manage(operation, googleDelete = false) {
   };
 }
 $("forgot-password").onclick = $("reset-password").onclick = () => manage("reset");
+$("setup-login").onclick = () => manage("setup");
 $("link-google").onclick = () => manage("link");
 $("change-password").onclick = () => manage("password");
 $("delete-account").onclick = () => manage("delete", !config.user.hasPassword);

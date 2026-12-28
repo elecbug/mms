@@ -26,10 +26,11 @@ type googleChallenge struct {
 type googleOwner struct{ ID, Name string }
 
 type GoogleCheck struct {
-	Unlinked bool   `json:"unlinked,omitempty"`
-	Proof    string `json:"proof"`
-	Email    string `json:"email"`
-	Name     string `json:"name,omitempty"`
+	NewAccount bool   `json:"newAccount,omitempty"`
+	Unlinked   bool   `json:"unlinked,omitempty"`
+	Proof      string `json:"proof"`
+	Email      string `json:"email"`
+	Name       string `json:"name,omitempty"`
 }
 
 func nonceKey(secret string) string            { return "mms_nonces/" + digest(secret) }
@@ -45,13 +46,16 @@ func (s *Service) BeginGoogle(ctx context.Context, intent, token string) (secret
 		if s.options.SignupMode == "closed" {
 			return "", "", ErrClosed
 		}
-	case "login":
-	case "link", "delete", "recover":
+	case "login", "continue":
+	case "link", "delete", "recover", "setup":
 		session, err := s.Session(ctx, token)
 		if err != nil && !errors.Is(err, ErrSession) {
 			return "", "", err
 		}
 		if err == nil && !session.Guest {
+			if intent == "setup" && (!session.Google || session.HasPassword) {
+				return "", "", ErrGoogle
+			}
 			c.Owner = session.ID
 		} else if intent != "recover" {
 			return "", "", ErrSession
@@ -154,12 +158,23 @@ func (s *Service) VerifyGoogle(ctx context.Context, in Input, token, secret stri
 		c.Receipt = digest(check.Proof)
 		// Firestore can retry this callback. Only return the final attempt's
 		// resolution of the Google subject.
-		check.Name, check.Unlinked = "", false
+		check.Name, check.Unlinked, check.NewAccount = "", false, false
 		if !binding {
 			member, err := c.member(tx)
 			switch {
 			case err == nil:
+				if in.Intent == "recover" && member.AutoName {
+					return ErrSetupRequired
+				}
 				c.Target, check.Name = member.ID, member.Name
+			case in.Intent == "continue" && errors.Is(err, ErrGoogleUnknown):
+				if s.options.SignupMode == "closed" {
+					return ErrClosed
+				}
+				if !managed {
+					return ErrGoogleEmail
+				}
+				check.NewAccount = true
 			case in.Intent == "login" && in.OfferLink && errors.Is(err, ErrGoogleUnknown):
 				if !managed {
 					return ErrGoogleEmail
@@ -171,7 +186,7 @@ func (s *Service) VerifyGoogle(ctx context.Context, in Input, token, secret stri
 				return err
 			}
 		}
-		if binding || check.Unlinked {
+		if binding || check.Unlinked || check.NewAccount {
 			if err := c.available(tx); err != nil {
 				return err
 			}
@@ -233,7 +248,15 @@ func (c *credential) bind(tx storage.Tx, g googleChallenge) error {
 		}
 	}
 	c.GoogleKey, c.EmailKey = g.GoogleKey, g.EmailKey
+	return c.saveGoogleOwner(tx)
+}
+
+// Keep both lookup records in sync when a member chooses a login ID.
+func (c credential) saveGoogleOwner(tx storage.Tx) error {
 	for _, key := range []string{c.GoogleKey, c.EmailKey} {
+		if key == "" {
+			continue
+		}
 		if err := tx.Put(key, googleOwner{ID: c.ID, Name: c.Name}, time.Time{}); err != nil {
 			return err
 		}

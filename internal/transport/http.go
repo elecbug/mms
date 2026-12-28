@@ -209,6 +209,8 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "google_taken", http.StatusConflict
 	case account.ErrGoogleUnknown:
 		code, status = "google_unknown", http.StatusConflict
+	case account.ErrSetupRequired:
+		code, status = "setup_required", http.StatusConflict
 	case account.ErrTaken:
 		code, status = "taken", http.StatusConflict
 	case account.ErrInvite:
@@ -425,7 +427,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, "session", "", time.Time{})
 		jsonResponse(w, 200, map[string]bool{"ok": true})
 		return
-	case "login", "signup", "google", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "recipient", "gift", "message", "announcement", "google-nonce", "google-verify":
+	case "login", "signup", "google", "continue", "setup", "link-login", "guest", "password", "delete", "link", "reset", "language", "avatar", "recipient", "gift", "message", "announcement", "google-nonce", "google-verify":
 	default:
 		http.NotFound(w, r)
 		return
@@ -521,7 +523,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	intent := map[string]string{"google": "login", "link-login": "login", "signup": "signup", "link": "link", "reset": "recover", "delete": "delete"}[method]
+	intent := map[string]string{
+		"google": "login", "link-login": "login", "signup": "signup", "continue": "continue",
+		"setup": "setup", "link": "link", "reset": "recover", "delete": "delete",
+	}[method]
 	var secret string
 	if intent != "" {
 		secret = s.cookie(r, "google_"+intent)
