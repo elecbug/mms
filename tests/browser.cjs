@@ -928,7 +928,7 @@ async function swipeControls(browser, base) {
   assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
   await p.tap("#swipe-mode");
   await p.waitForSelector("#swipe-guide");
-  assert.equal(await p.textContent("#toast"),"Hold a tile to show the wheel.");
+  assert.equal(await p.textContent("#toast"),"Swipe or hold a tile to show the wheel.");
   await fits(p);
   await audit(p,"mobile swipe controls");
   await p.reload();
@@ -938,9 +938,10 @@ async function swipeControls(browser, base) {
   await p.tap("#zoom");
 
   // Exercise real touch capture, native click synthesis and pointercancel.
-  async function slide(tile, dx, dy, action, {hold=false,cancel=false,center=false} = {}) {
+  async function slide(tile, dx, dy, action, {hold=false,cancel=false,center=false,panTo} = {}) {
     const box = await p.locator(tile).boundingBox();
     const x = box.x + box.width/2, y = box.y + box.height/2;
+    const move = (mx,my)=>cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+mx,y:y+my}]});
     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
     if (hold) {
       await p.waitForSelector("#swipe-wheel");
@@ -949,10 +950,17 @@ async function swipeControls(browser, base) {
       assert.ok(wheel.x >= 0 && wheel.y >= 0 && wheel.x+wheel.width <= width && wheel.y+wheel.height <= height,
         "long-press wheel clipped at "+tile);
     }
-    if (dx || dy) await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+dx,y:y+dy}]});
-    if (action) await p.waitForSelector('#swipe-tip[data-action="'+action+'"]');
-    if (hold && action) await p.waitForSelector('#swipe-wheel .selected[data-swipe="'+action+'"]');
-    if (center) await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y}]});
+    if (dx || dy) await move(dx,dy);
+    if (action) {
+      await p.waitForSelector('#swipe-tip[data-action="'+action+'"]');
+      assert.ok(await p.isVisible('#swipe-wheel .selected[data-swipe="'+action+'"]'));
+    }
+    if (center) await move(0,0);
+    if (panTo) {
+      await move(...panTo);
+      await p.waitForSelector("#swipe-wheel",{state:"hidden"});
+      assert.ok(await p.isHidden("#swipe-tip"));
+    }
     await cdp.send("Input.dispatchTouchEvent",{type:cancel ? "touchCancel" : "touchEnd",touchPoints:[]});
     await p.waitForSelector("#swipe-tip",{state:"hidden"});
     assert.ok(await p.isHidden("#swipe-wheel"));
@@ -969,6 +977,8 @@ async function swipeControls(browser, base) {
   await slide(tile,42,0,"chord",{hold:true,cancel:true});
   await slide(tile,0,-42,"flag",{hold:true,center:true});
   await slide(tile,-42,0,"cancel",{hold:true});
+  // A short swipe still selects a direction inside the hold wheel's center.
+  await slide(tile,0,-18,"flag",{center:true});
   assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
   await slide(tile,0,-105,"flag",{hold:true});
   await p.waitForSelector(tile+".flag");
@@ -984,6 +994,9 @@ async function swipeControls(browser, base) {
   assert.ok(await p.isVisible(tile+".question"));
   await slide(tile,0,36,"question");
   await p.waitForSelector(tile+".question",{state:"detached"});
+  // A quick swipe can still become a pan after the wheel highlights a mark.
+  await slide(tile,0,-36,"flag",{panTo:[0,-110]});
+  await p.waitForFunction(()=>document.querySelector("#viewport").scrollTop>0);
   await slide(tile,-110,0);
   await p.waitForFunction(()=>document.querySelector("#viewport").scrollLeft>0);
   assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
@@ -1004,6 +1017,7 @@ async function swipeControls(browser, base) {
   await p.mouse.move(box.x+12,box.y+12);
   await p.mouse.down();
   await p.mouse.move(box.x+12,box.y-24);
+  assert.ok(await p.isVisible('#swipe-wheel .selected[data-swipe="flag"]'));
   await p.mouse.up();
   await p.waitForSelector(tile+".flag");
   await p.focus(tile);
@@ -1018,7 +1032,7 @@ async function swipeControls(browser, base) {
   await p.tap("#swipe-mode");
   await p.waitForSelector("#tools");
   await p.context().close();
-  console.log("PASS saved swipe setting, long-press wheel, touch and mouse actions, cancellation, panning and keyboard controls");
+  console.log("PASS saved swipe setting, immediate and held wheels, touch and mouse actions, cancellation, panning and keyboard controls");
 }
 
 async function accountSync(p, browser, secondBase) {

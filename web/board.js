@@ -135,7 +135,7 @@ swipeMode.onclick = () => {
   setting("swipe",String(swipe));
   syncControls();
   drawNavigation();
-  if (swipe) toast(t("칸을 길게 누르면 원형 메뉴가 열려요."));
+  if (swipe) toast(t("칸을 밀거나 길게 누르면 원형 메뉴가 열려요."));
 };
 
 function activate(i, mode) {
@@ -236,6 +236,7 @@ const tapRadius = 12, panRadius = 76, holdMs = 300;
 const actions = {choose:"밀어서 선택",flag:"깃발",question:"물음표",cancel:"취소",chord:"주변 열기"};
 function preview(action) {
   if (action === pan.action) return;
+  if (wheel.hidden) showWheel();
   pan.action = action;
   for (const item of choices) item.classList.toggle("selected", item.dataset.swipe === action);
   tip.dataset.action = action;
@@ -249,7 +250,7 @@ function validPress({cell,initial}) {
 }
 
 function showWheel() {
-  if (!validPress(pan)) return stopPan();
+  clearTimeout(pan.timer);
   lastTap = null;
   wheel.hidden = false;
   // Move only the visual aid at the edges. Swipes always start at the
@@ -257,12 +258,12 @@ function showWheel() {
   const r = wheel.offsetWidth / 2;
   const x = Math.max(r+8,Math.min(innerWidth-r-8,pan.x));
   const y = Math.max(r+8,Math.min(innerHeight-r-8,pan.y));
-  pan.deadZone = r * .26;
+  // Keep short swipes responsive. Only a hold uses the full center hole.
+  if (pan.held) pan.deadZone = r * .26;
   wheel.classList.toggle("offset",x !== pan.x || y !== pan.y);
   wheel.style.left = tip.style.left = x+"px";
   wheel.style.top = y+"px";
   tip.style.top = (y > r+48 ? y-r-44 : y+r+8)+"px";
-  preview("choose");
 }
 
 // In button mode, only mouse dragging needs custom panning. Touch and
@@ -280,26 +281,24 @@ view.addEventListener("pointerdown", e => {
   pan.i = Number(cell.dataset.i);
   pan.initial = cell.dataset.view;
   cell.classList.add("swipe-origin");
-  tip.style.left = Math.max(72,Math.min(innerWidth-72,pan.x))+"px";
-  tip.style.top = (pan.y > 110 ? pan.y - 100 : pan.y + 68)+"px";
   pan.action = "reveal";
-  pan.timer = setTimeout(showWheel,holdMs);
+  pan.timer = setTimeout(() => {
+    if (!validPress(pan)) return stopPan();
+    pan.held = true;
+    preview("choose");
+  },holdMs);
 });
 
 function movePointer(e) {
   const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
   if (!pan.dragging) {
     const distance = Math.hypot(dx,dy);
-    // A long press locks the gesture to the wheel. A direct long drag
-    // on a scrollable board still pans without placing a mark.
-    if (pan.cell && (!wheel.hidden || !pan.scrollable || distance < panRadius)) {
+    // Both gestures show the wheel, but only a hold locks out panning.
+    if (pan.cell && (pan.held || !pan.scrollable || distance < panRadius)) {
       if (distance < (pan.deadZone ?? tapRadius)) {
         if (!wheel.hidden) preview("choose");
-        else if (pan.action !== "reveal") preview("cancel");
         return;
       }
-      clearTimeout(pan.timer);
-      lastTap = null;
       if (Math.abs(dx) > Math.abs(dy)) return preview(dx < 0 ? "cancel" : "chord");
       return preview(dy < 0 ? "flag" : "question");
     }
