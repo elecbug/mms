@@ -1,0 +1,57 @@
+#perk-notice {
+  margin-bottom: 18px; padding: 0 14px 14px;
+  border: 1px solid #ffc867; border-radius: 18px;
+  background: radial-gradient(ellipse at 12% 0,#713e60,transparent 58%),linear-gradient(115deg,#40264d,#26204c);
+  box-shadow: 0 4px #633750,0 0 36px #ffaf4721;
+}
+#perk-notice header, #perk-notice-title, .unlock-action { display: flex; align-items: center; gap: 8px }
+#perk-notice header { justify-content: space-between; min-height: 48px }
+#perk-notice-title { font-size: 18px; color: var(--gold); text-shadow: 0 2px #652a44 }
+#perk-dismiss { width: 40px; height: 40px; margin-right: -8px; border-radius: 10px; color: #ffefdc }
+#perk-dismiss:hover { background: #fff2 }
+#perk-unlocks {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,295px),1fr));
+  gap: 10px;
+}
+#perk-unlocks button {
+  padding: 12px 16px; justify-content: start; gap: 16px; text-align: left;
+  border-radius: 12px; background: #171836; border: 1px solid #7b5977;
+}
+#perk-unlocks button:hover { border-color: var(--gold); background-color: #25234a }
+#perk-unlocks button:focus-visible { outline-offset: 1px }
+#perk-unlocks strong { font-size: 18px; color: #fff6d9 }
+.unlock-condition { display: block; margin: 4px 0 7px; font-size: 14px; line-height: 1.55; font-weight: 400; color: #e2e2fa }
+.unlock-action { color: var(--mint); font-size: 13px; gap: 3px }
+.unlock-art {
+  position: relative; isolation: isolate; flex: none; display: grid; place-items: center;
+  width: 100px; aspect-ratio: 1;
+  background: radial-gradient(circle,#985b95,#553979 44%,transparent 70%);
+}
+.unlock-art .avatar { width: 90% }
+.unlock-art::before, .unlock-art::after {
+  position: absolute; content: ""; z-index: -1;
+  background: var(--gold); width: 3px; height: 3px;
+  box-shadow: -39px -24px #ffa55f, -36px -24px #fff1a6,-33px -24px #ffa55f,
+    -36px -27px #ffa55f,-36px -21px #ffa55f,32px -37px #ffe47b, 24px 38px #fff5db,41px 12px #d2aaff;
+}
+.unlock-art::after { transform: rotate(180deg) scale(.88) }
+#result-streak strong { display: block; margin-top: 6px }
+#result-streak .unlock-condition { margin: 2px 0 5px; font-size: 12px }
+@media (prefers-reduced-motion: no-preference) {
+  #perk-notice { animation: unlock-in .36s ease-out }
+  .unlock-art { animation: unlock-pop .55s ease-out }
+  .unlock-art::before, .unlock-art::after { animation: unlock-glow 1.3s ease-in-out alternate 3 }
+  .unlock-art::after { animation-delay: .6s }
+  @keyframes unlock-in { from { opacity: .25; transform: translateY(-10px) } }
+  @keyframes unlock-pop { 0% { transform: scale(.6) } 58% { transform: scale(1.12) } }
+  @keyframes unlock-glow { to { opacity: .3; scale: 1.13 } }
+}
+@media (max-width: 760px) {
+  #perk-notice { padding: 0 9px 9px; margin-bottom: 13px; border-radius: 14px }
+  #perk-notice header { min-height: 42px; padding-inline: 4px }
+  #perk-notice-title, #perk-unlocks strong { font-size: 16px }
+  #perk-unlocks button { padding: 10px; gap: 10px }
+  .unlock-condition { font-size: 13px }
+  .unlock-art { width: 72px }
+  .unlock-art::before, .unlock-art::after { zoom: .72 }
+}

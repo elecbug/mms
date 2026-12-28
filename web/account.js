@@ -5,6 +5,7 @@ import {browserLanguage, language, localLanguage, preference, saveLocalLanguage,
 import {googleButton, stopGoogle} from "./google.js";
 import {setupInbox} from "./inbox.js";
 import {setupModeration} from "./moderation.js";
+import {setupPerkNotices} from "./perk-notice.js";
 
 export let config;
 let guestLanguage = localLanguage();
@@ -31,6 +32,7 @@ window.addEventListener("mms-language", updateLabels);
 function clearAccount() {
   discardAccountResponses();
   setupInbox(false);
+  setupPerkNotices(false);
   setupModeration(false);
   stopGoogle();
   for (const id of ["confirm","manage","auth","gifts","shop","customizer","profile","languages"]) {
@@ -55,6 +57,7 @@ function updateUser(user, settings = config) {
   displayAvatar(user?.avatar || guestAvatar());
   useLanguage(isMember() ? user.language : guestLanguage);
   setupInbox(isMember());
+  setupPerkNotices(isMember() && inLobby(), id => dressUp("perks",id));
   updateLabels();
 }
 export async function loadSession() {
@@ -382,7 +385,7 @@ $("logout").onclick = async () => {
   } catch (err) { $("profile-name").textContent = err.message; }
 };
 let loadingOutfit = false;
-async function dressUp(initial) {
+async function dressUp(initial, rewardId) {
   if (loadingOutfit) return;
   loadingOutfit = true;
   try {
@@ -395,6 +398,11 @@ async function dressUp(initial) {
       await api("auth/avatar", {avatar, wardrobe:isMember() ? wardrobe : undefined});
       config.user.avatar = avatar;
     }, initial, profile?.shop || config.shop);
+    if (rewardId) {
+      const card = $("cat-"+rewardId);
+      card?.scrollIntoView({block:"center"});
+      card?.focus({preventScroll:true});
+    }
   } catch (err) { toast(err.message); }
   finally { loadingOutfit = false; }
 }

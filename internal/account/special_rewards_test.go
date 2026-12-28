@@ -110,6 +110,14 @@ func TestRoundPerks(t *testing.T) {
 			if !maps.Equal(saved.Inventory, want) {
 				t.Fatalf("permanent grants = %+v, want %+v", saved.Inventory, want)
 			}
+			if len(saved.PendingPerks) != len(want) {
+				t.Fatal("wrong number of notices", saved.PendingPerks)
+			}
+			for id, perk := range want {
+				if saved.PendingPerks[id] != perk.GrantedAt {
+					t.Fatal("missing or repeated notice", id, saved.PendingPerks)
+				}
+			}
 			for _, match := range saved.Recent {
 				if match.LastAtHalf || match.WaitBonus || match.PerfectFlags || match.AllRivalsMined || match.NoBoardActions {
 					t.Fatal("private perk data in match history", match)
@@ -171,7 +179,7 @@ func TestCosmosSetupWins(t *testing.T) {
 	last.At = 400
 	record(last)
 	var saved Stats
-	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["cosmos"] != (Ownership{GrantedAt: 300}) {
+	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["cosmos"] != (Ownership{GrantedAt: 300}) || saved.PendingPerks["cosmos"] != 300 {
 		t.Fatal("expected permanent grant on final victory", saved.Inventory, err)
 	}
 	// A complete historical BySetup is sufficient before the next match.
@@ -180,6 +188,9 @@ func TestCosmosSetupWins(t *testing.T) {
 	profile, err := s.Stats(ctx, player.Session)
 	if err != nil || profile.Inventory["cosmos"].GrantedAt == 0 || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
 		t.Fatal("legacy setup wins did not unlock decoration", profile.Inventory, err)
+	}
+	if len(profile.PendingPerks) != 0 {
+		t.Fatal("backfill announced a historical win", profile.PendingPerks)
 	}
 	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
 		t.Fatal("cannot equip legacy decoration", err)
@@ -262,10 +273,17 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	if err != nil || len(profile.Inventory) != len(items) || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
 		t.Fatal("missing gifted perks", err, profile.Inventory)
 	}
+	if len(profile.PendingPerks) != 0 {
+		t.Fatal("item gifts already have inbox notices", profile.PendingPerks)
+	}
+	conditions := profile.PerkConditions()
 	for _, item := range items {
 		_, value, _ := strings.Cut(item, ":")
 		if got := profile.Inventory[value]; got.Gift != item || got.ExpiresAt != 0 {
 			t.Fatal("gift keys differ from earned items", item, got)
+		}
+		if conditions[value]["ko"] == "" || conditions[value]["en"] == "" {
+			t.Fatal("gift recipient cannot see both conditions", item)
 		}
 	}
 }
@@ -345,7 +363,7 @@ func TestLaserWinsSurviveHistoryRotation(t *testing.T) {
 		if i >= 15 {
 			want.GrantedAt = 26
 		}
-		if got := saved.Inventory["laser"]; got != want {
+		if got := saved.Inventory["laser"]; got != want || saved.PendingPerks["laser"] != want.GrantedAt {
 			t.Fatalf("match %d: laser = %+v, want %+v", i, got, want)
 		}
 	}

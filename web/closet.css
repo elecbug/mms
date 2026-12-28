@@ -166,6 +166,7 @@
   z-index: 2; position: absolute; pointer-events: none; width: max-content; max-width: min(100%,340px);
   padding: 7px 11px; border-radius: 9px; color: #171831; background: #fff2bd;
   box-shadow: 0 4px 14px #06071777; font-size: 12px; font-weight: 700; text-align: center; text-wrap: balance;
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 .decoration-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 1px 6px; font-size: 14px; color: var(--mint) }
 .decoration-heading button { min-height: 33px; color: #d8dcff; font-size: 13px; flex: none; padding: 0 5px }
@@ -186,7 +187,7 @@
 .decoration-card[aria-pressed=true]::after { content: "✓"; position: absolute; right: 10px; top: 6px }
 .decoration-card .avatar { width: clamp(64px,10svh,86px) }
 .decoration-card b { font-size: 14px }
-.decoration-card small { font-size: 12px; font-weight: 500; color: #c9cde8 }
+.decoration-card small { font-size: 12px; font-weight: 500; color: #c9cde8; word-break: keep-all; text-wrap: balance }
 .decoration-note { font-size: 12px; color: #c9cde8 }
 .reward-progress {
   --accent: var(--blue);
@@ -197,9 +198,16 @@
 .reward-progress:has(#wins-list) { --accent: var(--mint) }
 .reward-progress:has(#special-list) { --accent: #e3b4ff }
 #special-list { grid-auto-flow: row; grid-template-columns: repeat(3,minmax(0,1fr)) }
-#special-list .perk-card { background: linear-gradient(145deg,#322855,#151631 80%) }
+#special-list .perk-card {
+  background: linear-gradient(145deg,#322855,#151631 80%);
+  grid-template-rows: auto auto 1fr auto;
+}
 #special-list .perk-card[aria-pressed=true] { background: #35304d }
-#special-list small { color: #e3b4ff; font-weight: 700; letter-spacing: 2px }
+#special-list small {
+  align-self: center; padding: 0 4px; color: #e2d6ff; line-height: 1.45;
+  word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance;
+}
+#special-list li:not(.revealed) small { color: #e3b4ff; font-weight: 700; letter-spacing: 2px }
 #special-list .avatar { width: 62px }
 .reward-progress header, .reward-details {
   display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px;
@@ -223,6 +231,7 @@
   border: 1px solid #414570; border-radius: 9px; background: #141732;
 }
 .perk-card:hover { border-color: #888ed0 }
+.perk-card:focus { outline: 2px solid var(--mint); outline-offset: 1px }
 .perk-card[aria-pressed=true] { background: #35304d; color: var(--gold); border-color: var(--gold); box-shadow: inset 0 0 0 1px }
 .perk-card .perk-art { grid-area: cat }
 .perk-card .avatar { width: 50px }
@@ -245,6 +254,15 @@
   .reward-progress h3 { font-size: 13px }
   .reward-details { flex-direction: column; align-items: start; gap: 0 }
   #wins-list { grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-flow: row }
+  /* Give revealed requirements enough room to read on a phone. */
+  #special-list .revealed { grid-column: 1 / -1 }
+  #special-list .revealed .perk-card {
+    grid-template-columns: 74px minmax(0,1fr); grid-template-rows: auto auto auto;
+    grid-template-areas: "cat name" "cat goal" "state goal";
+    text-align: left; padding-inline: 4px 9px; column-gap: 8px;
+  }
+  #special-list .revealed b { justify-self: start; align-self: end; font-size: 13px }
+  #special-list .revealed small { justify-self: start; align-self: start; padding: 0; text-wrap: pretty }
   .perk-card .avatar { width: 45px }
   .perk-state { flex-wrap: wrap; justify-content: center; max-width: 74px }
 }

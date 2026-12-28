@@ -1,5 +1,6 @@
 import {playerAvatar} from "./avatar.js";
 import {itemLabel, milestones, owns, winRewards} from "./cat-catalog.js";
+import {perkCondition} from "./perk-conditions.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
@@ -262,7 +263,7 @@ async function readRewards() {
   const human = !game.players.some(p => p.bot);
   const quick = human && game.mode === "quick";
   const won = me.outcome === "win";
-  if (!quick && !game.coinsEarned && !won) return;
+  if (!human && !game.coinsEarned && !won) return;
   const {roomId, round} = game;
   try {
     const profile = await api("profile");
@@ -274,7 +275,11 @@ async function readRewards() {
       quick, current:profile.quickStreak, best:profile.bestQuickStreak,
       trophy:won && earned("quick10"),
       win:won && winRewards.find(r => r.wins === profile.byRoomType?.quick?.wins && earned(r.id)),
-      special:milestones.special.filter(r => earned(r.id))
+      unlocked:[
+        ...milestones.special.filter(r => earned(r.id)),
+        ...milestones.wings.filter(r => endedAt && profile.pendingPerks?.[r.id] === endedAt)
+      ],
+      inventory:profile.inventory, perkConditions:profile.perkConditions
     };
     renderRewards();
   } catch { /* The result remains available if the profile cannot be loaded. */ }
@@ -292,11 +297,14 @@ function renderRewards() {
       messages.push(t("누적 {n}승 달성! {item} 획득",{n:wins.toLocaleString(language),item:t(itemLabel(part,value))}));
     }
   }
-  for (const {part,value} of rewards?.special || []) {
-    messages.push(t("특전 획득! {item}",{item:t(itemLabel(part,value))}));
+  const summary = $("result-streak");
+  summary.replaceChildren(messages.join("\n"));
+  for (const reward of rewards?.unlocked || []) {
+    const item = t(itemLabel(reward.part,reward.value));
+    summary.append(el("strong",t("특전 획득! {item}",{item})),
+      el("span",perkCondition(reward,rewards),"unlock-condition"));
   }
-  $("result-streak").hidden = !messages.length;
-  text("result-streak",messages.join("\n"));
+  summary.hidden = !summary.textContent;
 }
 
 function renderResult() {

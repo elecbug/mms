@@ -1,6 +1,7 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
 import {colors, itemLabel, looks, milestones, normalize, owns, paletteColors, palettes, parts, rewardFor, shopItems} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
+import {perkCondition} from "./perk-conditions.js";
 import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
 import {language, t} from "./i18n.js";
@@ -91,23 +92,13 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   let refreshers = [];
   const past = [], future = [];
 
-  function condition(reward) {
-    if (milestones.special.includes(reward)) return "???";
-    const {id,part,threshold} = reward;
-    let text;
-    if (id === "quick10") text = t("사람끼리 빠른 대전 {n}연승",{n:number(threshold)});
-    else if (part === "decoration") text = t("사람끼리 대전 누적 {n}점",{n:number(threshold)});
-    else text = t("사람끼리 빠른 대전 누적 {n}승",{n:number(threshold)});
-    return member ? text : t("로그인 후 · {condition}",{condition:text});
-  }
-
   // Keep hints outside the scrolling grid, including on narrow screens.
   const hint = $("cat-hint");
   function hideHint() {
     hint.hidden = true;
     options.onscroll = null;
   }
-  function setupReward(control, text, locked) {
+  function setupReward(control, text, locked, inline = false) {
     const art = el("span",undefined,"perk-art");
     const image = el("span");
     art.append(image);
@@ -115,6 +106,8 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     const trigger = control.querySelector("input") || control;
     control.removeAttribute("title");
     trigger.setAttribute("aria-description",text);
+    // A second copy of a revealed condition would cover neighboring cards.
+    if (inline && !locked) return image;
     function positionHint() {
       const box = hint.parentElement.getBoundingClientRect(), item = control.getBoundingClientRect();
       const grid = options.getBoundingClientRect();
@@ -122,7 +115,8 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       const center = item.left - box.left + item.width/2;
       hint.style.left = Math.max(0,Math.min(center - hint.offsetWidth/2,box.width - hint.offsetWidth))+"px";
       const above = item.top - box.top - hint.offsetHeight - 5;
-      hint.style.top = (above >= 0 ? above : item.bottom - box.top + 5)+"px";
+      const below = item.bottom - box.top + 5;
+      hint.style.top = Math.max(0,above >= 0 ? above : Math.min(below,box.height-hint.offsetHeight))+"px";
     }
     function explain() {
       hint.textContent = text;
@@ -141,6 +135,9 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       // Locked options remain focusable and tappable, but never edit the draft.
       control.setAttribute("aria-disabled","true");
       control.onclick = explain;
+    } else {
+      // Some touch browsers activate a control without focusing it.
+      trigger.addEventListener("click",explain);
     }
     return image;
   }
@@ -219,7 +216,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         refreshers.push(() => radio.checked = state.cat[part] === value);
       }
       if (value === "trophy") (label.querySelector("input") || label).id = "cat-trophy";
-      const content = reward ? setupReward(label,condition(reward),locked) : el("span");
+      const content = reward ? setupReward(label,perkCondition(reward,profile),locked) : el("span");
       if (!reward) label.append(content);
       if (palette) {
         if (Object.hasOwn(palettes,value)) {
@@ -305,13 +302,14 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     });
     card.id = "cat-"+id;
     card.removeAttribute("aria-label");
-    const art = setupReward(card,condition(reward),status === "locked");
+    const condition = perkCondition(reward,profile);
+    const art = setupReward(card,condition,status === "locked",goal == null && owns(profile,id));
     const [label,symbol] = rewardStates[status];
     const badge = el("span",undefined,"perk-state");
     const statusText = document.createTextNode(t(label));
     if (symbol) badge.append(glyph(symbol));
     badge.append(statusText);
-    card.append(el("b",name),el("small",goal),badge);
+    card.append(el("b",name),el("small",goal ?? condition),badge);
     item.append(card);
     refreshers.push(() => {
       const {fur,mark,mood,lens,frame,accent,hat} = state.cat;
@@ -374,9 +372,15 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
 
     if (!member) options.append(el("p",t("로그인하면 특전 진행도가 기록돼요."),"decoration-note"));
     const {list} = perkGroup("special","특수 특전");
+    const hidden = [];
     for (const reward of milestones.special) {
-      list.append(perkCard(reward,rewardStatus(profile,reward),condition(reward)));
+      const card = perkCard(reward,rewardStatus(profile,reward));
+      if (owns(profile,reward.id)) {
+        card.classList.add("revealed");
+        list.append(card);
+      } else hidden.push(card);
     }
+    list.append(...hidden);
     section("streak","빠른 대전 연승 보상",streak,t("현재 {current}연승 · 최고 {best}연승",{current:number(streak),best:number(best)}),winCount);
     section("wins","빠른 대전 승리 보상",wins,t("누적 {wins}",{wins:winCount(wins)}),winCount);
     section("wings","누적 점수 날개 보상",total,t("누적 {score}점",{score:number(total)}),points);
@@ -399,16 +403,17 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       const reward = rewardFor("decoration",value);
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
-      const hint = reward ? condition(reward) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
+      const hint = reward ? perkCondition(reward,profile) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
       const card = button(name,"decoration-card",() => wear("decoration",value));
       card.dataset.decoration = value;
       card.removeAttribute("aria-label");
-      const art = setupReward(card,hint,!unlocked);
+      const art = setupReward(card,hint,!unlocked,milestones.special.includes(reward) && owns(profile,reward.id));
       const id = reward?.id ?? "decoration:"+value;
       const gifted = owns(profile,id) && profile.inventory[id].gift;
       const detail = gifted ? t("관리자 선물 · 영구 소장") :
         reward?.threshold ? t("누적 {score}점",{score:number(reward.threshold)}) : hint;
       card.append(el("b",name),el("small",detail));
+      if (gifted && milestones.special.includes(reward)) card.append(el("small",hint));
       grid.append(card);
       refreshers.push(() => {
         card.setAttribute("aria-pressed",String(state.cat.decoration === value));
@@ -556,9 +561,11 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     wear:wearItem,
     preview:(part,value) => liveAvatar(tryOn(part,value),seat),
     refreshInventory(fresh) {
-      if (equal(profile.inventory,fresh.inventory) && equal(profile.decorations,fresh.decorations)) return;
+      if (equal(profile.inventory,fresh.inventory) && equal(profile.decorations,fresh.decorations) &&
+          equal(profile.perkConditions,fresh.perkConditions)) return;
       profile.inventory = fresh.inventory;
       profile.decorations = fresh.decorations;
+      profile.perkConditions = fresh.perkConditions;
       setupGifts(profile,wearItem);
       if (dialog.open) panel();
     }

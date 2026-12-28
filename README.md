@@ -209,13 +209,15 @@ Confirm a purchase or select **Try on** for an item you own. The item appears in
 
 Open [Customize cat → Perks](docs/en/perks.png) to browse special perks and check your current and best quick match streaks, total quick match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item. Gifts count as unlocked.
 
-Choose an item in **Perks** or in its usual slot and press **Save** to wear it. If a lock appears in the center of an item, hover over it, focus it with **Tab**, or tap it to see the requirement. Special perks display `???`.
+When you earn a perk in a match, the results show the item and how you earned it. If you play several rounds in a row, the [lobby notification](docs/en/perk-unlock.png) shows all your new perks together when you return. Select a card to open that perk in **Customize cat**, or press **×** to dismiss the notice.
+
+Choose an item in **Perks** or in its usual slot and press **Save** to wear it. Hover over an item, focus it with **Tab**, or tap it to check the requirement. Special perks show `???` until you earn them or receive them as gifts. You can then revisit the requirement in either place.
 
 #### Special perks
 
 All nine special perks are permanent. The administrator can gift any of them. **Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and decorations with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
 
-| Item | Slot | Requirement |
+| Item | Slot | Before unlocking |
 | --- | --- | --- |
 | `$-$` glasses | Face → Glasses | `???` |
 | Mine detector | Paws → Either paw | `???` |

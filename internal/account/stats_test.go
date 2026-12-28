@@ -67,6 +67,9 @@ func TestAIStatsSeparateFromPlayerResults(t *testing.T) {
 	}
 	play(Match{At: 14, RoomType: "quick", Outcome: "win", Score: 50})
 	after, err := svc.Stats(ctx, player)
+	if after.PendingPerks["quick10"] != 14 || after.PendingPerks["wins100"] != 14 {
+		t.Fatal("missing simultaneous win and streak notices", after.PendingPerks)
+	}
 	if err != nil || !reflect.DeepEqual(after.AI, ai) || after.Wins != 100 || after.QuickStreak != 10 ||
 		after.Inventory["quick10"].GrantedAt != 14 || after.Inventory["wins100"].GrantedAt != 14 {
 		t.Fatal("human match affected AI stats or lost rewards", err, after)

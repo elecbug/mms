@@ -50,6 +50,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /api/auth/session", s.session)
 	s.mux.HandleFunc("GET /api/profile", s.profile)
+	s.mux.HandleFunc("POST /api/perks/ack", s.ackPerks)
 	s.mux.HandleFunc("POST /api/shop/buy", s.buyItem)
 	s.mux.HandleFunc("POST /api/auth/gift-coins", s.giftCoins)
 	s.mux.HandleFunc("GET /api/chat/blocks", s.chatBlocks)
@@ -315,11 +316,42 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	admin := s.accounts.IsAdmin(session.Identity)
 	jsonResponse(w, 200, struct {
 		account.Stats
-		AccountID   string             `json:"accountId"`
-		Admin       bool               `json:"admin"`
-		Decorations []string           `json:"decorations"`
-		Shop        []account.ShopItem `json:"shop"`
-	}{stats, session.ID, admin, stats.Decorations(admin), account.ShopItems()})
+		AccountID      string                       `json:"accountId"`
+		Admin          bool                         `json:"admin"`
+		Decorations    []string                     `json:"decorations"`
+		Shop           []account.ShopItem           `json:"shop"`
+		PerkConditions map[string]map[string]string `json:"perkConditions,omitempty"`
+	}{stats, session.ID, admin, stats.Decorations(admin), account.ShopItems(), stats.PerkConditions()})
+}
+
+func (s *Server) ackPerks(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		PendingPerks map[string]int64 `json:"pendingPerks"`
+	}
+	if !s.jsonRequest(w, r, &in) {
+		return
+	}
+	if len(in.PendingPerks) == 0 {
+		apiError(w, game.ErrRequest)
+		return
+	}
+	for id, at := range in.PendingPerks {
+		if id == "" || at <= 0 {
+			apiError(w, game.ErrRequest)
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	session, err := s.member(ctx, r)
+	if err == nil {
+		err = s.accounts.AcknowledgePerks(ctx, session, in.PendingPerks)
+	}
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 type publicUser struct {

@@ -1974,13 +1974,46 @@ async function quickReward(browser, base, secondBase) {
     assert.equal(!!info.inventory?.wins1000,n>=10);
     assert.ok(info.inventory.detector);
     assert.equal((await a.textContent("#result-streak")).includes("폭발물 탐지기"),n===1);
+    if (n===1) {
+      assert.deepEqual(Object.keys(info.perkConditions),["detector"]);
+      assert.match(info.perkConditions.detector.ko,/가장 많이/);
+      assert.equal(await a.textContent("#result-streak .unlock-condition"),info.perkConditions.detector.ko);
+    }
     if(n===10){
       assert.match(await a.textContent("#result-streak"),/#1/);
       assert.match(await a.textContent("#result-streak"),/황금 월계관/);
       await audit(a,"quick streak prize");
     }
   }
+  const receipt = a.waitForResponse("**/api/perks/ack");
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
+  await a.waitForSelector('#perk-unlocks [data-perk="detector"]');
+  assert.ok((await receipt).ok());
+  assert.ok(await b.isHidden("#perk-notice"));
+  for (const id of ["quick10","wins1000","detector"]) {
+    assert.ok(await a.isVisible('#perk-unlocks [data-perk="'+id+'"] canvas'));
+  }
+  const profile = await (await a.request.get(base+"/api/profile")).json();
+  assert.equal(profile.pendingPerks,undefined);
+  const condition = profile.perkConditions.detector;
+  const card = '#perk-unlocks [data-perk="detector"]';
+  assert.equal(await a.textContent(card+" .unlock-condition"),condition.ko);
+  await audit(a,"lobby unlocks from multiple rounds");
+  await a.setViewportSize({width:320,height:640});
+  await language(a,"en");
+  await lobbyFits(a);
+  assert.equal(await a.textContent(card+" .unlock-condition"),condition.en);
+  await audit(a,"mobile lobby unlocks");
+  await a.click(card);
+  await a.waitForSelector("#cat-detector:focus");
+  assert.equal(await a.textContent("#cat-detector small"),condition.en);
+  assert.equal(await a.textContent("#cat-laser small"),"???");
+  await catDialogFits(a,"#customizer");
+  await a.keyboard.press("Escape");
+  await a.click("#perk-dismiss");
+  await a.waitForSelector("#perk-notice",{state:"hidden"});
+  await language(a,"ko");
+  await a.setViewportSize({width:1366,height:768});
   await a.click("#record");
   await a.waitForSelector("#quick-streak");
   assert.match(await a.textContent("#quick-streak"),/현재 0연승 · 최고 10연승/);
@@ -1995,6 +2028,7 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector('#cat-preview [data-left="detector"]');
   await a.click("[data-tab=hands]");
   assert.ok(await a.isChecked('#left [value="detector"]'));
+  assert.equal(await a.getAttribute('#left input[value="detector"]',"aria-description"),condition.ko);
   await a.click("#right-hand");
   await a.check('#right [value="detector"]');
   await a.click("[data-tab=perks]");
@@ -2017,6 +2051,10 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector("#cat-badge "+full);
   await a.reload();
   await a.waitForSelector("#cat-badge "+full);
+  assert.ok(await a.isHidden("#perk-notice"));
+  await openPerks(a);
+  assert.equal(await a.textContent("#cat-detector small"),condition.ko);
+  await a.keyboard.press("Escape");
   await a.click("#customize");
   await a.waitForSelector(".slot:first-of-type "+full);
   await a.click("[data-tab=head]");
@@ -2773,16 +2811,24 @@ async function coinShop(admin,member,name,memberID) {
   await admin.click("#cat-gifts");
   await member.click("#open-shop");
   await sendCoins(1000);
+  assert.ok(await member.isHidden("#perk-notice"),"a shop visit consumed the lobby notice");
   await member.click('[data-filter="mark"]');
   await unlockShopItem(member,"mark:cherry",10,990);
   await member.click("[data-tab=perks]");
+  assert.match(await member.textContent("#cat-dollar small"),/1,000/);
   await member.click("#cat-dollar");
   await member.click("[data-tab=face]");
   assert.ok(await member.isChecked('#glasses [value="dollar"]'));
+  const receipt = member.waitForResponse("**/api/perks/ack");
   await member.click("#cat-save");
   await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
+  await member.waitForSelector('#perk-unlocks [data-perk="dollar"]');
+  assert.equal(await member.locator("#perk-unlocks button").count(),1);
+  assert.match(await member.textContent("#perk-unlocks .unlock-condition"),/1,000/);
+  assert.ok((await receipt).ok());
   await member.reload();
   await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
+  assert.ok(await member.isHidden("#perk-notice"));
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");

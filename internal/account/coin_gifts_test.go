@@ -49,6 +49,9 @@ func TestCoinGiftDelivery(t *testing.T) {
 	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["dollar"].GrantedAt == 0 || saved.Inventory["dollar"].Gift != "" {
 		t.Fatal("gifted coins did not unlock the glasses in the same transaction", err, saved.Inventory)
 	}
+	if len(saved.PendingPerks) != 1 || saved.PendingPerks["dollar"] != saved.Inventory["dollar"].GrantedAt {
+		t.Fatal("missing coin milestone notice", saved.PendingPerks)
+	}
 	notice, err := s.ClaimNotice(ctx, player.Session)
 	if err != nil || notice.Entry == nil || notice.Entry.Coins != 100000 || notice.Entry.Item != "" {
 		t.Fatal("missing coin notification", notice, err)

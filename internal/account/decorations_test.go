@@ -110,6 +110,37 @@ func TestDecorationTotalChanges(t *testing.T) {
 	}
 }
 
+func TestScorePerkNotices(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	const key = "mms_stats/player"
+	seed := Stats{Inventory: Inventory{"decoration:demon": {GrantedAt: 1, Gift: "decoration:demon"}}}
+	if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, seed, time.Time{}) }); err != nil {
+		t.Fatal(err)
+	}
+	play := func(score float64, at int64) map[string]int64 {
+		t.Helper()
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			return Record(tx, map[string]Match{"player": {RoomType: "quick", GameMode: "normal", Score: score, At: at}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var saved Stats
+		if _, err := db.Get(ctx, key, &saved); err != nil {
+			t.Fatal(err)
+		}
+		return saved.PendingPerks
+	}
+	if got := play(1_000_000, 2); len(got) != 2 || got["decoration:robot"] != 2 || got["decoration:angel"] != 2 {
+		t.Fatal("only newly earned wings should be announced", got)
+	}
+	if got := play(-0.1, 3); len(got) != 1 || got["decoration:robot"] != 2 {
+		t.Fatal("retained notice for a locked wing", got)
+	}
+	if got := play(0.1, 4); len(got) != 1 || got["decoration:robot"] != 2 {
+		t.Fatal("repeated notice for the same tier", got)
+	}
+}
+
 func TestDecorationRoleAndGiftRestrictions(t *testing.T) {
 	ctx, s := t.Context(), googleService(openTest(t))
 	admin, err := registerTest(ctx, s, Input{Name: "CatAdmin", Password: "cat-admin-test"}, "")

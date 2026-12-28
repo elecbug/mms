@@ -8,7 +8,11 @@ Signed-in players can permanently unlock nine [special perks](../README.md#speci
 
 ## How players earn and equip rewards
 
-Open [Customize cat → Perks](../README.md#perks) to browse special perks, quick match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over a locked item, focus it with **Tab**, or tap it to see its requirement. Special perks display `???` in both places.
+Open [Customize cat → Perks](../README.md#perks) to browse special perks, quick match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over an item, focus it with **Tab**, or tap it to check the requirement.
+
+Special perks show `???` until you earn them or receive them as gifts. Once you own one, its requirement appears on its **Perks** card and in the hint for its equipment slot. Administrators can preview every item, but only see requirements for special perks they own.
+
+Match results show how you earned each new perk. The server saves new unlock notices for your account until the lobby displays them, even if you play another round or sign in later. Select a lobby card to open the perk or press **×** to dismiss the notice. Items sent by an administrator use the gift alert and inbox.
 
 The four win rewards occupy separate slots. The Golden laurel and the Gold #1 trophy both use the headwear slot, so choose one of those two.
 
@@ -101,5 +105,5 @@ The [shop service](../internal/account/shop.go) sets prices and checks the price
    | `lifetime` | A Go duration measured from the time of the grant. Zero grants permanent ownership. |
    | `grantedAt`, `expiresAt` | The account's grant and expiration timestamps. Players cannot equip expired items. |
 
-4. In the cat catalog, add total quick match win thresholds and IDs to `winRewards` and special perks to `milestones.special`. In [Customize cat](../web/closet.js), show ownership, public requirements and the time remaining if an item expires. Keep special perk requirements hidden as `???`. Make sure featured looks, random selection, and saved guest looks cannot equip an unearned item.
+4. In the cat catalog, add total quick match win thresholds and IDs to `winRewards` and special perks to `milestones.special`. Add English and Korean descriptions of special requirements to `Stats.PerkConditions` on the server. Send them only to owners. In [Customize cat](../web/closet.js), show ownership and any remaining time. Display `???` for special perks until unlocked. Make sure featured looks, random selection, and saved guest looks cannot equip an unearned item.
 5. Add [server tests](../internal/account/rewards_test.go) for eligibility before and after the grant, duplicate grants, time boundaries, saved looks, and reconnection. Run `make browser-test` to verify existing quick match wins, the 1,000th win, the 10-win streak, saved outfits, and how they appear to an opponent.

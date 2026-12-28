@@ -4,6 +4,7 @@ import {$, api, confirmAction, el, sessionMarker, setting, show, sound, toast} f
 import {config, ensurePlayer, loadSession} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
 import {lobbySearch, waitingSearch} from "./open-match.js";
+import {setupPerkNotices} from "./perk-notice.js";
 
 let socket, roomId, playerId, state, lookup;
 let connecting = false, leaving = false;
@@ -131,6 +132,7 @@ $("join-form").onsubmit = e => {
 $("code").oninput = e => { e.target.value = e.target.value.toUpperCase(); };
 
 function showRoom(request) {
+  setupPerkNotices(false);
   $("toast").hidden = true;
   $("lobby").hidden = true;
   $("customize").hidden = $("open-shop").hidden = true;

@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/chat.css">
   <link rel="stylesheet" href="/controls.css">
   <link rel="stylesheet" href="/closet.css">
+  <link rel="stylesheet" href="/perk-notice.css">
   <link rel="stylesheet" href="/shop.css">
   <link rel="stylesheet" href="/inbox.css">
   <link rel="stylesheet" href="/moderation.css">
@@ -60,6 +61,13 @@
 
   <main class="frame">
     <section id="lobby" aria-label="게임 로비">
+      <section id="perk-notice" aria-labelledby="perk-notice-title" hidden>
+        <header>
+          <h2 id="perk-notice-title"><i data-icon="trophy"></i>새 특전 획득!</h2>
+          <button id="perk-dismiss" aria-label="특전 알림 닫기"><i data-icon="close"></i></button>
+        </header>
+        <div id="perk-unlocks" aria-live="polite"></div>
+      </section>
       <div class="hero">
         <img src="/assets/duel.webp" class="art" width="2172" height="724" alt="" fetchpriority="high">
         <span id="online" title="최근 90초 동안 접속한 브라우저 수예요. 게스트와 게임 중인 사람도 포함해요." hidden><i data-icon="users"></i><span id="online-count"></span></span>
@@ -763,7 +771,7 @@
     <p>회원으로 사람끼리 플레이한 빠른 대전에서 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. ‘고양이 꾸미기 → 특전’에서 네 가지를 함께 착용할 수 있어요.</p>
     <p>사람끼리 한 대전의 누적 점수가 10만 점이면 로봇 날개, 50만 점이면 악마 날개, 100만 점이면 천사 날개를 착용할 수 있어요. 잠긴 아이템에 마우스를 올리거나 터치하면 조건을 볼 수 있어요.</p>
     <h3>특수 특전</h3>
-    <p>‘고양이 꾸미기 → 특전’에서 조건이 ???로 표시되는 아이템은 비밀 특전이에요. 한 번 얻으면 계속 착용할 수 있어요.</p>
+    <p>비밀 특전을 얻으면 ???로 숨겨진 조건이 공개돼요. 로비에서 새 특전을 누르거나 ‘고양이 꾸미기 → 특전’에서 다시 확인하세요.</p>
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>

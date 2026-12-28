@@ -134,38 +134,58 @@ func (r reward) reachedQuickWins(s *Stats) bool {
 	return r.totalQuickWins > 0 && s.ByRoomType["quick"].Wins >= r.totalQuickWins
 }
 
-// The milestone uses the wallet balance, not lifetime earnings. Once
-// reached, spending coins must never take the glasses away.
-func (s *Stats) checkCoinReward(now int64) {
-	if s.Coins != nil && *s.Coins >= 1000 && s.Inventory[coinGlasses.id].GrantedAt == 0 {
+// Announce only new achievements. Backfills, gifts and purchases also call
+// grant, but do not trigger a lobby celebration.
+func (r reward) earn(s *Stats, at int64) {
+	if r.grant(s, at, "") == nil {
+		s.queuePerk(r.id, at)
+	}
+}
+
+// Spending coins after the first qualifying balance keeps the glasses.
+func (s *Stats) checkCoinReward(now int64, received int) {
+	const goal = 1000
+	if s.Coins == nil || *s.Coins < goal || s.Inventory[coinGlasses.id].GrantedAt != 0 {
+		return
+	}
+	if *s.Coins-received < goal {
+		coinGlasses.earn(s, now)
+	} else {
 		coinGlasses.grant(s, now, "")
 	}
 }
 
-func (s *Stats) checkLaserReward(now int64) {
-	if s.AI != nil && s.AI.soloWins() >= 10 && s.Inventory[laserGlasses.id].GrantedAt == 0 {
+func (s *Stats) checkLaserReward(now int64, newWin bool) {
+	const goal = 10
+	if s.AI == nil || s.Inventory[laserGlasses.id].GrantedAt != 0 {
+		return
+	}
+	wins := s.AI.soloWins()
+	if newWin && wins == goal {
+		laserGlasses.earn(s, now)
+	} else if wins >= goal {
 		laserGlasses.grant(s, now, "")
 	}
 }
 
 // The human setup summaries retain every win, even after the match falls
 // out of Recent. Each mode and board size needs a win at any table size.
-func (s *Stats) checkCosmosReward(now int64) {
+func (s *Stats) qualifiedForCosmos() bool {
 	levels := [...]string{"easy", "normal", "hard", "expert", "giant", "mega"}
 	modes := [...]string{"normal", "hardcore"}
 	if s.Inventory[cosmosWings.id].GrantedAt != 0 || len(s.BySetup) < len(modes)*len(levels) {
-		return
+		return false
 	}
 	for _, mode := range modes {
 		for _, level := range levels {
 			if s.BySetup[mode+"/2/"+level].Wins == 0 &&
 				s.BySetup[mode+"/3/"+level].Wins == 0 &&
 				s.BySetup[mode+"/4/"+level].Wins == 0 {
-				return
+				return false
 			}
 		}
 	}
-	cosmosWings.grant(s, now, "")
+	return true
 }
 
 func (s *Stats) recordWinPerks(m Match) {
@@ -174,25 +194,27 @@ func (s *Stats) recordWinPerks(m Match) {
 	}
 	if m.GameMode == "normal" {
 		if m.MostMineHits && m.Play != nil && m.Play.MineHits > 0 {
-			mineDetector.grant(s, m.At, "")
+			mineDetector.earn(s, m.At)
 		}
 		if m.WaitBonus {
-			hourglass.grant(s, m.At, "")
+			hourglass.earn(s, m.At)
 		}
 	}
 	if m.Capacity == 4 && m.LastAtHalf {
-		comebackHat.grant(s, m.At, "")
+		comebackHat.earn(s, m.At)
 	}
 	if m.Capacity == 4 && m.GameMode == "hardcore" && m.AllRivalsMined {
-		ghostCat.grant(s, m.At, "")
+		ghostCat.earn(s, m.At)
 		if m.NoBoardActions {
-			superGhostCat.grant(s, m.At, "")
+			superGhostCat.earn(s, m.At)
 		}
 	}
 	if m.PerfectFlags {
-		scopeGlasses.grant(s, m.At, "")
+		scopeGlasses.earn(s, m.At)
 	}
-	s.checkCosmosReward(m.At)
+	if s.qualifiedForCosmos() {
+		cosmosWings.earn(s, m.At)
+	}
 }
 
 // addScore already counted this match toward cumulative wins. Only a
@@ -209,7 +231,7 @@ func (s *Stats) recordStreak(m Match) {
 	s.BestQuickStreak = max(s.BestQuickStreak, s.QuickStreak)
 	for _, r := range rewards {
 		if (r.quickWins > 0 && s.QuickStreak >= r.quickWins) || r.reachedQuickWins(s) {
-			r.grant(s, m.At, "")
+			r.earn(s, m.At)
 		}
 	}
 }

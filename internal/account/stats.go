@@ -93,11 +93,13 @@ func (b *breakdown) add(key string, m Match) {
 }
 
 type Stats struct {
-	Coins           *int      `json:"coins,omitempty"` // Absent on legacy profiles. Zero is a spent balance.
-	QuickStreak     int       `json:"quickStreak"`
-	BestQuickStreak int       `json:"bestQuickStreak"`
-	Inventory       Inventory `json:"inventory,omitempty"`
-	Wardrobe        Wardrobe  `json:"wardrobe,omitempty"`
+	Coins           *int             `json:"coins,omitempty"` // Absent on legacy profiles. Zero is a spent balance.
+	QuickStreak     int              `json:"quickStreak"`
+	BestQuickStreak int              `json:"bestQuickStreak"`
+	Inventory       Inventory        `json:"inventory,omitempty"`
+	Wardrobe        Wardrobe         `json:"wardrobe,omitempty"`
+	PendingPerks    map[string]int64 `json:"pendingPerks,omitempty"`
+	HighestWing     float64          `json:"highestWing,omitempty"` // Server-only. Prevent repeat celebrations after score losses.
 
 	// Only these human match summaries count toward rewards and AI pacing.
 	Scores     ScoreSummary `json:"scores"`
@@ -203,9 +205,11 @@ func (s *AIStats) add(m Match) {
 // summaries. Reads stay read-only. The next stats write saves the grants.
 func (s *Stats) backfill(now int64) {
 	s.backfillScores()
-	s.checkCoinReward(now)
-	s.checkLaserReward(now)
-	s.checkCosmosReward(now)
+	s.checkCoinReward(now, 0)
+	s.checkLaserReward(now, false)
+	if s.qualifiedForCosmos() {
+		cosmosWings.grant(s, now, "")
+	}
 	for _, r := range rewards {
 		// A profile read must never renew an expired grant.
 		if r.reachedQuickWins(s) && s.Inventory[r.id].GrantedAt == 0 {
@@ -268,6 +272,7 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	}
 	now := time.Now().UnixMilli()
 	stats.backfill(now)
+	stats.HighestWing = 0
 	if stats.AI != nil {
 		// Keep progress toward secret perks out of the profile response.
 		stats.AI.SoloWins = nil
@@ -303,7 +308,7 @@ func Record(tx storage.Tx, results map[string]Match) error {
 		}
 		match.CoinsEarned = stats.creditMatchCoins(match.CoinsEarned)
 		if match.CoinsEarned > 0 {
-			stats.checkCoinReward(match.At)
+			stats.checkCoinReward(match.At, match.CoinsEarned)
 		}
 		results[id] = match
 		if match.BotCount > 0 {
@@ -311,12 +316,14 @@ func Record(tx storage.Tx, results map[string]Match) error {
 				stats.AI = &AIStats{}
 			}
 			stats.AI.add(match)
-			stats.checkLaserReward(match.At)
+			stats.checkLaserReward(match.At, match.isSoloWin())
 			updates[key] = stats
 			continue
 		}
 		stats.backfill(time.Now().UnixMilli())
+		before := stats.Scores.TotalScore
 		stats.addScore(match)
+		stats.recordWings(before, match.At)
 		stats.recordStreak(match)
 		stats.recordWinPerks(match)
 		// A first normal-mode score can be negative.
