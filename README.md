@@ -169,7 +169,7 @@ Select the cat in the lobby to open [Customize cat](docs/en/customize.jpg). Star
 | Tab | What you can change |
 | --- | --- |
 | Looks | Select an empty slot to save your current outfit. Keep up to four looks and select one to wear it again. |
-| [Fur](docs/en/coats.jpg) | Pair face markings with one of 12 coats, including White, Tabby, Ginger, Siamese, Calico, and Tortie. |
+| [Fur](docs/en/coats.jpg) | Pair face markings with a coat. Start with 12 free coats or unlock eight more in the shop. |
 | Face | Choose an expression, glasses, and frame color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
 | Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
@@ -187,7 +187,17 @@ Select the shopping bag in the lobby or **Shop** at the top of **Customize cat**
 
 New members start with **100 coins**. Members who joined before coins were introduced receive the same amount once when their profile first loads. Administrators see **∞** and can wear every item for free. Expand **How to earn coins** to see [match rewards](#match-coins).
 
-Unlock the **Prism pendant** for 20 coins, **Phoenix** for 30, **Orbit crown** for 40, or **Aurora** for 50. [See the four items in motion](docs/shop-items.gif).
+The shop has [34 items](docs/cosmetics.md#coins) across five categories. Prices are per item.
+
+| Category | Items | Coins |
+| --- | --- | ---: |
+| [Gear](docs/shop-items.gif) | Prism pendant, Phoenix, Orbit crown, Aurora | 20, 30, 40, 50 respectively |
+| Fur | 8 coats including Bengal, Galaxy and Koi | 30 |
+| Marks | 6 face markings including Cherries and Paw print | 10 |
+| Mood | 8 expressions including Dizzy and Tongue out | 15 |
+| Colors | 8 palettes including Sunset, Matcha and Midnight | 20 |
+
+One palette unlocks colors for hats, glasses frames and accessories together. Change each color separately in **Hats**, **Face** or **Extras**.
 
 Confirm a purchase or select **Try on** for an item you own. The item appears in **Customize cat**. Press **Save** to wear it in matches. [Purchases are permanent](docs/cosmetics.md#coins), even if you close the editor without saving.
 

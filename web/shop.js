@@ -1,5 +1,5 @@
-import {itemSprite} from "./avatar.js";
-import {owns, parts, shopItems} from "./cat-catalog.js";
+import {avatar, itemSprite} from "./avatar.js";
+import {itemLabel, owns, paletteColors, palettes, shopItems} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, confirmAction, el, picture, show, sound} from "./ui.js";
 
@@ -7,26 +7,46 @@ $("shop-rewards").ontoggle = function() {
   if (this.open) this.scrollIntoView({block:"nearest"});
 };
 
+const categories = {gear:"장비", fur:"털색", mark:"무늬", mood:"표정", palette:"팔레트"};
+
 function listing({item,price}) {
   const [part,value] = item.split(":");
-  const slot = part === "hand" ? "left" : part;
-  const name = t(parts[slot][value]);
+  const group = Object.hasOwn(categories,part) ? part : "gear";
+  const name = t(itemLabel(part,value));
+  return {item,price,part,value,name,group};
+}
+
+function productCard(offer, select) {
+  const {item,part,group,value,name} = offer;
   const card = el("button");
   card.dataset.item = item;
-  const status = el("span");
   const art = el("span",undefined,"item-art");
-  art.append(itemSprite(item));
-  card.append(art, el("b",name), status);
-  return {item,price,part,value,name,card,status};
+  if (group === "gear") art.append(itemSprite(item));
+  else if (part === "palette") {
+    const [,base,dark,light] = palettes[value];
+    const strip = el("span",undefined,"palette-strip");
+    strip.style.background = `linear-gradient(to right,${dark} 28%,${base} 28% 72%,${light} 72%)`;
+    card.style.setProperty("--tint",dark);
+    art.append(avatar({...paletteColors(value),glasses:"round",neck:"scarf"}),strip);
+  } else {
+    // Keep all face details visible even if the player's outfit covers them.
+    art.append(avatar({head:"bare",[part]:value},"p1","face"));
+  }
+  offer.status = el("span");
+  card.append(art, el("b",name), offer.status);
+  card.onclick = () => select(offer);
+  return card;
 }
 
 export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
   const catalog = offers.filter(o => Object.hasOwn(shopItems,o.item)).map(listing);
+  const groups = Object.keys(categories).filter(key => catalog.some(o => o.group === key));
+  const filters = $("shop-filters"), items = $("shop-items");
   const editor = $("customizer"), shop = $("shop"), open = $("cat-shop"), buy = $("shop-buy");
   const hint = $("shop-hint"), error = $("shop-error");
   const hasWallet = Number.isSafeInteger(profile?.coins);
   const available = offer => profile?.admin || owns(profile,offer.item);
-  let selected, buying = false, revision = 0, pendingRefresh = false;
+  let selected, visible, buying = false, revision = 0, pendingRefresh = false;
   const active = () => (editor.open || shop.open) && open.onclick === enter;
 
   function balance() {
@@ -38,7 +58,11 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     }
   }
   function update() {
-    for (const offer of catalog) {
+    for (const filter of filters.children) {
+      filter.disabled = buying;
+      filter.setAttribute("aria-pressed",String(filter.dataset.filter === selected.group));
+    }
+    for (const offer of visible) {
       offer.card.disabled = buying;
       offer.card.setAttribute("aria-pressed",String(offer === selected));
       if (available(offer)) offer.status.textContent = t(profile.admin ? "관리자 권한" : "보유 중");
@@ -50,9 +74,10 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     }
     const owned = available(selected);
     const missing = selected.price - (profile?.coins || 0);
-    hint.textContent = owned ? t("저장을 누르면 착용한 모습이 적용돼요.") :
-      !hasWallet ? t("회원으로 로그인하면 코인으로 해금할 수 있어요.") :
-      missing > 0 ? t("코인이 {n}개 더 필요해요.",{n:missing}) :
+    hint.textContent = !hasWallet ? t("회원으로 로그인하면 코인으로 해금할 수 있어요.") :
+      !owned && missing > 0 ? t("코인이 {n}개 더 필요해요.",{n:missing}) :
+      selected.part === "palette" ? t("모자·안경테·장식에 함께 적용한 뒤 따로 바꿀 수 있어요.") :
+      owned ? t("저장을 누르면 착용한 모습이 적용돼요.") :
       t("해금한 아이템은 계정에 영구 보관돼요.");
     buy.disabled = buying || !hasWallet || (!owned && missing > 0);
     buy.textContent = owned ? t("입어 보기") : t("{n}코인으로 해금",{n:selected.price});
@@ -65,11 +90,23 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     $("shop-category").textContent = t(shopItems[offer.item]);
     update();
   }
+  function filter(group) {
+    visible = catalog.filter(o => o.group === group);
+    items.dataset.group = group;
+    items.replaceChildren(...visible.map(o => o.card ??= productCard(o,select)));
+    select(visible.find(o => !available(o)) || visible[0]);
+  }
   function enter() {
     if (buying || !catalog.length) return;
     $("shop-rewards").open = false;
-    $("shop-items").replaceChildren(...catalog.map(o => o.card));
-    select(catalog.find(o => !available(o)) || catalog[0]);
+    filters.hidden = groups.length < 2;
+    filters.replaceChildren(...groups.map(group => {
+      const button = el("button",t(categories[group]));
+      button.dataset.filter = group;
+      button.onclick = () => { if (selected.group !== group) filter(group); };
+      return button;
+    }));
+    filter(groups[0]);
     show("shop");
     selected.card.focus({preventScroll:true});
   }
@@ -142,7 +179,6 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
   open.disabled = false;
   open.onclick = enter;
   buy.onclick = purchase;
-  for (const offer of catalog) offer.card.onclick = () => select(offer);
   if (hasWallet) {
     // Both dialogs use this draft. A lobby visit may end without ever
     // opening the editor, or continue there after a purchase.

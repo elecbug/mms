@@ -1,5 +1,5 @@
 import {avatar, liveAvatar} from "./avatar.js";
-import {colors, hand, parts} from "./cat-catalog.js";
+import {catalog, colors, itemLabel, paletteColors, palettes} from "./cat-catalog.js";
 import {coinLabel, language, t} from "./i18n.js";
 import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./ui.js";
@@ -7,9 +7,8 @@ import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./
 const categories = {
   head:"모자 디자인", hat:"모자 색", fur:"털색", mark:"얼굴 무늬", mood:"표정",
   glasses:"안경", frame:"안경 색", neck:"목 장식", accent:"장식 색",
-  hand:"손", effect:"주변 효과", decoration:"장식"
+  hand:"손", effect:"주변 효과", decoration:"장식", palette:"색상 팔레트"
 };
-const catalog = {...parts, hand};
 const resetLookup = recipientCheck("gift");
 
 // Reuse the request ID if the admin retries a send after losing the response.
@@ -25,6 +24,8 @@ async function sendCoins(name, amount) {
 }
 
 function giftValues(part) {
+  // Paid palettes are a single gift shared by all three color slots.
+  if (catalog[part] === colors) return Object.keys(colors).filter(id => id && !Object.hasOwn(palettes,id));
   // White, blush, neutral and the miner's helmet are real items even though
   // their avatar fields use the empty string.
   const namedDefault = ["fur","mark","mood","head"].includes(part);
@@ -35,12 +36,12 @@ const giftKey = (part,value) => part + ":" + (value || "default");
 
 function label(part, value) {
   if (value === "trophy") return t("금빛 #1 트로피");
-  const choice = catalog[part][value];
-  return t(catalog[part] === colors ? choice[0] : choice);
+  return t(itemLabel(part,value));
 }
 
 function preview(part, value, draw = avatar) {
   // Show a color on its matching accessory, even on a plain cat.
+  if (part === "palette") return draw({...paletteColors(value),glasses:"round",neck:"scarf"});
   const sample = {frame:{glasses:"round"}, accent:{neck:"scarf"}};
   return draw({...sample[part], [part === "hand" ? "left" : part]:value});
 }

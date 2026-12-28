@@ -1,5 +1,5 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
-import {colors, looks, normalize, owns, parts, shopItems, winRewards} from "./cat-catalog.js";
+import {colors, itemLabel, looks, normalize, owns, paletteColors, palettes, parts, shopItems, winRewards} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
 import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
@@ -22,6 +22,7 @@ function allowed(part, value, profile) {
   if (part === "decoration" && value) return profile?.decorations?.includes(value);
   if (profile?.admin) return true;
   if (part === "head" && value === "trophy") return owns(profile,"quick10");
+  if (parts[part] === colors) return !Object.hasOwn(palettes,value) || owns(profile,"palette:"+value);
   const key = (part === "left" || part === "right" ? "hand" : part) + ":" + value;
   if (Object.hasOwn(shopItems,key)) return owns(profile,key);
   const reward = winRewards.find(item => item.part === part && item.value === value);
@@ -53,7 +54,7 @@ function button(label, cls, click) {
 }
 
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
-const optionName = (part, value) => t(parts[part] === colors ? colors[value][0] : parts[part][value]);
+const optionName = (part, value) => t(itemLabel(part,value));
 const pick = values => values[Math.floor(Math.random()*values.length)];
 
 function randomLook(profile) {
@@ -148,7 +149,10 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       const content = el("span");
       label.append(radio,content);
       if (palette) {
-        if (value) content.style.backgroundColor = colors[value][1];
+        if (Object.hasOwn(palettes,value)) {
+          const [,base,dark,light] = palettes[value];
+          content.style.background = `linear-gradient(135deg,${light} 25%,${base} 25% 72%,${dark} 72%)`;
+        } else if (value) content.style.backgroundColor = colors[value][1];
         else content.className = "auto";
       } else label.append(el("span",title,"part-name"));
       field.append(label);
@@ -407,16 +411,21 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     }
   };
   function slotFor(part,value) {
+    if (part === "palette") return "hat";
     if (part !== "hand") return part;
     const other = hand === "left" ? "right" : "left";
     return state.cat[hand] && state.cat[hand] !== value && !state.cat[other] ? other : hand;
   }
+  function tryOn(part,value) {
+    const edit = part === "palette" ? paletteColors(value) : {[slotFor(part,value)]:value};
+    return {...state.cat,...edit};
+  }
   function wearItem(part,value,message) {
     const slot = slotFor(part,value);
+    change(tryOn(part,value));
     if (part === "hand") hand = slot;
-    wear(slot,value);
-    tab = {head:"head",hat:"head",hand:"hands",neck:"extras",effect:"extras",accent:"extras",
-      decoration:"decorations",mark:"coat",fur:"coat",glasses:"face",frame:"face",mood:"face"}[part];
+    tab = {head:"head",hat:"head",left:"hands",right:"hands",neck:"extras",effect:"extras",accent:"extras",
+      decoration:"decorations",mark:"coat",fur:"coat",glasses:"face",frame:"face",mood:"face"}[slot];
     panel();
     if (message) $("cat-save-info").textContent = message;
     if (!dialog.open) show("customizer");
@@ -428,7 +437,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   setupGifts(profile,wearItem);
   const enterShop = setupShop(profile, offers, {
     wear:wearItem,
-    preview:(part,value) => liveAvatar({...state.cat,[slotFor(part,value)]:value},seat),
+    preview:(part,value) => liveAvatar(tryOn(part,value),seat),
     refreshInventory(fresh) {
       if (equal(profile.inventory,fresh.inventory) && equal(profile.decorations,fresh.decorations)) return;
       profile.inventory = fresh.inventory;

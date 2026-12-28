@@ -223,7 +223,7 @@ async function catDialogFits(p,id) {
   const dialog = p.locator(id+"[open]");
   await dialog.waitFor();
   const overflow = await dialog.evaluate(root => {
-    const panels = root.querySelectorAll("#cat-menu, #cat-options, fieldset, #shop-items, #shop-rewards");
+    const panels = root.querySelectorAll("#cat-menu, #cat-options, fieldset, #shop-filters, #shop-items, #shop-rewards");
     return [root,...panels].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.id || el.className);
   });
   assert.deepEqual(overflow,[],id+" scrolls horizontally at "+p.viewportSize().width);
@@ -255,10 +255,12 @@ async function wardrobe(page) {
   const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
   const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-left="pick"][data-right="fish"]';
   await page.evaluate(() => localStorage.setItem("mms:avatar",JSON.stringify({
-    fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel", left:"phoenix"
+    fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel", left:"phoenix",
+    hat:"sunset", frame:"nebula", accent:"matcha", mark:"paw", mood:"smug"
   })));
   await page.click("#customize");
   await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""][data-left=""]');
+  await page.waitForSelector('#cat-preview [data-hat=""][data-frame=""][data-accent=""][data-mark=""][data-mood=""]');
   assert.ok(await page.isHidden("#cat-coins"));
   await tab("coat");
   await choose("mark","heart");
@@ -391,6 +393,26 @@ async function preferences(browser, base, a, b) {
     await english.setViewportSize({width,height});
     await catDialogFits(english,"#shop");
   }
+  for (const [part,count] of [["fur",8],["mark",6],["mood",8],["palette",8]]) {
+    await english.tap('#shop-filters [data-filter="'+part+'"]');
+    assert.equal(await english.getAttribute('#shop-filters [aria-pressed="true"]',"data-filter"),part);
+    const cards = english.locator("#shop-items button");
+    const ids = await cards.evaluateAll(items=>items.map(item=>item.dataset.item));
+    assert.equal(ids.length,count);
+    assert.equal(new Set(ids).size,count);
+    assert.ok(ids.every(id=>id.startsWith(part+":")));
+    const images = await cards.evaluateAll(items=>items.map(item=>item.querySelector("canvas").toDataURL()));
+    assert.equal(new Set(images).size,count,part+" thumbnails should be distinct");
+    assert.doesNotMatch(await english.textContent("#shop"),/[가-힣]|undefined/);
+    await cards.last().tap();
+    const value = ids.at(-1).split(":")[1];
+    for (const slot of part==="palette" ? ["hat","frame","accent"] : [part]) {
+      await english.waitForSelector('#shop-preview [data-'+slot+'="'+value+'"]');
+    }
+    assert.ok(await english.isDisabled("#shop-buy"));
+    await catDialogFits(english,"#shop");
+  }
+  await audit(english,"narrow palette preview");
   await english.tap("#shop [data-close]");
   await english.waitForSelector("#open-shop:focus");
   assert.equal(await english.locator("dialog[open]").count(),0,"closing the lobby shop opened the wardrobe");
@@ -1725,11 +1747,36 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector('#cat-badge [data-head="trophy"]');
   await a.reload();
   await a.waitForSelector('#cat-badge [data-head="trophy"]');
+
+  // Spend match rewards while keeping the equipped trophy, glasses and medal.
+  await a.click("#customize");
+  for (const [part,item,price,balance] of [
+    ["fur","koi",30,130], ["mark","paw",10,120], ["mood","smug",15,105], ["palette","sunset",20,85]
+  ]) {
+    await a.click("#cat-shop");
+    await a.click('#shop-filters [data-filter="'+part+'"]');
+    await unlockShopItem(a,part+":"+item,price,balance);
+  }
+  const look = set+'[data-head="trophy"][data-fur="koi"][data-mark="paw"][data-mood="smug"]';
+  const colored = look+'[data-hat="sunset"][data-frame="sunset"][data-accent="sunset"]';
+  await a.waitForSelector("#cat-preview "+colored);
+  await a.click("#cat-undo");
+  await a.waitForSelector("#cat-preview "+look+'[data-hat=""][data-frame=""][data-accent=""]');
+  await a.click("#cat-redo");
+  for (const [tab,slot] of [["head","hat"],["face","frame"],["extras","accent"]]) {
+    await a.click('#cat-menu [data-tab="'+tab+'"]');
+    assert.ok(await a.isChecked('#cat-options [name="'+slot+'"][value="sunset"]'));
+    assert.equal(await a.locator('#cat-options [name="'+slot+'"][value="nebula"]').count(),0);
+  }
+  await a.click("#cat-save");
+  await a.waitForSelector("#cat-badge "+colored);
+  await a.reload();
+  await a.waitForSelector("#cat-badge "+colored);
   await queue(a,"hardcore",2);
   await queue(b,"hardcore",2);
-  await b.waitForSelector('#seats [data-head="trophy"]'+set);
+  await b.waitForSelector("#seats "+colored);
   await Promise.all([a,b].map(async page=>{await page.click("#leave");await page.waitForSelector("#lobby");await page.context().close()}));
-  console.log("PASS quick-only win rewards, live 1,000th win and 10-win streak, outfit after loss, reload and remote appearance");
+  console.log("PASS quick win rewards, 10-win streak, paid coats, marks, moods and shared palettes after reload and in remote seats");
 }
 
 function notificationAck(member) {
@@ -2064,6 +2111,14 @@ async function adminGifts(browser, base, secondBase) {
   await admin.waitForSelector("#gift-form");
   assert.ok(await admin.isHidden("#received"));
   assert.equal(await admin.locator("#gift-part option:is([value=left],[value=right])").count(),0);
+  for (const part of ["hat","frame","accent"]) {
+    await admin.selectOption("#gift-part",part);
+    assert.equal(await admin.locator('#gift-item [value="sunset"]').count(),0);
+  }
+  await admin.selectOption("#gift-part","palette");
+  assert.equal(await admin.locator("#gift-item option").count(),8);
+  await admin.selectOption("#gift-item","sunset");
+  await admin.waitForSelector('#gift-preview [data-hat="sunset"][data-frame="sunset"][data-accent="sunset"]');
   await checkRecipient(admin,"gift","MissingCat",false);
   await checkRecipient(admin,"gift",name);
   await fits(admin);
@@ -2146,19 +2201,20 @@ async function adminGifts(browser, base, secondBase) {
   console.log("PASS admin role, gift confirmation, early adopter wings and trophy without match wins");
 }
 
+async function unlockShopItem(member,item,price,remaining) {
+  await member.click('#shop-items [data-item="'+item+'"]');
+  await member.click("#shop-buy");
+  assert.ok((await member.textContent("#confirm-text")).includes(remaining+"코인"));
+  const [response] = await Promise.all([member.waitForResponse("**/api/shop/buy"), member.click("#confirm-submit")]);
+  assert.equal(response.status(),200);
+  assert.deepEqual(response.request().postDataJSON(),{item,expectedPrice:price});
+  await member.waitForSelector("#shop",{state:"hidden"});
+  assert.equal(await member.textContent("#coin-balance"),String(remaining));
+  assert.match(await member.textContent("#cat-save-info"),/해금 완료/);
+}
+
 async function coinShop(admin,member,name,memberID) {
   const choose = item => member.click('#shop-items [data-item="'+item+'"]');
-  async function unlock(item,price,remaining) {
-    await choose(item);
-    await member.click("#shop-buy");
-    assert.ok((await member.textContent("#confirm-text")).includes(remaining+"코인"));
-    const [response] = await Promise.all([member.waitForResponse("**/api/shop/buy"), member.click("#confirm-submit")]);
-    assert.equal(response.status(),200);
-    assert.deepEqual(response.request().postDataJSON(),{item,expectedPrice:price});
-    await member.waitForSelector("#shop",{state:"hidden"});
-    assert.equal(await member.textContent("#coin-balance"),String(remaining));
-    assert.match(await member.textContent("#cat-save-info"),/해금 완료/);
-  }
   await member.click("#open-shop");
   await catDialogFits(member,"#shop");
   await audit(member,"mobile coin shop");
@@ -2171,7 +2227,7 @@ async function coinShop(admin,member,name,memberID) {
   await member.click("#shop-buy");
   await member.click('#confirm [value="cancel"]');
   assert.equal(await member.textContent("#shop-balance"),"100");
-  await unlock("head:orbit",40,60);
+  await unlockShopItem(member,"head:orbit",40,60);
   await member.waitForSelector('#customizer[open] #cat-preview [data-head="orbit"]');
   await member.keyboard.press("Escape"); // Discard the look but keep the purchase.
   await member.click("#customize");
@@ -2184,7 +2240,7 @@ async function coinShop(admin,member,name,memberID) {
   await member.waitForSelector('#customizer[open] #cat-preview [data-head="orbit"]');
   assert.equal(await member.textContent("#coin-balance:visible"),"60");
   await member.click("#cat-shop");
-  await unlock("effect:aurora",50,10);
+  await unlockShopItem(member,"effect:aurora",50,10);
   await member.click("#cat-shop");
   await choose("hand:phoenix");
   assert.ok(await member.isDisabled("#shop-buy"));
@@ -2207,12 +2263,12 @@ async function coinShop(admin,member,name,memberID) {
   await member.click("#mail-dismiss");
   await member.waitForSelector("#shop-buy:enabled");
   assert.equal(await member.textContent("#shop-balance"),"50");
-  await unlock("hand:phoenix",30,20);
+  await unlockShopItem(member,"hand:phoenix",30,20);
   await member.waitForSelector('#cat-preview [data-left="fish"][data-right="phoenix"]');
   await member.click("#left-hand");
   await member.check('#left [value="phoenix"]');
   await member.click("#cat-shop");
-  await unlock("neck:prism",20,0);
+  await unlockShopItem(member,"neck:prism",20,0);
   await member.click("#cat-save");
   const all = '[data-head="orbit"][data-neck="prism"][data-effect="aurora"][data-left="phoenix"][data-right="phoenix"]';
   await member.waitForSelector("#cat-badge "+all);
@@ -2245,6 +2301,14 @@ async function coinShop(admin,member,name,memberID) {
   await member.waitForSelector('#mail-alert[data-item="head:default"]');
   assert.match(await member.textContent("#mail-alert"),/광부 헬멧/);
   await member.click("#mail-dismiss");
+  await admin.selectOption("#gift-part","palette");
+  await admin.selectOption("#gift-item","midnight");
+  await checkRecipient(admin,"gift",name);
+  await admin.click("#gift-send");
+  await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
+  await member.waitForSelector('#mail-alert[data-item="palette:midnight"]');
+  assert.match(await member.textContent("#mail-alert"),/한밤중/);
+  await member.click("#mail-dismiss");
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   assert.equal(await member.textContent("#coin-balance:visible"),"0");
@@ -2252,6 +2316,9 @@ async function coinShop(admin,member,name,memberID) {
   await member.click('#gift-list [data-item="head:default"]');
   await member.waitForSelector('#cat-preview [data-head=""]');
   await member.click("#cat-undo");
+  await member.click("#cat-gifts");
+  await member.click('#gift-list [data-item="palette:midnight"]');
+  await member.waitForSelector("#cat-preview "+all+'[data-hat="midnight"][data-frame="midnight"][data-accent="midnight"]');
   await member.click("[data-tab=decorations]");
   assert.match(await member.textContent(".decoration-card[data-decoration=angel] small"),/영구 소장/);
   await member.click(".decoration-card[data-decoration=angel]");

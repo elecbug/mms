@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,17 @@ func giftItem(item string) (reward, error) {
 		return reward{id: item, slot: "hand", value: value}, nil
 	}
 	if item == "decoration:admin" {
+		return reward{}, ErrAvatar
+	}
+	// Free colors remain individual keepsakes. Paid colors unlock all
+	// three slots together and must always use the palette inventory key.
+	if part == "palette" {
+		if !isShopItem(item) {
+			return reward{}, ErrAvatar
+		}
+		return reward{id: item, slot: part, value: value}, nil
+	}
+	if slices.Contains(shopSlots("palette"), part) && isShopItem("palette:"+value) {
 		return reward{}, ErrAvatar
 	}
 	// These named cosmetics are represented by empty avatar fields. Empty

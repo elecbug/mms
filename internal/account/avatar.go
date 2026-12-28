@@ -70,7 +70,7 @@ func option(value string, allowed ...string) bool {
 }
 
 func color(value string) bool {
-	return option(value, "blue", "gold", "mint", "violet", "rose", "coral", "ice", "ink", "lime")
+	return catalogOption("palette", value, "blue", "gold", "mint", "violet", "rose", "coral", "ice", "ink", "lime")
 }
 
 func catalogOption(slot, value string, allowed ...string) bool {
@@ -84,9 +84,9 @@ func held(value string) bool {
 func (a Avatar) valid() bool {
 	return color(a.Hat) && color(a.Frame) && color(a.Accent) && held(a.Left) && held(a.Right) &&
 		(a.Decoration == "" || slices.ContainsFunc(decorations, func(d decoration) bool { return d.id == a.Decoration })) &&
-		option(a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
-		option(a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
-		option(a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
+		catalogOption("fur", a.Fur, "tabby", "ginger", "siamese", "calico", "tortie", "black", "tuxedo", "cream", "silver", "lilac", "peach") &&
+		catalogOption("mark", a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
+		catalogOption("mood", a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
 		catalogOption("head", a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy", "laurel") &&
 		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch", "comet") &&
 		catalogOption("neck", a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera", "medal") &&

@@ -141,15 +141,10 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 			continue
 		}
 		part, value, _ := strings.Cut(offer.Item, ":")
-		if part == "hand" {
-			if a.Left == value {
-				a.Left = ""
+		for _, name := range shopSlots(part) {
+			if slot := a.slot(name); *slot == value {
+				*slot = ""
 			}
-			if a.Right == value {
-				a.Right = ""
-			}
-		} else if slot := a.slot(part); *slot == value {
-			*slot = ""
 		}
 	}
 	return a

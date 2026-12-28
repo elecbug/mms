@@ -15,7 +15,15 @@ const coats = {
   cream:   ["#ffecbf","#deaf89","#e3b071","#fff9dc","#573345"],
   silver:  ["#dddfee","#989bb8","#7e85a1","#fffbff","#383056"],
   lilac:   ["#d6baff","#9c7aca","#8264ba","#ffecff","#413161"],
-  peach:   ["#ffc4bd","#e18997","#eb8492","#fff2dc","#58293c"]
+  peach:   ["#ffc4bd","#e18997","#eb8492","#fff2dc","#58293c"],
+  panda:   ["#fff9e9","#cac6d8","#393548","#ffffff","#b5f4ff"],
+  bengal:  ["#ffb04e","#d26a33","#70352c","#ffe4a3","#271635"],
+  snowleopard:["#e1f0f6","#9db7d1","#5f6c8d","#ffffff","#173656"],
+  redpanda:["#ee7341","#c44e31","#603040","#fff0cf","#27182e"],
+  marble:  ["#c58b68","#8f5143","#61384a","#fff0cc","#271835"],
+  cloud:   ["#7fdfff","#539ae4","#d3f6ff","#ffffff","#193365"],
+  galaxy:  ["#393472","#23204e","#8356ca","#8470bb","#fff298"],
+  koi:     ["#fff8e9","#cbbec5","#f45334","#ffffff","#272137"]
 };
 const seats = {p1:"blue", p2:"gold", p3:"mint", p4:"violet"};
 const ink = "#15132f", white = "#fffdf4", cheek = "#ff8d9f", gold = "#ffce50";
@@ -48,6 +56,7 @@ function draw(a, seat, step = 0, crop) {
   if (crop) ctx.translate(-x,-y);
   const sway = [0,1,1,0,0,-1,-1,0][step];
   const [fur, shade, stripe, muzzle, eye] = coats[a.fur];
+  const socks = a.fur === "siamese" || a.fur === "panda" || a.fur === "redpanda";
   const [,hat, dark, light] = colors[a.hat || seats[seat] || "blue"];
   const [,accent, trim, spark] = colors[a.accent || a.hat || seats[seat] || "blue"];
   const [,rim, rimDark, glint] = colors[a.frame || (a.glasses === "round" ? "coral" : "ink")];
@@ -172,14 +181,47 @@ function draw(a, seat, step = 0, crop) {
       box(14,25,3,4,stripe);
       box(23,27,3,4,"#ed944a");
     }
-    if (a.fur === "siamese") pair(() => box(13,31,5,3,stripe));
+    if (socks) pair(() => box(13,31,5,3,stripe));
+    if (a.fur === "panda") {
+      box(14,24,12,3,stripe);
+      box(31,25,3,6,stripe);
+    } else if (a.fur === "redpanda") {
+      box(31,25,3,2,muzzle);
+      box(31,27,3,2,shade);
+      box(30,30,4,1,muzzle);
+      pair(() => box(14,24,3,6,stripe));
+    } else if (a.fur === "bengal" || a.fur === "snowleopard") {
+      pair(() => {
+        box(14,24,3,2,stripe);
+        box(16,27,2,1,stripe);
+        box(13,31,2,1,stripe);
+      });
+      box(31,25,3,1,stripe);
+    } else if (a.fur === "marble") {
+      stamp(16,25,["CC...B","BCC..B","BBCCBB",".BBCCB","..BBCC"],{C:muzzle,B:stripe});
+    } else if (a.fur === "cloud") {
+      box(31,25,3,3,white);
+      pair(() => box(13,32,5,2,white));
+      box(16,25,8,4,stripe);
+      box(17,24,6,6,white);
+    } else if (a.fur === "galaxy") {
+      stamp(17,25,["..Y..",".PYP.","YYWYY",".PYP.","..Y.."],{Y:gold,W:white,P:stripe});
+      dot(32,26,white);
+      dot(15,31,gold);
+      dot(26,32,"#6efcff");
+    } else if (a.fur === "koi") {
+      box(15,25,3,4,stripe);
+      box(23,27,3,3,eye);
+      box(23,31,3,1,stripe);
+      box(31,25,3,2,eye);
+    }
   }
 
   function face() {
     // Ears and stepped silhouette.
     pair(() => {
       stamp(9,6,[".##...",".#F#..","#FFF#.","#FPPF#","#FPPPF","#FPPFF","#FFFFF"],
-        {"#":ink, F:a.fur === "siamese" ? stripe : fur, P:cheek});
+        {"#":ink, F:a.fur === "redpanda" ? muzzle : socks ? stripe : fur, P:a.fur === "redpanda" ? stripe : cheek});
     });
     box(15,9,10,2,ink);
     box(14,10,12,5,fur);
@@ -232,6 +274,60 @@ function draw(a, seat, step = 0, crop) {
       box(16,20,8,3,muzzle);
       box(14,21,12,2,muzzle);
       box(16,23,8,1,muzzle);
+    } else if (a.fur === "panda") {
+      pair(() => stamp(11,14,[
+        "...SSS.","..SSSSS",".SSSSSS","SSSSSSS","SSSSSSS",".SSSSS.","..SSS.."
+      ],{S:stripe}));
+    } else if (a.fur === "bengal") {
+      // Rosettes, brow stripes and a pale ruff under the whiskers.
+      pair(() => stamp(9,10,[
+        "......B..B.", "......BB.B.", ".BB....B.B.", ".BSB...B.BB",
+        "..BB.BB...B", "....BSB....", "BB...B....S", "SSB........",
+        "BB.........", "...CC......", "B.CCCCC....", "..B.BCCCC..", "....CCCCC.."
+      ],{B:stripe,S:shade,C:muzzle}));
+    } else if (a.fur === "snowleopard") {
+      pair(() => stamp(9,10,[
+        "........B..", "......B.S..", ".S.BB...SB.", ".B.BSB.....",
+        ".S..B..BB..", "...S...SB..", "BB........C", "SB..CCCCC.C",
+        "..B.CCCCCCC", "....CCCCCCC", "BB.CCCCCCCC", "..BB..BBCCC", "....S..CCCC"
+      ],{B:stripe,S:shade,C:muzzle}));
+    } else if (a.fur === "redpanda") {
+      pair(() => stamp(9,12,[
+        ".CC........",".CCC.......","..CC..CC...",".....CCCC..",
+        "C...SSSSS..","CC.S....S..","CCC.....C..","CCCC...CCC.",
+        "CCCCC.SSCCC","..CCCC.SSCC","....CCCSCCC"
+      ],{C:muzzle,S:shade}));
+    } else if (a.fur === "marble") {
+      // One continuous swirl across the forehead, curling around the eyes.
+      stamp(9,10,[
+        ".....BBBCCCCBB.CC.....",".....BBCCBBBCC.CC.....","..CCCCCCBB.BCC.CBB....",
+        ".CCBBBBBB.CCC.BBB.CCC.",".B.BBB..CCCC.BBBCCC.B.",".BBB..CC..BBBBCCC..BB.",
+        "BB..CC...BBBCC....BBCC","B.C......BCC......B.CC","B.C......CC.........CB",
+        "B.CC.....CC........CBB","BB.CCC.........CCCCBB.","..BBBBB.......BBBBB...",
+        "....CCCCC....CCC......"
+      ],{C:muzzle,B:stripe});
+    } else if (a.fur === "cloud") {
+      stamp(11,10,["......WWW......",".....WWWWW..W..","...WWWWWWWWWWW.","..CCCCCCCCCCCCC"],
+        {W:muzzle,C:stripe});
+      pair(() => stamp(9,16,[
+        ".WW........","WWWW.......","WWWW.......","WWWWW......","WWWWWWW....",
+        "..WWWWWWWWW","....CCCCWWW"
+      ],{W:muzzle,C:stripe}));
+    } else if (a.fur === "galaxy") {
+      stamp(9,10,[
+        ".....B....Y....PP.....",".........YWY..PPL.....","..PW......Y.PPLL..B...",
+        ".PP.......PPPLLP....P.","..PP....PPPPLLPP.B....","....PPPPPLLPP.........",
+        "..Y....PLLPP......P...",".YWY...PP...........B.","..Y................P..",
+        "........B..........Y..",".....P.........P..YWY.","......LL......PL...Y.."
+      ],{P:stripe,L:"#ec8ce7",B:"#6eeaff",Y:gold,W:white});
+    } else if (a.fur === "koi") {
+      stamp(9,10,[
+        "........RRRR..........",".....B.RRRRRR..B......",".RR...RRRRRRRR.BBB....",
+        ".RRR...RRRRRR...BB.RR.",".RRRR...RRRR......RRR.",".BRR.....RR......RRBB.",
+        "BBB..............R.BBB","BB..................BB",".........RR......RRRR.",
+        ".RR......RR......RRRRR","RRRRR...........RRRBB.","..RRRR..........R.BB..",
+        "....BB..........RR...."
+      ],{R:stripe,B:eye});
     } else if (a.fur !== "") {
       pair(() => box(10,17,2,1,shade));
     }
@@ -432,6 +528,35 @@ function draw(a, seat, step = 0, crop) {
       case "grin":
         pair(() => { box(14,17,2,3,eye); box(12,16,2,1,eye); dot(16,18,eye); });
         break;
+      case "angry":
+        pair(() => stamp(12,16,["EE....",".EEE..","..EWEE","..EE.."],{E:eye,W:white}));
+        break;
+      case "tears":
+        pair(() => stamp(13,17,["...EE","EEE..",".BW..",".BW..",".CB..",".BB.."],
+          {E:eye,W:"#b6faff",C:"#2dccff",B:"#2482df"}));
+        break;
+      case "pleading":
+        pair(() => stamp(12,16,["..###.",".#WW##",".#W###",".#BBWC","..CCC."],
+          {"#":ink,W:white,B:"#6755b6",C:"#50caff"}));
+        break;
+      case "dizzy":
+        pair(() => stamp(12,16,["EEEEE","EWWWE","EWEWE","EWEEE","EWWWW"],{E:eye,W:muzzle}));
+        break;
+      case "smug":
+        pair(() => stamp(13,17,["EEEEE",".WEW.",".EEE."],{E:eye,W:white}));
+        box(13,15,3,1,eye);
+        dot(16,16,eye);
+        break;
+      case "content":
+        pair(() => stamp(12,16,["..EE..",".EEEE.","E....E"],{E:eye}));
+        break;
+      case "tongue":
+        pair(() => stamp(13,16,["EE...",".EEE.","...EE",".EEE.","EE..."],{E:eye}));
+        break;
+      case "sparkle":
+        pair(() => stamp(13,15,[".###.","##Y##","#WY##","YYWYY","#VYV#",".###."],
+          {"#":"#292553",V:"#8156ce",Y:gold,W:white}));
+        break;
       default: pair(openEye);
     }
     if (a.mood === "shock" || a.mood === "smile" || a.mood === "grin") {
@@ -439,10 +564,50 @@ function draw(a, seat, step = 0, crop) {
       box(19,22,2,1,ink);
       box(19,21,2,1,cheek);
       if (a.mood === "grin") box(18,20,4,1,white);
+    } else if (a.mood === "tears" || a.mood === "dizzy") {
+      stamp(18,20,[".##.","#RR#","#PP#"],{"#":ink,R:"#a02650",P:cheek});
+    } else if (a.mood === "tongue") {
+      stamp(17,20,["######",".#PPR.",".#RPR.","..RR.."],{"#":ink,P:cheek,R:"#de3d70"});
+    } else if (a.mood === "angry") {
+      stamp(17,21,[".####.","#....#"],{"#":ink});
+    } else if (a.mood === "pleading") {
+      stamp(18,21,[".##.","#..#"],{"#":ink});
+    } else if (a.mood === "smug") {
+      stamp(18,20,["....#",".###."],{"#":ink});
+    } else if (a.mood === "content") {
+      stamp(17,20,["#.##.#",".#..#."],{"#":ink});
     } else {
       box(19,20,2,1,ink);
       dot(18,21,ink); dot(21,21,ink);
       if (a.mood === "wink" || a.mood === "heart") { dot(17,20,ink); dot(22,20,ink); }
+    }
+  }
+
+  function markings() {
+    // Small painted motifs replace the blush under the original markings.
+    switch (a.mark) {
+      case "cherry":
+        pair(() => stamp(9,17,["..GG",".G..","RRR.","RWR.",".DD."],
+          {G:"#259e4a",R:"#ef1a48",D:"#972351",W:"#ffadac"}));
+        return;
+      case "crescent":
+        stamp(9,17,[".GG.", "GW..", "GW..", ".GWG", "..OO"],{G:gold,W:"#ffefa1",O:"#cc741b"});
+        stamp(27,18,[".O.","OWO",".O."],{O:"#ed8822",W:gold});
+        return;
+      case "petals":
+        pair(() => stamp(9,17,[".P..","PRPP","RGPR","PRRP",".P.P"],
+          {P:"#ff92bf",R:"#de357c",G:gold}));
+        return;
+      case "stripes":
+        pair(() => stamp(9,18,[".TT..","TT.B.","..BB.",".BB.."],{T:"#19cdb0",B:"#3c5abd"}));
+        return;
+      case "diamond":
+        pair(() => stamp(8,17,["..B..",".BWB.","BWWTB",".BTB.","..B.."],
+          {B:"#4a40c6",W:"#91ffff",T:"#4398fc"}));
+        return;
+      case "paw":
+        pair(() => stamp(8,17,[".P.P.","P...P","..P..",".PPP.",".PSP."],{P:"#dc4079",S:"#ff83ab"}));
+        return;
     }
     pair(() => box(10,20,3,1,cheek));
     switch (a.mark) {
@@ -644,10 +809,11 @@ function draw(a, seat, step = 0, crop) {
 
   function paw(holding) {
     const x = holding ? 5 : 9;
-    tile(x,25,7,5,a.fur === "siamese" ? stripe : fur);
-    box(x+1,28,5,1,shade);
-    dot(x+2,26,shade);
-    dot(x+4,26,shade);
+    const pad = a.fur === "panda" || a.fur === "redpanda" ? ink : shade;
+    tile(x,25,7,5,socks ? stripe : fur);
+    box(x+1,28,5,1,pad);
+    dot(x+2,26,pad);
+    dot(x+4,26,pad);
   }
 
   function effects() {
@@ -745,6 +911,7 @@ function draw(a, seat, step = 0, crop) {
   face();
   headwear();
   expression();
+  markings();
   glasses();
   neckwear();
   prop(a.left);
@@ -896,11 +1063,17 @@ function copySprite(sprite, view) {
   const cat = document.createElement("canvas");
   cat.className = "avatar";
   cat.setAttribute("aria-hidden","true");
-  const [x,y,w,h] = view === "face" ? [7,5,26,21] : view === "head" ? [5,0,30,25] :
+  const [x,y,w,h] = view === "face" ? [7,5,26,20] : view === "head" ? [5,0,30,25] :
     view === "neck" ? [7,16,26,19] : [0,0,WIDTH,HEIGHT];
   cat.width = w;
   cat.height = h;
-  cat.getContext("2d").drawImage(sprite, x,y,w,h, 0,0,w,h);
+  const ctx = cat.getContext("2d");
+  ctx.drawImage(sprite, x,y,w,h, 0,0,w,h);
+  if (view === "face" || view === "head") {
+    // The shoulders and tail start on the same row as the chin.
+    ctx.clearRect(0,h-1,14-x,1);
+    ctx.clearRect(26-x,h-1,w,1);
+  }
   return cat;
 }
 

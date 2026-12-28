@@ -2,11 +2,51 @@ package account
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
+
+func TestShopCatalog(t *testing.T) {
+	seen := make(map[string]bool)
+	for _, offer := range ShopItems() {
+		if seen[offer.Item] || offer.Price <= 0 {
+			t.Fatalf("invalid listing: %+v", offer)
+		}
+		seen[offer.Item] = true
+		gift, err := giftItem(offer.Item)
+		if err != nil || gift.id != offer.Item {
+			t.Fatalf("gift and purchase keys must agree for %s: %+v, %v", offer.Item, gift, err)
+		}
+		part, value, _ := strings.Cut(offer.Item, ":")
+		var look Avatar
+		switch part {
+		case "palette":
+			look.Hat, look.Frame, look.Accent = value, value, value
+		case "hand":
+			look.Left, look.Right = value, value
+		default:
+			*look.slot(part) = value
+		}
+		stats := Stats{Inventory: Inventory{offer.Item: {GrantedAt: 100, ExpiresAt: 200}}}
+		if !look.valid() || look.available(nil, 100) != (Avatar{}) ||
+			look.available(&stats, 100) != look || look.available(&stats, 200) != (Avatar{}) {
+			t.Fatalf("invalid access rules for %s", offer.Item)
+		}
+	}
+	for _, item := range []string{"palette:blue", "hat:sunset", "frame:sunset", "accent:sunset"} {
+		if _, err := giftItem(item); err != ErrAvatar || isShopItem(item) {
+			t.Fatalf("accepted a palette alias: %q", item)
+		}
+	}
+	for _, item := range []string{"hat:blue", "frame:blue", "accent:blue"} {
+		if gift, err := giftItem(item); err != nil || gift.id != item {
+			t.Fatalf("lost free color keepsake: %s", item)
+		}
+	}
+}
 
 func TestShopOwnership(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
@@ -21,7 +61,10 @@ func TestShopOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := Avatar{Head: "orbit", Neck: "prism", Left: "phoenix", Right: "phoenix", Effect: "aurora"}
+	all := Avatar{
+		Head: "orbit", Neck: "prism", Left: "phoenix", Right: "phoenix", Effect: "aurora",
+		Fur: "galaxy", Mark: "paw", Mood: "smug", Hat: "sunset", Frame: "berry", Accent: "midnight",
+	}
 	if !all.valid() || all.available(nil, time.Now().UnixMilli()) != (Avatar{}) {
 		t.Fatal("shop items must be valid but locked by default")
 	}
@@ -57,7 +100,30 @@ func TestShopOwnership(t *testing.T) {
 	if err := s.SendGift(ctx, admin.Token, user.Name, "neck:prism"); err != ErrGiftOwned {
 		t.Fatal("gift overwrote purchase", err)
 	}
-	look := Avatar{Neck: "prism", Right: "phoenix"}
+	if err := s.SendGift(ctx, admin.Token, user.Name, "palette:sunset"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.BuyItem(ctx, player.Session, "palette:sunset", nil); err != ErrShopOwned {
+		t.Fatal("gifted palette did not block a duplicate purchase", err)
+	}
+	look := Avatar{Neck: "prism", Right: "phoenix", Hat: "sunset", Frame: "sunset", Accent: "sunset"}
+	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
+		t.Fatal("palette gift did not unlock every color slot", err)
+	}
+	look.Frame = "berry"
+	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
+		t.Fatal("palette unlocked an unrelated frame color", err)
+	}
+	for _, offer := range []ShopItem{{"palette:berry", 20}, {"fur:galaxy", 30}, {"mark:paw", 10}, {"mood:smug", 15}} {
+		receipt, err = s.BuyItem(ctx, player.Session, offer.Item, &offer.Price)
+		if err != nil {
+			t.Fatalf("purchase %s: %v", offer.Item, err)
+		}
+	}
+	if receipt.Coins != 5 || receipt.Inventory["palette:sunset"].Gift != "palette:sunset" {
+		t.Fatal("unexpected balance or missing palette gift", receipt)
+	}
+	look.Fur, look.Mark, look.Mood = "galaxy", "paw", "smug"
 	if err := s.SetOutfit(ctx, player.Token, look, Wardrobe{&look}); err != nil {
 		t.Fatal(err)
 	}

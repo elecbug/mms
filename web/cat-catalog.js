@@ -1,16 +1,43 @@
 // IDs are persisted by the server. Labels stay in the client for translation.
+const shopFur = {
+  panda:"판다", bengal:"벵갈", snowleopard:"눈표범", redpanda:"레서판다",
+  marble:"모카 마블", cloud:"뭉게구름", galaxy:"은하수", koi:"비단잉어"
+};
+const shopMarks = {
+  cherry:"체리", crescent:"초승달", petals:"꽃잎", stripes:"줄무늬", diamond:"다이아", paw:"발바닥"
+};
+const shopMoods = {
+  angry:"버럭", tears:"엉엉", pleading:"애원", dizzy:"빙글빙글",
+  smug:"으쓱", content:"흐뭇", tongue:"메롱", sparkle:"초롱초롱"
+};
+// Each palette supplies a base, shadow and highlight for all three color slots.
+export const palettes = {
+  sunset:   ["노을","#ff8761","#af3474","#ffec81"],
+  lagoon:   ["라군","#20d5dc","#2855b5","#baffbe"],
+  sakura:   ["벚꽃","#ffbccd","#bf618e","#fff6dc"],
+  nebula:   ["성운","#9b71ff","#522899","#ff97da"],
+  honey:    ["꿀단지","#ffac19","#a65421","#fff090"],
+  matcha:   ["말차","#9bc968","#427355","#fff5b3"],
+  berry:    ["베리","#ed4280","#872563","#ffb390"],
+  midnight: ["한밤중","#3752a0","#1d2154","#6ff3ff"]
+};
+
+export function paletteColors(value) {
+  return {hat:value, frame:value, accent:value};
+}
+
 export const fur = {
   "":"화이트", "tabby":"고등어", "ginger":"노랑", "siamese":"샴",
   "calico":"삼색", "tortie":"카오스", "black":"까망", "tuxedo":"턱시도",
-  "cream":"크림", "silver":"실버", "lilac":"라일락", "peach":"복숭아"
+  "cream":"크림", "silver":"실버", "lilac":"라일락", "peach":"복숭아", ...shopFur
 };
 export const mark = {
   "":"홍조", "heart":"볼하트", "freckle":"주근깨", "bandage":"반창고",
-  "whiskers":"수염", "bolt":"번개", "star":"별사탕", "dots":"물방울"
+  "whiskers":"수염", "bolt":"번개", "star":"별사탕", "dots":"물방울", ...shopMarks
 };
 export const mood = {
   "":"무표정", "smile":"방긋", "wink":"윙크", "doze":"졸려",
-  "star":"반짝", "shock":"깜짝", "grin":"장난꾸러기", "heart":"반했냥"
+  "star":"반짝", "shock":"깜짝", "grin":"장난꾸러기", "heart":"반했냥", ...shopMoods
 };
 export const head = {
   "":"광부 헬멧", "bare":"맨머리", "cap":"야구 모자", "beanie":"털모자",
@@ -47,7 +74,8 @@ export const colors = {
   "coral":["빨강","#ff775f","#c13d50","#ffd3a6"],
   "ice":["눈꽃","#f4fcff","#91a8d6","#ffffff"],
   "ink":["먹색","#433d6d","#211e40","#9793c0"],
-  "lime":["연두","#a8e562","#4f9b60","#efffb2"]
+  "lime":["연두","#a8e562","#4f9b60","#efffb2"],
+  ...palettes
 };
 export const looks = [
   ["굴착 대장", {fur:"tabby",mood:"wink",left:"pick",right:"flag",mark:"bandage",neck:"bandana",accent:"coral",hat:"gold"}],
@@ -62,9 +90,25 @@ export const looks = [
 
 export const parts = {fur, mark, head, hat:colors, mood, glasses, frame:colors, neck, accent:colors, left:hand, right:hand, effect, decoration};
 
+// A shop listing or gift may represent more than one equipped slot.
+export const catalog = {...parts, hand, palette:palettes};
+
+export function itemLabel(part,value) {
+  const choice = catalog[part][value];
+  return Array.isArray(choice) ? choice[0] : choice;
+}
+
 // Keep paid items locked even if the current server omits a shop listing.
+function listings(part, options, category) {
+  return Object.fromEntries(Object.keys(options).map(id => [part+":"+id, category]));
+}
+
 export const shopItems = {
-  "head:orbit":"모자", "neck:prism":"목 장식", "effect:aurora":"주변 효과", "hand:phoenix":"손"
+  "head:orbit":"모자", "neck:prism":"목 장식", "effect:aurora":"주변 효과", "hand:phoenix":"손",
+  ...listings("fur",shopFur,"털색"),
+  ...listings("mark",shopMarks,"얼굴 무늬"),
+  ...listings("mood",shopMoods,"표정"),
+  ...listings("palette",palettes,"색상 팔레트")
 };
 
 export const winRewards = [

@@ -4,7 +4,7 @@
 
 [How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
 
-Signed-in players can earn four permanent [win rewards](../README.md#win-rewards) for total quick match wins and a **Gold #1 trophy** for a quick match streak. [Decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock animated items. The server also supports limited-time grants and items that expire after a set period.
+Signed-in players can earn four permanent [win rewards](../README.md#win-rewards) for total quick match wins and a **Gold #1 trophy** for a quick match streak. [Decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
@@ -58,7 +58,16 @@ Open the [**Coin shop**](en/shop.jpg) with the shopping bag in the lobby or **Sh
 
 Confirming a purchase permanently unlocks the item and adds it to the preview in **Customize cat**. Choose **Try on** for an item you already own. Press **Save** to apply the new look. Closing the editor without saving keeps the purchase and leaves the equipped outfit unchanged.
 
-| Item | Coins | Slot | Inventory and gift key |
+| Category | Coins each | Items | Key prefix |
+| --- | ---: | --- | --- |
+| Fur | 30 | Panda, Bengal, Snow leopard, Red panda, Mocha swirl, Cloud, Galaxy, Koi | `fur:` |
+| Marks | 10 | Cherries, Crescent, Petals, Stripes, Diamond, Paw print | `mark:` |
+| Mood | 15 | Angry, Tears, Pleading, Dizzy, Smug, Content, Tongue out, Sparkle | `mood:` |
+| Colors | 20 | Sunset, Lagoon, Sakura, Nebula, Honey, Matcha, Berry, Midnight | `palette:` |
+
+One purchase or **Color palette** gift unlocks all three color slots. For example, `palette:sunset` lets you choose Sunset for a hat, glasses frames or accessories. Trying it on sets all three colors in one edit and keeps the current gear. You can then adjust each slot independently or undo all three changes at once.
+
+| Gear | Coins | Slot | Inventory and gift key |
 | --- | ---: | --- | --- |
 | Prism pendant | 20 | Neckwear | `neck:prism` |
 | Phoenix | 30 | Either or both paws | `hand:phoenix` |
@@ -69,7 +78,7 @@ The [shop service](../internal/account/shop.go) sets prices and checks the price
 
 ## Add an item
 
-1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key in both `shopItems` lists, with a category in the client catalog and a positive price on the server.
+1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key and a positive price on the [server](../internal/account/shop.go). The client builds listings from `shopFur`, `shopMarks`, `shopMoods` and `palettes`. Add gear directly to `shopItems`.
 2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot` as a string (such as `"head"`), and the award criteria. Set `totalQuickWins` for total quick match wins or `quickWins` for consecutive quick match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
 3. Set the award window and the item's lifetime independently. The server checks the timestamps in Unix milliseconds. To give players seven full days of use even if they earn an item just before the event ends, set `lifetime` to `7 * 24 * time.Hour`.
 

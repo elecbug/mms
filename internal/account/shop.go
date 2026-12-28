@@ -26,6 +26,40 @@ var shopItems = []ShopItem{
 	{"neck:prism", 20},
 	{"effect:aurora", 50},
 	{"hand:phoenix", 30},
+
+	{"fur:panda", 30},
+	{"fur:bengal", 30},
+	{"fur:snowleopard", 30},
+	{"fur:redpanda", 30},
+	{"fur:marble", 30},
+	{"fur:cloud", 30},
+	{"fur:galaxy", 30},
+	{"fur:koi", 30},
+
+	{"mark:cherry", 10},
+	{"mark:crescent", 10},
+	{"mark:petals", 10},
+	{"mark:stripes", 10},
+	{"mark:diamond", 10},
+	{"mark:paw", 10},
+
+	{"mood:angry", 15},
+	{"mood:tears", 15},
+	{"mood:pleading", 15},
+	{"mood:dizzy", 15},
+	{"mood:smug", 15},
+	{"mood:content", 15},
+	{"mood:tongue", 15},
+	{"mood:sparkle", 15},
+
+	{"palette:sunset", 20},
+	{"palette:lagoon", 20},
+	{"palette:sakura", 20},
+	{"palette:nebula", 20},
+	{"palette:honey", 20},
+	{"palette:matcha", 20},
+	{"palette:berry", 20},
+	{"palette:midnight", 20},
 }
 
 func ShopItems() []ShopItem { return slices.Clone(shopItems) }
@@ -40,6 +74,18 @@ func shopPrice(item string) int {
 }
 
 func isShopItem(item string) bool { return shopPrice(item) > 0 }
+
+// Each shared item has a single inventory entry even when equipped in
+// several slots at once.
+func shopSlots(part string) []string {
+	switch part {
+	case "hand":
+		return []string{"left", "right"}
+	case "palette":
+		return []string{"hat", "frame", "accent"}
+	}
+	return []string{part}
+}
 
 type Purchase struct {
 	Coins     int       `json:"coins"`
