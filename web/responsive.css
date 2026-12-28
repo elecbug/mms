@@ -196,7 +196,7 @@
   footer > span { display: none }
   footer { gap: 8px }
   .logo { font-size: 14px }
-  nav { --key: clamp(36px, (100vw - 74px) / 7, 44px); gap: 2px }
+  nav { --key: clamp(36px, (100vw - 80px) / 8, 44px); gap: 2px }
   nav button { border-color: transparent; box-shadow: none; background: none }
   #account { background: #282c51; border-color: #454974 }
   .room-head { gap: 10px; margin-inline: 3px }
@@ -225,11 +225,16 @@
   .pool { gap: 2px; font-size: 11px }
   #multiplier { font-size: 11px; padding: 2px 3px }
 }
-@media (max-width: 500px) {
+@media (max-width: 560px) {
   .nav:has(#mail:not([hidden])) .logo span { display: none }
 }
-@media (max-width: 450px) {
+@media (max-width: 495px) {
   .logo span { display: none }
+}
+@media (max-width: 359px) {
+  .nav:has(#open-shop:not([hidden])) { justify-content: center }
+  .nav:has(#open-shop:not([hidden])) .logo { display: none }
+  .nav:has(#open-shop:not([hidden])) nav { gap: 1px }
 }
 @media (max-width: 450px) and (hover: none) {
   #account:has(#account-caption:empty) { width: calc(var(--key) + 34px); gap: 4px; font-size: 13px }

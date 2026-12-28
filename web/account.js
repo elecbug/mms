@@ -363,19 +363,25 @@ $("logout").onclick = async () => {
     toast(t("로그아웃했어요."));
   } catch (err) { $("profile-name").textContent = err.message; }
 };
+let loadingOutfit = false;
 async function dressUp(initial) {
+  if (loadingOutfit) return;
+  loadingOutfit = true;
   try {
     if (!config) await loadSession();
     const user = config.user;
     const profile = isMember() ? await api("profile") : null;
+    if (!inLobby() || document.querySelector("dialog[open]")) return;
     customize(user, profile, async (avatar, wardrobe) => {
       if (!user) return;
       await api("auth/avatar", {avatar, wardrobe:isMember() ? wardrobe : undefined});
       config.user.avatar = avatar;
     }, initial, profile?.shop || config.shop);
   } catch (err) { toast(err.message); }
+  finally { loadingOutfit = false; }
 }
 $("customize").onclick = () => dressUp("looks");
+$("open-shop").onclick = () => dressUp("shop");
 for (const [id,tab] of [["streak-outfit","head"],["wins-outfit","wins"]]) {
   $(id).onclick = () => {
     $("profile").close();

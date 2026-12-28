@@ -1,5 +1,14 @@
 // Compact line icons for controls. The pixel illustrations live in assets/.
 const paths = {
+  bag: "M4 7h16l1 14H3L4 7ZM8 10V6a4 4 0 1 1 8 0v4",
+  hanger: "M9 6a3 3 0 1 1 4 3c-1 .4-1 1-1 2L2 17v2h20v-2l-10-6",
+  paw: "M6 17c0-2 4-6 6-6s6 4 6 6c0 4-4 2-6 2s-6 2-6-2ZM3 9a1.5 2 0 1 0 .1 0M9 4a1.5 2.25 0 1 0 .1 0M15 4a1.5 2.25 0 1 0 .1 0M21 9a1.5 2 0 1 0 .1 0",
+  cat: "M3 13V4l6 3h6l6-3v9c0 5-4 7-9 7s-9-2-9-7ZM8 12v1m8-1v1m-5 2h2",
+  hat: "M5 14l2-8q1-2 5-2t5 2l2 8M6 11h12M2 17q0-3 10-3t10 3-10 3-10-3Z",
+  gem: "M3 9l4-5h10l4 5-9 12Z M3 9h18M12 4l-4 5 4 12 4-12Z",
+  wand: "m4 21-2-2L15 6l2 2ZM11 10l2 2M5 3v4M3 5h4m12 9v6m-3-3h6M20 2v2m-1-1h2",
+  wings: "M12 18C12 8 5 10 2 5q0 10 5 10m-2 0q2 5 7 3 5 2 7-3m-2 0q5 0 5-10c-3 5-10 3-10 13Z",
+  check: "M4 12l5 5L20 6",
   mail: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 7l9 6 9-6",
   announcement: "M5 8h4l8-5v16l-8-5H5a3 3 0 0 1 0-6ZM9 8v6m-4 0 2 7h4l-2-7m11-6a5 5 0 0 1 0 6",
   bot: "M12 3v4M10 3h4M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 12v3m20-3v3M9 11v2m6-2v2m-5 3h4",

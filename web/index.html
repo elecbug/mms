@@ -45,6 +45,9 @@
           <i data-icon="mail"></i><b id="mail-unread" aria-hidden="true" hidden></b><span class="nav-label">메시지함</span>
         </button>
         <span class="divider" aria-hidden="true"></span>
+        <button id="open-shop" aria-labelledby="open-shop-label" aria-haspopup="dialog">
+          <i data-icon="bag"></i><span class="nav-label" id="open-shop-label">코인 상점</span>
+        </button>
         <button id="customize" aria-labelledby="customize-label" aria-haspopup="dialog">
           <span id="cat-badge"></span><span class="nav-label" id="customize-label">고양이 꾸미기</span>
         </button>
@@ -347,13 +350,16 @@
     </section>
   </dialog>
 
-  <dialog id="customizer" aria-labelledby="customize-title">
-    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+  <dialog id="customizer" class="studio-dialog" aria-labelledby="customize-title">
     <div class="studio-title">
-      <h2 id="customize-title">고양이 꾸미기</h2>
-      <button id="cat-gifts" class="plain" aria-haspopup="dialog" hidden><i data-icon="gift"></i>선물</button>
-      <button id="cat-undo" class="plain" title="실행 취소" aria-label="실행 취소" disabled><i data-icon="undo"></i></button>
-      <button id="cat-redo" class="plain" title="다시 실행" aria-label="다시 실행" disabled><i data-icon="redo"></i></button>
+      <h2 id="customize-title"><i data-icon="hanger"></i>고양이 꾸미기</h2>
+      <button id="cat-gifts" aria-label="선물" title="선물" aria-haspopup="dialog" hidden><i data-icon="gift"></i><span>선물</span></button>
+      <button id="cat-shop" aria-haspopup="dialog" hidden>
+        <img src="/assets/coin.svg" width="20" height="20" alt="">
+        <span id="cat-coins" hidden><b id="coin-balance"></b><span class="sr-only">코인</span></span>
+        <span>상점</span><i data-icon="right"></i>
+      </button>
+      <button class="close plain" aria-label="닫기" data-close autofocus><i data-icon="close"></i></button>
     </div>
     <form id="cat-form">
       <div class="studio">
@@ -363,13 +369,15 @@
               <span id="cat-preview"></span>
             </button>
             <span id="cat-speech" role="status" hidden></span>
-            <button type="button" id="cat-shop" aria-haspopup="dialog" hidden>
-              <img src="/assets/coin.svg" width="20" height="20" alt="">
-              <span id="cat-coins" hidden><b id="coin-balance"></b><span class="sr-only">코인</span></span>
-              <span>상점</span>
-            </button>
           </div>
           <span id="cat-look" class="sr-only" role="status"></span>
+          <div id="cat-tools">
+            <button type="button" id="cat-undo" title="실행 취소" aria-label="실행 취소" disabled><i data-icon="undo"></i></button>
+            <button type="button" id="cat-redo" title="다시 실행" aria-label="다시 실행" disabled><i data-icon="redo"></i></button>
+            <button type="button" id="cat-png" title="투명 배경 PNG 저장" aria-label="투명 배경 PNG 저장"><i data-icon="download"></i></button>
+            <button type="button" id="cat-random"><i data-icon="shuffle"></i>랜덤</button>
+            <button type="button" id="cat-reset"><i data-icon="refresh"></i>기본으로</button>
+          </div>
           <div id="cat-seats" role="group" aria-label="자리별 미리보기">
             <span>자리 미리보기</span>
             <button type="button" data-seat="p1" aria-pressed="true">1P</button>
@@ -377,22 +385,17 @@
             <button type="button" data-seat="p3" aria-pressed="false">3P</button>
             <button type="button" data-seat="p4" aria-pressed="false">4P</button>
           </div>
-          <div id="cat-tools">
-            <button type="button" id="cat-random"><i data-icon="shuffle"></i>랜덤</button>
-            <button type="button" id="cat-reset"><i data-icon="refresh"></i>기본으로</button>
-            <button type="button" id="cat-png" title="투명 배경 PNG 저장" aria-label="투명 배경 PNG 저장"><i data-icon="download"></i>PNG</button>
-          </div>
         </div>
         <div class="closet">
           <div id="cat-menu" role="group" aria-label="꾸미기 분류">
-            <button type="button" data-tab="looks">코디</button>
-            <button type="button" data-tab="coat">털색</button>
-            <button type="button" data-tab="face">얼굴</button>
-            <button type="button" data-tab="head">모자</button>
-            <button type="button" data-tab="extras">액세서리</button>
-            <button type="button" data-tab="hands">소품</button>
-            <button type="button" data-tab="decorations">장식</button>
-            <button type="button" data-tab="wins">승리 보상</button>
+            <button type="button" data-tab="looks"><i data-icon="hanger"></i>코디</button>
+            <button type="button" data-tab="coat"><i data-icon="paw"></i>털색</button>
+            <button type="button" data-tab="face"><i data-icon="cat"></i>얼굴</button>
+            <button type="button" data-tab="head"><i data-icon="hat"></i>모자</button>
+            <button type="button" data-tab="extras"><i data-icon="gem"></i>액세서리</button>
+            <button type="button" data-tab="hands"><i data-icon="wand"></i>소품</button>
+            <button type="button" data-tab="decorations"><i data-icon="wings"></i>장식</button>
+            <button type="button" data-tab="wins"><i data-icon="trophy"></i>승리 보상</button>
           </div>
           <div id="cat-options" tabindex="0" role="group" aria-label="꾸미기 항목"></div>
         </div>
@@ -400,29 +403,33 @@
       <small class="error" id="cat-error" role="alert"></small>
       <div class="studio-footer">
         <small id="cat-save-info" role="status"></small>
-        <button class="primary" id="cat-save">저장</button>
+        <button class="primary" id="cat-save"><i data-icon="check"></i>저장</button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="shop" aria-labelledby="shop-title">
-    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <div class="shop-header">
-      <h2 id="shop-title">코인 상점</h2>
+  <dialog id="shop" class="studio-dialog" aria-labelledby="shop-title">
+    <div class="studio-title">
+      <h2 id="shop-title"><i data-icon="bag"></i>코인 상점</h2>
       <span id="shop-wallet" hidden><img src="/assets/coin.svg" width="20" height="20" alt="보유 코인"><b id="shop-balance"></b></span>
+      <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     </div>
     <div class="shop-display">
-      <div class="shop-scene">
-        <div id="shop-preview"></div>
-        <div class="shop-caption"><small id="shop-category"></small><strong id="shop-name"></strong></div>
+      <div class="shop-showcase">
+        <div class="shop-scene"><div id="shop-preview"></div></div>
+        <div class="shop-caption" aria-live="polite" aria-atomic="true">
+          <small id="shop-category"></small><strong id="shop-name"></strong>
+        </div>
       </div>
       <div id="shop-items" role="group" aria-label="상점 아이템"></div>
     </div>
-    <p id="shop-hint" role="status"></p>
     <small class="error" id="shop-error" role="alert"></small>
-    <button id="shop-buy" class="primary"></button>
+    <div class="studio-footer">
+      <small id="shop-hint" role="status"></small>
+      <button id="shop-buy" class="primary"></button>
+    </div>
     <details id="shop-rewards">
-      <summary>코인 모으는 법</summary>
+      <summary><i data-icon="help"></i>코인 모으는 법<i data-icon="right"></i></summary>
       <p>회원으로 빠른 대전이나 친구 대전에서 상위 50% 안에 들면 코인을 받아요.</p>
       <table aria-label="대전 코인 보상">
         <thead><tr><th scope="col">대전</th><th scope="col">1위</th><th scope="col">4인전 2위</th></tr></thead>

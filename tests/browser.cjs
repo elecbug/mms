@@ -217,9 +217,22 @@ async function language(p, selection, expected = selection) {
   assert.equal(await p.textContent("#language-label"),expected.toUpperCase());
 }
 
+// A modal can scroll horizontally without increasing the document width.
+async function catDialogFits(p,id) {
+  await fits(p);
+  const dialog = p.locator(id+"[open]");
+  await dialog.waitFor();
+  const overflow = await dialog.evaluate(root => {
+    const panels = root.querySelectorAll("#cat-menu, #cat-options, fieldset, #shop-items, #shop-rewards");
+    return [root,...panels].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.id || el.className);
+  });
+  assert.deepEqual(overflow,[],id+" scrolls horizontally at "+p.viewportSize().width);
+}
+
 async function customize(p, hat, glasses) {
   await p.click("#customize");
   await p.waitForSelector("#cat-preview canvas");
+  await catDialogFits(p,"#customizer");
   await audit(p,"cat outfits");
   await p.click('#cat-menu [data-tab=head]');
   await p.check('#hats input[value="'+hat+'"]');
@@ -247,13 +260,24 @@ async function wardrobe(page) {
   await page.click("#customize");
   await page.waitForSelector('#cat-preview [data-fur="tabby"][data-neck=""][data-glasses=""][data-effect=""][data-head=""][data-left=""]');
   assert.ok(await page.isHidden("#cat-coins"));
+  await tab("coat");
+  await choose("mark","heart");
   await page.click("#cat-shop");
+  await catDialogFits(page,"#shop");
   assert.ok(await page.isDisabled("#shop-buy"));
   assert.ok(await page.isHidden("#shop-wallet"));
   await page.click('#shop-items [data-item="head:orbit"]');
-  await page.waitForSelector('#shop-preview [data-fur="tabby"][data-head="orbit"]');
+  await page.waitForSelector('#shop-preview [data-fur="tabby"][data-mark="heart"][data-head="orbit"]');
+  assert.equal(await page.getAttribute('#shop-items [aria-pressed="true"]',"data-item"),"head:orbit");
   await audit(page,"guest shop preview");
   await page.keyboard.press("Escape");
+  await page.waitForSelector("#cat-shop:focus");
+  assert.ok(await page.isChecked('#mark [value="heart"]'));
+  await page.waitForSelector('#cat-preview [data-mark="heart"][data-head=""]');
+  await page.click("#cat-undo");
+  await page.waitForSelector('#cat-preview [data-mark=""][data-fur="tabby"]');
+  await page.click("#cat-redo");
+  await page.waitForSelector('#cat-preview [data-mark="heart"]');
   await tab("wins");
   assert.equal(await page.locator('[id^="cat-wins"]:disabled').count(),4);
   await audit(page,"guest win rewards");
@@ -359,6 +383,17 @@ async function preferences(browser, base, a, b) {
   assert.equal(await english.textContent("#help .nav-label"),"How to play");
   await english.getByRole("button",{name:"Sign in",exact:true}).waitFor();
   await audit(english,"English mobile lobby");
+  await english.tap("#open-shop");
+  await english.waitForSelector("#shop-preview canvas");
+  assert.ok(await english.isDisabled("#shop-buy"));
+  await audit(english,"English guest shop from lobby");
+  for (const [width,height] of [[320,568],[740,360],[320,650]]) {
+    await english.setViewportSize({width,height});
+    await catDialogFits(english,"#shop");
+  }
+  await english.tap("#shop [data-close]");
+  await english.waitForSelector("#open-shop:focus");
+  assert.equal(await english.locator("dialog[open]").count(),0,"closing the lobby shop opened the wardrobe");
   await english.tap("#quick");
   await english.waitForSelector("#open-match");
   await audit(english,"English quick match");
@@ -393,11 +428,13 @@ async function preferences(browser, base, a, b) {
   await english.tap("#start");
   await english.waitForSelector("#ready");
   assert.ok(await english.isHidden("#customize"));
+  assert.ok(await english.isHidden("#open-shop"));
   assert.equal(await english.getAttribute("#room","data-rules"),"hardcore");
   assert.equal(await english.getAttribute("#seats","data-count"),"4");
   assert.match(await english.textContent("#waiting-info"),/100×100/);
   await english.tap("#leave");
   await english.waitForSelector("#lobby");
+  await english.waitForSelector("#open-shop");
   await language(english,"ko");
   assert.equal(await english.textContent("#help .nav-label"),"게임 방법");
   await english.reload();
@@ -581,6 +618,7 @@ async function play(a,b,secondBase) {
   for (const page of [a,b]){
     await page.waitForSelector("#arena .cell.start");
     assert.ok(await page.isHidden("#customize"));
+    assert.ok(await page.isHidden("#open-shop"));
     assert.equal(await page.locator(".cell").count(),144);
     assert.ok(await page.locator(".cell.open").count()>=9);
     assert.ok(await page.isVisible(".cell.zero.start[data-i='78']"));
@@ -871,6 +909,7 @@ async function accountSync(p, browser, secondBase) {
   await remote.waitForSelector('#cat-badge [data-hat="violet"][data-glasses="square"]');
   await remote.tap("#customize");
   await remote.waitForSelector('.slot [data-fur="tortie"][data-right="fish"]');
+  await catDialogFits(remote,"#customizer");
   await audit(remote,"English mobile wardrobe");
   await remote.tap(".slot:first-of-type .slot-delete");
   assert.equal(await remote.locator(".slot canvas").count(),0);
@@ -1948,6 +1987,7 @@ async function adminGifts(browser, base, secondBase) {
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"∞");
+  await catDialogFits(admin,"#customizer");
   assert.equal((await (await admin.request.get(base+"/api/profile")).json()).coins,-1);
   await admin.click("#cat-shop");
   assert.equal(await admin.textContent("#shop-balance"),"∞");
@@ -1956,7 +1996,7 @@ async function adminGifts(browser, base, secondBase) {
   assert.deepEqual(await admin.locator("#shop-rewards tbody tr").evaluateAll(rows=>
     rows.map(row=>Array.from(row.querySelectorAll("td"),cell=>Number(cell.textContent)))),
     [[6,3],[1,1],[2,1],[3,1],[4,2],[5,2]]);
-  await fits(admin);
+  await catDialogFits(admin,"#shop");
   await audit(admin,"coin rewards on a narrow screen");
   await admin.click("#shop-rewards summary");
   assert.equal(await admin.textContent("#shop-buy"),"Try on");
@@ -2076,9 +2116,8 @@ async function coinShop(admin,member,name,memberID) {
     assert.equal(await member.textContent("#coin-balance"),String(remaining));
     assert.match(await member.textContent("#cat-save-info"),/해금 완료/);
   }
-  await member.click("#customize");
-  await member.click("#cat-shop");
-  await fits(member);
+  await member.click("#open-shop");
+  await catDialogFits(member,"#shop");
   await audit(member,"mobile coin shop");
   assert.equal(await member.locator("#shop-items button").count(),4);
   for (const item of ["head:orbit","neck:prism","effect:aurora","hand:phoenix"]) {
@@ -2090,13 +2129,17 @@ async function coinShop(admin,member,name,memberID) {
   await member.click('#confirm [value="cancel"]');
   assert.equal(await member.textContent("#shop-balance"),"100");
   await unlock("head:orbit",40,60);
+  await member.waitForSelector('#customizer[open] #cat-preview [data-head="orbit"]');
   await member.keyboard.press("Escape"); // Discard the look but keep the purchase.
   await member.click("#customize");
   await member.waitForSelector('#cat-preview [data-head="trophy"]');
-  await member.click("#cat-shop");
+  await member.keyboard.press("Escape");
+  await member.click("#open-shop");
   await choose("head:orbit");
   assert.equal(await member.textContent("#shop-buy"),"입어 보기");
   await member.click("#shop-buy");
+  await member.waitForSelector('#customizer[open] #cat-preview [data-head="orbit"]');
+  assert.equal(await member.textContent("#coin-balance:visible"),"60");
   await member.click("#cat-shop");
   await unlock("effect:aurora",50,10);
   await member.click("#cat-shop");

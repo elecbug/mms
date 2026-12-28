@@ -84,6 +84,7 @@ nav button:is(:focus-visible,:hover) {
   background: #333760; color: var(--gold); border-color: #858ab8;
 }
 .divider { width: 1px; height: 24px; background: var(--edge); margin-inline: 6px }
+#open-shop { color: var(--gold) }
 #customize { background: radial-gradient(ellipse at bottom,#524688,#292750); border-color: #7064aa }
 #customize:is(:focus-visible,:hover) { border-color: var(--gold) }
 #cat-badge { width: var(--key); flex: none; pointer-events: none }

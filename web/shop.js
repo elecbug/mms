@@ -1,4 +1,4 @@
-import {avatar} from "./avatar.js";
+import {itemSprite} from "./avatar.js";
 import {owns, parts, shopItems} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
 import {$, api, confirmAction, el, picture, show, sound} from "./ui.js";
@@ -14,7 +14,9 @@ function listing({item,price}) {
   const card = el("button");
   card.dataset.item = item;
   const status = el("span");
-  card.append(avatar({head:"bare",[slot]:value}), el("b",name), status);
+  const art = el("span",undefined,"item-art");
+  art.append(itemSprite(item));
+  card.append(art, el("b",name), status);
   return {item,price,part,value,name,card,status};
 }
 
@@ -25,7 +27,7 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
   const hasWallet = Number.isSafeInteger(profile?.coins);
   const available = offer => profile?.admin || owns(profile,offer.item);
   let selected, buying = false, revision = 0, pendingRefresh = false;
-  const active = () => editor.open && open.onclick === enter;
+  const active = () => (editor.open || shop.open) && open.onclick === enter;
 
   function balance() {
     $("cat-coins").hidden = $("shop-wallet").hidden = !hasWallet;
@@ -64,7 +66,7 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     update();
   }
   function enter() {
-    if (!active() || buying || !catalog.length) return;
+    if (buying || !catalog.length) return;
     $("shop-rewards").open = false;
     $("shop-items").replaceChildren(...catalog.map(o => o.card));
     select(catalog.find(o => !available(o)) || catalog[0]);
@@ -142,7 +144,12 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
   buy.onclick = purchase;
   for (const offer of catalog) offer.card.onclick = () => select(offer);
   if (hasWallet) {
-    window.addEventListener("mms-gifts-changed",refresh);
-    editor.addEventListener("close",() => window.removeEventListener("mms-gifts-changed",refresh),{once:true});
+    // Both dialogs use this draft. A lobby visit may end without ever
+    // opening the editor, or continue there after a purchase.
+    const events = new AbortController();
+    const dispose = () => { if (!active()) events.abort(); };
+    window.addEventListener("mms-gifts-changed",refresh,{signal:events.signal});
+    for (const dialog of [shop,editor]) dialog.addEventListener("close",dispose,{signal:events.signal});
   }
+  return catalog.length ? enter : null;
 }

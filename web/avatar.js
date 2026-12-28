@@ -22,11 +22,30 @@ const ink = "#15132f", white = "#fffdf4", cheek = "#ff8d9f", gold = "#ffce50";
 const WIDTH = 40, HEIGHT = 36;
 const cache = new Map();
 
-function draw(a, seat, step = 0) {
+// Frame just the accessory for the shop, using the same layers as the live cat.
+const itemFrames = {
+  "head:orbit": [8,0,24,12],
+  "neck:prism": [12,20,16,13],
+  "effect:aurora": [0,0,22,16],
+  "hand:phoenix": [0,11,11,18]
+};
+
+export function itemSprite(item) {
+  const [part,value] = item.split(":");
+  const choice = normalize({head:"bare",[part === "hand" ? "left" : part]:value});
+  const sprite = draw(choice,"p1",0,itemFrames[item]);
+  sprite.className = "item-sprite";
+  sprite.setAttribute("aria-hidden","true");
+  return sprite;
+}
+
+function draw(a, seat, step = 0, crop) {
   const sprite = document.createElement("canvas");
-  sprite.width = WIDTH;
-  sprite.height = HEIGHT;
+  const [x,y,w,h] = crop || [0,0,WIDTH,HEIGHT];
+  sprite.width = w;
+  sprite.height = h;
   const ctx = sprite.getContext("2d");
+  if (crop) ctx.translate(-x,-y);
   const sway = [0,1,1,0,0,-1,-1,0][step];
   const [fur, shade, stripe, muzzle, eye] = coats[a.fur];
   const [,hat, dark, light] = colors[a.hat || seats[seat] || "blue"];
@@ -499,13 +518,19 @@ function draw(a, seat, step = 0) {
 
   function neckwear() {
     if (!a.neck) return;
-    tile(12,23,16,4,accent);
-    box(13,25,14,1,trim);
+    if (!crop) {
+      tile(12,23,16,4,accent);
+      box(13,25,14,1,trim);
+    }
     switch (a.neck) {
       case "prism": {
         const gem = ["#8affed","#61dfff","#7897ff","#b585ff","#ff9bed","#ffb376","#fff7a7","#93ffd3"];
         const facets = {"#":ink,G:gold,W:white,Y:"#ffef93",V:"#693ab6",
           L:gem[step],C:gem[(step+1)%8],R:gem[(step+2)%8]};
+        // Show the full chain when the collar isn't being worn.
+        if (crop) pair(() => stamp(12,20,[
+          "...#####", ".##YGGGG", "#YG#####", "#G#.....", "#GG##...", ".##GG##."
+        ],facets));
         pair(() => stamp(13,24,["YG...","..YG.","....G"],facets));
         stamp(15,25,[
           "..######..", ".#YGGGGG#.", "#YWWLLRRG#", "#GWLCCRVG#",
@@ -632,10 +657,16 @@ function draw(a, seat, step = 0) {
       const curtain = ["#acfff2","#33f5ba","#2ae0dd","#45b2fc","#797dfa","#9867f3","#aa73e8a0","#ba87e960"];
       function glow(phase) {
         const age = (step+phase)%8;
-        for (let x=0; x<12; x++) {
+        for (let x=0; x<(crop ? sprite.width : 12); x++) {
           const edge = (a.decoration ? 6 : 11) + wave[(Math.floor(x/2)+age)%8];
           const height = 5 + wave[(x+age)%8];
           for (let y=0; y<=height && y<=edge; y++) dot(x,edge-y,curtain[y]);
+        }
+        if (crop) {
+          stamp(3,0,["..B..","..W..","BWWWB","..W..","..B.."],palette);
+          stamp(16,1,[".B.","BWB",".B."],palette);
+          stamp(11,13,[".B.","BWB",".B."],palette);
+          return;
         }
         for (let x=0; x<9; x++) {
           const foot = 31 + wave[(Math.floor(x/2)+age+2)%8];
@@ -647,7 +678,7 @@ function draw(a, seat, step = 0) {
         stamp(1+age,32,[".B.","BWB",".B."],palette);
       }
       glow(0);
-      mirror(() => glow(3));
+      if (!crop) mirror(() => glow(3));
       return;
     }
     if (a.effect === "fireworks") {
@@ -703,6 +734,12 @@ function draw(a, seat, step = 0) {
   }
 
   effects();
+  if (crop) {
+    headwear();
+    neckwear();
+    prop(a.left);
+    return sprite;
+  }
   if (a.decoration) decoration();
   body();
   face();

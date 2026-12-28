@@ -27,7 +27,7 @@ docker compose ps
 
 Open the [local lobby](http://localhost:8080). To test multiplayer on one computer, use a separate browser profile for each player so they have independent cookies.
 
-Hover over a top bar icon or press **Tab** to see its name. Select the cat to change your look, the trophy to see your stats, or the person to sign in or manage your account.
+Hover over a top bar icon or press **Tab** to see its name. Choose the cat to change your look, the shopping bag to open the [Coin shop](#coin-shop), the trophy to see your stats, or the person to sign in or manage your account.
 
 The **online** count on the lobby banner estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
 
@@ -146,7 +146,7 @@ In both modes, when an opponent hits a mine, their cat flinches on the scoreboar
 
 ### Match coins
 
-Sign in and finish in the top half of a quick or private match in Normal or Hardcore. **First place** earns coins in two- and three-player games. **First and second place** earn coins in four-player games. Check the result screen or recent matches for the amount and [Customize cat](#cat-customization-and-rewards) for your balance.
+Sign in and finish in the top half of a quick or private match in Normal or Hardcore. **First place** earns coins in two- and three-player games. **First and second place** earn coins in four-player games. Check the result screen or recent matches for the amount. Your balance appears in [Customize cat](#cat-customization-and-rewards) and the [Coin shop](#coin-shop).
 
 | Match | 1st place | 2nd place in a four-player game |
 | --- | ---: | ---: |
@@ -164,11 +164,7 @@ Sign in and finish in the top half of a quick or private match in Normal or Hard
 
 ## Cat customization and rewards
 
-Open [Customize cat](docs/en/customize.jpg) in the lobby. Start with one of eight featured looks or build your own.
-
-Select [**Shop**](docs/en/shop.jpg) under your cat to preview animated items with your current outfit. New members start with **100 coins**. Members who joined before coins were introduced receive the same amount once when their profile first loads. Administrators see **∞** and can try on every item for free. Guests can preview the items.
-
-Unlock the **Prism pendant** for 20 coins, **Phoenix** for 30, **Orbit crown** for 40, or **Aurora** for 50. [See the four items in motion](docs/shop-items.gif). Confirming a purchase [permanently unlocks the item](docs/cosmetics.md#coins) and puts it on your preview. Press **Save** to wear it in matches. You keep the item even if you close the preview without saving.
+Select the cat in the lobby to open [Customize cat](docs/en/customize.jpg). Start with one of eight featured looks or build your own. On [mobile](docs/en/customize-mobile.jpg), scroll the items below the preview.
 
 | Tab | What you can change |
 | --- | --- |
@@ -177,13 +173,23 @@ Unlock the **Prism pendant** for 20 coins, **Phoenix** for 30, **Orbit crown** f
 | Face | Choose an expression, glasses, and frame color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
 | Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
-| [Decorations](docs/cosmetics.md#decorations) | Wear one badge or pair of wings alongside the rest of your outfit. |
 | [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
+| [Decorations](docs/cosmetics.md#decorations) | Wear one badge or pair of wings alongside the rest of your outfit. |
 | [Win rewards](#win-rewards) | Check your progress and equip items earned with quick match wins. |
 
-Preview your cat in seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
+Use the preview controls to switch seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
 
-Cats bob gently in the lobby, fitting preview, waiting room, and scoreboard. Sprouts sway, medals swing, and fireworks sparkle. Enable **Reduce motion** on your device to keep everything still. **PNG** downloads a static 960 × 960 sticker with a transparent background.
+Cats bob gently in the lobby, fitting preview, waiting room, and scoreboard. Sprouts sway, medals swing, and fireworks sparkle. Enable **Reduce motion** on your device to keep everything still. Use the **download icon** by the preview to save a static 960 × 960 PNG sticker with a transparent background.
+
+### Coin shop
+
+Select the shopping bag in the lobby or **Shop** at the top of **Customize cat** to open the [Coin shop](docs/en/shop.jpg). Select an item to see it on your cat beside the grid or above it on [mobile](docs/en/shop-mobile.jpg). Guests can preview items too. If you open the shop while editing, close it to pick up where you left off.
+
+New members start with **100 coins**. Members who joined before coins were introduced receive the same amount once when their profile first loads. Administrators see **∞** and can wear every item for free. Expand **How to earn coins** to see [match rewards](#match-coins).
+
+Unlock the **Prism pendant** for 20 coins, **Phoenix** for 30, **Orbit crown** for 40, or **Aurora** for 50. [See the four items in motion](docs/shop-items.gif).
+
+Confirm a purchase or select **Try on** for an item you own. The item appears in **Customize cat**. Press **Save** to wear it in matches. [Purchases are permanent](docs/cosmetics.md#coins), even if you close the editor without saving.
 
 ### Win rewards
 

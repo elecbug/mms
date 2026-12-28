@@ -75,7 +75,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   const tabs = [...$("cat-menu").children], seats = [...$("cat-seats").querySelectorAll("button")];
   const saveHint = t(member ? "착용 모습과 내 코디를 계정에 저장해요." : "착용 모습과 내 코디를 이 브라우저에 저장해요.");
   let state = {cat:wearable(user?.avatar || guestAvatar(),profile), slots:savedSlots};
-  let tab = initial, seat = "p1", hand = "left";
+  let tab = initial === "shop" ? "looks" : initial, seat = "p1", hand = "left";
   let refreshers = [];
   const past = [], future = [];
 
@@ -419,9 +419,14 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       decoration:"decorations",mark:"coat",fur:"coat",glasses:"face",frame:"face",mood:"face"}[part];
     panel();
     if (message) $("cat-save-info").textContent = message;
+    if (!dialog.open) show("customizer");
+    tabs.find(node => node.dataset.tab === tab)?.focus({preventScroll:true});
+    // Shop items are often the last option, below the fold on phones.
+    const selected = options.querySelector("input[name=" + slot + "]:checked")?.parentElement;
+    selected?.scrollIntoView({block:"nearest"});
   }
   setupGifts(profile,wearItem);
-  setupShop(profile, offers, {
+  const enterShop = setupShop(profile, offers, {
     wear:wearItem,
     preview:(part,value) => liveAvatar({...state.cat,[slotFor(part,value)]:value},seat),
     refreshInventory(fresh) {
@@ -429,9 +434,12 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       profile.inventory = fresh.inventory;
       profile.decorations = fresh.decorations;
       setupGifts(profile,wearItem);
-      panel();
+      if (dialog.open) panel();
     }
   });
-  panel();
-  show("customizer");
+  if (initial === "shop" && enterShop) enterShop();
+  else {
+    panel();
+    show("customizer");
+  }
 }
