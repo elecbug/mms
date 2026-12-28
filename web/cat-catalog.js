@@ -46,7 +46,8 @@ export const head = {
 };
 export const glasses = {
   "":"없음", "round":"동그리", "square":"네모", "shades":"선글라스",
-  "heart":"하트", "visor":"고글", "mono":"외알 안경", "patch":"안대", "comet":"혜성 안경"
+  "heart":"하트", "visor":"고글", "mono":"외알 안경", "patch":"안대", "comet":"혜성 안경",
+  "dollar":"$-$ 안경", "laser":"터미네이터 안경"
 };
 export const neck = {
   "":"없음", "scarf":"목도리", "bell":"방울", "bow":"나비넥타이",
@@ -55,7 +56,7 @@ export const neck = {
 export const hand = {
   "":"빈손", "pick":"곡괭이", "flag":"깃발", "fish":"생선",
   "milk":"우유", "wand":"요술봉", "balloon":"풍선", "flower":"꽃다발",
-  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", "phoenix":"불사조"
+  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", "phoenix":"불사조", "detector":"폭발물 탐지기"
 };
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
@@ -64,9 +65,6 @@ export const effect = {
 export const decoration = {
   "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개"
 };
-// Both the wardrobe and stats show these milestones. The profile reports
-// which decorations the player can currently wear, including gifts.
-export const scoreWings = {robot:100_000, demon:500_000, angel:1_000_000};
 export const colors = {
   "":["자동","","",""],
   "blue":["파랑","#7db9ff","#3b76d4","#d0efff"],
@@ -121,6 +119,25 @@ export const winRewards = [
   {wins:500, id:"wins500", part:"effect", value:"fireworks"},
   {wins:1000, id:"wins1000", part:"head", value:"laurel"}
 ];
+
+// Equipment slots and the Perks tab use the same unlock requirements.
+export const milestones = {
+  streak:[{id:"quick10",part:"head",value:"trophy",threshold:10}],
+  wins:winRewards.map(reward => ({...reward,threshold:reward.wins})),
+  wings:Object.entries({robot:100_000,demon:500_000,angel:1_000_000}).map(([value,threshold]) => ({
+    id:"decoration:"+value,part:"decoration",value,threshold
+  })),
+  special:[
+    {id:"dollar",part:"glasses",value:"dollar"},
+    {id:"detector",part:"hand",value:"detector"},
+    {id:"laser",part:"glasses",value:"laser"}
+  ]
+};
+const rewards = Object.values(milestones).flat();
+export function rewardFor(part,value) {
+  if (part === "left" || part === "right") part = "hand";
+  return rewards.find(reward => reward.part === part && reward.value === value);
+}
 
 export function normalize(choice) {
   const result = {};

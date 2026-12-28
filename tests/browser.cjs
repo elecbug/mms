@@ -271,10 +271,16 @@ async function catDialogFits(p,id) {
   const dialog = p.locator(id+"[open]");
   await dialog.waitFor();
   const overflow = await dialog.evaluate(root => {
-    const panels = root.querySelectorAll("#cat-menu, #cat-options, fieldset, #shop-filters, #shop-items, #shop-rewards");
+    const panels = root.querySelectorAll("#cat-menu, #cat-options, fieldset, .reward-progress, .reward-progress li, #shop-filters, #shop-items, #shop-rewards");
     return [root,...panels].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.id || el.className);
   });
   assert.deepEqual(overflow,[],id+" scrolls horizontally at "+p.viewportSize().width);
+}
+
+async function openPerks(page) {
+  await page.click("#customize");
+  await page.click("#cat-menu [data-tab=perks]");
+  await page.waitForSelector("#cat-options #streak-list li");
 }
 
 async function customize(p, hat, glasses) {
@@ -301,6 +307,24 @@ async function customize(p, hat, glasses) {
 async function wardrobe(page) {
   const tab = name => page.click("#cat-menu [data-tab="+name+"]");
   const choose = (name,value) => page.check('#cat-options [name="'+name+'"][value="'+value+'"]');
+  async function lockedPart(part,value,condition) {
+    const item = page.locator("#"+part+" button[data-value="+value+"]");
+    const before = await page.getAttribute("#cat-preview canvas","data-"+part);
+    assert.ok(await item.isDisabled());
+    await item.hover();
+    assert.ok(await item.evaluate(button => {
+      const art = button.querySelector("canvas").getBoundingClientRect();
+      const lock = button.querySelector(".item-lock").getBoundingClientRect();
+      return lock.width > 0 && lock.height > 0 &&
+        Math.abs(lock.x + lock.width/2 - art.x - art.width/2) < 2 &&
+        Math.abs(lock.y + lock.height/2 - art.y - art.height/2) < 2;
+    }), "center the lock on "+value);
+    await page.waitForSelector("#cat-hint");
+    assert.match(await page.textContent("#cat-hint"),condition);
+    // aria-disabled controls still receive events so players can inspect them.
+    await item.dispatchEvent("click");
+    assert.equal(await page.getAttribute("#cat-preview canvas","data-"+part),before);
+  }
   const outfit = '[data-fur="tortie"][data-head="beanie"][data-frame="gold"][data-lens="mint"][data-left="pick"][data-right="fish"]';
   await page.evaluate(() => localStorage.setItem("mms:avatar",JSON.stringify({
     fur:"tabby", neck:"medal", glasses:"comet", effect:"fireworks", head:"laurel", left:"phoenix",
@@ -328,15 +352,27 @@ async function wardrobe(page) {
   await page.waitForSelector('#cat-preview [data-mark=""][data-fur="tabby"]');
   await page.click("#cat-redo");
   await page.waitForSelector('#cat-preview [data-mark="heart"]');
-  await tab("wins");
-  assert.equal(await page.locator('[id^="cat-wins"]:disabled').count(),4);
-  await audit(page,"guest win rewards");
+  assert.equal(await page.locator("#cat-menu [data-tab=wins]").count(),0);
+  await tab("perks");
+  assert.equal(await page.locator('.reward-progress li[data-status="locked"] .item-lock').count(),11);
+  for (const id of ["dollar","detector","laser"]) {
+    const perk = page.locator("#cat-"+id);
+    assert.equal(await perk.locator("small").textContent(),"???");
+    assert.equal(await perk.getAttribute("aria-description"),"???");
+    await perk.focus();
+    assert.equal(await page.textContent("#cat-hint"),"???");
+  }
+  await page.focus("#cat-wins100");
+  await page.waitForSelector("#cat-hint");
+  assert.match(await page.textContent("#cat-hint"),/100승/);
+  await audit(page,"guest perks");
   await tab("looks");
+  assert.ok(await page.isHidden("#cat-hint"));
   await page.click("#cat-stage");
   assert.ok(await page.isVisible("#cat-speech"));
   await page.click('.outfits button:nth-of-type(2)');
   await tab("decorations");
-  assert.equal(await page.locator(".decoration-card:disabled").count(),5);
+  assert.equal(await page.locator('.decoration-card[aria-disabled="true"] .item-lock').count(),5);
   await audit(page,"locked decorations");
   await tab("coat");
   for (const fur of ["","tabby","ginger","siamese","calico","tortie"]) {
@@ -357,19 +393,27 @@ async function wardrobe(page) {
   await choose("mood","wink");
   await choose("glasses","square");
   await choose("frame","gold");
+  await lockedPart("glasses","comet",/200승/);
+  await lockedPart("glasses","dollar",/^\?\?\?$/);
+  await lockedPart("glasses","laser",/^\?\?\?$/);
   await tab("head");
   await choose("head","beanie");
   await choose("hat","mint");
-  assert.ok(await page.isDisabled("#cat-trophy"));
+  await lockedPart("head","trophy",/10연승/);
+  await lockedPart("head","laurel",/1,000승/);
   await audit(page,"guest hats");
   await tab("extras");
   await choose("neck","scarf");
   await choose("accent","coral");
   await choose("effect","snow");
+  await lockedPart("neck","medal",/100승/);
+  await lockedPart("effect","fireworks",/500승/);
   await audit(page,"cat accessories");
   await tab("hands");
+  await lockedPart("left","detector",/^\?\?\?$/);
   await choose("left","fish");
   await page.click("#right-hand");
+  await lockedPart("right","detector",/^\?\?\?$/);
   await choose("right","pick");
   await page.click(".which-hand .swap");
   await page.waitForSelector("#cat-preview "+outfit);
@@ -1317,7 +1361,8 @@ async function aiHistory(p) {
   assert.deepEqual(await p.locator("#summary b").allTextContents(),["0","1","0","0%"]);
   assert.equal(await p.getAttribute('[data-group="byBotLevel"]',"aria-pressed"),"true");
   assert.equal(await p.textContent('#score-rows [data-category="3"] small'),"1경기");
-  assert.equal(await p.locator("#overview .reward-progress:visible").count(),0);
+  assert.equal(await p.locator("#overview .reward-progress").count(),0);
+  assert.ok(await p.isHidden("#quick-streak"));
   await audit(p,"AI stats by difficulty");
   await p.click('[aria-controls="recent"]');
   assert.equal(await p.textContent("#history .match-ai"),"AI 2명 · Lv.3");
@@ -1810,22 +1855,7 @@ async function legacyLinks(browser, base, secondBase) {
     assert.equal(await page.textContent("#best-score"),"35,145.6");
     assert.equal(await page.textContent("#lowest-score"),"-30.0");
     assert.equal(await page.textContent("#total-score"),"26,750.6");
-    assert.equal(await page.locator(".reward-progress header:visible").count(),3);
-    assert.ok(await page.isVisible('#streak-list [data-reward="quick10"][data-status="locked"]'));
-    assert.deepEqual(await page.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.reward)),
-      ["wins100","wins200","wins500","wins1000"]);
-    assert.deepEqual(await page.locator("#streak-meter").evaluate(el=>[el.value,el.max]),[0,10]);
-    assert.match(await page.textContent("#wings-target"),/73,249\.4/);
-    assert.equal(await page.locator("#wings-list > li").count(),wingThresholds.length);
-    assert.deepEqual(await page.locator("#wings-meter").evaluate(el=>[el.value,el.max]),[26750.6,100000]);
-    for (const [id,points] of wingThresholds) {
-      const wing = page.locator('#wings-list [data-wing="'+id+'"]');
-      assert.equal(await wing.getAttribute("data-status"),"locked");
-      assert.ok((await wing.textContent()).includes(points));
-      assert.ok(await wing.locator('canvas[data-decoration="'+id+'"]').isVisible());
-    }
-    assert.ok(await page.locator(".reward-progress, .reward-progress li").evaluateAll(items=>
-      items.every(el=>el.scrollWidth<=el.clientWidth+1)),"reward cards should fit without horizontal scrolling");
+    assert.equal(await page.locator("#profile .reward-progress, #stats-rewards").count(),0);
     assert.ok(await page.locator("#score-rows td").evaluateAll(cells => cells.every(cell => {
       const range = document.createRange();
       range.selectNodeContents(cell);
@@ -1850,6 +1880,27 @@ async function legacyLinks(browser, base, secondBase) {
     await verify(page, sub);
     await page.waitForSelector("#auth",{state:"hidden"});
     assert.equal(await page.textContent("#account-label"),name);
+    await openPerks(page);
+    assert.equal(await page.locator("#cat-options .reward-progress").count(),4);
+    assert.deepEqual(await page.locator("#special-list li").evaluateAll(items=>items.map(item=>item.dataset.reward)),
+      ["dollar","detector","laser"]);
+    assert.deepEqual(await page.locator("#special-list small").allTextContents(),["???","???","???"]);
+    assert.ok(await page.isVisible('#streak-list [data-reward="quick10"][data-status="locked"]'));
+    assert.deepEqual(await page.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.reward)),
+      ["wins100","wins200","wins500","wins1000"]);
+    assert.deepEqual(await page.locator("#streak-meter").evaluate(el=>[el.value,el.max]),[0,10]);
+    assert.match(await page.textContent("#wings-target"),/73,249\.4/);
+    assert.equal(await page.locator("#wings-list > li").count(),wingThresholds.length);
+    assert.deepEqual(await page.locator("#wings-meter").evaluate(el=>[el.value,el.max]),[26750.6,100000]);
+    for (const [id,points] of wingThresholds) {
+      const wing = page.locator('#wings-list [data-wing="'+id+'"]');
+      assert.equal(await wing.getAttribute("data-status"),"locked");
+      assert.ok((await wing.textContent()).includes(points));
+      assert.ok(await wing.locator('canvas[data-decoration="'+id+'"]').isVisible());
+    }
+    if (page === b) assert.doesNotMatch(await page.textContent("#cat-options"),/[가-힣]|undefined/);
+    await catDialogFits(page,"#customizer");
+    await audit(page, page === b ? "mobile perks" : "desktop perks");
     await page.context().close();
   }
   console.log("PASS first Google binding from account and login, legacy totals, reward cards and history");
@@ -1863,23 +1914,28 @@ async function quickReward(browser, base, secondBase) {
   await a.fill("#password","legacy-cat-secret");
   await a.click("#auth-submit");
   await a.waitForSelector("#auth",{state:"hidden"});
-  await a.click("#record");
-  await a.waitForSelector("#wins-meter");
+  await openPerks(a);
   assert.deepEqual(await a.locator("#wins-meter").evaluate(el=>[el.value,el.max]),[990,1000]);
   assert.deepEqual(await a.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.status)),
     ["available","available","available","locked"]);
-  await a.click("#streak-outfit");
+  await a.click("[data-tab=head]");
   await a.waitForSelector("#cat-trophy");
   assert.ok(await a.isDisabled("#cat-trophy"));
   await audit(a,"unearned trophy");
-  await a.click("[data-tab=wins]");
+  await a.click("[data-tab=perks]");
   for (const n of [100,200,500]) assert.ok(await a.isEnabled("#cat-wins"+n));
   assert.ok(await a.isDisabled("#cat-wins1000"));
-  assert.match(await a.textContent("#cat-wins1000"),/10승 남음/);
+  assert.match(await a.textContent("#wins-target"),/10승 남음/);
   const set = '[data-neck="medal"][data-glasses="comet"][data-effect="fireworks"]';
   await a.getByRole("button",{name:"모두 착용"}).click();
   await a.waitForSelector('#cat-preview [data-head=""]'+set);
+  assert.equal(await a.locator('#wins-list [aria-pressed="true"] .perk-state:has-text("착용 중")').count(),3);
   await audit(a,"existing quick win rewards");
+  await a.click("[data-tab=face]");
+  assert.ok(await a.isChecked('#glasses input[value="comet"]'));
+  await a.click("[data-tab=extras]");
+  assert.ok(await a.isChecked('#neck input[value="medal"]'));
+  assert.ok(await a.isChecked('#effect input[value="fireworks"]'));
   await a.keyboard.press("Escape");
   const code = await queue(a,"normal",2);
   assert.equal(await queue(b,"normal",2),code);
@@ -1889,6 +1945,7 @@ async function quickReward(browser, base, secondBase) {
       await page.click("#ready");
       await page.waitForSelector("#resign");
     }));
+    if (n===1) await privateStun(a,b);
     await resign(n===11 ? a : b);
     await a.waitForSelector("#result-streak");
     await b.waitForSelector("#result");
@@ -1903,6 +1960,8 @@ async function quickReward(browser, base, secondBase) {
     assert.equal(info.byRoomType.quick.wins,990+Math.min(10,n));
     assert.equal(info.wins,info.byRoomType.quick.wins+100);
     assert.equal(!!info.inventory?.wins1000,n>=10);
+    assert.ok(info.inventory.detector);
+    assert.equal((await a.textContent("#result-streak")).includes("폭발물 탐지기"),n===1);
     if(n===10){
       assert.match(await a.textContent("#result-streak"),/#1/);
       assert.match(await a.textContent("#result-streak"),/황금 월계관/);
@@ -1911,16 +1970,34 @@ async function quickReward(browser, base, secondBase) {
   }
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
   await a.click("#record");
+  await a.waitForSelector("#quick-streak");
+  assert.match(await a.textContent("#quick-streak"),/현재 0연승 · 최고 10연승/);
+  await a.keyboard.press("Escape");
+  await openPerks(a);
   await a.waitForSelector('#streak-list [data-status="available"]');
   assert.equal(await a.locator('#wins-list [data-status="available"]').count(),4);
   assert.ok(await a.isHidden("#streak-meter"));
   assert.ok(await a.isHidden("#wins-meter"));
-  await a.click("#wins-outfit");
-  await a.waitForSelector('[data-tab=wins][aria-pressed=true]');
+  assert.equal(await a.locator("#wins-list .item-lock, #streak-list .item-lock").count(),0);
+  await a.click("#cat-detector");
+  await a.waitForSelector('#cat-preview [data-left="detector"]');
+  await a.click("[data-tab=hands]");
+  assert.ok(await a.isChecked('#left [value="detector"]'));
+  await a.click("#right-hand");
+  await a.check('#right [value="detector"]');
+  await a.click("[data-tab=perks]");
+  await a.click("#cat-detector");
+  await a.waitForSelector('#cat-preview [data-left=""][data-right=""]');
   assert.equal(await a.textContent("#coin-balance:visible"),"70");
   for (const n of [100,200,500,1000]) await a.click("#cat-wins"+n);
   const full = set+'[data-head="laurel"]';
   await a.waitForSelector("#cat-preview "+full);
+  await a.click("#streak-list button");
+  await a.waitForSelector('#cat-preview [data-head="trophy"]'+set);
+  assert.equal(await a.getAttribute("#cat-wins1000","aria-pressed"),"false");
+  await a.click("#cat-undo");
+  await a.waitForSelector("#cat-preview "+full);
+  assert.equal(await a.getAttribute("#cat-wins1000","aria-pressed"),"true");
   await audit(a,"all win rewards equipped");
   await a.click("[data-tab=looks]");
   await a.click(".slot:first-of-type .look-card");
@@ -1931,8 +2008,8 @@ async function quickReward(browser, base, secondBase) {
   await a.click("#customize");
   await a.waitForSelector(".slot:first-of-type "+full);
   await a.click("[data-tab=head]");
-  await a.waitForSelector("#cat-trophy:enabled");
-  await a.click("#cat-trophy");
+  assert.ok(await a.isChecked('#head input[value="laurel"]'));
+  await a.check('#head input[value="trophy"]');
   await a.waitForSelector('#cat-preview [data-head="trophy"]');
   await audit(a,"earned trophy");
   await a.click("#cat-save");
@@ -2348,12 +2425,12 @@ async function adminGifts(browser) {
   assert.ok(await admin.isHidden("#admin-badge"));
   await admin.click("#copy-account-id");
   await admin.waitForSelector("#copy-status");
-  await admin.click('[aria-controls="overview"]');
-  await admin.click("#wings-outfit");
-  await admin.waitForSelector('[data-tab=decorations][aria-pressed=true]');
+  await admin.keyboard.press("Escape");
+  await admin.tap("#customize");
+  await admin.tap("[data-tab=decorations]");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"10");
   // This legacy player's average exceeds 5,000 but the total is below 100,000.
-  assert.equal(await admin.locator(".decoration-card:enabled").count(),0);
+  assert.equal(await admin.locator('.decoration-card[aria-disabled="true"]').count(),5);
   assert.match(await admin.textContent(".decoration-heading"),/26,750\.6 total pts/);
   for (const [id,score] of wingThresholds) {
     assert.equal(await admin.textContent(".decoration-card[data-decoration="+id+"] small"),score+" total pts");
@@ -2362,9 +2439,16 @@ async function adminGifts(browser) {
   assert.ok(await admin.isDisabled(".decoration-card[data-decoration=early]"));
   assert.ok(await admin.locator("#cat-menu").evaluate(el=>el.scrollWidth<=el.clientWidth));
   await audit(admin,"decorations on a narrow screen");
+  await admin.tap(".decoration-card[data-decoration=angel]",{force:true});
+  await admin.waitForSelector("#cat-hint");
+  assert.match(await admin.textContent("#cat-hint"),/1,000,000/);
+  assert.doesNotMatch(await admin.textContent("#cat-hint"),/[가-힣]|undefined/);
+  assert.equal(await admin.getAttribute("#cat-preview canvas","data-decoration"),"");
+  await catDialogFits(admin,"#customizer");
   const sprites = new Set(await admin.locator(".decoration-card:is([data-decoration=robot],[data-decoration=demon],[data-decoration=angel]) canvas")
     .evaluateAll(items=>items.map(canvas=>canvas.toDataURL())));
   assert.equal(sprites.size,3,"wings should have distinct artwork");
+  await admin.tap("[data-tab=looks]");
   await admin.keyboard.press("Escape");
 
   // Restart on the same origin to keep both cookies and the existing database.
@@ -2380,9 +2464,6 @@ async function adminGifts(browser) {
   assert.equal(await admin.inputValue("#account-id"),id);
   await fits(admin);
   await audit(admin,"admin account");
-  await admin.click('[aria-controls="overview"]');
-  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),8);
-  assert.equal(await admin.locator(".reward-progress progress:visible").count(),0);
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"∞");
@@ -2401,24 +2482,36 @@ async function adminGifts(browser) {
   assert.equal(await admin.textContent("#shop-buy"),"Try on");
   await admin.click("#shop-buy");
   await admin.waitForSelector('#cat-preview [data-head="orbit"]');
-  await admin.click("[data-tab=wins]");
-  assert.equal(await admin.locator('[id^="cat-wins"]:enabled').count(),4);
-  await fits(admin);
-  await audit(admin,"mobile win rewards");
+  await admin.click("[data-tab=perks]");
+  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),11);
+  assert.equal(await admin.locator(".reward-progress progress:visible, .reward-progress .item-lock").count(),0);
+  await catDialogFits(admin,"#customizer");
+  await audit(admin,"mobile admin perks");
+  await admin.tap("#cat-laser");
+  await admin.waitForSelector('#cat-preview [data-glasses="laser"]');
+  assert.equal(await admin.textContent("#cat-hint"),"???");
+  await admin.click("[data-tab=face]");
+  assert.ok(await admin.isChecked('#glasses [value="laser"]'));
   await admin.click("[data-tab=head]");
-  assert.match(await admin.textContent("#cat-trophy"),/admin access/);
-  await admin.click("#cat-trophy");
+  await admin.check('#head input[value="trophy"]');
   await admin.click("[data-tab=decorations]");
   await admin.click(".decoration-card[data-decoration=admin]");
   await admin.waitForSelector('#cat-preview [data-head="trophy"][data-decoration="admin"]');
   await admin.click("#cat-save");
   await admin.waitForSelector('#cat-badge [data-head="trophy"]');
   await admin.reload();
-  await admin.waitForSelector('#cat-badge [data-head="trophy"][data-decoration="admin"]');
+  await admin.waitForSelector('#cat-badge [data-head="trophy"][data-decoration="admin"][data-glasses="laser"]');
   await admin.click("#customize");
   await admin.click("#cat-gifts");
   await admin.waitForSelector("#gift-form");
   assert.ok(await admin.isHidden("#received"));
+  assert.equal(await admin.inputValue("#gift-part"),"coins");
+  assert.equal(await admin.locator("#gift-part option").first().getAttribute("value"),"coins");
+  for (const [part,value] of [["glasses","dollar"],["hand","detector"],["glasses","laser"]]) {
+    await admin.selectOption("#gift-part",part);
+    await admin.selectOption("#gift-item",value);
+    await admin.waitForSelector('#gift-preview [data-'+(part==="hand"?"left":part)+'="'+value+'"]');
+  }
   assert.equal(await admin.locator("#gift-part option:is([value=left],[value=right],[value=hat],[value=frame],[value=lens],[value=accent])").count(),0);
   await admin.selectOption("#gift-part","palette");
   const colors = await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value));
@@ -2477,15 +2570,13 @@ async function adminGifts(browser) {
   await admin.keyboard.press("Escape");
   await adminMail(admin,member,name,memberID);
   await announcement(admin,member,browser,secondBase);
-  await member.click("#record");
-  await member.waitForSelector("#streak-target");
+  await openPerks(member);
   assert.match(await member.textContent("#streak-summary"),/현재 0연승 · 최고 0연승/);
   assert.match(await member.textContent("#streak-target"),/선물/);
   assert.ok(await member.isVisible('#streak-list [data-status="gift"]'));
   assert.ok(await member.isHidden("#streak-meter"));
   assert.ok(await member.isVisible('#wins-list [data-reward="wins100"][data-status="gift"]'));
   assert.equal(await member.locator("#wins-meter").evaluate(el=>el.max),200);
-  await member.click("#streak-outfit");
   await member.click("#cat-gifts");
   assert.ok(await member.isHidden("#gift-form"));
   assert.equal(await member.locator("#gift-list button").count(),4);
@@ -2496,7 +2587,7 @@ async function adminGifts(browser) {
   await member.click('#gift-list [data-item="hand:fish"]');
   await member.click("[data-tab=decorations]");
   await member.click(".decoration-card[data-decoration=early]");
-  await member.click("[data-tab=wins]");
+  await member.click("[data-tab=perks]");
   assert.ok(await member.isEnabled("#cat-wins100"));
   assert.ok(await member.isDisabled("#cat-wins200"));
   await member.click("#cat-wins100");
@@ -2531,7 +2622,7 @@ async function coinShop(admin,member,name,memberID) {
     await admin.fill("#gift-amount",String(amount));
     await audit(admin,"coin gift");
     await admin.click("#gift-send");
-    assert.ok((await admin.textContent("#confirm-text")).includes(amount+" coins"));
+    assert.ok((await admin.textContent("#confirm-text")).includes(amount.toLocaleString("en")+" coins"));
     await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
     await admin.waitForSelector("#gift-status:not(:empty)");
     await member.waitForSelector('#mail-alert[data-coins="'+amount+'"]');
@@ -2614,7 +2705,7 @@ async function coinShop(admin,member,name,memberID) {
   await Promise.all([notificationAck(member),admin.click("#confirm-submit")]);
   await member.waitForSelector('#mail-alert [data-decoration="angel"]');
   await member.click("#mail-dismiss");
-  await member.waitForSelector(".decoration-card[data-decoration=angel]:enabled");
+  await member.waitForSelector('.decoration-card[data-decoration=angel]:not([aria-disabled="true"])');
   await admin.selectOption("#gift-part","head");
   await admin.selectOption("#gift-item","");
   await checkRecipient(admin,"gift",name);
@@ -2655,10 +2746,27 @@ async function coinShop(admin,member,name,memberID) {
   await member.click(".decoration-card[data-decoration=angel]");
   await member.click("#cat-save");
   await member.waitForSelector("#cat-badge "+colored+'[data-lens="blue"][data-decoration="angel"]');
-  await member.click("#record");
+  await openPerks(member);
   await member.waitForSelector('#wings-list [data-wing="angel"][data-status="gift"]');
   assert.equal(await member.locator('#wings-list li[data-status="locked"]').count(),2);
+  assert.ok(await member.isDisabled("#cat-dollar"));
   await member.keyboard.press("Escape");
+  await admin.click("#customize");
+  await admin.click("#cat-gifts");
+  await member.click("#open-shop");
+  await sendCoins(1000);
+  await member.click('[data-filter="mark"]');
+  await unlockShopItem(member,"mark:cherry",10,990);
+  await member.click("[data-tab=perks]");
+  await member.click("#cat-dollar");
+  await member.click("[data-tab=face]");
+  assert.ok(await member.isChecked('#glasses [value="dollar"]'));
+  await member.click("#cat-save");
+  await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
+  await member.reload();
+  await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
+  await admin.keyboard.press("Escape");
+  await admin.keyboard.press("Escape");
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
 }
 

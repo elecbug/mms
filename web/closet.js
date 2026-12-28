@@ -1,5 +1,5 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
-import {colors, itemLabel, looks, normalize, owns, paletteColors, palettes, parts, scoreWings, shopItems, winRewards} from "./cat-catalog.js";
+import {colors, itemLabel, looks, milestones, normalize, owns, paletteColors, palettes, parts, rewardFor, shopItems} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
 import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
@@ -21,12 +21,18 @@ export function displayAvatar(choice) {
 function allowed(part, value, profile) {
   if (part === "decoration" && value) return profile?.decorations?.includes(value);
   if (profile?.admin) return true;
-  if (part === "head" && value === "trophy") return owns(profile,"quick10");
   if (parts[part] === colors) return !Object.hasOwn(palettes,value) || owns(profile,"palette:"+value);
   const key = (part === "left" || part === "right" ? "hand" : part) + ":" + value;
   if (Object.hasOwn(shopItems,key)) return owns(profile,key);
-  const reward = winRewards.find(item => item.part === part && item.value === value);
+  const reward = rewardFor(part,value);
   return !reward || owns(profile,reward.id);
+}
+function rewardStatus(profile, {id,part,value,threshold}) {
+  if (!allowed(part,value,profile)) return "locked";
+  if (owns(profile,id)) return profile.inventory[id].gift ? "gift" : "available";
+  // The server includes all wings for admins, even below the score threshold.
+  if (part === "decoration" && profile.scores?.totalScore >= threshold) return "available";
+  return profile.admin ? "admin" : "available";
 }
 function wearable(choice, profile) {
   const cat = normalize(choice);
@@ -55,7 +61,12 @@ function button(label, cls, click) {
 
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const optionName = (part, value) => t(itemLabel(part,value));
+const perkName = ({id,part,value}) => id === "quick10" ? t("금빛 #1 트로피") : optionName(part,value);
 const pick = values => values[Math.floor(Math.random()*values.length)];
+const number = n => n.toLocaleString(language,{maximumFractionDigits:1});
+const rewardStates = {
+  locked:["잠김"], available:["착용 가능","check"], gift:["관리자 선물","gift"], admin:["관리자 권한","shield"]
+};
 
 function randomLook(profile) {
   const choices = {};
@@ -79,6 +90,60 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   let tab = initial === "shop" ? "looks" : initial, seat = "p1", hand = "left";
   let refreshers = [];
   const past = [], future = [];
+
+  function condition(reward) {
+    if (milestones.special.includes(reward)) return "???";
+    const {id,part,threshold} = reward;
+    let text;
+    if (id === "quick10") text = t("사람끼리 빠른 대전 {n}연승",{n:number(threshold)});
+    else if (part === "decoration") text = t("사람끼리 대전 누적 {n}점",{n:number(threshold)});
+    else text = t("사람끼리 빠른 대전 누적 {n}승",{n:number(threshold)});
+    return member ? text : t("로그인 후 · {condition}",{condition:text});
+  }
+
+  // Keep hints outside the scrolling grid, including on narrow screens.
+  const hint = $("cat-hint");
+  function hideHint() {
+    hint.hidden = true;
+    options.onscroll = null;
+  }
+  function setupReward(control, text, locked) {
+    const art = el("span",undefined,"perk-art");
+    const image = el("span");
+    art.append(image);
+    control.append(art);
+    const trigger = control.querySelector("input") || control;
+    control.removeAttribute("title");
+    trigger.setAttribute("aria-description",text);
+    function positionHint() {
+      const box = hint.parentElement.getBoundingClientRect(), item = control.getBoundingClientRect();
+      const grid = options.getBoundingClientRect();
+      if (item.bottom <= grid.top || item.top >= grid.bottom) return hideHint();
+      const center = item.left - box.left + item.width/2;
+      hint.style.left = Math.max(0,Math.min(center - hint.offsetWidth/2,box.width - hint.offsetWidth))+"px";
+      const above = item.top - box.top - hint.offsetHeight - 5;
+      hint.style.top = (above >= 0 ? above : item.bottom - box.top + 5)+"px";
+    }
+    function explain() {
+      hint.textContent = text;
+      hint.hidden = false;
+      options.onscroll = positionHint;
+      positionHint();
+    }
+    control.onpointerenter = event => { if (event.pointerType !== "touch") explain(); };
+    control.onpointerleave = event => { if (event.pointerType !== "touch") hideHint(); };
+    trigger.onfocus = explain;
+    trigger.onblur = hideHint;
+    if (locked) {
+      const lock = glyph("lock");
+      lock.className = "item-lock";
+      art.append(lock);
+      // Locked options remain focusable and tappable, but never edit the draft.
+      control.setAttribute("aria-disabled","true");
+      control.onclick = explain;
+    }
+    return image;
+  }
 
   function render(message) {
     const cat = state.cat;
@@ -136,18 +201,26 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     legend.append(valueLabel);
     refreshers.push(() => valueLabel.textContent = optionName(part,state.cat[part]));
     for (const value of Object.keys(parts[part])) {
-      if (value === "trophy" || !allowed(part,value,profile)) continue;
+      const reward = rewardFor(part,value);
+      const locked = !allowed(part,value,profile);
+      if (locked && !reward) continue;
       const title = optionName(part,value);
-      const label = el("label");
-      label.title = title;
-      const radio = el("input");
-      radio.type = "radio";
-      radio.name = part;
-      radio.value = value;
-      radio.setAttribute("aria-label", title);
-      radio.onchange = () => wear(part, value);
-      const content = el("span");
-      label.append(radio,content);
+      const label = locked ? button(title,"look-card") : el("label");
+      if (locked) label.dataset.value = value;
+      else {
+        label.title = title;
+        const radio = el("input");
+        radio.type = "radio";
+        radio.name = part;
+        radio.value = value;
+        radio.setAttribute("aria-label", title);
+        radio.onchange = () => wear(part, value);
+        label.append(radio);
+        refreshers.push(() => radio.checked = state.cat[part] === value);
+      }
+      if (value === "trophy") (label.querySelector("input") || label).id = "cat-trophy";
+      const content = reward ? setupReward(label,condition(reward),locked) : el("span");
+      if (!reward) label.append(content);
       if (palette) {
         if (Object.hasOwn(palettes,value)) {
           const [,base,dark,light] = palettes[value];
@@ -156,9 +229,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         else content.className = "auto";
       } else label.append(el("span",title,"part-name"));
       field.append(label);
-      refreshers.push(() => {
-        radio.checked = state.cat[part] === value;
-        if (palette) return;
+      if (!palette) refreshers.push(() => {
         const look = {...state.cat,[part]:value};
         if (adjust) adjust(look);
         content.replaceChildren(avatar(look,seat,view));
@@ -204,68 +275,111 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     }
   }
 
-  function trophyCard() {
-    const owned = allowed("head","trophy",profile);
-    const card = button(t("금빛 트로피"),"trophy-item",() => { if (owned) wear("head","trophy"); });
-    card.id = "cat-trophy";
-    card.disabled = !owned;
-    const art = el("span");
-    const text = el("span");
-    const detail = profile?.admin ? t("관리자 권한으로 착용 가능") :
-      owned && profile.inventory.quick10.gift ? t("관리자 선물 · 영구 소장") :
-      owned ? t("10연승 달성 · 영구 소장") : member
-      ? t("빠른 대전 10연승 · 현재 {n}/10", {n:profile.quickStreak || 0}) : t("로그인 후 빠른 대전 10연승");
-    text.append(el("b",t("금빛 #1 트로피")),el("small",detail));
-    card.removeAttribute("aria-label");
-    card.append(art,text,glyph(owned ? "trophy" : "lock"));
-    options.append(card);
-    refreshers.push(() => {
-      card.setAttribute("aria-pressed",String(state.cat.head === "trophy"));
-      art.replaceChildren(avatar({...state.cat,head:"trophy",effect:""},"p1","head"));
-    });
+  function perkGroup(key, title) {
+    const panel = el("section",undefined,"reward-progress");
+    const header = el("header"), heading = el("h3",t(title)), list = el("ul");
+    heading.id = key+"-title";
+    panel.setAttribute("aria-labelledby",heading.id);
+    header.append(heading);
+    list.id = key+"-list";
+    panel.append(header,list);
+    options.append(panel);
+    return {header,heading,list};
   }
 
-  function victories() {
-    const wins = profile?.byRoomType?.quick?.wins || 0;
-    const heading = el("div",undefined,"decoration-heading");
-    const title = member ? t("빠른 대전 누적 {n}승",{n:wins.toLocaleString(language)}) :
-      t("로그인 후 빠른 대전에서 승리하세요.");
-    heading.append(el("strong",title));
-    const available = winRewards.filter(r => allowed(r.part,r.value,profile));
-    if (available.length > 1) {
-      const all = button(t("모두 착용"),"plain",() => {
-        const next = {...state.cat};
-        for (const {part,value} of available) next[part] = value;
-        change(next);
-      });
-      all.textContent = all.title;
-      heading.append(all);
-      refreshers.push(() => all.disabled = available.every(r => state.cat[r.part] === r.value));
+  function perkCard(reward, status, goal) {
+    const {id,part,value} = reward;
+    const item = el("li");
+    item.dataset.reward = id;
+    item.dataset.status = status;
+    if (part === "decoration") item.dataset.wing = value;
+    const slots = part === "hand" ? ["left","right"] : [part];
+    const wearing = () => slots.filter(slot => state.cat[slot] === value);
+    const name = perkName(reward);
+    const card = button(name,"perk-card",() => {
+      const equipped = wearing();
+      if (!equipped.length) return wear(slotFor(part,value),value);
+      const next = {...state.cat};
+      for (const slot of equipped) next[slot] = "";
+      change(next);
+    });
+    card.id = "cat-"+id;
+    card.removeAttribute("aria-label");
+    const art = setupReward(card,condition(reward),status === "locked");
+    const [label,symbol] = rewardStates[status];
+    const badge = el("span",undefined,"perk-state");
+    const statusText = document.createTextNode(t(label));
+    if (symbol) badge.append(glyph(symbol));
+    badge.append(statusText);
+    card.append(el("b",name),el("small",goal),badge);
+    item.append(card);
+    refreshers.push(() => {
+      const {fur,mark,mood,lens,frame,accent,hat} = state.cat;
+      art.replaceChildren(avatar({fur,mark,mood,lens,frame,accent,hat,head:"bare",[slots[0]]:value},seat));
+      const equipped = wearing().length > 0;
+      card.setAttribute("aria-pressed",String(equipped));
+      if (status === "available") statusText.data = t(equipped ? "착용 중" : label);
+    });
+    return item;
+  }
+
+  function perks() {
+    const streak = profile?.quickStreak || 0, best = profile?.bestQuickStreak || 0;
+    const wins = profile?.byRoomType?.quick?.wins || 0, total = profile?.scores?.totalScore ?? 0;
+    const winCount = n => t(n === 1 ? "1승" : "{n}승",{n:number(n)});
+    const points = n => t("{score}점",{score:number(n)});
+
+    function section(key, title, current, summary, amount) {
+      const {header,heading,list} = perkGroup(key,title);
+      const details = el("div",undefined,"reward-details");
+      const count = el("b",summary), target = el("small");
+      count.id = key+"-summary";
+      target.id = key+"-target";
+      details.append(count,target);
+      const meter = el("progress");
+      meter.id = key+"-meter";
+      meter.setAttribute("aria-labelledby",heading.id+" "+target.id);
+      list.before(details,meter);
+
+      const available = [];
+      let next, gifts = 0;
+      for (const reward of milestones[key]) {
+        const status = rewardStatus(profile,reward);
+        if (status !== "locked") available.push(reward);
+        else next ??= reward;
+        if (status === "gift") gifts++;
+        const goal = key === "streak" ? t("{n}연승",{n:reward.threshold}) : amount(reward.threshold);
+        list.append(perkCard(reward,status,goal));
+      }
+
+      meter.hidden = !next;
+      if (next) {
+        meter.max = next.threshold;
+        meter.value = Math.max(0,current);
+        target.textContent = t("{name}까지 {amount} 남음",{name:perkName(next),amount:amount(next.threshold-current)});
+      } else {
+        target.textContent = gifts ? t("모두 착용 가능 · 선물 {n}개",{n:gifts}) : t("모두 착용 가능");
+      }
+      if (key === "wins" && available.length > 1) {
+        const all = button(t("모두 착용"),"plain",() => {
+          const next = {...state.cat};
+          for (const {part,value} of available) next[part] = value;
+          change(next);
+        });
+        all.textContent = all.title;
+        header.append(all);
+        refreshers.push(() => all.disabled = available.every(r => state.cat[r.part] === r.value));
+      }
     }
-    const grid = el("div",undefined,"decoration-grid win-rewards");
-    options.append(heading,grid);
-    for (const reward of winRewards) {
-      const {part,value,id} = reward;
-      const unlocked = available.includes(reward);
-      const name = optionName(part,value);
-      const card = button(name,"decoration-card",() => wear(part,state.cat[part] === value ? "" : value));
-      card.id = "cat-" + id;
-      card.disabled = !unlocked;
-      card.removeAttribute("aria-label");
-      const art = el("span");
-      const threshold = t("{n}승",{n:reward.wins.toLocaleString(language)});
-      const status = !unlocked ? t("{n}승 남음",{n:(reward.wins-wins).toLocaleString(language)}) :
-        profile.inventory?.[id]?.gift ? t("관리자 선물") : owns(profile,id) ? t("영구 소장") : t("관리자 권한");
-      card.append(el("strong",threshold),art,el("b",name),el("small",status));
-      if (!unlocked) card.append(glyph("lock"));
-      grid.append(card);
-      refreshers.push(() => {
-        card.setAttribute("aria-pressed",String(state.cat[part] === value));
-        const {fur,mark,mood,lens,frame,accent,hat} = state.cat;
-        art.replaceChildren(avatar({fur,mark,mood,lens,frame,accent,hat,head:"bare",[part]:value},seat));
-      });
+
+    if (!member) options.append(el("p",t("로그인하면 특전 진행도가 기록돼요."),"decoration-note"));
+    const {list} = perkGroup("special","특수 특전");
+    for (const reward of milestones.special) {
+      list.append(perkCard(reward,rewardStatus(profile,reward),condition(reward)));
     }
-    options.append(el("p",t("사람끼리 한 빠른 대전만 집계해요. 패배해도 승수는 유지돼요."),"decoration-note"));
+    section("streak","빠른 대전 연승 보상",streak,t("현재 {current}연승 · 최고 {best}연승",{current:number(streak),best:number(best)}),winCount);
+    section("wins","빠른 대전 승리 보상",wins,t("누적 {wins}",{wins:winCount(wins)}),winCount);
+    section("wings","누적 점수 날개 보상",total,t("누적 {score}점",{score:number(total)}),points);
   }
 
   function decorations() {
@@ -280,19 +394,19 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     refreshers.push(() => clear.disabled = !state.cat.decoration);
     const grid = el("div",undefined,"decoration-grid");
     options.append(heading,grid);
-    for (const [value,threshold] of Object.entries({...scoreWings,admin:0,early:0})) {
+    for (const value of Object.keys(parts.decoration)) {
+      if (!value) continue;
+      const reward = rewardFor("decoration",value);
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
-      let condition = threshold ? t("누적 {score}점",{score:threshold.toLocaleString(language)}) :
+      const goal = reward ? t("누적 {score}점",{score:number(reward.threshold)}) :
         t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
-      if (owns(profile,"decoration:"+value)) condition = t("관리자 선물 · 영구 소장");
       const card = button(name,"decoration-card",() => wear("decoration",value));
       card.dataset.decoration = value;
-      card.disabled = !unlocked;
       card.removeAttribute("aria-label");
-      const art = el("span");
-      card.append(art,el("b",name),el("small",condition));
-      if (!unlocked) card.append(glyph("lock"));
+      const art = setupReward(card,reward ? condition(reward) : goal,!unlocked);
+      const detail = owns(profile,"decoration:"+value) ? t("관리자 선물 · 영구 소장") : goal;
+      card.append(el("b",name),el("small",detail));
       grid.append(card);
       refreshers.push(() => {
         card.setAttribute("aria-pressed",String(state.cat.decoration === value));
@@ -333,6 +447,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   }
 
   function panel() {
+    hideHint();
     for (const node of tabs) node.setAttribute("aria-pressed",String(node.dataset.tab === tab));
     options.replaceChildren();
     refreshers = [];
@@ -351,7 +466,6 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       case "head":
         choices("head","모자 디자인",5,"head");
         choices("hat","모자 색",10);
-        trophyCard();
         break;
       case "extras":
         choices("neck","목 장식",4,"neck");
@@ -360,7 +474,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         break;
       case "hands": paws(); break;
       case "decorations": decorations(); break;
-      case "wins": victories(); break;
+      case "perks": perks(); break;
     }
     render();
     options.scrollTop = 0;

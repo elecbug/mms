@@ -43,13 +43,8 @@ function clearAccount() {
   $("coin-balance").textContent = $("shop-balance").textContent = "";
   for (const id of ["profile-name","profile-cat","login-id-value","history","score-trend","score-rows","gift-list","gift-status","cat-options",
     "cat-preview","cat-look","shop-preview","shop-items","shop-hint","shop-error","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
-    "score-coverage","play-count","average-opened","average-mines","average-duration","recent-average","trend-value","link-status","link-info"]) {
+    "score-coverage","quick-streak","cat-hint","play-count","average-opened","average-mines","average-duration","recent-average","trend-value","link-status","link-info"]) {
     $(id).replaceChildren();
-  }
-  for (const node of document.querySelectorAll("#stats-rewards :is(ul, .reward-details > *)")) node.replaceChildren();
-  for (const meter of document.querySelectorAll("#stats-rewards progress")) {
-    meter.removeAttribute("value");
-    meter.removeAttribute("max");
   }
 }
 
@@ -405,9 +400,3 @@ async function dressUp(initial) {
 }
 $("customize").onclick = () => dressUp("looks");
 $("open-shop").onclick = () => dressUp("shop");
-for (const [id,tab] of [["streak-outfit","head"],["wins-outfit","wins"],["wings-outfit","decorations"]]) {
-  $(id).onclick = () => {
-    $("profile").close();
-    dressUp(tab);
-  };
-}

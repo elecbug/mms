@@ -24,6 +24,9 @@ type Match struct {
 	OtherScore  float64 `json:"otherScore"`
 	Outcome     string  `json:"outcome"`
 	Reason      string  `json:"reason"`
+
+	// Sole highest positive count in a qualifying match, including guest seats.
+	MostMineHits bool `json:"-"`
 }
 
 // Play is absent for matches saved before move and timing statistics.
@@ -108,7 +111,8 @@ type AIStats struct {
 	ByRoomType breakdown    `json:"byRoomType,omitempty"`
 	ByBotLevel breakdown    `json:"byBotLevel,omitempty"`
 	matchDetails
-	Recent []Match `json:"recent"`
+	Recent   []Match `json:"recent"`
+	SoloWins *int    `json:"soloWins,omitempty"` // Server-only. Nil until the first migration.
 }
 
 // Embedding keeps the original JSON keys on existing profiles.
@@ -152,7 +156,32 @@ func recentWith(recent []Match, m Match) []Match {
 	return append([]Match{m}, recent[:min(len(recent), 9)]...)
 }
 
+func (m Match) isSoloWin() bool {
+	return m.Outcome == "win" && m.Capacity == 4 && m.BotCount == 3 && m.BotLevel == 5 &&
+		(m.GameMode == "normal" || m.GameMode == "hardcore") && (m.RoomType == "quick" || m.RoomType == "create")
+}
+
+// Older summaries by level include games with multiple human players.
+// Recover only the qualifying matches still present before trimming history.
+func (s *AIStats) soloWins() int {
+	if s.SoloWins != nil {
+		return *s.SoloWins
+	}
+	wins := 0
+	for _, m := range s.Recent {
+		if m.isSoloWin() {
+			wins++
+		}
+	}
+	return wins
+}
+
 func (s *AIStats) add(m Match) {
+	wins := s.soloWins()
+	if m.isSoloWin() {
+		wins++
+	}
+	s.SoloWins = &wins
 	s.Scores.add(m)
 	s.ByRoomType.add(m.RoomType, m)
 	s.ByBotLevel.add(strconv.Itoa(m.BotLevel), m)
@@ -164,6 +193,8 @@ func (s *AIStats) add(m Match) {
 // summaries. Reads stay read-only. The next stats write saves the grants.
 func (s *Stats) backfill(now int64) {
 	s.backfillScores()
+	s.checkCoinReward(now)
+	s.checkLaserReward(now)
 	for _, r := range rewards {
 		// A profile read must never renew an expired grant.
 		if r.reachedQuickWins(s) && s.Inventory[r.id].GrantedAt == 0 {
@@ -226,6 +257,10 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	}
 	now := time.Now().UnixMilli()
 	stats.backfill(now)
+	if stats.AI != nil {
+		// Keep progress toward secret perks out of the profile response.
+		stats.AI.SoloWins = nil
+	}
 	if s.IsAdmin(session.Identity) {
 		// Unlimited access follows the current role. Keep the member balance
 		// intact in storage if the administrator changes.
@@ -256,18 +291,26 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			continue
 		}
 		match.CoinsEarned = stats.creditMatchCoins(match.CoinsEarned)
+		if match.CoinsEarned > 0 {
+			stats.checkCoinReward(match.At)
+		}
 		results[id] = match
 		if match.BotCount > 0 {
 			if stats.AI == nil {
 				stats.AI = &AIStats{}
 			}
 			stats.AI.add(match)
+			stats.checkLaserReward(match.At)
 			updates[key] = stats
 			continue
 		}
 		stats.backfill(time.Now().UnixMilli())
 		stats.addScore(match)
 		stats.recordStreak(match)
+		if match.Outcome == "win" && match.GameMode == "normal" && (match.RoomType == "quick" || match.RoomType == "create") &&
+			match.MostMineHits && match.Play != nil && match.Play.MineHits > 0 {
+			mineDetector.grant(&stats, match.At, "")
+		}
 		// A first normal-mode score can be negative.
 		if stats.Wins+stats.Losses+stats.Draws == 0 || stats.BestScore < match.Score {
 			stats.BestScore = match.Score

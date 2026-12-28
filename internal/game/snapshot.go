@@ -85,15 +85,18 @@ func (r *Room) results() map[string]account.Match {
 	if r.Mode == "practice" || r.Result.Reason == "abandoned" {
 		return nil
 	}
-	// Classify the whole match, including eliminated AI seats, before
-	// selecting which participants have accounts to update.
+	// Guests and eliminated seats still count when comparing mine hits.
+	// Count each player's private marks once, before filtering out guests and bots.
 	bots, level := 0, 0
-	for _, p := range r.Players {
+	hits := make(map[string]int, len(r.Players))
+	for id, p := range r.Players {
+		hits[id] = p.mineHits()
 		if p.Bot {
 			bots++
 			level = p.BotLevel
 		}
 	}
+	compareHits := bots == 0 && r.GameMode == Normal && (r.Mode == "quick" || r.Mode == "create")
 	out := make(map[string]account.Match, r.Capacity)
 	for id, p := range r.Players {
 		if p.Guest || p.Bot {
@@ -102,7 +105,7 @@ func (r *Room) results() map[string]account.Match {
 		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, Level: r.Level, RoomType: r.Mode,
 			BotCount: bots, BotLevel: level,
 			CoinsEarned: r.matchCoins(id, bots, level),
-			Play:        &account.Play{OpenedSafe: p.OpenedSafe, MineHits: p.mineHits(), DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
+			Play:        &account.Play{OpenedSafe: p.OpenedSafe, MineHits: hits[id], DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},
 			At:          r.Finished.UnixMilli(),
 			Score:       p.Score, Reason: r.Result.Reason, Outcome: r.outcome(id)}
 		if p.Eliminated != "" {
@@ -113,15 +116,18 @@ func (r *Room) results() map[string]account.Match {
 			m.Reason = "survival"
 		}
 		var opponents []string
+		maxOtherHits := 0
 		for _, other := range r.ids() {
 			if other != id {
 				peer := r.Players[other]
+				maxOtherHits = max(maxOtherHits, hits[other])
 				opponents = append(opponents, peer.Name)
 				if r.Capacity == 2 {
 					m.OtherScore = peer.Score
 				}
 			}
 		}
+		m.MostMineHits = compareHits && hits[id] > maxOtherHits
 		m.Opponent = strings.Join(opponents, ", ")
 		out[p.Owner] = m
 	}

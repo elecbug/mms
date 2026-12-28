@@ -61,6 +61,8 @@ function draw(a, seat, step = 0, crop) {
   const [,accent, trim, spark] = colors[a.accent || a.hat || seats[seat] || "blue"];
   const [,rim, rimDark, glint] = colors[a.frame || (a.glasses === "round" ? "coral" : "ink")];
   const frame = !a.frame && a.glasses === "round" ? "#793253" : rim;
+  const mask = a.glasses === "laser" && {"#":ink,W:white,S:"#c1d6ed",B:"#8197b9",D:"#455775",
+    A:a.frame ? frame : "#65efff",R:"#ee133f",M:"#8e163a",P:"#ff745d"};
   function box(x, y, width, height, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x,y,width,height);
@@ -335,6 +337,10 @@ function draw(a, seat, step = 0, crop) {
       box(17,20,6,3,muzzle);
       box(16,21,8,1,muzzle);
     }
+    // Layer the half mask's steel brow under hats, keeping the optic visible.
+    if (mask) stamp(20,10,[
+      ".######.....", "#WWSSSB##...", "#SBB#DSWB#..", "#BDSWWSSBD#.", "#SBBDDD#AD#."
+    ],mask);
   }
 
   function headwear() {
@@ -636,6 +642,34 @@ function draw(a, seat, step = 0, crop) {
 
   function glasses() {
     if (!a.glasses) return;
+    if (mask) {
+      stamp(20,15,[
+        "#WS#######B#", "#D#MRPRRM#D#", "#B#RPWPRR#B#",
+        "#D#MRPRRM#D#", "#SB######BS#", ".#DBSSB#AS#.", "..#D#D#DS#..",
+        "..#B#B#B#...", "...#####...."
+      ],mask);
+      const pulse = [2,3,3,2,1,0,0,1][step];
+      box(29,16,4+pulse,3,"#ff193540");
+      box(28,17,8+pulse,1,mask.R);
+      box(26,17,3+pulse,1,mask.P);
+      box(25,17,pulse > 1 ? 2 : 1,1,white);
+      return;
+    }
+    if (a.glasses === "dollar") {
+      // Stamp both dollar signs upright. Only the temples are mirrored.
+      const metal = {"#":ink,W:white,Y:a.frame ? glint : "#fff4a0",
+        G:a.frame === "ink" ? "#969ac6" : a.frame ? frame : gold,O:a.frame ? rimDark : "#df8322"};
+      pair(() => stamp(8,16,["###","OGG","###"],metal));
+      stamp(17,16,["######","YGGGGO","######"],metal);
+      for (const x of [10,21]) {
+        stamp(x,12,[
+          "...###...", "..##Y###.", ".#WYYYYG#", "#YY#G###.", "#YY#G##..",
+          ".#YYGGG#.", "..##G#GG#", ".###G#GO#", "#YGGGGO#.", ".###G##..", "...###..."
+        ],metal);
+      }
+      if (step === 2 || step === 6) stamp(step === 2 ? 10 : 27,12,[".Y.","YWY",".Y."],metal);
+      return;
+    }
     if (a.glasses === "comet") {
       // Swept temples and matching star rims around the two tinted lenses.
       box(18,17,4,2,ink);
@@ -759,6 +793,23 @@ function draw(a, seat, step = 0, crop) {
     }
     const palette = {D:ink,A:accent,T:trim,W:white,S:spark,G:gold,P:cheek,B:"#84d2ff",L:"#78d47b",R:"#ff516d",O:"#ed9043"};
     switch (which) {
+      case "detector": {
+        const radar = {"#":ink,S:"#a1bdd4",B:"#526484",M:"#134541",L:"#58ffc0",D:"#198768",
+          Y:"#fff2a6",G:gold,O:"#e98421",R:step < 2 ? "#ffac80" : "#ff455d",W:white};
+        // Search coil below the paw and a sweeping radar above the grip.
+        stamp(0,29,[
+          ".....#S#..","..###SS#..",".#WSSSSS#.","#S######S#","#B#....#B#",".#SSSSSS#.","..######.."
+        ],radar);
+        stamp(0,8,[
+          "..##.......",".#WR#......",".#RR#......","..##.......","..#........",
+          ".#########.","#YGGGGGGOO#","#Y#######O#","#G#MDDDM#O#","#G#DMMRD#O#",
+          "#G#DMLMD#O#","#G#DMMMD#O#","#G#MDDDM#O#","#O#######O#","#OO#R##B#O#","#OOO###OOO#",".#########."
+        ],radar);
+        const [dx,dy] = [[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]][step];
+        dot(5+dx,18+dy,radar.L);
+        dot(5+2*dx,18+2*dy,white);
+        break;
+      }
       case "phoenix": {
         const fire = {"#":ink,W:white,Y:"#fff3a0",G:"#ffbf37",O:"#ff7627",R:"#f82d4c",P:"#a51756"};
         // Tail plumes hang outside the paw. Folding the wing only changes
@@ -1036,6 +1087,7 @@ export function liveAvatar(choice,seat = "p1") {
   const a = normalize(choice);
   const moving = a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
     a.head === "orbit" || a.neck === "prism" || a.effect === "aurora" || a.left === "phoenix" || a.right === "phoenix" ||
+    a.glasses === "dollar" || a.glasses === "laser" || a.left === "detector" || a.right === "detector" ||
     a.left === "balloon" || a.right === "balloon" || (a.decoration === "early" && !a.effect);
   const cat = copySprite(catSprite(a,seat,moving ? currentStep() : 0),"full");
   Object.assign(cat.dataset,a);

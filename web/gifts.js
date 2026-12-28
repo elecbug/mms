@@ -87,8 +87,8 @@ function sender() {
   recipient.value = "";
   amount.value = amount.defaultValue;
   resetLookup();
-  part.replaceChildren(...Object.entries(categories).map(([key,title]) => new Option(t(title),key)));
-  part.add(new Option(t("코인"),"coins"),1);
+  part.replaceChildren(new Option(t("코인"),"coins"),
+    ...Object.entries(categories).map(([key,title]) => new Option(t(title),key)));
   part.onchange = populate;
   item.onchange = render;
   amount.oninput = render;

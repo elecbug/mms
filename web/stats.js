@@ -1,6 +1,4 @@
-import {avatar, liveAvatar} from "./avatar.js";
-import {owns, parts, scoreWings, winRewards} from "./cat-catalog.js";
-import {icon} from "./icons.js";
+import {liveAvatar} from "./avatar.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {$, el, picture} from "./ui.js";
 
@@ -40,6 +38,10 @@ function overview(stats, withAI) {
   $("best-score").textContent = score(total ? bestScore : null);
   $("lowest-score").textContent = score(scores.games ? scores.lowestScore : null);
   $("total-score").textContent = score(scores.games ? scores.totalScore : null);
+  $("quick-streak").hidden = withAI;
+  $("quick-streak").textContent = withAI ? "" : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승", {
+    current:(stats.quickStreak || 0).toLocaleString(language), best:(stats.bestQuickStreak || 0).toLocaleString(language)
+  });
   $("score-coverage").hidden = scores.games === total;
   $("score-coverage").textContent = t("승패와 최고점은 전체 기준이에요. 나머지 점수 통계는 기록이 남은 {games} 기준이에요.", {games:count(scores.games)});
   $("breakdown").hidden = !scores.games;
@@ -168,79 +170,9 @@ function history(matches) {
   select(0, false);
 }
 
-const milestones = {
-  streak:[{id:"quick10",part:"head",value:"trophy",threshold:10}],
-  wins:winRewards.map(reward => ({...reward,threshold:reward.wins})),
-  wings:Object.entries(scoreWings).map(([value,threshold]) => ({
-    id:"decoration:"+value,part:"decoration",value,threshold
-  }))
-};
-const rewardStates = {
-  locked:["잠김","lock"], available:["착용 가능","check"],
-  gift:["관리자 선물","gift"], admin:["관리자 권한","shield"]
-};
-
-function rewardStatus(stats, {id,part,value,threshold}) {
-  // Win rewards stay in inventory after a streak ends. Wings depend on
-  // the current total, unless the player received them as a gift.
-  if (owns(stats,id)) return stats.inventory[id].gift ? "gift" : "available";
-  if (part === "decoration" && stats.decorations.includes(value) && stats.scores.totalScore >= threshold) return "available";
-  return stats.admin ? "admin" : "locked";
-}
-
-function rewardProgress(stats,user) {
-  const streak = stats.quickStreak || 0, best = stats.bestQuickStreak || 0;
-  const wins = stats.byRoomType?.quick?.wins || 0, total = stats.scores.totalScore ?? 0;
-  const number = n => n.toLocaleString(language,{maximumFractionDigits:1});
-  const winCount = n => t(n === 1 ? "1승" : "{n}승",{n:number(n)});
-  const points = n => t("{score}점",{score:number(n)});
-  const {fur,mark,mood,lens} = user.avatar || {};
-  function group(key, current, summary, amount) {
-    let next, gifts = 0;
-    const items = milestones[key].map(reward => {
-      const {id,part,value,threshold} = reward;
-      const name = t(id === "quick10" ? "금빛 #1 트로피" : parts[part][value]);
-      const status = rewardStatus(stats,reward);
-      if (status === "locked" && !next) next = {name,threshold};
-      if (status === "gift") gifts++;
-
-      const item = el("li");
-      item.dataset.reward = id;
-      if (part === "decoration") item.dataset.wing = value;
-      item.dataset.status = status;
-      const [label,symbol] = rewardStates[status];
-      const badge = el("span",t(label));
-      const glyph = el("i");
-      icon(glyph,symbol);
-      badge.prepend(glyph);
-      const goal = key === "streak" ? t("{n}연승",{n:threshold}) : amount(threshold);
-      item.append(avatar({fur,mark,mood,lens,head:"bare",[part]:value}),el("b",name),el("small",goal),badge);
-      return item;
-    });
-    $(key+"-list").replaceChildren(...items);
-    $(key+"-summary").textContent = summary;
-    $(key+"-outfit").hidden = $("account-tab").hidden;
-    const meter = $(key+"-meter"), target = $(key+"-target");
-    meter.hidden = !next;
-    if (next) {
-      meter.max = next.threshold;
-      meter.value = Math.max(0,current);
-      target.textContent = t("{name}까지 {amount} 남음",{
-        name:next.name,amount:amount(next.threshold-current)
-      });
-    } else {
-      target.textContent = gifts ? t("모두 착용 가능 · 선물 {n}개",{n:gifts}) : t("모두 착용 가능");
-    }
-  }
-  group("streak",streak,t("현재 {current}연승 · 최고 {best}연승",{current:number(streak),best:number(best)}),winCount);
-  group("wins",wins,t("누적 {wins}",{wins:winCount(wins)}),winCount);
-  group("wings",total,t("누적 {score}점",{score:number(total)}),points);
-}
-
 export function renderStats(stats, user, initial) {
   $("profile-cat").replaceChildren(liveAvatar(user.avatar));
   $("profile-name").textContent = user.name;
-  rewardProgress(stats,user);
   let current;
   const groups = [...document.querySelectorAll("#profile [data-group]")];
   function compare(selection) {
@@ -256,7 +188,6 @@ export function renderStats(stats, user, initial) {
     $("stats-human").setAttribute("aria-pressed", String(!withAI));
     $("stats-ai").setAttribute("aria-pressed", String(withAI));
     $("ai-stats-note").hidden = !withAI;
-    $("stats-rewards").hidden = withAI;
     $("empty-history").textContent = t(withAI ? "AI 대전을 마치면 여기에 기록돼요." : "사람끼리 대전을 마치면 여기에 기록돼요.");
     $("empty-history").hidden = !!current.recent?.length;
     overview(current, withAI);

@@ -179,7 +179,7 @@ Select the cat in the lobby to open [Customize cat](docs/en/customize.jpg). Star
 | Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
 | [Paws](docs/en/props.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
 | [Decorations](docs/cosmetics.md#decorations) | Wear one badge or pair of wings alongside the rest of your outfit. |
-| [Win rewards](#win-rewards) | Check your progress and equip items earned with quick match wins. |
+| [Perks](#perks) | Track your progress and equip special items and match rewards. |
 
 Use the preview controls to switch seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
 
@@ -205,30 +205,46 @@ One palette unlocks a color for hats, eyes, glasses frames and accessories. Chan
 
 Confirm a purchase or select **Try on** for an item you own. The item appears in **Customize cat**. Press **Save** to wear it in matches. [Purchases are permanent](docs/cosmetics.md#coins), even if you close the editor without saving.
 
-### Win rewards
+### Perks
+
+Open [Customize cat → Perks](docs/en/perks.png) to browse special perks and check your current and best quick match streaks, total quick match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item. Gifts count as unlocked.
+
+Choose an item in **Perks** or in its usual slot and press **Save** to wear it. If a lock appears in the center of an item, hover over it, focus it with **Tab**, or tap it to see the requirement. Special perks display `???`.
+
+#### Special perks
+
+All three special perks are permanent and can be gifted by the administrator. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
+
+| Item | Slot | Requirement |
+| --- | --- | --- |
+| `$-$` glasses | Face → Glasses | `???` |
+| Mine detector | Paws → Either paw | `???` |
+| Terminator glasses | Face → Glasses | `???` |
+
+#### Win rewards
 
 Sign in and win quick matches against other people. Wins in Normal and Hardcore add up, even across losses and draws. Earlier wins count if the match type was recorded as a quick match. AI matches, private matches, and practice are excluded.
 
 | Total quick match wins | Reward | Slot |
 | ---: | --- | --- |
-| 100 | Victory medal | Neckwear |
-| 200 | Comet glasses | Glasses |
-| 500 | Fireworks | Effects |
-| 1,000 | Golden laurel | Headwear |
+| 100 | Victory medal | Extras → Neckwear |
+| 200 | Comet glasses | Face → Glasses |
+| 500 | Fireworks | Extras → Effects |
+| 1,000 | Golden laurel | Hats → Headwear |
 
-Open **Customize cat → Win rewards**, choose your items, and press **Save**. Once you unlock two or more, **Equip all** puts them on together. Each reward is permanent and uses a different slot. [See all four rewards in motion](docs/win-rewards.gif).
+Each reward is permanent and uses a different slot. Once you unlock two or more, choose **Equip all** in **Perks** to wear them together. [See all four rewards in motion](docs/win-rewards.gif).
 
-### Quick match streak
+#### Quick match streak
 
-Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/en/trophy.jpg) permanently. Equip it under **Customize cat → Hats → Gold #1 trophy → Save**.
+Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/en/trophy.jpg) permanently. The trophy and Golden laurel share the **Hats** slot, so you can wear one at a time.
 
 - The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
 - Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
 - Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](docs/cosmetics.md).
 
-### Decorations
+#### Decorations
 
-Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check [Wing rewards](docs/en/wing-rewards.png) under [My stats → Players only](#my-stats). Both quick and private matches count toward your total score.
+Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check your progress toward the next pair of wings in [Perks](#perks). Quick and private matches between people count toward your total score.
 
 | Decoration | Requirement |
 | --- | --- |
@@ -246,9 +262,9 @@ Open the person icon in the lobby and copy your game **Account ID** from **Accou
 
 In [Customize cat → Gifts](docs/en/gifts.jpg), enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending.
 
+- [**Coins**](docs/en/coin-gifts.jpg) is the first category and the default selection. Send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
 - **Items** include all wings, shop items and rewards. Only the Admin badge is excluded. A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
 - **Color palette** groups all nine free colors and eight shop colors. Earlier hat, frame and accessory color gifts appear here too.
-- Select [**Coins**](docs/en/coin-gifts.jpg) to send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
 
 Both [gift types](docs/cosmetics.md#administrator-access-and-gifts) appear in the recipient's inbox and leave their outfit and match stats unchanged.
 
@@ -281,8 +297,6 @@ Deletion stops delivery and removes the announcement from member inboxes, alerts
 **Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](docs/en/ai-stats.png). [Recent AI matches](docs/en/ai-history.png) show the number of AI players and their level. You can earn [match coins](#match-coins) against AI. These results have no effect on player-only scores, quick match win rewards, win streaks or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
 
 [Stats](docs/en/stats.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
-
-Under **Players only**, the [reward cards](docs/en/stats-rewards.png) track your quick match streak, total quick match wins and total score. Each card shows your progress, the wins or points needed for the next reward, and the requirement and availability of each item. Gifted items count as available. When you open your stats from the lobby, use the button at the top right of each card to open the corresponding tab in **Customize cat**.
 
 Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
 

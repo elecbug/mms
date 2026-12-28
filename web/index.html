@@ -429,9 +429,10 @@
             <button type="button" data-tab="extras"><i data-icon="gem"></i>액세서리</button>
             <button type="button" data-tab="hands"><i data-icon="wand"></i>소품</button>
             <button type="button" data-tab="decorations"><i data-icon="wings"></i>장식</button>
-            <button type="button" data-tab="wins"><i data-icon="trophy"></i>승리 보상</button>
+            <button type="button" data-tab="perks"><i data-icon="trophy"></i>특전</button>
           </div>
           <div id="cat-options" tabindex="0" role="group" aria-label="꾸미기 항목"></div>
+          <div id="cat-hint" role="tooltip" hidden></div>
         </div>
       </div>
       <small class="error" id="cat-error" role="alert"></small>
@@ -618,35 +619,7 @@
           <div><i data-icon="clock"></i>경기 시간<strong id="average-duration"></strong></div>
         </div>
       </section>
-      <div id="stats-rewards">
-        <section class="reward-progress" id="quick-progress" aria-labelledby="streak-title">
-          <header>
-            <h3 id="streak-title">빠른 대전 연승 보상</h3>
-            <button class="plain" id="streak-outfit">모자 보기<i data-icon="right"></i></button>
-          </header>
-          <div class="reward-details"><b id="streak-summary"></b><small id="streak-target"></small></div>
-          <progress id="streak-meter" aria-labelledby="streak-title streak-target" hidden></progress>
-          <ul id="streak-list"></ul>
-        </section>
-        <section class="reward-progress" id="wins-progress" aria-labelledby="wins-title">
-          <header>
-            <h3 id="wins-title">빠른 대전 승리 보상</h3>
-            <button class="plain" id="wins-outfit">보상 보기<i data-icon="right"></i></button>
-          </header>
-          <div class="reward-details"><b id="wins-summary"></b><small id="wins-target"></small></div>
-          <progress id="wins-meter" aria-labelledby="wins-title wins-target" hidden></progress>
-          <ul id="wins-list"></ul>
-        </section>
-        <section class="reward-progress" id="wings-progress" aria-labelledby="wings-title">
-          <header>
-            <h3 id="wings-title">누적 점수 날개 보상</h3>
-            <button class="plain" id="wings-outfit">장식 보기<i data-icon="right"></i></button>
-          </header>
-          <div class="reward-details"><b id="wings-summary"></b><small id="wings-target"></small></div>
-          <progress id="wings-meter" aria-labelledby="wings-title wings-target" hidden></progress>
-          <ul id="wings-list"></ul>
-        </section>
-      </div>
+      <p id="quick-streak"></p>
     </section>
     <section id="recent" aria-label="최근 대전" hidden>
       <div id="trend">
@@ -786,8 +759,11 @@
     <p>사람끼리 대전하면 1위는 6코인, 4인전 2위는 3코인을 받아요. AI 대전은 난이도에 따라 보상이 달라져요. ‘고양이 꾸미기 → 상점 → 코인 모으는 법’에서 단계별 보상을 확인하세요.</p>
     <h3>빠른 대전 연승 특전</h3>
     <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 친구 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
-    <h3>승리 보상</h3>
-    <p>회원으로 사람끼리 플레이한 빠른 대전의 승리만 합산해요. 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. 고양이 꾸미기의 승리 보상에서 네 가지를 함께 착용할 수 있어요.</p>
+    <h3>승리와 누적 점수 특전</h3>
+    <p>회원으로 사람끼리 플레이한 빠른 대전에서 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. ‘고양이 꾸미기 → 특전’에서 네 가지를 함께 착용할 수 있어요.</p>
+    <p>사람끼리 한 대전의 누적 점수가 10만 점이면 로봇 날개, 50만 점이면 악마 날개, 100만 점이면 천사 날개를 착용할 수 있어요. 잠긴 아이템에 마우스를 올리거나 터치하면 조건을 볼 수 있어요.</p>
+    <h3>특수 특전</h3>
+    <p>‘고양이 꾸미기 → 특전’에서 조건이 ???로 표시되는 아이템은 비밀 특전이에요. 한 번 얻으면 계속 착용할 수 있어요.</p>
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>

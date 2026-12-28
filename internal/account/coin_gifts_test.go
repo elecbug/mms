@@ -45,6 +45,10 @@ func TestCoinGiftDelivery(t *testing.T) {
 	if err != nil || stats.Coins == nil || *stats.Coins != startingCoins+100000 || stats.Wins != 8 {
 		t.Fatal("missing or duplicate grant", stats, err)
 	}
+	var saved Stats
+	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["dollar"].GrantedAt == 0 || saved.Inventory["dollar"].Gift != "" {
+		t.Fatal("gifted coins did not unlock the glasses in the same transaction", err, saved.Inventory)
+	}
 	notice, err := s.ClaimNotice(ctx, player.Session)
 	if err != nil || notice.Entry == nil || notice.Entry.Coins != 100000 || notice.Entry.Item != "" {
 		t.Fatal("missing coin notification", notice, err)

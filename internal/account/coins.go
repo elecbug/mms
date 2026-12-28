@@ -50,6 +50,8 @@ func (s *Service) SpendCoins(tx storage.Tx, session Session, price int, grant fu
 			if *stats.Coins < price {
 				return ErrInsufficientCoins
 			}
+			// Older balances may already qualify before the first purchase.
+			stats.checkCoinReward(time.Now().UnixMilli())
 			*stats.Coins -= price
 		}
 		if grant != nil {

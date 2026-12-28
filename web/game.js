@@ -1,5 +1,5 @@
 import {playerAvatar} from "./avatar.js";
-import {owns, parts, winRewards} from "./cat-catalog.js";
+import {itemLabel, milestones, owns, winRewards} from "./cat-catalog.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
@@ -21,7 +21,7 @@ export function resetBoard(sender) {
   waitingRoom = null;
   returning = false;
   send = sender;
-  game = me = playerId = streak = null;
+  game = me = playerId = rewards = null;
   notice = "";
   $("waiting").hidden = $("arena").hidden = $("disconnect").hidden = true;
   $("invite").hidden = true;
@@ -255,43 +255,52 @@ window.addEventListener("mms-language", () => {
   if (game) render(game, playerId);
 });
 
-let streak;
-async function readStreak() {
-  streak = null;
-  if (game.mode !== "quick" || me.guest || game.result.reason === "abandoned" || game.players.some(p => p.bot)) return;
+let rewards;
+async function readRewards() {
+  rewards = null;
+  if (me.guest || game.mode === "practice" || game.result.reason === "abandoned") return;
+  const human = !game.players.some(p => p.bot);
+  const quick = human && game.mode === "quick";
+  const won = me.outcome === "win";
+  if (!quick && !game.coinsEarned && !won) return;
   const {roomId, round} = game;
   try {
     const profile = await api("profile");
     if (game?.roomId !== roomId || game.round !== round || game.phase !== "ended") return;
     const endedAt = game.events.find(e => e.type === "end")?.atUnixMs;
-    const earned = id => me.outcome === "win" && owns(profile,id) && !profile.inventory[id].gift &&
+    const earned = id => owns(profile,id) && !profile.inventory[id].gift &&
       profile.inventory[id].grantedAt === endedAt;
-    streak = {current:profile.quickStreak, best:profile.bestQuickStreak, awarded:earned("quick10"),
-      reward:winRewards.find(r => r.wins === profile.byRoomType?.quick?.wins && earned(r.id))};
-    renderStreak();
+    rewards = {
+      quick, current:profile.quickStreak, best:profile.bestQuickStreak,
+      trophy:won && earned("quick10"),
+      win:won && winRewards.find(r => r.wins === profile.byRoomType?.quick?.wins && earned(r.id)),
+      special:milestones.special.filter(r => earned(r.id))
+    };
+    renderRewards();
   } catch { /* The result remains available if the profile cannot be loaded. */ }
 }
 
-function renderStreak() {
-  if (game.players.some(p => p.bot)) {
-    $("result-streak").hidden = false;
-    text("result-streak", aiStatsNotice());
-    return;
+function renderRewards() {
+  const messages = [];
+  if (game.players.some(p => p.bot)) messages.push(aiStatsNotice());
+  if (rewards?.quick) {
+    messages.push(rewards.trophy
+      ? t("10연승! 금빛 #1 트로피를 획득했어요. 고양이 꾸미기에서 착용하세요.")
+      : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승",rewards));
+    if (rewards.win) {
+      const {wins,part,value} = rewards.win;
+      messages.push(t("누적 {n}승 달성! {item} 획득",{n:wins.toLocaleString(language),item:t(itemLabel(part,value))}));
+    }
   }
-  $("result-streak").hidden = !streak;
-  if (!streak) return;
-  const messages = [streak.awarded
-    ? t("10연승! 금빛 #1 트로피를 획득했어요. 고양이 꾸미기에서 착용하세요.")
-    : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승",streak)];
-  if (streak.reward) {
-    const {wins,part,value} = streak.reward;
-    messages.push(t("누적 {n}승 달성! {item} 획득",{n:wins.toLocaleString(language),item:t(parts[part][value])}));
+  for (const {part,value} of rewards?.special || []) {
+    messages.push(t("특전 획득! {item}",{item:t(itemLabel(part,value))}));
   }
+  $("result-streak").hidden = !messages.length;
   text("result-streak",messages.join("\n"));
 }
 
 function renderResult() {
-  renderStreak();
+  renderRewards();
   const practice = game.mode === "practice";
   const won = me.outcome === "win";
   text("result-title", practice ? won ? t("연습 성공!") : t("다시 도전!") : t(outcomes[me.outcome]));
@@ -382,7 +391,7 @@ export function render(state, id) {
     paintBoard(game,!ended && !spectating,action);
     if (previous?.phase === "waiting" && document.activeElement !== $("chat-input")) window.scrollTo(0,0);
     if (ended) {
-      if (fresh || previous?.phase !== "ended") readStreak();
+      if (fresh || previous?.phase !== "ended") readRewards();
       renderResult();
       if (previous?.phase === "playing") sound(me.outcome === "win" ? "win" : "loss");
     } else if (fresh) sound("start");

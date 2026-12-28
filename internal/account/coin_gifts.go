@@ -56,6 +56,7 @@ func (s *Service) SendCoins(ctx context.Context, token, name string, amount int,
 				return ErrCoinGiftBalance
 			}
 			*stats.Coins += amount
+			stats.checkCoinReward(now.UnixMilli())
 			return nil
 		})
 		if err == ErrSession {

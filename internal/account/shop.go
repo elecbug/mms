@@ -75,18 +75,6 @@ func shopPrice(item string) int {
 
 func isShopItem(item string) bool { return shopPrice(item) > 0 }
 
-// Each shared item has a single inventory entry even when equipped in
-// several slots at once.
-func shopSlots(part string) []string {
-	switch part {
-	case "hand":
-		return []string{"left", "right"}
-	case "palette":
-		return []string{"hat", "frame", "accent", "lens"}
-	}
-	return []string{part}
-}
-
 type Purchase struct {
 	Coins     int       `json:"coins"`
 	Inventory Inventory `json:"inventory"`

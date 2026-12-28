@@ -346,6 +346,42 @@ func TestBotMineRules(t *testing.T) {
 	}
 }
 
+func TestSoloBotPerkSettlement(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	const owner = "solo"
+	must(t, db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put("mms_stats/"+owner, account.Stats{}, time.Time{})
+	}))
+	for round := 1; round <= 10; round++ {
+		at := readyAt.Add(time.Duration(round) * time.Minute)
+		r := newRoom("AIROOM", "create", Settings{Normal, 4, "normal"}, DefaultConfig())
+		id, err := r.join(at, account.Identity{ID: owner}, "human", false)
+		must(t, err)
+		request := botRequest(r)
+		request.BotLevel = 5
+		if fill, err := r.confirmBots(r.Players[id], request); err != nil || !fill {
+			t.Fatal("could not start solo match", err)
+		}
+		must(t, r.startWithBots(nil, at))
+		r.advance(r.CountdownUntil)
+		knownBoard(r, 0, 143)
+		must(t, r.act(r.Started.Add(time.Second), r.Players[id], cellAction(r, "reveal", 80)))
+		if r.outcome(id) != "win" {
+			t.Fatal("expected human to win the round")
+		}
+		must(t, db.Run(ctx, func(tx storage.Tx) error { return r.recordResults(tx, r.results()) }))
+		var stats account.Stats
+		_, err = db.Get(ctx, "mms_stats/"+owner, &stats)
+		must(t, err)
+		if _, granted := stats.Inventory["laser"]; granted != (round == 10) {
+			t.Fatalf("unexpected laser glasses ownership after round %d", round)
+		}
+		if stats.AI == nil || stats.AI.Scores.Wins != round || stats.Wins != 0 || stats.QuickStreak != 0 {
+			t.Fatal("solo match did not stay in the AI history")
+		}
+	}
+}
+
 func TestBotMatchAcrossServers(t *testing.T) {
 	for _, backend := range []string{"file", "firestore"} {
 		t.Run(backend, func(t *testing.T) {

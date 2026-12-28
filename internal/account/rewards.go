@@ -68,12 +68,19 @@ type reward struct {
 	lifetime         time.Duration
 }
 
+var coinGlasses = reward{id: "dollar", slot: "glasses", value: "dollar"}
+var mineDetector = reward{id: "detector", slot: "hand", value: "detector"}
+var laserGlasses = reward{id: "laser", slot: "glasses", value: "laser"}
+
 var rewards = []reward{
 	{id: "quick10", slot: "head", value: "trophy", quickWins: 10},
 	{id: "wins100", slot: "neck", value: "medal", totalQuickWins: 100},
 	{id: "wins200", slot: "glasses", value: "comet", totalQuickWins: 200},
 	{id: "wins500", slot: "effect", value: "fireworks", totalQuickWins: 500},
 	{id: "wins1000", slot: "head", value: "laurel", totalQuickWins: 1000},
+	coinGlasses,
+	mineDetector,
+	laserGlasses,
 }
 
 func (r reward) grant(s *Stats, now int64, gift string) error {
@@ -100,6 +107,20 @@ func (r reward) grant(s *Stats, now int64, gift string) error {
 // Only wins explicitly recorded as quick matches qualify.
 func (r reward) reachedQuickWins(s *Stats) bool {
 	return r.totalQuickWins > 0 && s.ByRoomType["quick"].Wins >= r.totalQuickWins
+}
+
+// The milestone uses the wallet balance, not lifetime earnings. Once
+// reached, spending coins must never take the glasses away.
+func (s *Stats) checkCoinReward(now int64) {
+	if s.Coins != nil && *s.Coins >= 1000 && s.Inventory[coinGlasses.id].GrantedAt == 0 {
+		coinGlasses.grant(s, now, "")
+	}
+}
+
+func (s *Stats) checkLaserReward(now int64) {
+	if s.AI != nil && s.AI.soloWins() >= 10 && s.Inventory[laserGlasses.id].GrantedAt == 0 {
+		laserGlasses.grant(s, now, "")
+	}
 }
 
 // addScore already counted this match toward cumulative wins. Only a
@@ -130,10 +151,16 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 	}) {
 		a.Decoration = ""
 	}
+	remove := func(part, value string) {
+		for _, name := range itemSlots(part) {
+			if slot := a.slot(name); *slot == value {
+				*slot = ""
+			}
+		}
+	}
 	for _, r := range rewards {
-		slot := a.slot(r.slot)
-		if *slot == r.value && !stats.Inventory[r.id].active(now) {
-			*slot = ""
+		if !stats.Inventory[r.id].active(now) {
+			remove(r.slot, r.value)
 		}
 	}
 	for _, offer := range shopItems {
@@ -141,11 +168,7 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 			continue
 		}
 		part, value, _ := strings.Cut(offer.Item, ":")
-		for _, name := range shopSlots(part) {
-			if slot := a.slot(name); *slot == value {
-				*slot = ""
-			}
-		}
+		remove(part, value)
 	}
 	return a
 }

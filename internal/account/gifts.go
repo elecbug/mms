@@ -26,7 +26,15 @@ func giftItem(item string) (reward, error) {
 	part, value, ok := strings.Cut(item, ":")
 	// A prop can be worn in either paw. Keep old clients' item references
 	// readable in delivery history while treating all three as one gift.
-	if part == "hand" || part == "left" || part == "right" {
+	if part == "left" || part == "right" {
+		part = "hand"
+	}
+	for _, r := range rewards {
+		if part == r.slot && value == r.value {
+			return r, nil
+		}
+	}
+	if part == "hand" {
 		if value == "" || !held(value) {
 			return reward{}, ErrAvatar
 		}
@@ -40,7 +48,7 @@ func giftItem(item string) (reward, error) {
 	}
 	// Older clients used per-slot keys for free colors. Keep their records
 	// readable, but only the shared palette key can unlock a paid color.
-	if part == "palette" || slices.Contains(shopSlots("palette"), part) {
+	if part == "palette" || slices.Contains(itemSlots("palette"), part) {
 		if value == "" || !color(value) || part == "lens" || (part != "palette" && isShopItem("palette:"+value)) {
 			return reward{}, ErrAvatar
 		}
@@ -60,11 +68,6 @@ func giftItem(item string) (reward, error) {
 	*slot = value
 	if !look.valid() {
 		return reward{}, ErrAvatar
-	}
-	for _, r := range rewards {
-		if part == r.slot && value == r.value {
-			return r, nil
-		}
 	}
 	return reward{id: item, slot: part, value: value}, nil
 }
@@ -195,7 +198,7 @@ func grantGift(tx storage.Tx, id string, r reward, item string, now int64) error
 	}
 	stats.backfill(now)
 	if r.slot == "hand" || r.slot == "palette" {
-		for _, part := range append(shopSlots(r.slot), r.slot) {
+		for _, part := range append(itemSlots(r.slot), r.slot) {
 			owned := stats.Inventory[part+":"+r.value]
 			if owned.GrantedAt > now || owned.active(now) {
 				return ErrGiftOwned

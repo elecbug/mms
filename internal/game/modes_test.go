@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elecbug/mms/internal/account"
+	"github.com/elecbug/mms/internal/storage"
 )
 
 func table(t *testing.T, mode string, capacity int) *Room {
@@ -121,6 +122,84 @@ func TestNormalMinesAndBonus(t *testing.T) {
 	readyAndStart(t, r, t1.Add(2*time.Second))
 	if r.Round != 2 || r.Phase != PhasePlaying || len(alice.Marks) != 0 || alice.Score != 0 {
 		t.Fatal("normal rematch retained mine knowledge or score")
+	}
+}
+
+func TestMostMineHits(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		hits     []int
+		lastSeat string
+		want     string
+	}{
+		{"no hits", []int{0, 0}, "", ""},
+		{"sole leader", []int{1, 0}, "", "p1"},
+		{"tie", []int{2, 1, 2}, "", ""},
+		{"guest leads", []int{2, 0, 1, 3}, "guest", ""},
+		{"guest ties", []int{1, 0, 1}, "guest", ""},
+		{"eliminated player leads", []int{1, 1, 2}, "resign", "p3"},
+		{"eliminated AI", []int{2, 1, 0}, "bot", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := table(t, Normal, len(tc.hits))
+			ids := r.ids()
+			for i, id := range ids {
+				for j := range tc.hits[i] {
+					r.Players[id].Marks[j] = markHit
+				}
+			}
+			last := r.Players[ids[len(ids)-1]]
+			switch tc.lastSeat {
+			case "guest":
+				last.Guest = true
+			case "resign":
+				last.Eliminated = "resign"
+			case "bot":
+				last.Bot, last.BotLevel, last.Eliminated = true, 2, "disconnect"
+			}
+			r.Players["p1"].Marks[5] = MarkFlag
+			r.Players["p1"].Marks[6] = MarkQuestion
+			r.Players["p1"].Score = 50
+			r.finishByScore(start, "score", "")
+			results := r.results()
+			for id, p := range r.Players {
+				if got := results[p.Owner].MostMineHits; got != (id == tc.want) {
+					t.Errorf("most mine hits for %s = %v, want leader %q", id, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestMineDetectorSettlement(t *testing.T) {
+	r := table(t, Normal, 3)
+	r.Mode = "quick"
+	r.Players["p3"].Guest = true
+	knownBoard(r, 0, 143)
+	must(t, r.act(start, r.Players["p1"], cellAction(r, "reveal", 0)))
+	must(t, r.act(start, r.Players["p3"], cellAction(r, "reveal", 0)))
+	must(t, r.act(start.Add(MineStun), r.Players["p1"], cellAction(r, "reveal", 143)))
+	must(t, r.act(start.Add(10*time.Second), r.Players["p1"], cellAction(r, "reveal", 80)))
+	if r.Result == nil || r.Result.WinnerID != "p1" {
+		t.Fatalf("expected winner to recover from two hits, got %+v", r.Result)
+	}
+	ctx, db := t.Context(), testDB(t)
+	must(t, db.Run(ctx, func(tx storage.Tx) error {
+		for _, id := range []string{"p1", "p2"} {
+			if err := tx.Put("mms_stats/"+r.Players[id].Owner, account.Stats{}, time.Time{}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	must(t, db.Run(ctx, func(tx storage.Tx) error { return r.recordResults(tx, r.results()) }))
+	for _, id := range []string{"p1", "p2"} {
+		var stats account.Stats
+		_, err := db.Get(ctx, "mms_stats/"+r.Players[id].Owner, &stats)
+		must(t, err)
+		if _, granted := stats.Inventory["detector"]; granted != (id == "p1") {
+			t.Fatalf("unexpected detector ownership for %s: %+v", id, stats.Inventory)
+		}
 	}
 }
 
@@ -303,7 +382,7 @@ func TestFourPlayerEliminationAndTimeout(t *testing.T) {
 	results := r.results()
 	for _, id := range r.ids() {
 		result := results["owner-"+id]
-		if result.Capacity != 4 || result.GameMode != Hardcore || (result.Outcome == "win") != (id == "p4") ||
+		if result.Capacity != 4 || result.GameMode != Hardcore || result.MostMineHits || (result.Outcome == "win") != (id == "p4") ||
 			result.Play == nil || (result.Play.MineHits == 1) != (id == "p1") {
 			t.Fatalf("bad result for %s: %+v", id, result)
 		}

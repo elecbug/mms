@@ -68,6 +68,17 @@ func (a *Avatar) slot(name string) *string {
 	return nil
 }
 
+// Shared items use one inventory entry for all their equipment slots.
+func itemSlots(part string) []string {
+	switch part {
+	case "hand":
+		return []string{"left", "right"}
+	case "palette":
+		return []string{"hat", "frame", "accent", "lens"}
+	}
+	return []string{part}
+}
+
 func option(value string, allowed ...string) bool {
 	return value == "" || slices.Contains(allowed, value)
 }
@@ -81,7 +92,7 @@ func catalogOption(slot, value string, allowed ...string) bool {
 }
 
 func held(value string) bool {
-	return catalogOption("hand", value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad")
+	return catalogOption("hand", value, "pick", "flag", "fish", "milk", "wand", "balloon", "flower", "sword", "shovel", "lantern", "gamepad", "detector")
 }
 
 func (a Avatar) valid() bool {
@@ -92,7 +103,7 @@ func (a Avatar) valid() bool {
 		catalogOption("mark", a.Mark, "heart", "freckle", "bandage", "whiskers", "bolt", "star", "dots") &&
 		catalogOption("mood", a.Mood, "smile", "wink", "doze", "star", "shock", "grin", "heart") &&
 		catalogOption("head", a.Head, "bare", "cap", "beanie", "wizard", "crown", "sprout", "chef", "ribbon", "frog", "trophy", "laurel") &&
-		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch", "comet") &&
+		option(a.Glasses, "round", "square", "shades", "heart", "visor", "mono", "patch", "comet", "dollar", "laser") &&
 		catalogOption("neck", a.Neck, "scarf", "bell", "bow", "bandana", "gem", "sailor", "camera", "medal") &&
 		catalogOption("effect", a.Effect, "stars", "hearts", "bubbles", "music", "lightning", "snow", "leaves", "fireworks")
 }
