@@ -75,7 +75,18 @@
   width: 18px; height: 18px; margin: 0; padding: 0; flex: none;
   cursor: pointer; accent-color: #dbc3ff;
 }
-#message-guests-note { display: block; color: #d1c5e7; font-size: 13px; line-height: 1.5 }
+#announcement-options small { display: block; color: #d1c5e7; font-size: 13px; line-height: 1.5 }
+#message-deadline-options label { flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 14px; padding-block: 6px }
+.deadline-field { display: flex; gap: 6px }
+#clear-deadline { flex: none; width: 38px; color: var(--muted); border-radius: 8px; background: #262443 }
+#clear-deadline:hover { color: white; background: #4e416f }
+#message-deadline {
+  display: block; flex: 1; width: 100%; min-width: 0; max-width: 100%; margin: 0;
+  border: 1px solid #70618e; border-radius: 8px; background: #151831;
+  min-height: 42px; color: inherit; font: inherit; font-size: 14px; padding: 6px 8px;
+}
+#message-deadline[aria-invalid=true] { border-color: var(--red) }
+#message-deadline::-webkit-calendar-picker-indicator { cursor: pointer }
 #guest-announcement-title { display: flex; gap: 9px; align-items: center; color: #dbc3ff }
 #guest-announcement-text { color: inherit; white-space: pre-wrap; unicode-bidi: plaintext; overflow-wrap: anywhere }
 body:has(#compose[open] #announcement-options:not([hidden])) #confirm-text { white-space: pre-wrap }
@@ -119,6 +130,7 @@ dialog #mail-alert, body:has(#room:not([hidden])) #mail-alert { top: max(8px,env
   html:lang(en) #guest-announcement-title { font-size: 18px }
   #compose { padding: 20px 14px }
   #message-scope label, #announcement-options p { font-size: 13px }
+  #message-deadline { font-size: 12px; padding-inline: 4px }
 }
 @media (max-width: 425px) {
   html:lang(en) #message-scope { grid-template-columns: repeat(2,minmax(0,1fr)) }

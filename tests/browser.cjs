@@ -107,8 +107,8 @@ async function verify(p, subject = "player") {
   await p.frameLocator(".google-control iframe").locator("#fixture-google").click();
 }
 
-async function open(browser, base, mobile, locale = "ko-KR") {
-  const context = await browser.newContext({locale, ...(mobile
+async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
+  const context = await browser.newContext({locale, timezoneId, ...(mobile
     ? {isMobile:true, hasTouch:true, viewport:{width:390,height:844}}
     : {viewport:{width:1366,height:768}})});
   const p = await context.newPage();
@@ -1817,6 +1817,7 @@ async function adminMail(admin, member, name, memberID) {
   await admin.waitForSelector("#message-text");
   assert.ok(await admin.isChecked("#message-private"));
   assert.ok(await admin.isHidden("#message-guests"));
+  assert.ok(await admin.isHidden("#message-deadline") && await admin.isDisabled("#message-deadline"));
   await checkRecipient(admin,"message",name);
   await admin.check("#message-all");
   assert.ok(await admin.isHidden("#message-check"));
@@ -1905,6 +1906,7 @@ async function announcement(admin, member, browser, secondBase) {
   });
   await admin.check("#message-all");
   assert.ok(await admin.isVisible("#message-guests") && !await admin.isChecked("#message-guests"));
+  assert.ok(await admin.isHidden("#message-deadline") && await admin.isDisabled("#message-deadline"));
   assert.ok(await admin.isHidden("#message-name") && await admin.isDisabled("#message-name"));
   await admin.waitForSelector("#message-scope-note");
   await admin.fill("#message-text",text);
@@ -2001,6 +2003,9 @@ async function announcement(admin, member, browser, secondBase) {
   await admin.check("#message-live");
   assert.ok(await admin.isVisible("#message-live-note"));
   assert.ok(!await admin.isChecked("#message-guests"));
+  assert.equal(await admin.getAttribute("#message-deadline","type"),"datetime-local");
+  assert.ok(await admin.isVisible("#message-deadline") && await admin.isEnabled("#message-deadline"));
+  assert.equal(await admin.inputValue("#message-deadline"),"");
   const live = "지금 접속한 분들께만 보내는 공지입니다.\n" + "한".repeat(350);
   await admin.fill("#message-text",live);
   await fits(admin);
@@ -2029,6 +2034,49 @@ async function announcement(admin, member, browser, secondBase) {
   assert.ok(await member.isHidden("#mail-alert"));
   assert.equal(await member.textContent("#lobby-notice-text"),live);
   console.log("PASS live announcements in the lobby, no read side effects or popup replay");
+
+  // Leave the site but keep the member cookie. Both this member and a new
+  // guest should receive a timed announcement on arrival before the deadline.
+  const timed = "지금부터 대회 참가 신청을 받습니다.";
+  await admin.check("#message-live");
+  await admin.check("#message-guests");
+  await admin.fill("#message-text",timed);
+  await admin.fill("#message-deadline","2020-01-01T12:00");
+  assert.ok(await admin.isDisabled("#message-send"));
+  await admin.waitForSelector("#message-error:not(:empty)");
+  // The admin browser is in Seoul even if the test machine runs on UTC.
+  const deliveryUntil = (Math.floor(Date.now()/60000)+10)*60000;
+  const localTime = new Date(deliveryUntil+9*3600000).toISOString().slice(0,16);
+  await admin.fill("#message-deadline",localTime);
+  assert.ok(await admin.isEnabled("#message-send"));
+  await fits(admin);
+  await audit(admin,"live announcement with a deadline");
+  await member.goto("about:blank");
+  await admin.click("#message-send");
+  await Promise.all([notificationAck(admin),admin.click("#confirm-submit")]);
+  await admin.waitForSelector("#message-status:not(:empty)");
+  assert.deepEqual(sends.at(-1),{text:timed,live:true,includeGuests:true,deliveryUntil});
+  assert.ok(await admin.isHidden("#message-deadline") && await admin.isDisabled("#message-deadline"));
+  assert.equal(await admin.inputValue("#message-deadline"),"");
+  await admin.click("#mail-dismiss");
+  const [lateGuest] = await Promise.all([
+    open(browser,secondBase,true),notificationAck(member),member.goto(secondBase)
+  ]);
+  await Promise.all([member,lateGuest].map(async p=>{
+    await p.waitForSelector("#mail-alert[data-live]");
+    assert.equal(await p.textContent("#mail-alert .mail-body"),timed);
+    await p.click("#mail-dismiss");
+    await p.reload();
+    await p.waitForSelector("#lobby-notice[data-live]");
+    assert.equal(await p.textContent("#lobby-notice-text"),timed);
+    assert.ok(await p.isHidden("#mail-alert"));
+  }));
+  await lateGuest.context().close();
+  await member.click("#mail");
+  await member.waitForSelector("#inbox-list li[data-live]");
+  assert.equal(await member.locator("#inbox-list li[data-live]").filter({hasText:timed}).count(),1);
+  await member.keyboard.press("Escape");
+  console.log("PASS live deadline validation, late arrivals, one alert and persistent lobby notice");
 }
 
 // Isolate the admin scenarios so earlier signups and settings changes on
@@ -2036,7 +2084,7 @@ async function announcement(admin, member, browser, secondBase) {
 async function adminGifts(browser) {
   const base = await startServer(undefined,true,"","gifts");
   const secondBase = emulator ? await startServer(undefined,true,"","gifts") : base;
-  const admin = await open(browser,base,true,"en-US");
+  const admin = await open(browser,base,true,"en-US","Asia/Seoul");
   const member = await open(browser,secondBase,true);
   for (const p of [admin,member]) await p.setViewportSize({width:320,height:700});
   assert.ok(await member.isHidden("#mail"));

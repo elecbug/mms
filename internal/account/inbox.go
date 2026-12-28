@@ -12,9 +12,10 @@ import (
 )
 
 var (
-	ErrMessage   = errors.New("메시지 내용을 1~500자로 입력해 주세요.")
-	ErrInboxFull = errors.New("받는 사람에게 아직 표시하지 못한 알림이 100개 있어요. 나중에 다시 보내 주세요.")
-	ErrNotice    = errors.New("알림 상태가 바뀌었어요. 다시 확인해 주세요.")
+	ErrMessage              = errors.New("메시지 내용을 1~500자로 입력해 주세요.")
+	ErrInboxFull            = errors.New("받는 사람에게 아직 표시하지 못한 알림이 100개 있어요. 나중에 다시 보내 주세요.")
+	ErrNotice               = errors.New("알림 상태가 바뀌었어요. 다시 확인해 주세요.")
+	ErrAnnouncementDeadline = errors.New("공지 마감 시각을 현재보다 늦게 설정해 주세요.")
 )
 
 const (
@@ -33,7 +34,14 @@ func (s *Service) SendAnnouncement(ctx context.Context, token, text string, incl
 }
 
 func (s *Service) SendLiveAnnouncement(ctx context.Context, token, text string, includeGuests bool) error {
-	return s.deliver(ctx, token, "", InboxEntry{Text: text, Announcement: true, Live: true, IncludeGuests: includeGuests})
+	return s.SendLiveAnnouncementUntil(ctx, token, text, includeGuests, 0)
+}
+
+// A zero deadline restricts delivery to streams already connected at publication.
+func (s *Service) SendLiveAnnouncementUntil(ctx context.Context, token, text string, includeGuests bool, deliveryUntil int64) error {
+	return s.deliver(ctx, token, "", InboxEntry{
+		Text: text, Announcement: true, Live: true, IncludeGuests: includeGuests, DeliveryUntil: deliveryUntil,
+	})
 }
 
 func cleanMessage(text string) string {
@@ -64,6 +72,7 @@ type InboxEntry struct {
 	Text          string `json:"text,omitempty"`
 	Announcement  bool   `json:"announcement,omitempty"`
 	Live          bool   `json:"live,omitempty"`
+	DeliveryUntil int64  `json:"deliveryUntil,omitempty"`
 	IncludeGuests bool   `json:"includeGuests,omitempty"`
 }
 
@@ -78,12 +87,14 @@ type Inbox struct {
 type mailbox struct {
 	Inbox
 	ShownThrough     int64
-	LastAnnouncement int64       `json:",omitempty"`
-	LastLive         int64       `json:",omitempty"`
-	LobbyPost        *InboxEntry `json:",omitempty"`
-	LastGift         int64       `json:",omitempty"`
-	Claim            string      `json:",omitempty"`
-	ClaimUntil       int64       `json:",omitempty"`
+	LastAnnouncement int64            `json:",omitempty"`
+	LastLive         int64            `json:",omitempty"`
+	LobbyPost        *InboxEntry      `json:",omitempty"`
+	LobbyPublication int64            `json:",omitempty"`
+	TimedLobby       []timedLobbyPost `json:",omitempty"`
+	LastGift         int64            `json:",omitempty"`
+	Claim            string           `json:",omitempty"`
+	ClaimUntil       int64            `json:",omitempty"`
 }
 
 func (b *mailbox) latest() int64 {
@@ -177,10 +188,17 @@ func (s *Service) ClaimNotice(ctx context.Context, session Session) (Notice, err
 	var result Notice
 	err := s.updateInbox(ctx, session, func(b *mailbox) (bool, error) {
 		result = Notice{}
-		if b.latest() <= b.ShownThrough {
-			return false, nil
-		}
+		// A member may have disconnected after delivery, before a tab
+		// showed the alert. Keep the mail, but skip outdated popups.
 		now := time.Now().UnixMilli()
+		before := b.ShownThrough
+		for b.latest() > b.ShownThrough && b.Entries[b.latest()-b.ShownThrough-1].expired(now) {
+			b.ShownThrough++
+			b.Claim, b.ClaimUntil = "", 0
+		}
+		if b.latest() <= b.ShownThrough {
+			return before != b.ShownThrough, nil
+		}
 		if b.ClaimUntil > now {
 			result.RetryMS = b.ClaimUntil - now
 			return false, nil

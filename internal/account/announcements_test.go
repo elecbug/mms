@@ -6,10 +6,182 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
+
+func TestTimedAnnouncements(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, db := t.Context(), openTest(t)
+		s := googleService(db)
+		register := func(name string) Grant {
+			t.Helper()
+			user, err := registerTest(ctx, s, Input{Name: name, Password: "test-password"}, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return user
+		}
+		admin, reader := register("Admin"), register("Reader")
+		s.options.AdminID = admin.Session.ID
+		now := time.Now()
+		for _, cutoff := range []int64{-1, now.UnixMilli(), maxAnnouncementDeadline + 1} {
+			if err := s.SendLiveAnnouncementUntil(ctx, admin.Token, "Invalid", true, cutoff); err != ErrAnnouncementDeadline {
+				t.Fatalf("accepted invalid cutoff %d: %v", cutoff, err)
+			}
+		}
+		if err := s.SendAnnouncement(ctx, admin.Token, "Standard", true); err != nil {
+			t.Fatal(err)
+		}
+		long := now.Add(2 * time.Minute).UnixMilli()
+		short := now.Add(time.Minute).UnixMilli()
+		if err := s.SendLiveAnnouncementUntil(ctx, admin.Token, "Public", true, long); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SendLiveAnnouncement(ctx, admin.Token, "Online only", true); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SendLiveAnnouncementUntil(ctx, admin.Token, "Members", false, short); err != nil {
+			t.Fatal(err)
+		}
+		signup := register("Newcomer")
+		connect := func(member Grant, want int64) {
+			t.Helper()
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			err := s.WatchInbox(ctx, member.Session, func(status InboxStatus) error {
+				if status.Latest != want || status.Unread != int(want) {
+					t.Errorf("got %+v on connection, want %d posts", status, want)
+				}
+				return context.Canceled
+			})
+			if err != context.Canceled {
+				t.Fatal(err)
+			}
+		}
+		latest := func(member Grant, want string) {
+			t.Helper()
+			got, err := s.LatestAnnouncement(ctx, member.Session)
+			if err != nil || (got == nil) != (want == "") || got != nil && (got.Text != want || got.IncludeGuests) {
+				t.Fatalf("latest: got %+v, want %q (%v)", got, want, err)
+			}
+		}
+		latest(reader, "Standard") // An API read is not a stream connection.
+		connect(reader, 3)
+		connect(reader, 3) // Reconnection cannot grant the same timed mail twice.
+		connect(signup, 2)
+		latest(reader, "Members")
+		latest(signup, "Members")
+		guestCtx, cancel := context.WithCancel(ctx)
+		if err := s.WatchGuestAnnouncements(guestCtx, func(posts []InboxEntry) {
+			cancel()
+			if len(posts) != 1 || posts[0].Text != "Public" || posts[0].DeliveryUntil != long || posts[0].IncludeGuests {
+				t.Errorf("unexpected public replay: %+v", posts)
+			}
+		}); err != context.Canceled {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		latest(reader, "Public")
+		latest(signup, "Public")
+		connect(register("Later"), 1)
+		time.Sleep(time.Minute)
+		latest(reader, "Standard")
+		latest(signup, "")
+		connect(register("Late"), 0)
+		if n, err := s.ClaimNotice(ctx, signup.Session); err != nil || n.Entry != nil || n.RetryMS != 0 {
+			t.Fatalf("expired alerts replayed after a disconnect: %+v (%v)", n, err)
+		}
+		if err := s.SendMessage(ctx, admin.Token, "Newcomer", "Current"); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.ClaimNotice(ctx, signup.Session); err != nil || n.Entry == nil || n.Entry.Text != "Current" {
+			t.Fatalf("expired alerts blocked new mail: %+v (%v)", n, err)
+		}
+		if inbox, err := s.Inbox(ctx, reader.Session); err != nil || len(inbox.Entries) != 3 ||
+			inbox.Entries[0].DeliveryUntil != short || inbox.Entries[1].DeliveryUntil != long {
+			t.Fatalf("lost delivered history: %+v (%v)", inbox, err)
+		}
+		// The last feed entry has expired. Its publication ID must stay spent.
+		if err := s.SendLiveAnnouncement(ctx, admin.Token, "New", true); err != nil {
+			t.Fatal(err)
+		}
+		var feed []InboxEntry
+		if _, err := db.Get(ctx, announcementFeed, &feed); err != nil || len(feed) != 3 || feed[2].ID != 5 {
+			t.Fatalf("unexpected feed after expiry: %+v (%v)", feed, err)
+		}
+	})
+}
+
+func TestTimedFeedRetention(t *testing.T) {
+	var feed []InboxEntry
+	for i := range inboxLimit + 1 {
+		feed = append(feed, InboxEntry{ID: int64(i + 1), Live: true, DeliveryUntil: 10})
+	}
+	for i := range inboxLimit + 1 {
+		feed = append(feed, InboxEntry{ID: int64(inboxLimit + i + 2)})
+	}
+	feed = feedWindow(feed, 9)
+	if len(feed) != 2*inboxLimit || feed[0].ID != 2 || feed[inboxLimit].ID != inboxLimit+3 {
+		t.Fatal("one-time broadcasts displaced timed posts")
+	}
+	if remaining := feedWindow(feed, 10); len(remaining) != inboxLimit || remaining[0].ID != inboxLimit+3 {
+		t.Fatal("expired posts displaced one-time broadcasts")
+	}
+}
+
+func TestTimedAnnouncementExpiresWhileInboxFull(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		db := openTest(t)
+		s := googleService(db)
+		reader, err := registerTest(ctx, s, Input{Name: "Reader", Password: "test-password"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var box mailbox
+		for range inboxLimit {
+			if err := box.add(InboxEntry{Text: "Pending"}, 1); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save := func(tx storage.Tx) error {
+			return tx.Put(inboxKey(reader.Session.ID), box, time.Time{})
+		}
+		post := InboxEntry{ID: 1, Text: "Brief", Announcement: true, Live: true, DeliveryUntil: time.Now().Add(time.Second).UnixMilli()}
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			if err := publishAnnouncement(tx, post); err != nil {
+				return err
+			}
+			return save(tx)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		err = s.WatchInbox(ctx, reader.Session, func(status InboxStatus) error {
+			if status.Latest != inboxLimit {
+				t.Fatalf("expired post was delivered: %+v", status)
+			}
+			if !status.Pending {
+				return context.Canceled
+			}
+			time.Sleep(time.Second)
+			box.ShownThrough = inboxLimit
+			return db.Run(ctx, save)
+		})
+		if err != context.Canceled {
+			t.Fatal(err)
+		}
+		if wait, err := s.deliverLive(ctx, reader.Session, []InboxEntry{post}); err != nil || wait {
+			t.Fatal("transaction should not wait for an expired notice", err)
+		}
+		if got, err := s.LatestAnnouncement(ctx, reader.Session); err != nil || got != nil {
+			t.Fatal("expired post surfaced in lobby", got, err)
+		}
+	})
+}
 
 func TestFeedCursorIgnoresEarlierSessions(t *testing.T) {
 	var events feedCursor

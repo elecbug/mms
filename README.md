@@ -252,7 +252,7 @@ Both [gift types](docs/cosmetics.md#administrator-access-and-gifts) appear in th
 
 Sign in and select the envelope in the top bar to open your [inbox](docs/en/inbox.png). It keeps the last 100 gifts, private messages and announcements. Opening the inbox marks the displayed entries as read.
 
-The [lobby](docs/en/notice.jpg) shows the latest announcement you received. Select it to read the full text. Viewing it there or dismissing a banner leaves the inbox read status unchanged.
+The [lobby](docs/en/notice.jpg) shows the newest announcement you received that hasn’t expired. Select it to read the full text. Viewing it there or dismissing a banner leaves the inbox read status unchanged.
 
 Each new entry triggers a single banner in one visible tab, even during a match. When you return, you’ll see banners for gifts, private messages and standard announcements you received while away.
 
@@ -260,9 +260,13 @@ Administrators can open [**Inbox → Send message**](docs/en/announcement.png), 
 
 - **Private** is the default. Enter a member’s nickname or account ID. You can select **Check** before sending.
 - **Standard announcement** reaches everyone who has an account when you publish, including you. People who sign up later won’t receive it.
-- **Live announcement** goes to the inboxes of members with a visible game tab connected to notifications when you publish. Offline members get no inbox entry or later alert.
+- **Live announcement** reaches members with a visible game tab connected to notifications when you publish. Leave **Delivery deadline** blank to reach only those members. Set a future date and time in your browser’s time zone to include anyone who connects before then, even if they sign up after publication. Each account receives the announcement once.
 
-Both types of announcement offer **Include active guests**, off by default. When enabled, guests see a banner and the latest announcement in the lobby only on their current page. Guests have no inbox, and reloading clears the announcement. Review the audience and text, then select **Publish**. The form returns to **Private** after sending.
+For a maintenance warning, set the deadline to the start of maintenance. At that time delivery and banners stop, and the lobby returns to the previous unexpired announcement, if any. Members keep the copy they received in their inbox.
+
+**Include active guests** is off by default for both announcement types. Enable it to show guests a banner and lobby notice on the current page. With a deadline, guests who arrive later or reload the page before the cutoff can also see the notice. The browser remembers the last timed alert number to avoid repeating the banner. Guests have no inbox.
+
+Review the audience, message and any deadline, then select **Publish**. The form returns to **Private** after sending.
 
 ## My stats
 

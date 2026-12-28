@@ -148,10 +148,12 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 
-	streamEvents(ctx, w, updates)
+	streamEvents(ctx, w, updates, func(enc *json.Encoder, status account.InboxStatus) error {
+		return enc.Encode(status)
+	})
 }
 
-func streamEvents[T any](ctx context.Context, w http.ResponseWriter, updates <-chan T) {
+func streamEvents[T any](ctx context.Context, w http.ResponseWriter, updates <-chan T, write func(*json.Encoder, T) error) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	controller := http.NewResponseController(w)
 	controller.SetWriteDeadline(time.Time{})
@@ -177,7 +179,7 @@ func streamEvents[T any](ctx context.Context, w http.ResponseWriter, updates <-c
 		// Bound each write rather than the lifetime of this response.
 		controller.SetWriteDeadline(time.Now().Add(writeWait))
 		if update {
-			err = encoder.Encode(status)
+			err = write(encoder, status)
 		} else {
 			_, err = io.WriteString(w, "\n")
 		}

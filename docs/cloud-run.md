@@ -73,7 +73,7 @@ You can designate one administrator. Sign in and select **your nickname in the l
 
 Set `export MMS_ADMIN_ID='YOUR_GAME_ACCOUNT_ID'` before a regular `deploy`. Omitting the variable keeps the current Cloud Run setting. To revoke access, run `export MMS_ADMIN_ID=''` and redeploy. A `deploy --source-only` always preserves the setting.
 
-The administrator can wear any cosmetic without earning the associated achievement. Use [Customize cat → Gifts](cosmetics.md#administrator-access-and-gifts) to send coins or any item except the Admin badge. Use **Inbox → Send message** for private messages and [announcements](../README.md#inbox). Address gifts and private messages by nickname or case-sensitive account ID. Standard announcements reach all current members. Live announcements reach only members connected at publication. Both can include active guests. Revoking administrator access leaves deliveries intact.
+The administrator can wear any cosmetic without earning the associated achievement. Use [Customize cat → Gifts](cosmetics.md#administrator-access-and-gifts) to send coins or any item except the Admin badge. Use **Inbox → Send message** for private messages and [announcements](../README.md#inbox). Address gifts and private messages by nickname or case-sensitive account ID. Standard announcements reach all current members. Live announcements reach members connected at publication. Set a delivery deadline in your browser’s time zone to include members who connect before then, including new signups. Both announcement types can include guests. Revoking administrator access leaves deliveries intact.
 
 ## 3. Deploy from source and verify the service
 
@@ -107,18 +107,22 @@ The `mms_stats` collection stores each member’s score summary, last 10 matches
 
 ### Inbox and announcements
 
-Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. The `LobbyPost` field separately retains the latest announcement the member received. `GET /api/announcements/latest` returns that announcement to the signed-in member without changing read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
+Leave TTL disabled on `mms_inbox` and `mms_announcements`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
+
+For live announcements, `POST /api/auth/announcement` accepts an optional `deliveryUntil` value in Unix milliseconds. The server requires a future timestamp and `live: true`. Omit the deadline for delivery only to current connections. At the deadline, delivery and alerts stop. Already delivered entries remain in member inboxes under the usual 100-entry limit.
+
+`GET /api/announcements/latest` returns the member’s newest unexpired announcement without changing read status. The inbox retains the latest announcement without a deadline in `LobbyPost`. It also keeps up to 100 timed entries in `TimedLobby` so the lobby can restore an earlier announcement when a newer one expires.
 
 The [announcement service](../internal/account/announcements.go) keeps two independent lists in `mms_announcements`.
 
 - `history` keeps the last 100 standard announcements. Signup records the current standard announcement number from `latest` to skip earlier posts. Members import newer posts in order while connected or on their next visit.
-- `feed` keeps the last 100 posts across live announcements and standard announcements marked **Include active guests**. Each connection skips the initial snapshot. Only members connected when a live announcement arrives receive an inbox entry. An account-level cursor prevents duplicate delivery across tabs and instances.
+- `feed` keeps the last 100 live announcements without deadlines and guest-inclusive standard announcements combined, plus up to 100 live announcements with deadlines. New connections receive only unexpired timed posts from the initial snapshot. The server skips expired posts immediately and removes them on the next feed write. An account-level cursor prevents duplicate delivery across tabs and instances.
 
-If 100 alerts await display, new gifts and private messages to that member fail. Standard announcements can still be imported as space opens while they remain in `history`. Each stream can hold up to 100 live announcements while waiting for space. Disconnecting drops any still pending on that stream.
+If 100 alerts await display, new gifts and private messages to that member fail. Standard announcements can still be imported as space opens while they remain in `history`. Each stream can queue up to 200 live announcements while waiting for space. Disconnecting clears that queue. A new connection can still retrieve unexpired timed posts from `feed`.
 
 Visible member tabs subscribe to `/api/inbox/events`. Each stream uses one HTTP request and watches the inbox, session, `latest` and `feed`. On reconnect the server sends the current counters. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
 
-Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener on `feed` across its connected guests and stops it when the last guest disconnects. Guests receive only new posts marked **Include active guests**. This makes either kind of announcement public at publication. Guest alerts and lobby announcements last only on the current page, with no personal inbox, read receipts or offline delivery.
+Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener on `feed` across its connected guests and stops it when the last guest disconnects. **Include active guests** makes the announcement public to connected guests and, if a deadline is set, to guests who arrive or reload before the deadline. Guests have no inbox or read receipts. The browser stores the last timed alert number to suppress repeat banners.
 
 ## 4. Map multiminesweeper.cloud.run
 

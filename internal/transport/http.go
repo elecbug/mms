@@ -239,6 +239,8 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "moderation_full", http.StatusTooManyRequests
 	case account.ErrMessage:
 		code = "message"
+	case account.ErrAnnouncementDeadline:
+		code = "announcement_deadline"
 	case account.ErrInboxFull:
 		code, status = "inbox_full", http.StatusConflict
 	case account.ErrNotice:
@@ -394,15 +396,19 @@ func (s *Server) jsonRequest(w http.ResponseWriter, r *http.Request, in any) boo
 }
 
 func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
-	var in account.Input
-	if !s.jsonRequest(w, r, &in) {
+	var payload struct {
+		account.Input
+		DeliveryUntil json.RawMessage `json:"deliveryUntil"`
+	}
+	if !s.jsonRequest(w, r, &payload) {
 		return
 	}
+	in := payload.Input
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	method := r.PathValue("method")
 	token := s.cookie(r, "session")
-	if (in.IncludeGuests || in.Live) && method != "announcement" {
+	if (in.IncludeGuests || in.Live || payload.DeliveryUntil != nil) && method != "announcement" {
 		apiError(w, game.ErrRequest)
 		return
 	}
@@ -431,15 +437,27 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	ok := func() { jsonResponse(w, 200, map[string]bool{"ok": true}) }
 	switch method {
 	case "announcement":
-		if in.Name != "" || in.Item != "" {
+		if in.Name != "" || in.Item != "" || (payload.DeliveryUntil != nil && !in.Live) {
 			apiError(w, game.ErrRequest)
 			return
 		}
-		send := s.accounts.SendAnnouncement
-		if in.Live {
-			send = s.accounts.SendLiveAnnouncement
+		var err error
+		switch {
+		case payload.DeliveryUntil != nil:
+			// Only omission means "connected now". Reject null, zero and
+			// malformed dates rather than silently changing the audience.
+			var until int64
+			if json.Unmarshal(payload.DeliveryUntil, &until) != nil || until <= 0 {
+				apiError(w, account.ErrAnnouncementDeadline)
+				return
+			}
+			err = s.accounts.SendLiveAnnouncementUntil(ctx, token, in.Text, in.IncludeGuests, until)
+		case in.Live:
+			err = s.accounts.SendLiveAnnouncement(ctx, token, in.Text, in.IncludeGuests)
+		default:
+			err = s.accounts.SendAnnouncement(ctx, token, in.Text, in.IncludeGuests)
 		}
-		if err := send(ctx, token, in.Text, in.IncludeGuests); err != nil {
+		if err != nil {
 			apiError(w, err)
 			return
 		}

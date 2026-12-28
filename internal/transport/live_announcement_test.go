@@ -13,6 +13,24 @@ import (
 	"github.com/elecbug/mms/internal/game"
 )
 
+func announcementStream(t *testing.T, ctx context.Context, host *httptest.Server, path string, cookie *http.Cookie) *json.Decoder {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(ctx, "GET", host.URL+path, nil)
+	req.AddCookie(cookie)
+	req.Header.Set(sessionHeader, sessionMarker(cookie.Value))
+	res, err := host.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	if res.StatusCode != 200 {
+		t.Fatalf("%s returned %s", path, res.Status)
+	}
+	d := json.NewDecoder(res.Body)
+	d.DisallowUnknownFields()
+	return d
+}
+
 func TestLiveAnnouncementDelivery(t *testing.T) {
 	s, plain := testServer(t, game.DefaultConfig())
 	_, admin := signup(t, plain, "Sender", "1234567890", nil)
@@ -64,23 +82,6 @@ func TestLiveAnnouncementDelivery(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	connect := func(host *httptest.Server, path string, cookie *http.Cookie) *json.Decoder {
-		t.Helper()
-		req, _ := http.NewRequestWithContext(ctx, "GET", host.URL+path, nil)
-		req.AddCookie(cookie)
-		req.Header.Set(sessionHeader, sessionMarker(cookie.Value))
-		res, err := host.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { res.Body.Close() })
-		if res.StatusCode != 200 {
-			t.Fatalf("%s returned %s", path, res.Status)
-		}
-		d := json.NewDecoder(res.Body)
-		d.DisallowUnknownFields()
-		return d
-	}
 	checkStatus := func(stream *json.Decoder, want account.InboxStatus) {
 		t.Helper()
 		var got account.InboxStatus
@@ -92,10 +93,10 @@ func TestLiveAnnouncementDelivery(t *testing.T) {
 	// The same account is connected to two instances. The first status
 	// establishes that both subscriptions are ready before publication.
 	const events = "/api/inbox/events"
-	a, b := connect(plain, events, online), connect(server, events, online)
+	a, b := announcementStream(t, ctx, plain, events, online), announcementStream(t, ctx, server, events, online)
 	checkStatus(a, account.InboxStatus{})
 	checkStatus(b, account.InboxStatus{})
-	public := connect(plain, "/api/announcements/events", guest)
+	public := announcementStream(t, ctx, plain, "/api/announcements/events", guest)
 	if err := public.Decode(&struct{}{}); err != nil {
 		t.Fatal(err)
 	}
@@ -140,10 +141,94 @@ func TestLiveAnnouncementDelivery(t *testing.T) {
 	// Valid session cookies and ordinary API reads alone are not subscriptions.
 	// A late stream imports just the default announcement, with no live replay.
 	checkLatest(admin, "Scheduled maintenance", false)
-	late := connect(plain, events, offline)
+	late := announcementStream(t, ctx, plain, events, offline)
 	checkStatus(late, account.InboxStatus{Latest: 1, Unread: 1, Pending: true})
 	checkLatest(offline, "Scheduled maintenance", false)
 	if notice := claim(offline); notice.Entry == nil || notice.Entry.Live || notice.Entry.Text != "Scheduled maintenance" {
 		t.Fatalf("unexpected offline notice: %+v", notice)
+	}
+}
+
+func TestLiveAnnouncementDeadline(t *testing.T) {
+	s, plain := testServer(t, game.DefaultConfig())
+	_, admin := signup(t, plain, "Sender", "1234567890", nil)
+	_, member := signup(t, plain, "Late", "1234567890", nil)
+	_, guest := request(t, plain, "/api/auth/guest", "{}", nil, 200)
+	session, err := s.accounts.Session(t.Context(), admin.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := s.options
+	opts.Account.AdminID = session.ID
+	publisher := New(s.db, opts)
+	defer publisher.Shutdown(t.Context())
+	server := httptest.NewServer(publisher)
+	defer server.Close()
+
+	const post = "/api/auth/announcement"
+	until := time.Now().Add(time.Minute).UnixMilli()
+	request(t, server, post, fmt.Sprintf(`{"text":"Regular","deliveryUntil":%d}`, until), admin, 400)
+	request(t, server, "/api/auth/message", fmt.Sprintf(`{"name":"Late","text":"Private","deliveryUntil":%d}`, until), admin, 400)
+	for _, invalid := range []string{"null", "0", "-1", "1", "1.5", `"tomorrow"`, "8640000000000001"} {
+		raw, _ := request(t, server, post, fmt.Sprintf(`{"text":"Invalid","live":true,"deliveryUntil":%s}`, invalid), admin, 400)
+		var result struct{ Code string }
+		if json.Unmarshal(raw, &result) != nil || result.Code != "announcement_deadline" {
+			t.Fatalf("deadline %s: %s", invalid, raw)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	timed := fmt.Sprintf(`{"text":"Members","live":true,"deliveryUntil":%d}`, until)
+	request(t, server, post, timed, member, 403)
+	request(t, server, post, timed, admin, 200)
+	late := announcementStream(t, ctx, plain, "/api/inbox/events", member)
+	var status account.InboxStatus
+	if err := late.Decode(&status); err != nil || status.Latest != 1 || !status.Pending {
+		t.Fatalf("late member: %+v, %v", status, err)
+	}
+	body, _ := request(t, plain, "/api/inbox", "", member, 200)
+	var box account.Inbox
+	if json.Unmarshal(body, &box) != nil || len(box.Entries) != 1 || box.Entries[0].DeliveryUntil != until {
+		t.Fatalf("missing member deadline: %s", body)
+	}
+
+	request(t, server, post, `{"text":"Already over","live":true,"includeGuests":true}`, admin, 200)
+	request(t, server, post, `{"text":"Regular","includeGuests":true}`, admin, 200)
+	// The active window can be larger than the stream's 16-slot queue.
+	for i := range 18 {
+		request(t, server, post, fmt.Sprintf(`{"text":"Post %d","live":true,"includeGuests":true,"deliveryUntil":%d}`, i, until), admin, 200)
+	}
+	check := func(stream *json.Decoder, text string, deadline int64) {
+		t.Helper()
+		var entry account.InboxEntry
+		if err := stream.Decode(&entry); err != nil || !entry.Announcement || !entry.Live ||
+			entry.Text != text || entry.DeliveryUntil != deadline || entry.IncludeGuests {
+			t.Fatalf("expected %q, got %+v, err %v", text, entry, err)
+		}
+	}
+	connect := func() *json.Decoder {
+		t.Helper()
+		stream := announcementStream(t, ctx, plain, "/api/announcements/events", guest)
+		if err := stream.Decode(&struct{}{}); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 18 {
+			check(stream, fmt.Sprintf("Post %d", i), until)
+		}
+		return stream
+	}
+	cold, warm := connect(), connect()
+	// Let a public post expire without publishing another snapshot. A new
+	// connection must filter the stale entry out of the shared cache.
+	short := time.Now().Add(time.Second).UnixMilli()
+	request(t, server, post, fmt.Sprintf(`{"text":"Brief","live":true,"includeGuests":true,"deliveryUntil":%d}`, short), admin, 200)
+	check(cold, "Brief", short)
+	check(warm, "Brief", short)
+	time.Sleep(time.Until(time.UnixMilli(short)))
+	after := connect()
+	request(t, server, post, `{"text":"Next","live":true,"includeGuests":true}`, admin, 200)
+	for _, stream := range []*json.Decoder{cold, warm, after} {
+		check(stream, "Next", 0)
 	}
 }

@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"sync"
@@ -18,7 +19,8 @@ type guestBroadcast struct {
 }
 
 type guestFeed struct {
-	clients map[chan any]int64 // subscription start in milliseconds
+	clients map[chan []account.InboxEntry]struct{}
+	active  []account.InboxEntry // bounded snapshot of timed public posts
 	ready   bool
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -42,18 +44,42 @@ func (s *Server) guestEvents(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	if g.feed == nil {
 		ctx, cancel := context.WithCancel(s.ctx)
-		g.feed = &guestFeed{clients: make(map[chan any]int64), cancel: cancel, done: make(chan struct{})}
+		g.feed = &guestFeed{clients: make(map[chan []account.InboxEntry]struct{}), cancel: cancel, done: make(chan struct{})}
 		go s.watchGuests(ctx, g.feed)
 	}
 	feed := g.feed
-	events := make(chan any, 16)
-	feed.clients[events] = time.Now().UnixMilli()
+	// Queue immutable batches so even a full initial window takes one slot.
+	events := make(chan []account.InboxEntry, 16)
+	start := time.Now().UnixMilli()
+	feed.clients[events] = struct{}{}
 	if feed.ready {
-		events <- struct{}{}
+		events <- feed.active
 	}
 	g.mu.Unlock()
 
-	streamEvents(r.Context(), w, events)
+	ready := false
+	streamEvents(r.Context(), w, events, func(enc *json.Encoder, entries []account.InboxEntry) error {
+		if !ready {
+			ready = true
+			if err := enc.Encode(struct{}{}); err != nil {
+				return err
+			}
+		}
+		for _, entry := range entries {
+			// A cached or queued post can expire while the feed is idle.
+			if entry.Live && entry.DeliveryUntil != 0 {
+				if time.Now().UnixMilli() >= entry.DeliveryUntil {
+					continue
+				}
+			} else if entry.CreatedAt < start {
+				continue
+			}
+			if err := enc.Encode(entry); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 
 	g.mu.Lock()
 	delete(feed.clients, events)
@@ -72,26 +98,20 @@ func (s *Server) watchGuests(ctx context.Context, feed *guestFeed) {
 	defer close(feed.done)
 	defer feed.cancel()
 	g := &s.guests
-	err := s.accounts.WatchGuestAnnouncements(ctx, func(entries []account.InboxEntry) {
+	err := s.accounts.WatchGuestFeed(ctx, func(fresh, active []account.InboxEntry) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
-	clients:
-		for ch, start := range feed.clients {
-			if !feed.ready {
-				ch <- struct{}{} // baseline established, no history
-			}
-			for _, entry := range entries {
-				if entry.CreatedAt < start {
-					continue
-				}
-				select {
-				case ch <- entry:
-				default:
-					// Do not let a stalled browser block other guests.
-					close(ch)
-					delete(feed.clients, ch)
-					continue clients
-				}
+		feed.active = active
+		if feed.ready && len(fresh) == 0 {
+			return
+		}
+		for ch := range feed.clients {
+			select {
+			case ch <- fresh:
+			default:
+				// Do not let a stalled browser block other guests.
+				close(ch)
+				delete(feed.clients, ch)
 			}
 		}
 		feed.ready = true
