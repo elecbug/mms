@@ -176,44 +176,64 @@
   #profile .recent-heading { flex-wrap: wrap }
 }
 
+#stats-rewards { margin-top: 16px; display: grid; gap: 10px }
 .reward-progress {
-  display: flex; gap: 12px; align-items: center; color: var(--gold); background: #32294f;
-  margin-top: 16px; border: 1px solid #62466b; border-radius: 11px; padding: 12px; font-size: 13px;
+  --accent: #bfceff;
+  background: #242747; border: 1px solid #444a79; border-radius: 11px;
+  padding: 9px 12px 12px; font-size: 13px;
 }
-.reward-progress + .reward-progress { margin-top: 8px; color: var(--mint); background: #1b3348; border-color: #355578 }
-.reward-progress .avatar { width: 53px }
-.reward-progress small { display: block; font-size: 12px; color: #d6cce7 }
-.reward-progress button { min-height: 36px; margin-left: auto; gap: 3px; flex: none }
-#wings-progress { display: block; background: #242747; border-color: #444a79; color: #bfceff }
-#wings-progress header { display: flex; align-items: center; gap: 6px; margin-top: -5px }
-#profile #wings-title { margin: 0; font-size: inherit; color: inherit }
-#wings-meter { margin-top: 8px; height: 5px }
-#wings-list {
-  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px;
-  margin: 12px 0 0; padding: 0; list-style: none;
+#quick-progress { --accent: var(--gold) }
+#wins-progress { --accent: var(--mint) }
+.reward-progress header, .reward-details {
+  display: flex; align-items: center; justify-content: space-between; gap: 2px 8px;
 }
-#wings-list li {
-  display: grid; justify-items: center; align-content: start; padding: 6px 4px 9px;
-  border-radius: 9px; color: #f4f5ff; background: #161934;
+#profile .reward-progress h3 { margin: 0; font-size: 14px; color: var(--accent) }
+.reward-progress button { min-height: 36px; gap: 3px; flex: none; color: var(--accent) }
+.reward-progress small { font-size: inherit; color: #c8cce9 }
+.reward-details { flex-wrap: wrap; margin-top: 3px; font-size: 12px }
+.reward-progress progress { margin-top: 8px; height: 5px }
+.reward-progress progress::-webkit-progress-value { background: var(--accent) }
+.reward-progress progress::-moz-progress-bar { background: var(--accent) }
+.reward-progress ul {
+  display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none;
 }
-#wings-list .avatar { width: 64px }
-#wings-list span { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 12px; margin-top: 5px; color: var(--mint) }
-#wings-list [data-status=locked] span { color: var(--muted) }
-#wings-list [data-status=gift] span { color: var(--gold) }
-#wings-list [data-status=admin] span { color: var(--blue) }
-#result #result-streak { white-space: pre-line; color: var(--gold); font-weight: 700 }
-@media (max-width:460px) {
-  .reward-progress { flex-wrap: wrap; gap: 5px 8px; font-size: 12px; padding: 9px }
-  .reward-progress div { flex: 1; min-width: 160px }
-  .reward-progress .avatar { width: 39px }
-  .reward-progress small { font-size: 11px }
-  #wings-list { grid-template-columns: 1fr; gap: 5px }
-  #wings-list li { grid-template-columns: auto 1fr auto; justify-items: start; column-gap: 7px; padding: 4px 8px }
-  #wings-list .avatar { grid-row: 1/3; width: 48px }
-  #wings-list b { align-self: end }
-  #wings-list span { grid-area: 1/3/3; align-self: center; margin: 0; font-size: 11px }
+.reward-progress li {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  grid-template-areas: "cat name status" "cat goal status"; column-gap: 8px;
+  padding: 4px 9px; border-radius: 9px; background: #161934;
+}
+.reward-progress .avatar { grid-area: cat; width: 50px; align-self: center }
+.reward-progress li b { grid-area: name; align-self: end }
+.reward-progress li small { grid-area: goal; font-size: 12px }
+.reward-progress li span {
+  grid-area: status; display: inline-flex; align-self: center; align-items: center;
+  gap: 4px; color: var(--mint); font-weight: 700; font-size: 12px;
+}
+.reward-progress [data-status=locked] span { color: var(--muted) }
+.reward-progress [data-status=gift] span { color: var(--gold) }
+.reward-progress [data-status=admin] span { color: var(--blue) }
+@media (max-width: 559px) {
+  .reward-details { flex-direction: column; align-items: flex-start }
+}
+@media (min-width: 560px) {
+  .reward-progress ul { grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 8px }
+  .reward-progress li:not(:only-child) {
+    grid-template-columns: 1fr; grid-template-areas: "cat" "name" "goal" "status";
+    justify-items: center; text-align: center; padding: 6px 4px 9px;
+  }
+  .reward-progress .avatar { width: 64px }
+  .reward-progress li:not(:only-child) span { margin-top: 5px }
+}
+@media (max-width: 460px) {
+  .reward-progress { padding: 6px 9px 9px; font-size: 12px }
+  #profile .reward-progress h3 { font-size: 13px }
+  .reward-progress li small, .reward-progress li span { font-size: 11px }
+  .reward-progress li { padding-inline: 7px; column-gap: 6px }
+  .reward-progress .avatar { width: 46px }
 }
 @media (max-width: 360px) {
-  #wings-list li { padding-inline: 4px; column-gap: 5px }
-  #wings-list .avatar { width: 40px }
+  .reward-progress li { padding-inline: 4px; column-gap: 5px }
+  .reward-progress .avatar { width: 40px }
+  .reward-progress:lang(en) li span { max-width: 70px }
 }
+#result #result-streak { white-space: pre-line; color: var(--gold); font-weight: 700 }

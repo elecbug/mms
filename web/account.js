@@ -43,9 +43,13 @@ function clearAccount() {
   $("coin-balance").textContent = $("shop-balance").textContent = "";
   for (const id of ["profile-name","profile-cat","history","score-trend","score-rows","gift-list","gift-status","cat-options",
     "cat-preview","cat-look","shop-preview","shop-items","shop-hint","shop-error","confirm-text","total-games","summary","average-score","best-score","lowest-score","total-score",
-    "score-coverage","play-count","average-opened","average-mines","average-duration","streak-summary",
-    "streak-cat","streak-target","wins-summary","wins-cat","wins-target","recent-average","trend-value","link-status","link-info"]) {
+    "score-coverage","play-count","average-opened","average-mines","average-duration","recent-average","trend-value","link-status","link-info"]) {
     $(id).replaceChildren();
+  }
+  for (const node of document.querySelectorAll("#stats-rewards :is(ul, .reward-details > *)")) node.replaceChildren();
+  for (const meter of document.querySelectorAll("#stats-rewards progress")) {
+    meter.removeAttribute("value");
+    meter.removeAttribute("max");
   }
 }
 

@@ -1257,9 +1257,7 @@ async function aiHistory(p) {
   assert.deepEqual(await p.locator("#summary b").allTextContents(),["0","1","0","0%"]);
   assert.equal(await p.getAttribute('[data-group="byBotLevel"]',"aria-pressed"),"true");
   assert.equal(await p.textContent('#score-rows [data-category="3"] small'),"1경기");
-  assert.ok(await p.isHidden("#streak-summary"));
-  assert.ok(await p.isHidden("#wins-summary"));
-  assert.ok(await p.isHidden("#wings-progress"));
+  assert.equal(await p.locator("#overview .reward-progress:visible").count(),0);
   await audit(p,"AI stats by difficulty");
   await p.click('[aria-controls="recent"]');
   assert.equal(await p.textContent("#history .match-ai"),"AI 2명 · Lv.3");
@@ -1752,7 +1750,11 @@ async function legacyLinks(browser, base, secondBase) {
     assert.equal(await page.textContent("#best-score"),"35,145.6");
     assert.equal(await page.textContent("#lowest-score"),"-30.0");
     assert.equal(await page.textContent("#total-score"),"26,750.6");
-    assert.ok(await page.isVisible("#wings-progress"));
+    assert.equal(await page.locator(".reward-progress header:visible").count(),3);
+    assert.ok(await page.isVisible('#streak-list [data-reward="quick10"][data-status="locked"]'));
+    assert.deepEqual(await page.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.reward)),
+      ["wins100","wins200","wins500","wins1000"]);
+    assert.deepEqual(await page.locator("#streak-meter").evaluate(el=>[el.value,el.max]),[0,10]);
     assert.match(await page.textContent("#wings-target"),/73,249\.4/);
     assert.equal(await page.locator("#wings-list > li").count(),wingThresholds.length);
     assert.deepEqual(await page.locator("#wings-meter").evaluate(el=>[el.value,el.max]),[26750.6,100000]);
@@ -1762,7 +1764,8 @@ async function legacyLinks(browser, base, secondBase) {
       assert.ok((await wing.textContent()).includes(points));
       assert.ok(await wing.locator('canvas[data-decoration="'+id+'"]').isVisible());
     }
-    assert.ok(await page.locator("#wings-progress").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await page.locator(".reward-progress, .reward-progress li").evaluateAll(items=>
+      items.every(el=>el.scrollWidth<=el.clientWidth+1)),"reward cards should fit without horizontal scrolling");
     assert.ok(await page.locator("#score-rows td").evaluateAll(cells => cells.every(cell => {
       const range = document.createRange();
       range.selectNodeContents(cell);
@@ -1789,7 +1792,7 @@ async function legacyLinks(browser, base, secondBase) {
     assert.equal(await page.textContent("#account-label"),name);
     await page.context().close();
   }
-  console.log("PASS first Google binding from account and login, legacy totals, score coverage and history");
+  console.log("PASS first Google binding from account and login, legacy totals, reward cards and history");
 }
 
 async function quickReward(browser, base, secondBase) {
@@ -1801,6 +1804,10 @@ async function quickReward(browser, base, secondBase) {
   await a.click("#auth-submit");
   await a.waitForSelector("#auth",{state:"hidden"});
   await a.click("#record");
+  await a.waitForSelector("#wins-meter");
+  assert.deepEqual(await a.locator("#wins-meter").evaluate(el=>[el.value,el.max]),[990,1000]);
+  assert.deepEqual(await a.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.status)),
+    ["available","available","available","locked"]);
   await a.click("#streak-outfit");
   await a.waitForSelector("#cat-trophy");
   assert.ok(await a.isDisabled("#cat-trophy"));
@@ -1843,9 +1850,14 @@ async function quickReward(browser, base, secondBase) {
     }
   }
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
-  await a.click("#customize");
+  await a.click("#record");
+  await a.waitForSelector('#streak-list [data-status="available"]');
+  assert.equal(await a.locator('#wins-list [data-status="available"]').count(),4);
+  assert.ok(await a.isHidden("#streak-meter"));
+  assert.ok(await a.isHidden("#wins-meter"));
+  await a.click("#wins-outfit");
+  await a.waitForSelector('[data-tab=wins][aria-pressed=true]');
   assert.equal(await a.textContent("#coin-balance:visible"),"70");
-  await a.click("[data-tab=wins]");
   for (const n of [100,200,500,1000]) await a.click("#cat-wins"+n);
   const full = set+'[data-head="laurel"]';
   await a.waitForSelector("#cat-preview "+full);
@@ -2309,8 +2321,8 @@ async function adminGifts(browser) {
   await fits(admin);
   await audit(admin,"admin account");
   await admin.click('[aria-controls="overview"]');
-  assert.equal(await admin.locator('#wings-list li[data-status="admin"]').count(),wingThresholds.length);
-  assert.ok(await admin.isHidden("#wings-meter"));
+  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),8);
+  assert.equal(await admin.locator(".reward-progress progress:visible").count(),0);
   await admin.keyboard.press("Escape");
   await admin.click("#customize");
   assert.equal(await admin.textContent("#cat-coins:visible #coin-balance"),"∞");
@@ -2409,6 +2421,10 @@ async function adminGifts(browser) {
   await member.waitForSelector("#streak-target");
   assert.match(await member.textContent("#streak-summary"),/현재 0연승 · 최고 0연승/);
   assert.match(await member.textContent("#streak-target"),/선물/);
+  assert.ok(await member.isVisible('#streak-list [data-status="gift"]'));
+  assert.ok(await member.isHidden("#streak-meter"));
+  assert.ok(await member.isVisible('#wins-list [data-reward="wins100"][data-status="gift"]'));
+  assert.equal(await member.locator("#wins-meter").evaluate(el=>el.max),200);
   await member.click("#streak-outfit");
   await member.click("#cat-gifts");
   assert.ok(await member.isHidden("#gift-form"));

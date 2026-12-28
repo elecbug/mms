@@ -621,25 +621,35 @@
           <div><i data-icon="clock"></i>경기 시간<strong id="average-duration"></strong></div>
         </div>
       </section>
-      <div id="quick-progress" class="reward-progress">
-        <span id="streak-cat"></span>
-        <div><b id="streak-summary"></b><small id="streak-target"></small></div>
-        <button class="plain" id="streak-outfit">모자 보기<i data-icon="right"></i></button>
+      <div id="stats-rewards">
+        <section class="reward-progress" id="quick-progress" aria-labelledby="streak-title">
+          <header>
+            <h3 id="streak-title">빠른 대전 연승 보상</h3>
+            <button class="plain" id="streak-outfit">모자 보기<i data-icon="right"></i></button>
+          </header>
+          <div class="reward-details"><b id="streak-summary"></b><small id="streak-target"></small></div>
+          <progress id="streak-meter" aria-labelledby="streak-title streak-target" hidden></progress>
+          <ul id="streak-list"></ul>
+        </section>
+        <section class="reward-progress" id="wins-progress" aria-labelledby="wins-title">
+          <header>
+            <h3 id="wins-title">빠른 대전 승리 보상</h3>
+            <button class="plain" id="wins-outfit">보상 보기<i data-icon="right"></i></button>
+          </header>
+          <div class="reward-details"><b id="wins-summary"></b><small id="wins-target"></small></div>
+          <progress id="wins-meter" aria-labelledby="wins-title wins-target" hidden></progress>
+          <ul id="wins-list"></ul>
+        </section>
+        <section class="reward-progress" id="wings-progress" aria-labelledby="wings-title">
+          <header>
+            <h3 id="wings-title">누적 점수 날개 보상</h3>
+            <button class="plain" id="wings-outfit">장식 보기<i data-icon="right"></i></button>
+          </header>
+          <div class="reward-details"><b id="wings-summary"></b><small id="wings-target"></small></div>
+          <progress id="wings-meter" aria-labelledby="wings-title wings-target" hidden></progress>
+          <ul id="wings-list"></ul>
+        </section>
       </div>
-      <div class="reward-progress">
-        <span id="wins-cat"></span>
-        <div><b id="wins-summary"></b><small id="wins-target"></small></div>
-        <button class="plain" id="wins-outfit">승리 보상<i data-icon="right"></i></button>
-      </div>
-      <section class="reward-progress" id="wings-progress" aria-labelledby="wings-title">
-        <header>
-          <h3 id="wings-title">누적 점수 날개 보상</h3>
-          <button class="plain" id="wings-outfit">장식 보기<i data-icon="right"></i></button>
-        </header>
-        <small id="wings-target"></small>
-        <progress id="wings-meter" aria-labelledby="wings-target" hidden></progress>
-        <ul id="wings-list"></ul>
-      </section>
     </section>
     <section id="recent" aria-label="최근 대전" hidden>
       <div id="trend">

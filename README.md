@@ -228,7 +228,7 @@ Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](docs/
 
 ### Decorations
 
-Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check **Total score** under [My stats → Players only](#my-stats). Both quick and private matches count.
+Open [Customize cat → Decorations](docs/en/decorations.jpg), select one decoration, and press **Save**. Check [Wing rewards](docs/en/wing-rewards.png) under [My stats → Players only](#my-stats). Both quick and private matches count toward your total score.
 
 | Decoration | Requirement |
 | --- | --- |
@@ -282,7 +282,7 @@ Deletion stops delivery and removes the announcement from member inboxes, alerts
 
 [Stats](docs/en/stats.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
 
-Under **Players only**, [Wing rewards](docs/en/wing-rewards.png) shows all three score milestones, which wings you can wear and how many points you need for the next pair. Gifted wings count as available. From the lobby, select **View wings** to open [Decorations](#decorations).
+Under **Players only**, the [reward cards](docs/en/stats-rewards.png) track your quick match streak, total quick match wins and total score. Each card shows your progress, the wins or points needed for the next reward, and the requirement and availability of each item. Gifted items count as available. When you open your stats from the lobby, use the button at the top right of each card to open the corresponding tab in **Customize cat**.
 
 Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
 
