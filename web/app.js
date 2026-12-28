@@ -303,10 +303,16 @@ $("invite").onclick = $("share").onclick = async () => {
 };
 
 // Wait for pagehide to disconnect. Cancelling this browser prompt keeps the room intact.
-window.addEventListener("beforeunload", event => {
+function confirmExit(event) {
   event.preventDefault();
   event.returnValue = true;
-});
+}
+window.addEventListener("beforeunload", confirmExit);
+$("client-update").onclick = () => {
+  if (connecting || lookup || !$("room").hidden) return;
+  window.removeEventListener("beforeunload",confirmExit);
+  location.reload();
+};
 window.addEventListener("pagehide", () => {
   if (lookup) finishLookup("idle");
   else disconnect();

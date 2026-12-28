@@ -87,6 +87,10 @@ The administrator can wear any cosmetic without earning the associated achieveme
 
 The `deploy` command sends the current checkout to Cloud Build, which uses the [Dockerfile](../Dockerfile). The upload excludes the local database, `.env`, `.PROJECT_ID`, and test files. Deployment does not migrate existing local games or accounts to Firestore.
 
+The lobby and Google sign-in page load fresh HTML. Scripts, styles, fonts and images share a versioned URL prefix derived from the embedded files. Editing any of these files changes the prefix on the next build. Browsers can reuse unchanged releases without clearing site data.
+
+An open tab checks the version on session and presence requests. After an update, select **Reload to update** in the lobby. This keeps matches and open dialogs uninterrupted. Tabs opened before version checks were introduced need one normal reload.
+
 Each instance gets 1 CPU, 512 MiB of memory, and up to 80 concurrent requests. The service scales from 0 to 3 instances. An instance must pass the `/healthz` startup check, which includes a Firestore read. The `check` command tests the default `.run.app` URL. It expects HTTP 200 for the lobby, health check, and session lookup, and HTTP 401 for a signed-out request for match stats.
 
 ### Online players and match stats

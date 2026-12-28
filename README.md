@@ -127,9 +127,9 @@ Hold **Ctrl** and scroll over the board, or **pinch with two fingers**, to zoom 
 
 On a phone, the tools sit below the board in [portrait](docs/en/match-mobile.jpg). In [landscape](docs/en/match-landscape.jpg), the scoreboard moves to the right and the tools run down the side when there is enough room. When you rotate a large board, the game keeps the area you were playing in view.
 
-With **Swipe** on, the [action wheel](docs/en/controls.png) appears as soon as you swipe a tile. Holding the tile for 0.3 seconds opens the same wheel. Release your finger or mouse button to apply the highlighted action to the original tile. Return to the center and release to cancel.
+With **Swipe** on, the [action wheel](docs/en/controls.png) appears as soon as you swipe a tile. Holding the tile for 0.3 seconds opens the same wheel. Release your finger or mouse button to apply the highlighted action to the original tile. On a phone, the highlight stays visible briefly after a quick flick. After choosing a direction, return to the center and release to cancel.
 
-Swipe **↑** to flag, **↓** to mark a question, **←** to cancel, or **→** to open neighbors. Repeat a mark to clear it. A quick tap opens the tile. On a large board, start dragging immediately and keep going to dismiss the wheel and pan. If you open the wheel by holding first, it stays open however far you drag. This browser remembers your choice of controls.
+Swipe **↑** to flag, **↓** to mark a question, **←** to cancel, or **→** to open neighbors. Repeat a mark to clear it. A quick tap opens the tile. To pan a large board on a phone, start dragging immediately and keep going past the rim of the wheel. If you open the wheel by holding first, it stays open however far you drag. This browser remembers your choice of controls.
 
 When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
 

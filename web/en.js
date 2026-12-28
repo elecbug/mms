@@ -483,6 +483,7 @@ export const english = {
   "검토 대기": "Pending",
   "처리 완료": "Reviewed",
   "신고 목록 새로고침": "Refresh reports",
+  "새 버전이 있어요. 눌러서 새로고침": "New version available. Reload to update",
   "신고를 불러오고 있어요.": "Loading reports…",
   "검토할 신고가 없어요.": "No reports to review.",
   "처리한 신고가 없어요.": "No reviewed reports yet.",

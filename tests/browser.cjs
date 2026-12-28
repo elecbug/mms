@@ -988,6 +988,14 @@ async function practice(p) {
 async function swipeControls(browser, base) {
   const p = await open(browser,base,true,"en-US");
   await p.setViewportSize({width:320,height:740});
+  const entry = await p.locator('script[src$="/app.js"]').evaluate(script=>script.src);
+  const root = new URL(".",entry);
+  assert.match(root.pathname,/^\/static\/[0-9a-f]{32}\/$/);
+  const resources = await p.evaluate(()=>performance.getEntriesByType("resource").map(r=>r.name));
+  for (const name of ["controls.css","board.js","assets/Galmuri11-Bold.woff2"]) {
+    assert.ok(resources.includes(new URL(name,root).href),name+" loaded outside the active release");
+  }
+  assert.ok(await p.isHidden("#client-update"));
   await p.tap("#practice");
   await p.check("#levels [value=mega]");
   await p.tap("#start");
@@ -1081,6 +1089,32 @@ async function swipeControls(browser, base) {
   await slide(tile,-42,0,"cancel",{hold:true});
   // A short swipe still selects a direction inside the hold wheel's center.
   await slide(tile,0,-18,"flag",{center:true});
+  // A phone may report its first move near the rim, past the old 76px pan
+  // threshold. It should still be possible to return to the center.
+  await slide(tile,0,94,"question",{center:true});
+  // Send a flick without waiting for a selector before releasing. Verify
+  // that the wheel reaches an actual frame, not just the pointerup handler.
+  const origin = await p.locator(tile).boundingBox();
+  const x = origin.x+origin.width/2, y = origin.y+origin.height/2;
+  await p.evaluate(()=>{
+    window.swipeFrames = [];
+    function recordFrame() {
+      if (!window.swipeFrames) return;
+      const wheel = document.getElementById("swipe-wheel");
+      if (wheel.offsetWidth) window.swipeFrames.push(wheel.querySelector(".selected")?.dataset.swipe || "center");
+      requestAnimationFrame(recordFrame);
+    }
+    requestAnimationFrame(recordFrame);
+  });
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x-6,y}]});
+  const immediate = await p.isVisible("#swipe-wheel");
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x-46,y}]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  assert.ok(immediate,"wheel missing at the start of a touch drag");
+  await p.waitForSelector("#swipe-wheel",{state:"hidden"});
+  const frames = await p.evaluate(()=>{const painted=window.swipeFrames;delete window.swipeFrames;return painted});
+  assert.ok(frames.includes("cancel"),"a quick flick never painted the selected action");
   assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
   await slide(tile,0,-105,"flag",{hold:true});
   await p.waitForSelector(tile+".flag");
@@ -1133,6 +1167,26 @@ async function swipeControls(browser, base) {
   await p.waitForSelector("#stun",{state:"hidden"});
   await p.tap("#swipe-mode");
   await p.waitForSelector("#tools");
+  // A long-lived tab can wake up to a newer deployment. Never interrupt a
+  // round, and let the player load the new assets from the lobby.
+  const newer = async route=>{
+    const response = await route.fetch();
+    await route.fulfill({response,headers:{...response.headers(),"x-mms-client-version":"0".repeat(32)}});
+  };
+  await p.route("**/api/presence",newer);
+  await p.route("**/api/auth/session",newer);
+  await p.evaluate(()=>window.dispatchEvent(new Event("online")));
+  await p.waitForFunction(()=>!document.getElementById("client-update").hidden);
+  assert.ok(await p.isHidden("#client-update") && await p.isVisible("#board"));
+  await p.tap("#leave");
+  await p.tap("#confirm-submit");
+  await p.waitForSelector("#client-update");
+  await p.unroute("**/api/presence",newer);
+  await p.unroute("**/api/auth/session",newer);
+  await Promise.all([p.waitForEvent("load"),p.tap("#client-update")]);
+  await p.waitForSelector("#online");
+  assert.ok(await p.isHidden("#client-update"));
+  assert.equal(await p.evaluate(()=>localStorage.getItem("mms:swipe")),"false");
   await p.context().close();
   console.log("PASS saved swipe setting, immediate and held wheels, touch and mouse actions, cancellation, panning and keyboard controls");
 }
@@ -1418,7 +1472,7 @@ async function aiMatches(a,b) {
   await acceptAI(b,0);
   await checkRobots(b,1,2);
   assert.ok(await b.evaluate(async () => {
-    const {playerAvatar} = await import("/avatar.js");
+    const {playerAvatar} = await import(new URL("./avatar.js",document.querySelector('script[src$="/app.js"]').src));
     const human = playerAvatar({id:"p2", name:"AI 1", avatar:{bot:true,fur:"robot",decoration:"robot"}});
     const bot = document.querySelector("#players .score.bot canvas");
     return human.dataset.decoration === "robot" && !human.dataset.character &&

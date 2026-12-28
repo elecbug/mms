@@ -1,12 +1,12 @@
 @font-face {
   font-family: Galmuri;
-  src: url(/assets/Galmuri11.woff2) format("woff2");
+  src: url(./assets/Galmuri11.woff2) format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: Galmuri;
-  src: url(/assets/Galmuri11-Bold.woff2) format("woff2");
+  src: url(./assets/Galmuri11-Bold.woff2) format("woff2");
   font-weight: 700;
   font-display: swap;
 }
@@ -35,7 +35,7 @@ body {
   display: flex;
   flex-direction: column;
   background:
-    url(/assets/stars.svg) repeat center top,
+    url(./assets/stars.svg) repeat center top,
     radial-gradient(ellipse 76% 590px at 50% 28%, #24214c 0%, transparent 94%);
 }
 button, input, select, textarea { font: inherit; color: inherit }
@@ -121,6 +121,11 @@ nav button:focus-visible .nav-label { display: block }
 .secondary:not(:disabled):hover { background: #363b69; border-color: #757cb8 }
 main { flex: 1 }
 #lobby { padding-block: clamp(26px,4.6vh,64px) 32px }
+#client-update {
+  width: 100%; min-height: 46px; margin-bottom: 14px; padding: 8px 12px; font-size: 14px;
+  color: var(--mint); background: #192f46; border: 1px solid #377477; border-radius: 12px;
+}
+#client-update:hover { border-color: var(--mint) }
 .hero {
   position: relative;
   width: 100%;

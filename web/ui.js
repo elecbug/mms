@@ -2,6 +2,8 @@ import {t} from "./i18n.js";
 import {icon} from "./icons.js";
 
 export const $ = id => document.getElementById(id);
+const clientRoot = new URL("./",import.meta.url);
+export const imageURL = name => new URL("assets/"+name+".svg",clientRoot).href;
 export function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -11,7 +13,7 @@ export function el(tag, text, className) {
 export function picture(name) {
   const img = el("img");
   img.alt = "";
-  img.src = "/assets/" + name + ".svg";
+  img.src = imageURL(name);
   return img;
 }
 
@@ -170,5 +172,9 @@ export async function api(path, data, {keepalive = false} = {}) {
     error.status = response.status;
     throw error;
   }
+  // Check existing session and presence responses, including after a phone
+  // resumes a suspended tab. The update button lives only in the lobby.
+  const version = response.headers.get("X-MMS-Client-Version");
+  if (version) $("client-update").hidden = clientRoot.pathname === "/static/"+version+"/";
   return result;
 }

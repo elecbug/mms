@@ -4,7 +4,7 @@ import {perkCondition} from "./perk-conditions.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
-import {$, api, confirmAction, el, show, sound, toast} from "./ui.js";
+import {$, api, confirmAction, el, imageURL, show, sound, toast} from "./ui.js";
 import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
 
@@ -320,7 +320,7 @@ function renderResult() {
   text("result-message", message);
   $("result-coins").hidden = !(game.coinsEarned > 0);
   text("result-coins-label",game.coinsEarned > 0 ? matchCoins(me.outcome,game.coinsEarned) : "");
-  $("result-art").src = "/assets/" + (won ? "trophy" : "mine") + ".svg";
+  $("result-art").src = imageURL(won ? "trophy" : "mine");
   $("rematch").hidden = !practice;
   $("return-waiting").hidden = practice;
 }

@@ -67,7 +67,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("POST /api/presence", s.online)
 	s.mux.HandleFunc("POST /api/auth/{method}", s.auth)
 	s.mux.HandleFunc("GET /ws", s.socket)
-	s.mux.Handle("GET /", http.FileServerFS(web.Files))
+	s.mux.Handle("GET /", web.Client)
 	return s
 }
 
@@ -111,12 +111,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-cache")
 	if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/ws" || r.URL.Path == "/healthz" {
 		h.Set("Cache-Control", "no-store")
-	} else if strings.HasPrefix(r.URL.Path, "/assets/") {
-		h.Set("Cache-Control", "public, max-age=86400")
 	}
-	if r.URL.Path == "/assets/" || r.URL.Path == "/assets" {
-		http.NotFound(w, r)
-		return
+	if r.URL.Path == "/api/auth/session" || r.URL.Path == "/api/presence" {
+		h.Set("X-MMS-Client-Version", web.Client.Version)
 	}
 	s.mux.ServeHTTP(w, r)
 }

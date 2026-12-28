@@ -232,10 +232,13 @@ board.addEventListener("keydown", event => {
 
 // Distances in CSS pixels stay consistent across zoom levels. Once a
 // gesture leaves the tap zone it can never come back as an accidental open.
-const tapRadius = 12, panRadius = 76, holdMs = 300;
-const actions = {choose:"밀어서 선택",flag:"깃발",question:"물음표",cancel:"취소",chord:"주변 열기"};
+const tapRadius = 12, panRadius = 76, holdMs = 300, previewMs = 160;
+const actions = {choose:"밀어서 선택",flag:"깃발",question:"물음표",cancel:"취소",chord:"주변 열기",pan:"드래그로 이동"};
+let wheelTimer;
 function preview(action) {
   if (action === pan.action) return;
+  clearTimeout(pan.timer);
+  lastTap = null;
   if (wheel.hidden) showWheel();
   pan.action = action;
   for (const item of choices) item.classList.toggle("selected", item.dataset.swipe === action);
@@ -250,16 +253,14 @@ function validPress({cell,initial}) {
 }
 
 function showWheel() {
-  clearTimeout(pan.timer);
-  lastTap = null;
   wheel.hidden = false;
+  pan.shownAt = performance.now();
   // Move only the visual aid at the edges. Swipes always start at the
   // original contact point, even if the wheel had to move inward.
   const r = wheel.offsetWidth / 2;
   const x = Math.max(r+8,Math.min(innerWidth-r-8,pan.x));
   const y = Math.max(r+8,Math.min(innerHeight-r-8,pan.y));
-  // Keep short swipes responsive. Only a hold uses the full center hole.
-  if (pan.held) pan.deadZone = r * .26;
+  pan.radius = r;
   wheel.classList.toggle("offset",x !== pan.x || y !== pan.y);
   wheel.style.left = tip.style.left = x+"px";
   wheel.style.top = y+"px";
@@ -273,7 +274,8 @@ view.addEventListener("pointerdown", e => {
   const cell = !overview && swipe && active && e.target.closest(".cell");
   const scrollable = view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight;
   if (!cell && (e.pointerType !== "mouse" || !scrollable)) return;
-  pan = {id:e.pointerId, x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop, cell, scrollable};
+  pan = {id:e.pointerId, touch:e.pointerType === "touch", x:e.clientX, y:e.clientY,
+    left:view.scrollLeft, top:view.scrollTop, cell, scrollable};
   if (!cell) return;
   e.preventDefault();
   // Capture on the viewport, which survives virtualized cells being recycled.
@@ -293,10 +295,13 @@ function movePointer(e) {
   const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
   if (!pan.dragging) {
     const distance = Math.hypot(dx,dy);
-    // Both gestures show the wheel, but only a hold locks out panning.
-    if (pan.cell && (pan.held || !pan.scrollable || distance < panRadius)) {
-      if (distance < (pan.deadZone ?? tapRadius)) {
-        if (!wheel.hidden) preview("choose");
+    // A phone can deliver the first movement already near the outer rim.
+    // Show the wheel before classifying the drag, without cancelling a tap.
+    if (pan.cell && pan.touch && wheel.hidden && distance >= 2) showWheel();
+    const panAt = pan.touch && pan.radius ? Math.max(panRadius,pan.radius + 10) : panRadius;
+    if (pan.cell && (pan.held || !pan.scrollable || distance < panAt)) {
+      if (distance < (pan.held ? pan.radius * .26 : tapRadius)) {
+        if (pan.action !== "reveal") preview("choose");
         return;
       }
       if (Math.abs(dx) > Math.abs(dy)) return preview(dx < 0 ? "cancel" : "chord");
@@ -305,26 +310,43 @@ function movePointer(e) {
     if (distance < 6) return;
     pan.dragging = true;
     lastTap = null;
-    clearPreview();
+    if (pan.cell && pan.touch) preview("pan");
+    clearPreview(true);
     view.setPointerCapture(e.pointerId);
     view.classList.add("panning");
   }
   view.scrollTo(pan.left - dx, pan.top - dy);
 }
 window.addEventListener("pointermove", e => {
-  if (pan?.id === e.pointerId && e.buttons & 1) movePointer(e);
+  if (pan?.id === e.pointerId && (pan.touch || e.buttons & 1)) movePointer(e);
 });
 
-function clearPreview() {
-  if (!pan?.cell) return;
-  clearTimeout(pan.timer);
-  pan.cell.classList.remove("swipe-origin");
-  for (const item of choices) item.classList.remove("selected");
+function hideWheel() {
+  clearTimeout(wheelTimer);
+  for (const item of wheel.children) item.classList.remove("selected");
   tip.hidden = wheel.hidden = true;
 }
-function stopPan(e) {
+function clearPreview(finish = false) {
+  if (pan?.cell) {
+    clearTimeout(pan.timer);
+    pan.cell.classList.remove("swipe-origin");
+    for (const item of guide.children) item.classList.remove("selected");
+    // A fast flick can start and finish between two paints. Keep only its
+    // visual feedback alive, never the input or the move itself.
+    if (finish && pan.touch && pan.action !== "reveal" && pan.action !== "choose") {
+      const remaining = pan.shownAt + previewMs - performance.now();
+      if (remaining > 0) {
+        clearTimeout(wheelTimer);
+        wheelTimer = setTimeout(hideWheel,remaining);
+        return;
+      }
+    }
+  }
+  hideWheel();
+}
+function stopPan(e,finish = false) {
   if (e && e.pointerId !== pan?.id) return;
-  clearPreview();
+  clearPreview(finish);
   pan = null;
   view.classList.remove("panning");
 }
@@ -333,7 +355,7 @@ window.addEventListener("pointerup", e => {
   if (pan.cell) movePointer(e);
   const press = pan;
   const {cell,i,action,dragging} = press;
-  stopPan();
+  stopPan(e,true);
   if (!cell || dragging || action === "cancel" || action === "choose" || !validPress(press)) return;
   // Number keys still select a keyboard tool, but a pointer tap in
   // swipe mode always means open, just as the on-screen key shows.
@@ -343,11 +365,14 @@ window.addEventListener("pointerup", e => {
     activate(i,action);
   }
 });
-window.addEventListener("pointerdown", e => { if (pan && e.pointerId !== pan.id) stopPan(); },true);
+window.addEventListener("pointerdown", e => {
+  if (pan && e.pointerId !== pan.id) stopPan();
+  else if (!pan && !wheel.hidden) hideWheel();
+},true);
 view.addEventListener("lostpointercapture", e => { if (e.target === view) stopPan(e); });
 window.addEventListener("pointercancel", stopPan);
 window.addEventListener("blur", () => { pinch = null; stopPan(); });
-window.addEventListener("resize", () => { if (pan?.cell) stopPan(); });
+window.addEventListener("resize", () => { if (pan?.cell || !wheel.hidden) stopPan(); });
 document.addEventListener("keydown", event => {
   if (event.key === "Escape") stopPan();
   if (!active || stunUntil || event.target.matches("input, textarea") || document.querySelector("dialog[open]") || event.ctrlKey || event.metaKey) return;
