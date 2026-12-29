@@ -779,23 +779,33 @@ async function checkCountdown(a,b) {
   await b.click("#sound");
 }
 
-// Fit the width through Expert. Larger boards start at the same scale
-// as Expert, centered on the opening rather than on the top-left tile.
-async function boardWidth(p, columns, centered = true) {
-  await p.waitForFunction(([columns,centered])=>{
-    const v=document.getElementById("viewport");
-    const width=document.getElementById("board").getBoundingClientRect().width;
-    return v.clientWidth && Math.abs(width / Math.max(1,columns/16) - v.clientWidth) < 1 &&
+// Small fields must fit both axes at 100%. Expert fills the width, and
+// Giant and Mega show 16 columns at the same scale as Expert.
+async function defaultBoard(p, columns, rows = columns, centered = true) {
+  await p.waitForFunction(([columns,rows,centered])=>{
+    const v = document.getElementById("viewport");
+    const grid = document.getElementById("board").getBoundingClientRect();
+    if (!v.clientWidth || !v.clientHeight || document.getElementById("zoom-level").textContent !== "100%") return false;
+    if (columns <= 16 && rows <= 16) {
+      const frame = v.getBoundingClientRect();
+      const unit = Math.min(v.clientWidth/columns,v.clientHeight/rows);
+      return document.getElementById("board-nav").hidden &&
+        v.scrollWidth <= v.clientWidth+1 && v.scrollHeight <= v.clientHeight+1 &&
+        Math.abs(grid.width-unit*columns) < 1 && Math.abs(grid.height-unit*rows) < 1 &&
+        Math.abs(grid.left+grid.width/2-frame.left-frame.width/2) < 1 &&
+        grid.top >= frame.top+v.clientTop-1 && grid.bottom <= frame.bottom-v.clientTop+1;
+    }
+    return Math.abs(grid.width / Math.max(1,columns/16) - v.clientWidth) < 1 &&
       (!centered || Math.abs(v.scrollLeft + (v.clientWidth-v.scrollWidth)/2) < 2 &&
         Math.abs(v.scrollTop + (v.clientHeight-v.scrollHeight)/2) < 2);
-  },[columns,centered]);
+  },[columns,rows,centered]);
 }
 
 async function wheelZoom(p) {
   const view = p.locator("#viewport"), board = p.locator("#board");
-  const box = await view.boundingBox();
-  const x = Math.round(box.x + box.width*.32), y = Math.round(box.y + box.height*.61);
+  // At 100% the grid may be narrower than the viewport on a laptop.
   const start = await board.boundingBox();
+  const x = Math.round(start.x + start.width*.4), y = Math.round(start.y + start.height*.61);
   await p.mouse.move(x,y);
   await p.keyboard.down("Control");
   await p.mouse.wheel(0,-120);
@@ -807,14 +817,14 @@ async function wheelZoom(p) {
   await p.mouse.wheel(0,60);
   await p.keyboard.up("Control");
   await p.waitForFunction(w=>document.getElementById("board").clientWidth<w-1,zoomed.width);
-  const before = await view.evaluate(v=>[v.scrollWidth,v.scrollTop]);
+  const before = await board.boundingBox(), top = await view.evaluate(v=>v.scrollTop);
   await p.mouse.wheel(0,60);
-  await p.waitForFunction(top=>document.getElementById("viewport").scrollTop>top,before[1]);
-  assert.equal(await view.evaluate(v=>v.scrollWidth),before[0],"plain wheel changed zoom");
+  await p.waitForFunction(top=>document.getElementById("viewport").scrollTop>top,top);
+  assert.equal((await board.boundingBox()).width,before.width,"plain wheel changed zoom");
   assert.ok(await p.locator(".hud").evaluate(el=>el.dispatchEvent(new WheelEvent("wheel",
     {bubbles:true,cancelable:true,ctrlKey:true,deltaY:-120}))),"intercepted browser zoom outside the grid");
   await p.click("#zoom");
-  await boardWidth(p,12,false);
+  await defaultBoard(p,12);
 }
 
 async function play(a,b,secondBase) {
@@ -847,8 +857,7 @@ async function play(a,b,secondBase) {
     assert.ok(await page.locator(".cell.open").count()>=9);
     assert.ok(await page.isVisible(".cell.zero.start[data-i='78']"));
     assert.equal(await page.locator(".cell.mine").count(),0);
-    await boardWidth(page,12);
-    if (page === b) assert.ok(await page.isHidden("#board-nav"));
+    await defaultBoard(page,12);
     await fits(page);
     await audit(page,page === a ? "desktop game" : "mobile game");
   }
@@ -890,6 +899,9 @@ async function play(a,b,secondBase) {
   await a.keyboard.press("ArrowRight");
   await a.keyboard.press("f");
   await a.waitForSelector(".cell.flag[data-i='"+question+"']");
+  const original = b.viewportSize();
+  await b.setViewportSize({width:320,height:568});
+  await defaultBoard(b,12);
   await b.tap("#zoom");
   await b.waitForSelector("#board-nav");
   assert.ok(await b.evaluate(()=>{
@@ -897,7 +909,9 @@ async function play(a,b,secondBase) {
     return box.scrollWidth>box.clientWidth;
   }));
   await b.tap("#zoom");
-  await b.waitForSelector("#board-nav",{state:"hidden"});
+  await defaultBoard(b,12);
+  await b.setViewportSize(original);
+  await defaultBoard(b,12);
   await b.tap("#resign");
   await audit(b,"resign");
   await b.tap("#confirm-submit");
@@ -950,11 +964,11 @@ async function practice(p) {
   await p.click("#start");
   await p.waitForSelector(".cell");
   const original = p.viewportSize(), desktop = {width:1280,height:768};
-  await boardWidth(p,8);
+  await defaultBoard(p,8);
   await p.setViewportSize(desktop);
-  await boardWidth(p,8);
+  await defaultBoard(p,8);
   await p.setViewportSize(original);
-  await boardWidth(p,8);
+  await defaultBoard(p,8);
   await audit(p,"practice");
   assert.ok(await p.isHidden("#chat") && await p.isHidden("#chat-jump"));
   assert.equal(await p.locator(".cell").count(),64);
@@ -978,7 +992,7 @@ async function practice(p) {
   await p.check("#levels [value=expert]");
   await p.click("#start");
   await p.waitForSelector("[data-pan=down]:enabled");
-  await boardWidth(p,16);
+  await defaultBoard(p,16,30);
   assert.equal(await p.textContent("#map-size"),"16 × 30");
   const map = await p.locator("#minimap").boundingBox();
   assert.ok(Math.abs(map.width/map.height - 16/30)<.01,"portrait minimap is stretched");
@@ -995,7 +1009,7 @@ async function practice(p) {
   // Hold a press, then fill the side log. Neither action should displace
   // the grid under the pointer, even when the sidebar becomes taller.
   await p.setViewportSize(desktop);
-  await boardWidth(p,16);
+  await defaultBoard(p,16,30);
   await p.click("#recenter");
   const top = () => p.locator("#viewport").evaluate(v=>v.getBoundingClientRect().top);
   const initial = await top();
@@ -1020,21 +1034,32 @@ async function practice(p) {
   await resign(p);
   await p.click("#back");
   await p.waitForSelector("#lobby");
-  for (const [level,columns] of [["hard",16],["giant",48]]) {
+  for (const [level,columns,rows] of [["hard",16,16],["giant",48,64]]) {
     await p.setViewportSize(original);
     await p.click("#practice");
     await p.check("#levels [value="+level+"]");
     await p.click("#start");
     await p.waitForSelector("#tools");
-    await boardWidth(p,columns);
+    await defaultBoard(p,columns,rows);
+    if (level === "hard") {
+      // Turning the phone constrains the board by height, even at 16×16.
+      await p.setViewportSize({width:740,height:360});
+      await defaultBoard(p,columns,rows);
+      const grid = await p.locator("#board").boundingBox();
+      assert.ok(grid.y >= 0 && grid.y+grid.height <= 360,"landscape board clipped on screen");
+      await p.tap("#zoom");
+      await p.waitForSelector("#board-nav");
+      await p.tap("#zoom");
+      await defaultBoard(p,columns,rows);
+    }
     await p.setViewportSize(desktop);
-    await boardWidth(p,columns);
+    await defaultBoard(p,columns,rows);
     await p.click("#leave");
     await p.click("#confirm-submit");
     await p.waitForSelector("#lobby");
   }
   await p.setViewportSize(original);
-  console.log("PASS practice, width fitting, centered giant board and stable grid while opening cells");
+  console.log("PASS practice, full small boards, Expert width, centered Giant and stable grid while opening cells");
 }
 
 async function swipeControls(browser, base) {
@@ -1069,7 +1094,7 @@ async function swipeControls(browser, base) {
     assert.ok(await p.isHidden("#swipe-wheel") && await p.isHidden("#swipe-tip"));
     assert.equal(await p.evaluate(()=>visualViewport.scale),1,"pinch zoomed the whole page");
     await p.tap("#zoom");
-    await boardWidth(p,100,false);
+    await defaultBoard(p,100,100,false);
     assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
   }
   await pinch(false);
@@ -1086,7 +1111,7 @@ async function swipeControls(browser, base) {
     return v.scrollWidth === v.clientWidth;
   });
   await p.tap("#board",{position:{x:72,y:90}});
-  await boardWidth(p,100,false);
+  await defaultBoard(p,100,100,false);
   assert.equal(await p.locator(".cell.open.p1,.cell.mine,.cell.flag,.cell.question").count(),0);
   await p.tap("#swipe-mode");
   await p.waitForSelector("#swipe-guide");
@@ -1555,6 +1580,7 @@ async function aiMatches(a,b) {
   await a.click("#create");
   await a.check('#party input[value="4"]');
   await a.check('#rules input[value="normal"]');
+  await a.check('#levels input[value="hard"]');
   await a.click("#start");
   await a.waitForSelector("#start-ai");
   await a.click("#start-ai");
@@ -1579,8 +1605,16 @@ async function aiMatches(a,b) {
   await acceptAI(b,3,true);
   for (const p of [a,b]) {
     await checkRobots(p,2,3);
+    await defaultBoard(p,16);
     await fits(p);
   }
+  const desktop = a.viewportSize();
+  await a.setViewportSize({width:1024,height:601});
+  await a.evaluate(()=>window.scrollTo(0,0));
+  await defaultBoard(a,16);
+  const controls = await a.locator("#tile-controls").boundingBox();
+  assert.ok(controls.y+controls.height <= 601,"four-player board pushed the controls off screen");
+  await a.setViewportSize(desktop);
   await b.reload();
   await checkRobots(b,2,3);
   for (const p of [a,b]) {
@@ -1830,7 +1864,7 @@ async function multi(browser,a,b,base,secondBase) {
     await p.waitForSelector(".cell.zero.start[data-i='5050']");
     assert.ok(await p.isVisible("#idle"));
     assert.ok(await p.isVisible("#map-panel"));
-    await boardWidth(p,100);
+    await defaultBoard(p,100);
     assert.equal(await p.locator("#board-nav button:visible:enabled").count(),4);
     assert.ok(await p.locator(".cell").count() < 1500,"mounted the entire 10,000-cell board");
     await fits(p);
@@ -1845,7 +1879,7 @@ async function multi(browser,a,b,base,secondBase) {
   for (const [width,height] of [[320,568],[740,360],[390,844]]) {
     await d.setViewportSize({width,height});
     await fits(d);
-    await boardWidth(d,100,false);
+    await defaultBoard(d,100,100,false);
     await d.waitForFunction(([x,y])=>{
       const v=document.getElementById("viewport");
       return Math.abs(v.scrollLeft+v.clientWidth/2-x*v.scrollWidth)<3 &&

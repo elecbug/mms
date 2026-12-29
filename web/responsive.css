@@ -1,5 +1,14 @@
 @media (min-width: 801px) and (min-height: 601px) {
-  #arena:has(.scores[data-count="4"]) #board-area { max-height: max(320px,100svh - 431px) }
+  #arena:has(.scores[data-count="4"]) .field { --board-height: max(320px,100svh - 431px) }
+}
+/* On short laptops reclaim the gaps above a fitted board so the last row
+   and tile controls stay on screen even below the four-player scoreboard. */
+@media (min-width: 801px) and (min-height: 601px) and (max-height: 751px) {
+  #room:has(#arena:not([hidden]) #board.fit) { margin-top: 4px }
+  #room:has(#arena:not([hidden]) #board.fit) .room-head { margin-bottom: 6px }
+  #arena:has(#board.fit) { row-gap: 8px }
+  #arena:has(#board.fit) .field { --board-height: calc(100svh - 320px) }
+  #arena:has(#board.fit) .scores[data-count="4"] + .field { --board-height: calc(100svh - 401px) }
 }
 @media (max-width: 1040px) {
   .frame { width: calc(100% - 48px) }
@@ -72,7 +81,6 @@
     padding: 0 6px 6px;
   }
   .hud { min-height: 40px }
-  #board-area { max-height: var(--board-height) }
   #board-nav button { min-height: 40px }
   #zoom { min-width: 62px; font-size: 12px; gap: 3px }
   #map-panel, #chat, #practice-panel, .journal, #resign { margin-top: 4px }
@@ -206,7 +214,7 @@
   #room[data-rules="normal"] .pool { justify-content: flex-end; grid-column: 2/-1 }
   .hud span { white-space: nowrap }
   .field { padding: 0 5px 6px }
-  #viewport { border-width: 3px }
+  #viewport { --rim: 3px }
   #board-nav { gap: 3px; padding-bottom: 5px }
   #board-nav button { font-size: 12px; gap: 2px }
   #pan-hint { font-size: 12px }

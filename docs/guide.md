@@ -102,7 +102,7 @@ A number counts the mines in the eight surrounding tiles. When your flags and co
 | Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
 | Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
 
-**Board zoom** starts at 100% each round. Beginner through Expert fit the full width of the play area. Giant and Mega start at the center with 16 columns in view, matching Expert’s tile size on the same screen.
+**Board zoom** starts at 100% each round. Boards up to 16 × 16 fit entirely in the play area, including after you rotate your phone. Expert fits the full width. Giant and Mega start at the center with 16 columns in view, matching Expert’s tile size on the same screen.
 
 Hold **Ctrl** and scroll over the board, or **pinch with two fingers**, to zoom around the pointer or the midpoint of your fingers. Select the percentage to jump to 200% or return to 100% after zooming. When you zoom far out on Giant or Mega, tap the overview to enlarge that area before opening a tile.
 

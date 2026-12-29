@@ -124,7 +124,7 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .scores[data-count="3"] small { text-align: right; margin: 0; font-size: 11px }
 .scores[data-count="3"] strong { grid-row: 2; grid-column: 1; white-space: nowrap; font-size: 16px }
 .scores[data-count="3"] .me { position: absolute; top: 10px; right: 9px; margin: 0 }
-.field { min-width: 0; padding: 0 14px 14px; grid-row: 2; grid-column: 1 }
+.field { --board-height: max(400px,100svh - 350px); min-width: 0; padding: 0 14px 14px; grid-row: 2; grid-column: 1 }
 .hud { min-height: 49px; padding: 0 4px; gap: 10px; container-type: inline-size }
 .hud span { display: inline-flex; align-items: center; gap: 8px; font: 700 15px var(--pixel) }
 .hud img { height: 24px; width: 24px }
@@ -136,7 +136,7 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 #zoom i { color: inherit; font-size: 18px }
 #zoom[aria-pressed=true] { background: #25414f }
 #zoom:hover { color: var(--gold) }
-#board-area { position: relative; display: flex; flex-direction: column; max-height: max(400px,100svh - 350px) }
+#board-area { position: relative; display: flex; flex-direction: column; max-height: var(--board-height) }
 #stun {
   position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
   overflow: hidden; border-radius: 10px; cursor: not-allowed; user-select: none;
@@ -192,8 +192,9 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 [data-pan=up] i, [data-pan=down] i { transform: rotate(90deg) }
 #pan-hint { flex: 2 0 auto; text-align: center; font-size: 13px; font-weight: 600; color: #d6dafb }
 #viewport {
+  --rim: 4px;
   overflow: auto; overflow-anchor: none; min-height: 0; border-radius: 10px;
-  background: #111329; border: 4px solid #111329; overscroll-behavior: contain;
+  background: #111329; border: var(--rim) solid #111329; overscroll-behavior: contain;
   scrollbar-width: none; touch-action: pan-x pan-y;
 }
 #viewport::-webkit-scrollbar { display: none }
@@ -204,10 +205,16 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 #board {
   position: relative;
   margin-inline: auto;
+  width: calc(100% * var(--cols) / var(--visible-cols) * var(--zoom));
   aspect-ratio: var(--cols) / var(--rows);
   user-select: none;
   -webkit-touch-callout: none;
   container-type: inline-size;
+}
+/* Fit the whole small board before applying zoom. The height budget excludes
+   the viewport border and stays fixed when the pan controls appear. */
+#board.fit {
+  max-width: calc((var(--board-height) - 2 * var(--rim)) * var(--cols) / var(--rows) * var(--zoom));
 }
 #board.overview { cursor: zoom-in }
 #board.overview canvas {

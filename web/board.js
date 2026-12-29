@@ -575,19 +575,19 @@ function zoomLabel() {
   }
 }
 
-// 100% means the starting view, including after rotation. A percentage
-// width lets CSS fit the grid to the available space without rounding tiles.
+// 100% is the fitted size, recalculated by CSS on rotation.
 function setZoom(value, center) {
   stopPan();
   lastTap = null;
-  // Smaller fields can shrink below their starting width to show more
-  // rows. Large ones can shrink all the way to the full-width overview.
+  // A height-limited field can be narrower than the viewport. Use its
+  // actual starting width when limiting how small the tiles can get.
+  const baseWidth = !large && scale ? board.getBoundingClientRect().width / scale : view.clientWidth;
   const min = columns < game.width ? columns / game.width :
-    Math.min(1, Math.max(.5, 14 * columns / view.clientWidth));
+    Math.min(1, Math.max(.5, 14 * columns / baseWidth));
   const next = Math.abs(value-1) < .0001 ? 1 : Math.min(4, Math.max(min, value));
   if (scale !== next) {
     scale = next;
-    board.style.width = (100 * game.width / columns * scale) + "%";
+    board.style.setProperty("--zoom", scale);
     zoomLabel();
   }
   renderWindow(center);
@@ -703,6 +703,8 @@ export function paintBoard(state, canPlay, action) {
     syncControls();
     // Giant and Mega start at Expert's 16-column scale.
     columns = game.level === "giant" || game.level === "mega" ? 16 : width;
+    board.style.setProperty("--visible-cols", columns);
+    board.classList.toggle("fit", !large);
     pinch = scale = null;
     $("map-panel").hidden = !large;
     $("map").style.setProperty("--map-ratio",width/height);
