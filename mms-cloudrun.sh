@@ -21,7 +21,8 @@ Usage: ./mms-cloudrun.sh <command> [argument]
   deploy                 Deploy this checkout with Cloud Run and Firestore settings
   deploy --source-only   Deploy using the existing service configuration
   update                 Pull the tracked branch (fast-forward only)
-  update-deploy          Update, then deploy with --source-only
+  update-deploy          Pull, build the source and deploy the resulting image
+  update-image           Pull, then deploy the newest registry image without building
   status | url           Show revision and traffic, or print the default .run.app URL
   logs [count]           Show recent service logs (default 50)
   check                  Test public endpoints and signed-out access on .run.app
@@ -35,6 +36,7 @@ SERVICE=multiminesweeper    REGION=asia-northeast3
 MMS_DOMAIN=multiminesweeper.cloud.run    MMS_FIRESTORE_DATABASE=mms-game
 To grant admin access, export MMS_ADMIN_ID with the ID from the Account tab.
 An empty value disables admin access. Omit it to keep the existing setting.
+update-image and update-deploy keep service settings and warn on duplicate images.
 See docs/cloud-run.md for permissions, login options and costs.
 HELP
 }
@@ -44,10 +46,17 @@ require() { command -v "$1" >/dev/null || die "Missing $1. Use Google Cloud Shel
 
 update_source() {
   require git
-  local changes
+  local changes before after
   changes="$(git -C "$ROOT" status --porcelain --untracked-files=no)"
   [[ -z "$changes" ]] || die "Tracked files have local changes. Review git status before updating."
+  if [[ "$cmd" == update-deploy ]]; then before="$(git -C "$ROOT" rev-parse HEAD)"; fi
   git -C "$ROOT" pull --ff-only
+  if [[ "$cmd" == update-deploy ]]; then
+    after="$(git -C "$ROOT" rev-parse HEAD)"
+    if [[ "$before" == "$after" ]]; then
+      printf 'WARNING: Git HEAD is unchanged. Cloud Build will still rebuild this checkout.\n' >&2
+    fi
+  fi
 }
 
 cmd="${1:-help}"
@@ -55,7 +64,9 @@ if (( $# )); then shift; fi
 case "$cmd" in
   help|-h|--help) usage; exit 0 ;;
   deploy|logs|domain-check|domain) (( $# <= 1 )) || die "Too many arguments." ;;
-  project|billing|setup|fix-iam|invite|files|update|update-deploy|status|url|check|check-domain|domains)
+  _deploy-updated)
+    [[ $# == 1 && ( "$1" == update-image || "$1" == update-deploy ) ]] || die "Invalid update mode." ;;
+  project|billing|setup|fix-iam|invite|files|update|update-deploy|update-image|status|url|check|check-domain|domains)
     (( $# == 0 )) || die "Unexpected argument to $cmd." ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -78,6 +89,8 @@ fi
   die "Use a dedicated Firestore database ID (4-63 lowercase letters, digits or hyphens)."
 RUNTIME="mms-run@$PROJECT_ID.iam.gserviceaccount.com"
 BUILDER="mms-build@$PROJECT_ID.iam.gserviceaccount.com"
+REPOSITORY=cloud-run-source-deploy
+IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$SERVICE"
 
 cloud() { gcloud --project="$PROJECT_ID" "$@"; }
 url() { cloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)'; }
@@ -134,6 +147,49 @@ invite() {
 deploy_source() {
   cloud run deploy "$SERVICE" --region="$REGION" --source="$ROOT" \
     --build-service-account="projects/$PROJECT_ID/serviceAccounts/$BUILDER" "$@"
+}
+
+# A service may be pinned to an older revision or split across several.
+# Ignore tagged revisions that are not receiving any regular traffic.
+warn_if_serving() {
+  local candidate="$1" revisions revision current
+  revisions="$(cloud run services describe "$SERVICE" --region="$REGION" \
+    --format='json(status.traffic,status.latestReadyRevisionName)' |
+    jq -er '.status as $s | [$s.traffic[] | select(.percent > 0) |
+      .revisionName // (if .latestRevision then $s.latestReadyRevisionName else null end)
+      // error("Missing serving revision name")] | unique[]')" ||
+    die "Unable to determine which revisions serve $SERVICE."
+  while IFS= read -r revision; do
+    current="$(cloud run revisions describe "$revision" --region="$REGION" --format='value(status.imageDigest)')"
+    current="${current##*@}"
+    [[ "$current" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Missing or invalid image digest for $revision."
+    if [[ "$current" == "$candidate" ]]; then
+      printf 'WARNING: %s already serves image %s. Continuing deployment.\n' "$revision" "$candidate" >&2
+      return
+    fi
+  done <<< "$revisions"
+}
+
+deploy_updated() {
+  require jq
+  local digest
+  if [[ "$1" == update-image ]]; then
+    # Creation time is unaffected by moving a tag on an older version.
+    digest="$(cloud artifacts versions list --location="$REGION" --repository="$REPOSITORY" \
+      --package="$SERVICE" --sort-by='~create_time' --limit=1 --format='value(name.basename())')"
+    [[ -n "$digest" ]] || die "No image found for $IMAGE. Build it first with update-deploy."
+  else
+    # Check the service before starting a billable build. Read this build's
+    # digest directly so a concurrent push cannot change what we deploy.
+    cloud run services describe "$SERVICE" --region="$REGION" --format=none
+    digest="$(cloud builds submit "$ROOT" --region="$REGION" --config="$ROOT/mms-cloudbuild.yaml" \
+      --service-account="projects/$PROJECT_ID/serviceAccounts/$BUILDER" --substitutions="_IMAGE=$IMAGE" \
+      --default-buckets-behavior=regional-user-owned-bucket --suppress-logs --format='value(results.images[0].digest)')"
+  fi
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Missing or invalid image digest for $IMAGE."
+  warn_if_serving "$digest"
+  printf 'Deploying %s@%s\n' "$IMAGE" "$digest"
+  cloud run deploy "$SERVICE" --region="$REGION" --image="$IMAGE@$digest"
 }
 
 # Reject invalid overrides before starting a billable build. Existing service
@@ -237,7 +293,11 @@ case "$cmd" in
   fix-iam) fix_iam ;;
   invite) invite ;;
   deploy) deploy "$@" ;;
-  update-deploy) update_source; exec bash "$ROOT/mms-cloudrun.sh" deploy --source-only ;;
+  update-deploy|update-image)
+    update_source
+    # Run the helper we just pulled, with the same project validation as deploy.
+    exec bash "$ROOT/mms-cloudrun.sh" _deploy-updated "$cmd" ;;
+  _deploy-updated) deploy_updated "$1" ;;
   url) url ;;
   status) cloud run services describe "$SERVICE" --region="$REGION" --format='yaml(status.url,status.latestReadyRevisionName,status.traffic)' ;;
   logs)

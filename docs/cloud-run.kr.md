@@ -168,12 +168,20 @@ done
 | 작업 | 명령 |
 | --- | --- |
 | 현재 소스만 배포하고 기존 설정 유지 | `./mms-cloudrun.sh deploy --source-only` |
-| 추적하는 원격 브랜치로 갱신 후 소스만 배포 | `./mms-cloudrun.sh update-deploy` |
+| 최신 코드를 받아 빌드하고 결과 이미지 배포 | `./mms-cloudrun.sh update-deploy` |
+| 최신 코드를 받고 빌드 없이 Artifact Registry의 최신 이미지 배포 | `./mms-cloudrun.sh update-image` |
 | 최근 리비전과 트래픽 확인 | `./mms-cloudrun.sh status` |
 | 최근 로그 100개 확인 | `./mms-cloudrun.sh logs 100` |
 | 빌드와 데이터베이스 역할 다시 부여 | `./mms-cloudrun.sh fix-iam` |
 
-`update-deploy`는 추적 중인 파일에 변경이 없을 때 `git pull --ff-only`로 갱신합니다. 가입 방식, Google 클라이언트 ID, 보드와 점수 설정을 바꾸려면 셸에서 해당 변수를 지정하고 일반 `deploy`를 실행하세요. 생략한 선택 설정은 기존 서비스 값을 유지합니다. `REGION`, `SERVICE`, `MMS_FIRESTORE_DATABASE`를 별도로 지정한 경우 셸을 다시 연 뒤에도 값을 확인하세요.
+두 업데이트 명령은 이미 배포한 서비스에 사용하며 Git, Google Cloud CLI, `jq`가 필요합니다. 추적 중인 파일에 변경이 없으면 `git pull --ff-only`로 갱신한 뒤 새 스크립트를 실행합니다. 기존 서비스 설정은 유지합니다.
+
+- **`update-image`**는 빌드를 건너뛰고 `$REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/$SERVICE`에서 생성 시각이 가장 최근인 [이미지 버전](https://docs.cloud.google.com/sdk/gcloud/reference/artifacts/versions/list)을 배포합니다. 방금 받은 커밋이 이미지에는 아직 반영되지 않았을 수 있습니다. 다른 곳에서 빌드를 마친 이미지가 레지스트리에 있을 때 사용하세요.
+- **`update-deploy`**는 갱신 전후의 Git 커밋이 같으면 빌드 전에 경고합니다. 기존 빌드 계정과 Dockerfile로 [Cloud Build](../mms-cloudbuild.yaml)를 실행한 뒤 해당 빌드가 반환한 이미지 다이제스트를 배포합니다. 소스 업로드용 리전 버킷이 생성될 수 있으며 빌드 로그는 Cloud Logging에 저장됩니다.
+
+두 명령 모두 배포 직전에 대상 이미지와 현재 트래픽을 받는 [각 리비전](https://docs.cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions)의 SHA-256 다이제스트를 비교합니다. 하나라도 같으면 **경고를 출력하고 배포를 계속합니다**. 대상 이미지나 현재 리비전을 확인할 수 없으면 배포 전에 중단합니다. 특정 리비전에 트래픽을 고정했다면 배포 후 `status`로 트래픽을 확인하세요.
+
+가입 방식, Google 클라이언트 ID, 보드와 점수 설정을 바꾸려면 셸에서 해당 변수를 지정하고 일반 `deploy`를 실행하세요. 생략한 선택 설정은 기존 서비스 값을 유지합니다. `REGION`, `SERVICE`, `MMS_FIRESTORE_DATABASE`를 별도로 지정한 경우 셸을 다시 연 뒤에도 값을 확인하세요.
 
 Cloud Run의 WebSocket 요청 제한 시간을 60분으로 두고 컨테이너까지의 HTTP/2를 끕니다. 브라우저는 연결이 끊기면 자동으로 재접속합니다. 각 인스턴스는 Firestore 트랜잭션과 변경 구독으로 같은 방을 공유합니다. 로비에서는 WebSocket을 열지 않습니다. [Cloud Run WebSocket 운영](https://docs.cloud.google.com/run/docs/triggering/websockets)
 

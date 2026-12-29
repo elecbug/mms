@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
-cp "$root/mms-cloudrun.sh" "$scratch/"
+cp "$root/mms-cloudrun.sh" "$root/mms-cloudbuild.yaml" "$scratch/"
 cd "$scratch"
 export PATH="$scratch:$PATH"
 unset PROJECT_ID SERVICE REGION MMS_DOMAIN MMS_FIRESTORE_DATABASE MMS_SIGNUP_MODE MMS_INVITE_SECRET MMS_GOOGLE_CLIENT_ID MMS_ADMIN_ID
@@ -20,6 +20,22 @@ case "$*" in
   *"domain-mappings describe"*) echo "${ROUTE_NAME:-multiminesweeper}" ;;
   *"domain-mappings create"*"--dry-run"*) exit "${DRY_RUN_RESULT:-0}" ;;
   *"services describe"*"value(status.url)"*) echo https://service.run.app ;;
+  *"run services describe"*)
+    if [[ "$*" == *"json("* ]]; then echo "${MOCK_SERVICE}"; fi
+    exit "${DESCRIBE_STATUS:-0}" ;;
+  *"run revisions describe "*"--format=value(status.imageDigest)"*)
+    case "$*" in
+      *"describe first "*) echo "${LIVE_IMAGE}" ;;
+      *"describe second "*) echo "${NEW_DIGEST}" ;;
+      *) exit 1 ;;
+    esac ;;
+  *"artifacts versions list "*)
+    echo "${REGISTRY_DIGEST-$NEW_DIGEST}"
+    exit "${REGISTRY_STATUS:-0}" ;;
+  *"builds submit "*)
+    [[ "$*" == *"--config=$PWD/mms-cloudbuild.yaml"* && -r mms-cloudbuild.yaml ]]
+    echo "${BUILD_DIGEST-$NEW_DIGEST}"
+    exit "${BUILD_STATUS:-0}" ;;
 esac
 STUB
 cat > curl <<'STUB'
@@ -32,7 +48,11 @@ cat > git <<'STUB'
 printf '%s\n' "$*" >> calls
 case "$*" in
   *"status --porcelain"*) printf '%s' "${TRACKED_CHANGES:-}" ;;
-  *"pull --ff-only"*) exit "${PULL_STATUS:-0}" ;;
+  *"rev-parse HEAD"*)
+    if grep -q 'pull --ff-only' calls && [[ -z "${UNCHANGED:-}" ]]; then echo after; else echo before; fi ;;
+  *"pull --ff-only"*)
+    if [[ -f updated-helper ]]; then mv updated-helper mms-cloudrun.sh; fi
+    exit "${PULL_STATUS:-0}" ;;
   *) exit 1 ;;
 esac
 STUB
@@ -91,6 +111,7 @@ grep -q Example1 calls && exit 1
 MMS_ADMIN_ID=AbC-deF_01234567 run deploy --source-only
 called 'services describe multiminesweeper'
 called 'run deploy multiminesweeper'
+called '--source='
 grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
 
 : > calls
@@ -109,15 +130,88 @@ called 'https://service.run.app/api/profile'
 ROUTE_NAME=wrong-service expect_failure check-domain
 PROFILE_STATUS=200 expect_failure check
 
+image=asia-northeast3-docker.pkg.dev/demo-mms-test/cloud-run-source-deploy/multiminesweeper
+export NEW_DIGEST="sha256:$(printf 'a%.0s' {1..64})"
+export LIVE_IMAGE="$image@sha256:$(printf 'b%.0s' {1..64})"
+# Traffic is pinned to "first". The latest ready revision has the candidate
+# image but should only trigger a warning if it actually receives traffic.
+export MOCK_SERVICE='{"status":{"latestReadyRevisionName":"second","traffic":[{"revisionName":"first","percent":100},{"revisionName":"second","percent":0}]}}'
+for command in update-image update-deploy; do
+  : > calls
+  expect_failure "$command" extra
+  TRACKED_CHANGES=' M Dockerfile' expect_failure "$command"
+  grep -q 'pull --ff-only' calls && exit 1
+  PULL_STATUS=1 expect_failure "$command"
+  grep -Eq 'run deploy|builds submit|artifacts versions list' calls && exit 1
+
+  # Simulate a pull that changed the helper itself.
+  : > calls
+  printf '#!/usr/bin/env bash\necho refreshed >> calls\n' > updated-helper
+  chmod +x updated-helper
+  run "$command"
+  called refreshed
+  cp "$root/mms-cloudrun.sh" .
+
+  : > calls
+  run "$command" >/dev/null 2>>calls
+  called 'pull --ff-only'
+  called 'run revisions describe first '
+  called 'run deploy multiminesweeper'
+  called "--image=$image@$NEW_DIGEST"
+  grep -Eq -- 'WARNING:|describe second |--source=|--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
+  if [[ "$command" == update-image ]]; then
+    called 'artifacts versions list'
+    called '--package=multiminesweeper'
+    called '--repository=cloud-run-source-deploy'
+    called '--location=asia-northeast3'
+    called '--sort-by=~create_time'
+    called '--limit=1'
+    grep -Eq 'builds submit|--build-service-account' calls && exit 1
+  else
+    called 'builds submit'
+    called '--service-account=projects/demo-mms-test/serviceAccounts/mms-build@demo-mms-test.iam.gserviceaccount.com'
+    called "--substitutions=_IMAGE=$image"
+    called 'value(results.images[0].digest)'
+    grep -q 'artifacts versions list' calls && exit 1
+  fi
+
+  # A warning must precede deployment and must not cancel the requested operation.
+  : > calls
+  LIVE_IMAGE="$image@$NEW_DIGEST" run "$command" >/dev/null 2>>calls
+  awk -v digest="$NEW_DIGEST" '/WARNING:/ && index($0,digest) { warned=1 }
+    /run deploy / { exit !warned }' calls
+  called "--image=$image@$NEW_DIGEST"
+
+  : > calls
+  DESCRIBE_STATUS=1 expect_failure "$command"
+  grep -Eq 'builds submit|run deploy' calls && exit 1
+  MOCK_SERVICE='{}' expect_failure "$command"
+  LIVE_IMAGE=invalid expect_failure "$command"
+  grep -q 'run deploy' calls && exit 1
+done
+
 : > calls
-TRACKED_CHANGES=' M Dockerfile' expect_failure update-deploy
-grep -q 'pull --ff-only' calls && exit 1
-PULL_STATUS=1 expect_failure update-deploy
+REGISTRY_STATUS=1 expect_failure update-image
+REGISTRY_DIGEST='' expect_failure update-image
+REGISTRY_DIGEST=latest expect_failure update-image
+BUILD_STATUS=1 expect_failure update-deploy
+BUILD_DIGEST=sha256:short expect_failure update-deploy
 grep -q 'run deploy' calls && exit 1
-run update-deploy
-called 'pull --ff-only'
-called 'run deploy multiminesweeper'
-grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
+
+: > calls
+MOCK_SERVICE='{"status":{"latestReadyRevisionName":"second","traffic":[{"revisionName":"first","percent":90},{"latestRevision":true,"percent":10}]}}' \
+  REGION=us-west1 SERVICE=staging run update-image >/dev/null 2>>calls
+called '--location=us-west1'
+called '--package=staging'
+called 'run revisions describe second '
+called 'WARNING:'
+called "--image=us-west1-docker.pkg.dev/demo-mms-test/cloud-run-source-deploy/staging@$NEW_DIGEST"
+
+: > calls
+UNCHANGED=1 run update-deploy >/dev/null 2>>calls
+called 'WARNING: Git HEAD is unchanged'
+called 'builds submit'
+
 run logs 30
 called 'services logs read multiminesweeper --region=asia-northeast3 --limit=30'
 expect_failure logs -1

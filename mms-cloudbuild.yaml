@@ -1,0 +1,9 @@
+# Keep the same tag as a Cloud Run source deployment. The helper deploys the
+# immutable digest returned in results.images, even if the tag moves later.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', '${_IMAGE}:latest', '.']
+images:
+  - '${_IMAGE}:latest'
+options:
+  logging: CLOUD_LOGGING_ONLY
