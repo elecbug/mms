@@ -54,7 +54,8 @@ func (f *cloudDB) Get(ctx context.Context, key string, dst any) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return decode(d, dst)
+	found, _, err := decode(d, dst)
+	return found, err
 }
 
 func (f *cloudDB) Run(ctx context.Context, fn func(Tx) error) error {
@@ -64,9 +65,14 @@ func (f *cloudDB) Run(ctx context.Context, fn func(Tx) error) error {
 }
 
 func (t cloudTx) Get(key string, dst any) (bool, error) {
+	found, _, err := t.GetWithExpiry(key, dst)
+	return found, err
+}
+
+func (t cloudTx) GetWithExpiry(key string, dst any) (bool, time.Time, error) {
 	d, err := readRecord(t.tx.Get(t.client.Doc(key)))
 	if err != nil {
-		return false, err
+		return false, time.Time{}, err
 	}
 	return decode(d, dst)
 }

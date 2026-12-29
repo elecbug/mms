@@ -154,11 +154,20 @@ Check the [lobby choices](guide.md#finding-a-match) in separate browser profiles
 
 ### Chat moderation
 
-The account designated by `MMS_ADMIN_ID` can open **Account → Chat reports**. The server saves [reports](guide.md#blocking-and-reporting) in `mms_reports` for up to 30 days. The queue and temporary guest session references use `mms_moderation`. The server checks restriction deadlines on the account or guest session independently of report retention. Member block lists persist in `mms_chat_blocks`. Guest lists expire with the session.
+The account designated by `MMS_ADMIN_ID` can [review reports](guide.md#reviewing-reports) under **Account → Chat reports**. Room chat, reports and restriction notices have separate retention periods.
+
+| Collection | Contents and retention |
+| --- | --- |
+| `mms_rooms` | Up to 30 chat messages per room. Each expires 48 hours after its own `sentAt`. Room activity never extends this deadline. The room itself expires after 24 hours of inactivity. |
+| `mms_reports` | Reports last up to 30 days from submission. Only visible messages from the reported player are attached. Closing without action clears all attached chat. With a restriction, only the reported message remains until the restriction ends or the report expires, whichever comes first. |
+| `mms_moderation` | Report queue, identity references and separate [restriction notices](guide.md#if-you-receive-a-restriction). Each notice keeps the reported message, administrator's explanation and timing for the duration of the restriction. A permanent suspension has no expiry. |
+| `mms_chat_blocks` | Member block lists persist. Guest lists expire with the guest session. |
+
+In a connected room a timer removes each message as it expires. Otherwise, reads exclude expired messages and the next room update removes them. Firestore TTL may delete expired documents later. Deleting a report leaves active restrictions and their notices intact. The server enforces restrictions on the account or guest session independently of the report.
 
 When a member replaces their automatic nickname with a sign-in ID, `mms_moderation/member-<account ID>` points to their new `mms_names` record. This keeps earlier reports tied to the correct account. The server removes that reference when the member deletes the account.
 
-For existing databases, the source-only deploy leaves TTL policies unchanged. Verify the project and database and enable cleanup for the three new collections once.
+The existing `expiresAt` TTL policies cover restriction notices. Source-only deployments leave TTL policies unchanged. If the database predates chat moderation and lacks these policies, verify the project and database before enabling them once.
 
 ```bash
 for group in mms_chat_blocks mms_reports mms_moderation; do

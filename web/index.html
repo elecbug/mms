@@ -61,6 +61,9 @@
 
   <main class="frame">
     <section id="lobby" aria-label="게임 로비">
+      <button id="restriction-banner" aria-haspopup="dialog" hidden>
+        <i data-icon="lock"></i><span id="restriction-summary"></span><i data-icon="right"></i>
+      </button>
       <button id="client-update" hidden><i data-icon="refresh"></i>새 버전이 있어요. 눌러서 새로고침</button>
       <section id="perk-notice" aria-labelledby="perk-notice-title" hidden>
         <header>
@@ -724,10 +727,11 @@
     <dl class="review-details">
       <dt>신고 대상</dt><dd id="review-target"></dd>
       <dt>신고자</dt><dd id="review-reporter"></dd>
-      <dt>신고 사유</dt><dd id="review-reason"></dd>
+      <dt id="review-reason-title">신고 사유</dt><dd id="review-reason"></dd>
     </dl>
-    <h3 id="review-chat-title">당시 채팅</h3>
+    <h3 id="review-chat-title">신고 대상의 채팅</h3>
     <ol id="review-chat" tabindex="0" aria-labelledby="review-chat-title"></ol>
+    <p id="review-chat-empty" hidden>보관 중인 채팅이 없어요.</p>
     <form id="review-form">
       <h3>조치 선택</h3>
       <p>두 조치를 함께 적용할 수 있어요. 기간은 지금부터 각각 최대 365일이며, 기존 조치가 더 길면 유지돼요.</p>
@@ -750,11 +754,23 @@
           </select>
         </div>
       </div>
-      <small id="review-error" role="alert" class="error"></small>
+      <div id="review-suspension" hidden>
+        <label id="permanent-option"><input type="checkbox" id="suspend-permanent" aria-describedby="suspend-hint" disabled>영구 정지</label>
+        <p id="suspend-hint"></p>
+      </div>
+      <div id="review-reason-field" hidden>
+        <label for="review-action-reason">조치 사유 (선택)</label>
+        <input id="review-action-reason" type="text" maxlength="200" autocomplete="off" aria-describedby="review-action-hint" disabled>
+        <small id="review-action-hint">신고 대상에게 표시돼요. 한 줄로 최대 200자까지 입력할 수 있어요.</small>
+      </div>
       <button id="review-submit" class="secondary" type="submit"></button>
     </form>
     <div id="review-outcome" role="status" hidden></div>
-    <button class="plain text-link" id="review-back" data-close>신고 목록으로 돌아가기</button>
+    <small id="review-error" role="alert" class="error"></small>
+    <div class="review-footer">
+      <button class="plain text-link" id="review-back" data-close>신고 목록으로 돌아가기</button>
+      <button class="plain" id="review-delete" type="button" aria-haspopup="dialog"><i data-icon="trash"></i>신고 삭제</button>
+    </div>
   </dialog>
 
   <dialog id="manage" aria-labelledby="manage-title">
@@ -843,7 +859,7 @@
     <form id="chat-report-form">
       <label for="chat-reason">신고 사유</label>
       <input id="chat-reason" placeholder="어떤 문제가 있었나요?" type="text" autocomplete="off" maxlength="200" required>
-      <p>선택한 메시지와 앞뒤 대화가 관리자에게 전달돼요.</p>
+      <p>선택한 메시지와 같은 사람이 보낸 앞뒤 메시지를 최대 4개씩 관리자에게 전달해요.</p>
       <label class="chat-also"><input id="chat-also-block" type="checkbox">신고하면서 채팅도 차단</label>
       <button id="chat-report" class="primary" disabled><i data-icon="flag"></i>채팅 신고</button>
     </form>
@@ -858,12 +874,21 @@
     <p id="chat-block-status" role="status"></p>
   </dialog>
 
+  <dialog id="restriction" aria-labelledby="restriction-title" aria-describedby="restriction-help">
+    <div class="restriction-mark"><i data-icon="lock"></i></div>
+    <h2 id="restriction-title" tabindex="-1"></h2>
+    <p id="restriction-help"></p>
+    <div id="restriction-details"></div>
+    <button class="primary" id="restriction-close">확인</button>
+  </dialog>
+
   <dialog id="policy" class="reading" aria-labelledby="policy-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="policy-title">개인정보 안내</h2>
     <p>대전 상대에게 닉네임과 고양이 모습, 플레이 기록이 보여요. 닉네임에 실명이나 연락처를 쓰지 마세요. 상대방의 최근 전적에도 닉네임이 남을 수 있어요.</p>
-    <p>방에는 최근 채팅 30개를 저장하며 입장 이후의 대화만 볼 수 있어요. 채팅에 개인정보를 보내지 마세요. 차단 목록은 계정에 저장하며 게스트는 현재 세션 동안 유지해요.</p>
-    <p>신고 시 관리자에게 신고자와 대상의 닉네임 및 ID, 방 번호, 신고 사유, 해당 메시지와 앞뒤 최대 4개씩을 전달해요. 신고 기록은 최대 30일간 보관하고 제재가 있으면 종료 시각을 계정이나 게스트 세션에 저장해요.</p>
+    <p>방에는 최근 채팅 30개까지 저장해요. 각 메시지는 48시간이 지나면 삭제되고, 입장 이후의 대화만 볼 수 있어요. 차단 목록은 계정에 저장하며 게스트는 현재 세션 동안 유지해요.</p>
+    <p>신고 시 관리자에게 신고자와 대상의 닉네임 및 ID, 방 번호, 신고 사유와 신고 대상이 보낸 메시지 원문 및 앞뒤 최대 4개씩을 전달해요. 신고 기록은 최대 30일간 보관해요.</p>
+    <p>신고를 처리하거나 삭제하면 방에 남은 해당 메시지와 신고에 첨부한 대화를 바로 지워요. 제재가 있으면 해당 메시지와 관리자 사유만 제재 기간에 보관하고 당사자에게 보여 줘요.</p>
     <p>메시지함에는 선물, 개인 메시지, 공지를 합쳐 최근 100개와 알림 표시 여부, 읽음 상태를 저장해요. 로비용 최신 공지와 마감 시각이 있는 공지도 따로 보관해요. 탈퇴하면 이 기록은 모두 삭제돼요.</p>
     <p>기본 공지, 즉시 발송 목록, 마감 시각이 있는 실시간 공지는 각각 최대 100건을 보관해요. 실시간 공지는 발송 당시 또는 마감 전에 접속한 회원에게만 전달돼요.</p>
     <p>게스트는 관리자가 게스트를 포함한 공지만 받아요. 서버에 게스트 메시지함을 만들지 않아요. 마감 전 중복 알림을 막기 위해 브라우저에 마지막 알림 번호를 저장해요.</p>

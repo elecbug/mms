@@ -16,7 +16,7 @@ import (
 // Like profiles, inboxes are private to the account in the current session.
 // No endpoint accepts an account ID from the browser.
 func (s *Server) member(ctx context.Context, r *http.Request) (account.Session, error) {
-	session, err := s.accounts.Session(ctx, s.cookie(r, "session"))
+	session, err := s.accounts.LobbyAccess(ctx, s.cookie(r, "session"))
 	if err == nil && session.Guest {
 		return account.Session{}, account.ErrSession
 	}
@@ -176,11 +176,19 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 	var watchers sync.WaitGroup
 	defer watchers.Wait()
 	defer cancel()
-	watchers.Go(func() {
-		defer cancel()
-		session.WatchRevocation(ctx, s.db)
-	})
 	updates := make(chan account.InboxStatus)
+	watchers.Go(func() {
+		if session.WatchLobbyChanges(ctx, s.db) != account.ErrRestrictionsChanged {
+			cancel()
+			return
+		}
+		// A server restart also closes the stream. Send an explicit signal
+		// only for a restriction change, without including private evidence.
+		select {
+		case updates <- account.InboxStatus{AccessChanged: true}:
+		case <-ctx.Done():
+		}
+	})
 	watchers.Go(func() {
 		defer cancel()
 		err := s.accounts.WatchInbox(ctx, session, func(status account.InboxStatus) error {
@@ -197,6 +205,9 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 	})
 
 	streamEvents(ctx, w, updates, func(enc *json.Encoder, status account.InboxStatus) error {
+		if status.AccessChanged {
+			defer cancel()
+		}
 		return enc.Encode(status)
 	})
 }

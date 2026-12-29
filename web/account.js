@@ -4,6 +4,7 @@ import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
 import {setupInbox} from "./inbox.js";
+import {updateRestrictions} from "./restrictions.js";
 import {setupModeration} from "./moderation.js";
 import {setupPerkNotices} from "./perk-notice.js";
 
@@ -57,14 +58,22 @@ function updateUser(user, settings = config) {
   config.user = user;
   displayAvatar(user?.avatar || guestAvatar());
   useLanguage(isMember() ? user.language : guestLanguage);
-  setupInbox(isMember());
-  setupPerkNotices(isMember() && inLobby(), id => dressUp("perks",id));
+  setupInbox(user?.permanent ? null : isMember());
+  updateRestrictions(user);
+  setupPerkNotices(isMember() && !user.permanent && inLobby(), id => dressUp("perks",id));
   updateLabels();
 }
+// A lobby alert and a room disconnect can refresh the same session together.
+// A late response must not restore permissions from before the restriction.
+let requested = 0, applied = 0;
 export async function loadSession() {
+  const request = ++requested;
   const next = await api("auth/session");
+  if (request < applied) return;
+  applied = request;
   updateUser(next.user, next);
 }
+window.addEventListener("mms-access-changed", () => loadSession().catch(() => {}));
 window.addEventListener("mms-session-changed", () => {
   if (config?.user) updateUser(null);
   else clearAccount();
@@ -79,13 +88,14 @@ export async function ensurePlayer() {
 // Switching from login to signup leaves this dialog open until completion.
 export async function requirePrivateLogin() {
   if (!config) await loadSession();
+  if (config.user?.suspendUntil) return false;
   if (isMember()) return true;
   if (!inLobby() || $("auth").open) return false;
   $("private-login-hint").hidden = false;
   openAuth("login");
   await new Promise(resolve => $("auth").addEventListener("close", resolve, {once:true}));
   $("private-login-hint").hidden = true;
-  return isMember() && inLobby();
+  return isMember() && !config.user.suspendUntil && inLobby();
 }
 
 const choices = [...document.querySelectorAll("[data-language]")];
@@ -187,10 +197,10 @@ function openAuth(mode, initial = "", googleCheck = null) {
     error.textContent = "";
     try {
       const user = await api("auth/" + action, data);
-      updateUser(user);
       setting("room", null, true);
       $("auth").close();
-      toast(t(user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
+      updateUser(user);
+      if (!user.suspendUntil && !user.muteUntil) toast(t(user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
     } catch (err) {
       // A failed Google button needs a fresh nonce. An incorrect invite can
       // be corrected in place while the verified signup receipt is valid.

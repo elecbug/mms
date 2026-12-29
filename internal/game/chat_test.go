@@ -11,6 +11,41 @@ import (
 	"github.com/elecbug/mms/internal/account"
 )
 
+func TestIndividualChatDeadlines(t *testing.T) {
+	r := pair(t)
+	must(t, r.act(start, r.Players["p1"], Action{Type: "chat", RoomID: r.ID, Text: "first"}))
+	must(t, r.act(start.Add(time.Second), r.Players["p2"], Action{Type: "chat", RoomID: r.ID, Text: "second"}))
+	first := start.Add(48 * time.Hour)
+	// Both players have stayed connected while the room remained open.
+	for _, p := range r.Players {
+		p.Seen = first.Add(-time.Second)
+	}
+	history := slices.Clone(r.Chat)
+	for i, due := range []time.Time{first, first.Add(time.Second)} {
+		if got := r.deadlineFor("p2"); !got.Equal(due) {
+			t.Fatalf("next expiry %v, want %v", got, due)
+		}
+		seq := r.Seq
+		before := due.Add(-time.Millisecond)
+		r.advance(before)
+		if r.Seq != seq || !slices.Equal(r.snapshot(before, "p2").Chat, history[i:]) {
+			t.Fatal("message expired early")
+		}
+		// A viewer can receive a snapshot before the scheduled write commits.
+		if !slices.Equal(r.snapshot(due, "p2").Chat, history[i+1:]) || !slices.Equal(r.Chat, history[i:]) {
+			t.Fatal("snapshot exposed expired chat or mutated the room")
+		}
+		r.advance(due)
+		r.advance(due)
+		if r.Seq != seq+1 || !slices.Equal(r.Chat, history[i+1:]) {
+			t.Fatal("expiry must remove the due message and notify viewers exactly once")
+		}
+	}
+	if !r.deadline().Equal(r.Players["p2"].Seen.Add(lease)) {
+		t.Fatal("expiry left an obsolete chat deadline")
+	}
+}
+
 func TestChatAcrossRounds(t *testing.T) {
 	r := pair(t)
 	a, b := r.Players["p1"], r.Players["p2"]

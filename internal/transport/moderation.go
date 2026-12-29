@@ -82,6 +82,8 @@ func (s *Server) reviewReport(w http.ResponseWriter, r *http.Request) {
 		ID             string `json:"id"`
 		MuteMinutes    *int   `json:"muteMinutes"`
 		SuspendMinutes *int   `json:"suspendMinutes"`
+		Permanent      bool   `json:"permanent"`
+		ActionReason   string `json:"actionReason"`
 	}
 	if !s.jsonRequest(w, r, &in) {
 		return
@@ -92,10 +94,29 @@ func (s *Server) reviewReport(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	report, err := s.accounts.ReviewReport(ctx, s.cookie(r, "session"), in.ID, *in.MuteMinutes, *in.SuspendMinutes)
+	report, err := s.accounts.ReviewReport(ctx, s.cookie(r, "session"), in.ID, account.ReportAction{
+		MuteMinutes: *in.MuteMinutes, SuspendMinutes: *in.SuspendMinutes,
+		Permanent: in.Permanent, Reason: in.ActionReason,
+	})
 	if err != nil {
 		apiError(w, err)
 		return
 	}
 	jsonResponse(w, 200, map[string]account.ChatReport{"report": report})
+}
+
+func (s *Server) deleteReport(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if !s.jsonRequest(w, r, &in) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	if err := s.accounts.DeleteReport(ctx, s.cookie(r, "session"), in.ID); err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
 }

@@ -144,7 +144,7 @@ func (s *Service) SetAvatar(ctx context.Context, token string, avatar Avatar) er
 // SetOutfit checks entitlements and saves both the active avatar and any
 // changed private slots in one transaction, alongside the latest match stats.
 func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wardrobe Wardrobe) error {
-	session, err := s.Session(ctx, token)
+	session, err := s.LobbyAccess(ctx, token)
 	if err != nil {
 		return err
 	}

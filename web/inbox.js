@@ -507,6 +507,10 @@ async function claim(state) {
 }
 
 function receive(state, event) {
+  if (state.member && event.accessChanged) {
+    window.dispatchEvent(new Event("mms-access-changed"));
+    return;
+  }
   if (!state.member) {
     if (event.removed) return removePost(state,event.removed);
     if (document.hidden || !event.announcement || expired(event)) return;
@@ -565,7 +569,7 @@ async function watch(state) {
     if (!response.ok) {
       // Confirm revocation through api() so a late stream failure cannot
       // invalidate a session that rotated during login or logout.
-      if (response.status === 401 || response.status === 409) await api(state.member ? "inbox" : "auth/session");
+      if (response.status === 401 || response.status === 403 || response.status === 409) await api(state.member ? "inbox" : "auth/session");
       return;
     }
     const reader = response.body.getReader(), decoder = new TextDecoder();
@@ -670,7 +674,7 @@ export function setupInbox(member) {
   badge(0);
   $("mail").hidden = !member;
   $("mail-open").title = t(member ? "메시지함 열기" : "전체 공지 열기");
-  if (sessionMarker) {
+  if (sessionMarker && member !== null) {
     active = {member,marker:sessionMarker,backoff:1000,requests:{},revision:0,unread:0,queue:[],posts:[],lastGuestID:0};
     resume();
   }

@@ -1,6 +1,6 @@
 import {t} from "./i18n.js";
 import {$, el} from "./ui.js";
-import {chatOptions, setChatRoom} from "./chat-actions.js";
+import {chatOptions, pruneChatSelection, setChatRoom} from "./chat-actions.js";
 
 const panel = $("chat"), scroller = $("chat-history"), log = $("chat-log"), input = $("chat-input");
 const jump = $("chat-jump"), toggle = $("chat-toggle"), body = $("chat-body");
@@ -13,8 +13,15 @@ function checkDraft() {
   const size = Array.from(text).length;
   $("chat-count").textContent = size >= limit - 20 ? size + "/" + limit : "";
   input.setAttribute("aria-invalid", String(size > limit));
-  $("chat-send").disabled = !size || size > limit;
+  $("chat-send").disabled = input.disabled || !size || size > limit;
 }
+export function setChatMuted(muted) {
+  input.disabled = muted;
+  input.placeholder = t(muted ? "채팅 금지 중" : "메시지 입력");
+  if (muted) input.value = "";
+  checkDraft();
+}
+window.addEventListener("mms-language", () => setChatMuted(input.disabled));
 input.oninput = checkDraft;
 $("chat-form").onsubmit = event => {
   event.preventDefault();
@@ -191,6 +198,7 @@ export function renderChat(state, playerId, sender, waiting) {
   // announce only new messages and reading older messages stays possible.
   if (state.chat) {
     const ids = new Set(state.chat.map(message => message.id));
+    pruneChatSelection(ids);
     for (const row of [...log.children]) {
       if (!ids.has(Number(row.dataset.id))) row.remove();
     }

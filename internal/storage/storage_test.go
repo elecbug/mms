@@ -5,8 +5,46 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+func TestGetWithExpiryPreservesDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db, err := OpenFile(filepath.Join(t.TempDir(), "expiry.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		const key = "mms_rooms/test"
+		until := time.Now().Add(time.Hour)
+		if err := db.Run(t.Context(), func(tx Tx) error { return tx.Put(key, "original", until) }); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(30 * time.Minute)
+		if err := db.Run(t.Context(), func(tx Tx) error {
+			var data string
+			ok, expiry, err := tx.GetWithExpiry(key, &data)
+			if err != nil || !ok || data != "original" || !expiry.Equal(until) {
+				return errors.New("missing original value or deadline")
+			}
+			return tx.Put(key, "updated", expiry)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(30 * time.Minute)
+		if err := db.Run(t.Context(), func(tx Tx) error {
+			var data string
+			ok, expiry, err := tx.GetWithExpiry(key, &data)
+			if ok || !expiry.IsZero() || data != "" {
+				return errors.New("expired document still available")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
 
 func TestFileTransactionsAndRestart(t *testing.T) {
 	ctx := t.Context()

@@ -104,6 +104,7 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 		// Move both seats and both queue entries atomically, even if the
 		// destination filled while another server was finding a match.
 		if from != nil {
+			source.expireChat(now)
 			source.disconnect(now, from.player(&source), true)
 			if len(source.Players) == 0 {
 				err = tx.Delete(rooms + source.ID)

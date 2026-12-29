@@ -156,11 +156,12 @@ func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
 }
 
 type InboxStatus struct {
-	Revision int64 `json:"revision,omitempty"`
-	Latest   int64 `json:"latest"`
-	LastGift int64 `json:"lastGift,omitempty"`
-	Unread   int   `json:"unread"`
-	Pending  bool  `json:"pending"`
+	AccessChanged bool  `json:"accessChanged,omitempty"`
+	Revision      int64 `json:"revision,omitempty"`
+	Latest        int64 `json:"latest"`
+	LastGift      int64 `json:"lastGift,omitempty"`
+	Unread        int   `json:"unread"`
+	Pending       bool  `json:"pending"`
 }
 
 func (s *Service) updateInbox(ctx context.Context, session Session, change func(storage.Tx, *mailbox) (bool, error)) error {
@@ -168,7 +169,7 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 		return ErrSession
 	}
 	return s.db.Run(ctx, func(tx storage.Tx) error {
-		if err := session.Check(tx); err != nil {
+		if _, err := session.current(tx); err != nil {
 			return err
 		}
 		key := inboxKey(session.ID)

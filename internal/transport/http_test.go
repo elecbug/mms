@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +136,7 @@ func TestGoogleLoginAndSignupAreSeparate(t *testing.T) {
 	request(t, server, "/api/auth/signup", data, nil, 401, cookie)
 	body, _ = request(t, server, "/api/auth/google", data, nil, 200, cookie)
 	var returning publicUser
-	if err := json.Unmarshal(body, &returning); err != nil || returning != original {
+	if err := json.Unmarshal(body, &returning); err != nil || !reflect.DeepEqual(returning, original) {
 		t.Fatalf("Google sign-in did not restore the account: %s", body)
 	}
 }

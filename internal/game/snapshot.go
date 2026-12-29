@@ -50,7 +50,7 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	var marks map[int]string
 	if p := r.Players[viewer]; p != nil {
 		marks = p.Marks
-		s.Chat = r.visibleChat(p)
+		s.Chat = r.visibleChat(p, now)
 		if r.Phase == PhaseWaiting {
 			s.LastResult = p.LastResult
 		} else if r.Phase == PhaseEnded && p.LastResult != nil {

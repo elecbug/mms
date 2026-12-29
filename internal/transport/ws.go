@@ -44,8 +44,8 @@ func report(c *websocket.Conn, err error, joining bool) bool {
 	case errors.Is(err, account.ErrLimit):
 		msg.Code = "limited"
 	case errors.Is(err, account.ErrChatMuted):
-		// A muted player can continue the match.
-		msg.Code = "rule"
+		// Keep the match open and refresh the private restriction notice.
+		msg.Reason = "chat_muted"
 	case errors.As(err, &rule):
 		if joining || err == game.ErrMissing {
 			msg.Code = "room"

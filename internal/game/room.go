@@ -598,6 +598,7 @@ func (r *Room) outcome(id string) string {
 // advance runs in the same transaction as a join or move. Only the first
 // server to commit a deadline transition can record the result.
 func (r *Room) advance(now time.Time) {
+	r.expireChat(now)
 	for _, p := range r.Players {
 		if !p.Bot && p.Connected && now.Sub(p.Seen) >= lease {
 			r.disconnect(p.Seen.Add(lease), p, false)
@@ -661,6 +662,11 @@ func (r *Room) deadline() time.Time {
 	next := r.CountdownUntil
 	if r.autoRevealEnabled() {
 		next = r.LastAction.Add(r.Config.IdleAfter)
+	}
+	for _, m := range r.Chat {
+		if due := m.expiresAt(); next.IsZero() || due.Before(next) {
+			next = due
+		}
 	}
 	for _, p := range r.Players {
 		if p.Bot {

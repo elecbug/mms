@@ -120,7 +120,7 @@ $("join-any").onclick = async () => {
   lobbySearch("searching");
   try {
     await ensurePlayer();
-    if (lookup === request && $("match-dialog").open) connect(request);
+    if (lookup === request && $("match-dialog").open && !config.user?.suspendUntil) connect(request);
   } catch (err) {
     if (lookup === request) finishLookup("failed",err.message);
   }
@@ -181,6 +181,7 @@ async function enter(request) {
     if (request.mode === "create" || request.mode === "join") {
       if (!await requirePrivateLogin()) return;
     } else if (request.mode !== "resume") await ensurePlayer();
+    if (config.user?.suspendUntil) return;
     showRoom(request);
     connect(request);
   } catch (err) { lobby(err.message); }
@@ -233,8 +234,10 @@ function connect(request) {
     } else if (msg.type === "error") {
       if (msg.reason === "no_open_room" && !$("switch-any").hidden) return waitingSearch("empty");
       if ($("switch-any").dataset.status === "searching") waitingSearch();
-      if (msg.code === "rule") toast(t(msg.error));
-      else if (msg.code === "retry") ws.close();
+      if (msg.code === "rule") {
+        toast(t(msg.error));
+        if (msg.reason === "chat_muted") loadSession().catch(() => {});
+      } else if (msg.code === "retry") ws.close();
       else lobby(t(msg.error));
     }
   };
@@ -254,6 +257,7 @@ function connect(request) {
       try {
         const info = await api("auth/session");
         if (socket !== ws) return;
+        if (info.user?.suspendUntil) return lobby();
         if (!info.user) return lobby(t("세션이 만료됐어요. 다시 입장하세요."));
       } catch { /* Network may still be offline. */ }
     }
@@ -276,7 +280,7 @@ function disconnect() {
   oldSocket?.close();
 }
 
-function lobby(message) {
+function lobby(message,refresh = true) {
   disconnect();
   leaving = false;
   roomId = state = null;
@@ -287,8 +291,14 @@ function lobby(message) {
   resetBoard(send);
   window.scrollTo(0,0);
   if (message) toast(message);
-  loadSession().catch(() => {});
+  if (refresh) loadSession().catch(() => {});
 }
+
+window.addEventListener("mms-play-blocked", () => {
+  if (lookup) finishLookup("idle");
+  if (!$("room").hidden) lobby(null,false);
+  $("toast").hidden = true;
+});
 
 function aiResignationWarning() {
   return t(state.players.find(p => p.id === playerId)?.guest ? "게스트는 전적이 저장되지 않아요." :
@@ -363,6 +373,7 @@ async function boot() {
   const saved = setting("room",undefined,true);
   try {
     await loadSession();
+    if (config.user?.suspendUntil) return;
     if (code) await privateMatch(/^[A-Z0-9]{6}$/.test(code) ? code : "");
     else if (saved && config.user) await enter({mode:"resume",room:saved});
   } catch (err) { toast(err.message); }

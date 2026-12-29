@@ -21,6 +21,9 @@ type DB interface {
 
 type Tx interface {
 	Get(key string, dst any) (bool, error)
+	// GetWithExpiry also returns the original deadline for use in Put.
+	// Missing, expired and non-expiring documents return a zero deadline.
+	GetWithExpiry(key string, dst any) (bool, time.Time, error)
 	// List returns unexpired documents in a small, server-selected collection.
 	List(collection string) (map[string]json.RawMessage, error)
 	Put(key string, value any, expiresAt time.Time) error
@@ -39,10 +42,10 @@ func (d document) value() []byte {
 	return d.Data
 }
 
-func decode(d document, dst any) (bool, error) {
+func decode(d document, dst any) (bool, time.Time, error) {
 	data := d.value()
 	if data == nil {
-		return false, nil
+		return false, time.Time{}, nil
 	}
-	return true, json.Unmarshal(data, dst)
+	return true, d.ExpiresAt, json.Unmarshal(data, dst)
 }

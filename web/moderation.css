@@ -21,6 +21,7 @@
 #report-list strong, #review-chat b { color: var(--blue); font-size: 14px }
 #report-list bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 4px 0; font-weight: 400 }
 #report-list small, #review-chat time { font-size: 12px; font-weight: 400; color: var(--muted) }
+#report-list small { display: block }
 #review-meta { font-size: 13px; color: var(--muted); text-wrap: balance }
 .review-details {
   display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 7px 14px;
@@ -42,6 +43,7 @@
 #review-chat .reported b { color: #ffcee2 }
 #review-chat time { margin-left: 10px }
 #review-chat bdi { display: block; white-space: pre-wrap }
+#review-chat-empty { margin: 0; padding: 9px 12px; border-radius: 10px; background: #10122a; font-size: 14px }
 #review-form p { font-size: 13px; line-height: 1.5; margin: 2px 0 10px }
 #review-guest { color: var(--blue) }
 .review-action {
@@ -50,15 +52,24 @@
 }
 .review-action:has(:checked) { border-color: var(--gold) }
 .review-action label { margin: 0; display: flex; flex: 1 0 auto; align-items: center; gap: 8px; cursor: pointer; min-height: 44px }
-.review-action input[type=checkbox] { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--gold) }
+#review-form input[type=checkbox] { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--gold) }
 .review-action > div { display: flex; gap: 5px; flex: 1 0 184px; max-width: 220px }
 .review-action input[type=number], .review-action select { height: 40px; padding: 5px 8px; min-width: 0; width: 50%; font-size: 16px }
 .review-action select { border: 1px solid #444975; border-radius: 10px; background: #10132c }
 .review-action :disabled { opacity: .5 }
+#permanent-option { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 44px; padding-left: 11px; cursor: pointer }
+#review-suspension:has(:checked) :is(label,p) { color: var(--red) }
+#review-form #suspend-hint { margin: 5px 0 }
+#review-reason-field label { margin: 12px 0 5px }
+#review-action-reason { height: 44px; padding-inline: 10px }
+#review-action-hint { display: block; margin-top: 5px; font-size: 13px }
 #review-outcome { color: var(--mint); background: #162c3c; margin-top: 16px; padding: 12px; font-size: 14px; border-radius: 12px }
 #review-outcome div { color: #f8f8ff; margin-top: 4px }
 #review-submit { margin-top: 14px }
-#review-back { margin-top: 10px }
+.review-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 10px; margin-top: 14px }
+.review-footer button { width: auto; margin: 0; min-height: 44px; font-size: 14px }
+#review-delete { color: var(--red); gap: 5px; margin-left: auto }
+#review-delete:not(:disabled):hover { color: #ffd5df; text-decoration: underline; text-underline-offset: 4px }
 body:has(#report-review[open]) #confirm-text { white-space: pre-wrap }
 @media (max-width: 490px) {
   #reports, #report-review { padding: 19px 14px 15px }
@@ -71,4 +82,33 @@ body:has(#report-review[open]) #confirm-text { white-space: pre-wrap }
 @media (max-width: 360px) {
   .report-tabs button { font-size: 11px }
   #reports .report-toolbar { gap: 3px }
+  .review-footer button { font-size: 13px }
 }
+
+#restriction-banner {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 18px; margin-bottom: 18px;
+  border: 1px solid #955376; border-radius: 14px; background: #38203e; color: var(--red); text-align: left;
+}
+#restriction-banner span { flex: 1; min-width: 0 }
+#restriction-banner:hover { border-color: var(--red) }
+#restriction {
+  width: min(560px,calc(100% - 24px)); text-align: center; padding: clamp(18px,4vw,34px);
+  border-color: #915475; background: radial-gradient(ellipse 80% 170px at 50% 0,#452844,transparent),#1b1e3b;
+}
+#restriction[data-locked]::backdrop { background: #090b20f5 }
+.restriction-mark {
+  display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; margin: auto;
+  color: var(--red); background: #521f3b; border: 1px solid #a84a72;
+}
+.restriction-mark i { width: 28px; height: 28px }
+#restriction-title { font-size: clamp(21px,5vw,28px); padding: 0; margin-top: 14px; outline: none }
+#restriction-help { text-wrap: pretty; margin-inline: auto; max-width: 40ch }
+#restriction-details section {
+  margin-top: 18px; border: 1px solid var(--edge); border-radius: 14px; padding: 16px;
+  text-align: left; background: #121531; line-height: 1.65; font-size: 14px;
+}
+#restriction-details strong { color: var(--red); display: block }
+#restriction-details small { color: var(--muted); display: block; font-size: 13px }
+#restriction-details div { margin-top: 12px; border-top: 1px solid var(--edge); padding-top: 10px }
+#restriction-details bdi { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px }
+#restriction-close { margin-top: 18px }

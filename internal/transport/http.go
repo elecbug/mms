@@ -44,6 +44,7 @@ type Server struct {
 
 func New(db storage.DB, o Options) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
+	o.Account.PrepareChatRemoval = game.PrepareChatRemoval
 	s := &Server{db: db, options: o, accounts: account.New(db, o.Account), games: game.NewManager(db, o.Game),
 		mux: http.NewServeMux(), ctx: ctx, cancel: cancel}
 	s.mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
@@ -57,6 +58,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("POST /api/chat/{action}", s.moderateChat)
 	s.mux.HandleFunc("GET /api/reports", s.reports)
 	s.mux.HandleFunc("POST /api/reports/review", s.reviewReport)
+	s.mux.HandleFunc("POST /api/reports/delete", s.deleteReport)
 	s.mux.HandleFunc("GET /api/inbox", s.inbox)
 	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
 	s.mux.HandleFunc("GET /api/announcements", s.announcements)
@@ -350,27 +352,50 @@ func (s *Server) ackPerks(w http.ResponseWriter, r *http.Request) {
 }
 
 type publicUser struct {
-	Avatar      account.Avatar `json:"avatar"`
-	Name        string         `json:"name"`
-	Guest       bool           `json:"guest"`
-	Google      bool           `json:"google"`
-	HasPassword bool           `json:"hasPassword"`
-	Language    string         `json:"language"`
+	Avatar       account.Avatar              `json:"avatar"`
+	Name         string                      `json:"name"`
+	Guest        bool                        `json:"guest"`
+	Google       bool                        `json:"google"`
+	HasPassword  bool                        `json:"hasPassword"`
+	Language     string                      `json:"language"`
+	MuteUntil    int64                       `json:"muteUntil,omitempty"`
+	SuspendUntil int64                       `json:"suspendUntil,omitempty"`
+	Permanent    bool                        `json:"permanent,omitempty"`
+	ServerTime   int64                       `json:"serverTime,omitempty"`
+	Restrictions []account.RestrictionNotice `json:"restrictions,omitempty"`
 }
 
-func visibleUser(session account.Session) *publicUser {
-	return &publicUser{Name: session.Name, Guest: session.Guest, Google: session.Google, HasPassword: session.HasPassword, Language: session.Language, Avatar: session.Avatar}
+func (s *Server) visibleUser(ctx context.Context, session account.Session) (*publicUser, error) {
+	user := &publicUser{Name: session.Name, Guest: session.Guest, Google: session.Google, HasPassword: session.HasPassword, Language: session.Language, Avatar: session.Avatar}
+	now := time.Now().UnixMilli()
+	if session.MuteUntil > now {
+		user.MuteUntil = session.MuteUntil
+	}
+	if session.SuspendUntil > now {
+		user.SuspendUntil = session.SuspendUntil
+		user.Permanent = session.SuspendUntil == account.PermanentSuspension
+	}
+	if user.MuteUntil != 0 || user.SuspendUntil != 0 {
+		user.ServerTime = now
+		notices, err := s.accounts.RestrictionNotices(ctx, session)
+		if err != nil {
+			return nil, err
+		}
+		user.Restrictions = notices
+	}
+	return user, nil
 }
 
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	token := s.cookie(r, "session")
-	session, err := s.accounts.Session(ctx, token)
+	session, err := s.accounts.SessionStatus(ctx, token)
 	var user *publicUser
 	if err == nil {
-		user = visibleUser(session)
-	} else if !errors.Is(err, account.ErrSession) {
+		user, err = s.visibleUser(ctx, session)
+	}
+	if err != nil && !errors.Is(err, account.ErrSession) {
 		apiError(w, err)
 		return
 	}
@@ -582,5 +607,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setCookie(w, "session", grant.Token, grant.Session.ExpiresAt)
 	clearChallenge()
-	jsonResponse(w, 200, visibleUser(grant.Session))
+	user, err := s.visibleUser(ctx, grant.Session)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, 200, user)
 }

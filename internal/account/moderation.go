@@ -22,14 +22,15 @@ var (
 	ErrReportFull      = errors.New("지금은 신고를 더 받을 수 없어요. 잠시 후 다시 시도해 주세요.")
 	ErrReportTarget    = errors.New("이 사용자에게는 조치를 적용할 수 없어요. 조치 없이 종결할 수 있어요.")
 	ErrChatMuted       = errors.New("채팅 금지 기간에는 메시지를 보낼 수 없어요.")
-	ErrSuspended       = errors.New("계정이 일시 정지됐어요. 정지 기간이 끝나면 다시 로그인해 주세요.")
+	ErrSuspended       = errors.New("이용 정지 중에는 이 작업을 할 수 없어요.")
 )
 
 const (
-	reportIndexKey = "mms_moderation/reports"
-	reportTTL      = 30 * 24 * time.Hour
-	reportLimit    = 100
-	maxMinutes     = 365 * 24 * 60
+	reportIndexKey              = "mms_moderation/reports"
+	reportTTL                   = 30 * 24 * time.Hour
+	reportLimit                 = 100
+	MaxRestrictionMinutes       = 365 * 24 * 60
+	PermanentSuspension   int64 = 253402300799999 // 9999-12-31T23:59:59.999Z
 )
 
 type ReportMessage struct {
@@ -45,6 +46,7 @@ type ReportMessage struct {
 type ChatReport struct {
 	ID            string          `json:"id"`
 	CreatedAt     int64           `json:"createdAt"`
+	ExpiresAt     int64           `json:"expiresAt"`
 	RoomID        string          `json:"roomId"`
 	MessageID     uint64          `json:"messageId"`
 	ReporterID    string          `json:"reporterId"`
@@ -56,7 +58,77 @@ type ChatReport struct {
 	Reason        string          `json:"reason"`
 	Messages      []ReportMessage `json:"messages"`
 	ReviewedAt    int64           `json:"reviewedAt,omitempty"`
+	ActionReason  string          `json:"actionReason,omitempty"`
 	restrictions
+}
+
+// The restricted player sees only their own message and the moderator's
+// explanation. Neither report identities nor the reporter's reason belong here.
+type RestrictionNotice struct {
+	ReviewedAt   int64  `json:"reviewedAt"`
+	MuteUntil    int64  `json:"muteUntil,omitempty"`
+	SuspendUntil int64  `json:"suspendUntil,omitempty"`
+	Reason       string `json:"reason"`
+	Message      string `json:"message"`
+	SentAt       int64  `json:"sentAt"`
+}
+
+type storedNotice struct {
+	RestrictionNotice
+	ReportID string
+}
+
+// RestrictionNotices exposes only active decisions for the signed-in player.
+func (s *Service) RestrictionNotices(ctx context.Context, session Session) ([]RestrictionNotice, error) {
+	var notices []RestrictionNotice
+	var origin string
+	now := time.Now().UnixMilli()
+	for _, item := range []struct {
+		kind  string
+		until int64
+	}{{"mute", session.MuteUntil}, {"suspend", session.SuspendUntil}} {
+		if item.until <= now {
+			continue
+		}
+		var saved storedNotice
+		found, err := s.db.Get(ctx, "mms_moderation/"+item.kind+"-"+session.ID, &saved)
+		if err != nil {
+			return nil, err
+		}
+		if !found || saved.ReportID == "" || max(saved.MuteUntil, saved.SuspendUntil) != item.until {
+			continue
+		}
+		if len(notices) > 0 && saved.ReportID == origin && notices[0].ReviewedAt == saved.ReviewedAt && notices[0].Reason == saved.Reason {
+			notices[0].SuspendUntil = saved.SuspendUntil
+		} else {
+			origin = saved.ReportID
+			notices = append(notices, saved.RestrictionNotice)
+		}
+	}
+	return notices, nil
+}
+
+// Older reports contain other players' replies. Match the reported seat
+// and its display name, since different guests can share a name.
+func (r *ChatReport) filterEvidence() (ReportMessage, bool) {
+	i := slices.IndexFunc(r.Messages, func(m ReportMessage) bool { return m.ID == r.MessageID })
+	if i < 0 || r.Messages[i].PlayerID == "" || r.Messages[i].Name != r.TargetName {
+		r.Messages = []ReportMessage{}
+		return ReportMessage{}, false
+	}
+	target := r.Messages[i]
+	messages := make([]ReportMessage, 0, len(r.Messages))
+	var at int
+	for j, m := range r.Messages {
+		if j == i {
+			at = len(messages)
+		}
+		if m.PlayerID == target.PlayerID && m.Name == target.Name {
+			messages = append(messages, m)
+		}
+	}
+	r.Messages = messages[max(0, at-4):min(len(messages), at+5)]
+	return target, true
 }
 
 // All deadlines are absolute Unix milliseconds. A mute can outlast a
@@ -85,21 +157,37 @@ func reportIndex(tx storage.Tx) ([]reportRef, error) {
 	return slices.DeleteFunc(index, func(r reportRef) bool { return r.ExpiresAt <= now }), nil
 }
 
+// Reviewed records can expire before or after newer pending reports.
+func saveReportIndex(tx storage.Tx, index []reportRef) error {
+	if len(index) == 0 {
+		return tx.Delete(reportIndexKey)
+	}
+	var latest int64
+	for _, ref := range index {
+		latest = max(latest, ref.ExpiresAt)
+	}
+	return tx.Put(reportIndexKey, index, time.UnixMilli(latest))
+}
+
+func validReason(text string) bool {
+	return validMessage(text) && !strings.ContainsAny(text, "\n\r\u2028\u2029") && utf8.RuneCountInString(text) <= 200
+}
+
 // FileReport runs in the same transaction that checked the reporter's seat,
 // message visibility and target. Only the reason is free-form user input.
 func FileReport(tx storage.Tx, report ChatReport) error {
 	report.Reason = strings.TrimSpace(report.Reason)
 	if report.TargetID == "" || report.ReporterID == "" || report.TargetID == report.ReporterID ||
 		report.RoomID == "" || report.MessageID == 0 || len(report.Messages) > 9 ||
-		!validMessage(report.Reason) || strings.Contains(report.Reason, "\n") || utf8.RuneCountInString(report.Reason) > 200 {
+		!validReason(report.Reason) {
 		return ErrReportInvalid
 	}
-	i := slices.IndexFunc(report.Messages, func(m ReportMessage) bool { return m.ID == report.MessageID })
-	if i < 0 || report.Messages[i].Name != report.TargetName {
+	target, ok := report.filterEvidence()
+	if !ok {
 		return ErrReportInvalid
 	}
 	// The sent time distinguishes a newly allocated room with a reused code.
-	report.ID = digest(fmt.Sprintf("%s/%s/%s/%d/%d", report.ReporterID, report.TargetID, report.RoomID, report.MessageID, report.Messages[i].SentAt))
+	report.ID = digest(fmt.Sprintf("%s/%s/%s/%d/%d", report.ReporterID, report.TargetID, report.RoomID, report.MessageID, target.SentAt))
 	index, err := reportIndex(tx)
 	if err != nil {
 		return err
@@ -118,10 +206,12 @@ func FileReport(tx storage.Tx, report ChatReport) error {
 		index = slices.Delete(index, i, i+1)
 	}
 	now := time.Now()
+	report.ActionReason = ""
 	report.CreatedAt, report.ReviewedAt, report.restrictions = now.UnixMilli(), 0, restrictions{}
 	until := now.Add(reportTTL)
-	index = append(index, reportRef{ID: report.ID, ExpiresAt: until.UnixMilli()})
-	if err := tx.Put(reportIndexKey, index, until); err != nil {
+	report.ExpiresAt = until.UnixMilli()
+	index = append(index, reportRef{ID: report.ID, ExpiresAt: report.ExpiresAt})
+	if err := saveReportIndex(tx, index); err != nil {
 		return err
 	}
 	return tx.Put("mms_reports/"+report.ID, report, until)
@@ -135,16 +225,54 @@ func (s *Service) Reports(ctx context.Context, token string) ([]ChatReport, erro
 			return err
 		}
 		reports = make([]ChatReport, 0, len(records))
-		for _, data := range records {
+		now := time.Now().UnixMilli()
+		var index []reportRef
+		migrating := false
+		for key, data := range records {
 			var report ChatReport
 			if err := json.Unmarshal(data, &report); err != nil {
 				return err
+			}
+			legacy := report.ExpiresAt == 0
+			if legacy {
+				report.ExpiresAt = time.UnixMilli(report.CreatedAt).Add(reportTTL).UnixMilli()
+			}
+			if report.ReviewedAt == 0 {
+				report.filterEvidence()
+			} else if legacy || report.Reason != "" || len(report.Messages) > 1 {
+				// Older deployments archived a full transcript after review.
+				// Purge it on the first read without renewing its original TTL.
+				if !migrating {
+					index, err = reportIndex(tx)
+					if err != nil {
+						return err
+					}
+					migrating = true
+				}
+				report.Reason = ""
+				target, ok := report.filterEvidence()
+				if end := max(report.MuteUntil, report.SuspendUntil); ok && end > now {
+					report.Messages = []ReportMessage{target}
+					report.ExpiresAt = min(report.ExpiresAt, end)
+				} else {
+					report.Messages, report.ActionReason = []ReportMessage{}, ""
+				}
+				if i := slices.IndexFunc(index, func(ref reportRef) bool { return ref.ID == report.ID }); i >= 0 {
+					report.ExpiresAt = min(report.ExpiresAt, index[i].ExpiresAt)
+					index[i].ExpiresAt = report.ExpiresAt
+				}
+				if err := tx.Put(key, report, time.UnixMilli(report.ExpiresAt)); err != nil {
+					return err
+				}
 			}
 			reports = append(reports, report)
 		}
 		slices.SortFunc(reports, func(a, b ChatReport) int {
 			return cmp.Or(cmp.Compare(b.CreatedAt, a.CreatedAt), cmp.Compare(a.ID, b.ID))
 		})
+		if migrating {
+			return saveReportIndex(tx, index)
+		}
 		return nil
 	})
 	if err != nil {
@@ -153,12 +281,68 @@ func (s *Service) Reports(ctx context.Context, token string) ([]ChatReport, erro
 	return reports, nil
 }
 
-// ReviewReport commits the decision, account restrictions and session
-// revocations together. Passing zero for both actions closes without action.
-func (s *Service) ReviewReport(ctx context.Context, token, id string, muteMinutes, suspendMinutes int) (ChatReport, error) {
+// Read the room before enforcement starts writing. When the room still
+// contains this message, remove it in the same transaction as the decision.
+func (s *Service) loadReport(tx storage.Tx, id string) (ChatReport, func() error, error) {
+	var report ChatReport
+	found, err := tx.Get("mms_reports/"+id, &report)
+	if err != nil {
+		return ChatReport{}, nil, err
+	}
+	if !found {
+		return ChatReport{}, nil, ErrReportMissing
+	}
+	var remove func() error
+	if prepare := s.options.PrepareChatRemoval; prepare != nil {
+		remove, err = prepare(tx, report)
+	}
+	return report, remove, err
+}
+
+// Deleting the admin record never changes restrictions or player notices.
+func (s *Service) DeleteReport(ctx context.Context, token, id string) error {
+	return s.withAdmin(ctx, token, func(tx storage.Tx, _ string) error {
+		index, err := reportIndex(tx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(index, func(r reportRef) bool { return r.ID == id })
+		if i < 0 {
+			return ErrReportMissing
+		}
+		_, remove, err := s.loadReport(tx, id)
+		if err != nil {
+			return err
+		}
+		if remove != nil {
+			if err := remove(); err != nil {
+				return err
+			}
+		}
+		if err := tx.Delete("mms_reports/" + id); err != nil {
+			return err
+		}
+		return saveReportIndex(tx, slices.Delete(index, i, i+1))
+	})
+}
+
+type ReportAction struct {
+	MuteMinutes    int
+	SuspendMinutes int
+	Permanent      bool
+	Reason         string
+}
+
+// ReviewReport commits the decision, restrictions and player notices together.
+// An empty action closes the report without retaining any evidence.
+func (s *Service) ReviewReport(ctx context.Context, token, id string, action ReportAction) (ChatReport, error) {
 	var report ChatReport
 	err := s.withAdmin(ctx, token, func(tx storage.Tx, admin string) error {
-		if muteMinutes < 0 || muteMinutes > maxMinutes || suspendMinutes < 0 || suspendMinutes > maxMinutes {
+		muteMinutes, suspendMinutes := action.MuteMinutes, action.SuspendMinutes
+		reason := strings.TrimSpace(action.Reason)
+		if muteMinutes < 0 || muteMinutes > MaxRestrictionMinutes || suspendMinutes < 0 ||
+			suspendMinutes > MaxRestrictionMinutes || (action.Permanent && suspendMinutes != 0) ||
+			(reason != "" && !validReason(reason)) {
 			return ErrReportInvalid
 		}
 		index, err := reportIndex(tx)
@@ -172,34 +356,51 @@ func (s *Service) ReviewReport(ctx context.Context, token, id string, muteMinute
 		if index[i].Reviewed {
 			return ErrReportReviewed
 		}
-		key := "mms_reports/" + index[i].ID
-		report = ChatReport{}
-		if found, err := tx.Get(key, &report); err != nil {
+		var remove func() error
+		report, remove, err = s.loadReport(tx, id)
+		if err != nil {
 			return err
-		} else if !found {
-			return ErrReportMissing
 		}
 		now := time.Now()
 		report.ReviewedAt = now.UnixMilli()
-		if muteMinutes > 0 || suspendMinutes > 0 {
+		report.Reason, report.ActionReason = "", ""
+		if muteMinutes > 0 || suspendMinutes > 0 || action.Permanent {
 			if report.TargetID == admin {
 				return ErrReportTarget
 			}
+			target, ok := report.filterEvidence()
+			if !ok || (action.Permanent && report.TargetGuest) {
+				return ErrReportInvalid
+			}
+			report.Messages, report.ActionReason = []ReportMessage{target}, reason
 			if muteMinutes > 0 {
 				report.MuteUntil = now.Add(time.Duration(muteMinutes) * time.Minute).UnixMilli()
 			}
-			if suspendMinutes > 0 {
+			if action.Permanent {
+				report.SuspendUntil = PermanentSuspension
+			} else if suspendMinutes > 0 {
 				report.SuspendUntil = now.Add(time.Duration(suspendMinutes) * time.Minute).UnixMilli()
 			}
+			// An older, longer restriction must not extend this evidence.
+			until := max(report.MuteUntil, report.SuspendUntil)
 			if err := report.enforce(tx); err != nil {
+				return err
+			}
+			index[i].ExpiresAt = min(index[i].ExpiresAt, until, max(report.MuteUntil, report.SuspendUntil))
+		} else {
+			report.Messages = []ReportMessage{}
+		}
+		if remove != nil {
+			if err := remove(); err != nil {
 				return err
 			}
 		}
 		index[i].Reviewed = true
-		if err := tx.Put(reportIndexKey, index, time.UnixMilli(index[len(index)-1].ExpiresAt)); err != nil {
+		report.ExpiresAt = index[i].ExpiresAt
+		if err := saveReportIndex(tx, index); err != nil {
 			return err
 		}
-		return tx.Put(key, report, time.UnixMilli(index[i].ExpiresAt))
+		return tx.Put("mms_reports/"+id, report, time.UnixMilli(report.ExpiresAt))
 	})
 	if err != nil {
 		return ChatReport{}, err
@@ -210,7 +411,8 @@ func (s *Service) ReviewReport(ctx context.Context, token, id string, muteMinute
 func guestIndexKey(id string) string  { return "mms_moderation/guest-" + id }
 func memberIndexKey(id string) string { return "mms_moderation/member-" + id }
 
-func (r *ChatReport) extend(current *restrictions) {
+func (r *ChatReport) extend(tx storage.Tx, current *restrictions) error {
+	previous := *current
 	if r.MuteUntil > 0 {
 		r.MuteUntil = max(current.MuteUntil, r.MuteUntil)
 		current.MuteUntil = r.MuteUntil
@@ -219,6 +421,29 @@ func (r *ChatReport) extend(current *restrictions) {
 		r.SuspendUntil = max(current.SuspendUntil, r.SuspendUntil)
 		current.SuspendUntil = r.SuspendUntil
 	}
+	if len(r.Messages) == 0 {
+		return nil
+	}
+	// A shorter overlapping decision must not replace the explanation for the
+	// longer action. Each restriction owns just one independently expiring copy.
+	notice := storedNotice{ReportID: r.ID, RestrictionNotice: RestrictionNotice{
+		ReviewedAt: r.ReviewedAt, Reason: r.ActionReason, Message: r.Messages[0].Text, SentAt: r.Messages[0].SentAt,
+	}}
+	if r.MuteUntil > previous.MuteUntil {
+		notice.MuteUntil = r.MuteUntil
+		if err := tx.Put("mms_moderation/mute-"+r.TargetID, notice, time.UnixMilli(r.MuteUntil)); err != nil {
+			return err
+		}
+	}
+	if r.SuspendUntil > previous.SuspendUntil {
+		notice.MuteUntil, notice.SuspendUntil = 0, r.SuspendUntil
+		var expires time.Time
+		if r.SuspendUntil != PermanentSuspension {
+			expires = time.UnixMilli(r.SuspendUntil)
+		}
+		return tx.Put("mms_moderation/suspend-"+r.TargetID, notice, expires)
+	}
+	return nil
 }
 
 func (r *ChatReport) enforce(tx storage.Tx) error {
@@ -235,7 +460,12 @@ func (r *ChatReport) enforce(tx storage.Tx) error {
 		} else if !found || !guest.Guest || guest.ID != r.TargetID {
 			return ErrReportTarget
 		}
-		r.extend(&guest.restrictions)
+		until := guest.ExpiresAt.UnixMilli()
+		r.MuteUntil, r.SuspendUntil = min(r.MuteUntil, until), min(r.SuspendUntil, until)
+		guest.MuteUntil, guest.SuspendUntil = min(guest.MuteUntil, until), min(guest.SuspendUntil, until)
+		if err := r.extend(tx, &guest.restrictions); err != nil {
+			return err
+		}
 		return tx.Put(key, guest, guest.ExpiresAt)
 	}
 	key := nameKey(r.TargetName)
@@ -257,9 +487,26 @@ func (r *ChatReport) enforce(tx storage.Tx) error {
 			return ErrReportTarget
 		}
 	}
-	r.extend(&c.restrictions)
-	if r.SuspendUntil > 0 {
-		if err := c.revoke(tx, ""); err != nil {
+	// Firestore requires all reads before any writes. Old keys may belong
+	// to signed-out or expired devices and must never resurrect a session.
+	var devices []Session
+	for _, sessionKey := range c.SessionKeys {
+		var device Session
+		found, err := tx.Get(sessionKey, &device)
+		if err != nil {
+			return err
+		}
+		if found && !device.Guest && device.ID == c.ID && time.Now().Before(device.ExpiresAt) {
+			device.key = sessionKey
+			devices = append(devices, device)
+		}
+	}
+	if err := r.extend(tx, &c.restrictions); err != nil {
+		return err
+	}
+	for _, device := range devices {
+		device.restrictions = c.restrictions
+		if err := device.save(tx); err != nil {
 			return err
 		}
 	}

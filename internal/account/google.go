@@ -46,7 +46,7 @@ func (s *Service) BeginGoogle(ctx context.Context, intent, token string) (secret
 		}
 	case "login":
 	case "link", "delete", "recover", "setup":
-		session, err := s.Session(ctx, token)
+		session, err := s.LobbyAccess(ctx, token)
 		if err != nil && !errors.Is(err, ErrSession) {
 			return "", "", err
 		}
@@ -82,7 +82,7 @@ func loadChallenge(tx storage.Tx, intent, token, secret, proof string) (googleCh
 	}
 	if c.Owner != "" {
 		session := Session{Identity: Identity{ID: c.Owner}, key: c.SessionKey}
-		if err := session.Check(tx); err != nil {
+		if _, err := session.current(tx); err != nil {
 			return c, err
 		}
 	}

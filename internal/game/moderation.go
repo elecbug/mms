@@ -77,15 +77,53 @@ func (l *Link) loadBlocks(tx storage.Tx, room *Room) error {
 	return nil
 }
 
-func (r *Room) visibleChat(viewer *seat) []ChatMessage {
+// A snapshot or report can race the transaction deleting an expired row.
+func (r *Room) visibleChat(viewer *seat, now time.Time) []ChatMessage {
 	var messages []ChatMessage
 	for _, m := range r.Chat {
 		sender := r.Players[m.PlayerID]
-		if m.ID > viewer.ChatAfter && sender != nil && !slices.Contains(viewer.Blocked, sender.Owner) {
+		if m.ID > viewer.ChatAfter && now.Before(m.expiresAt()) && sender != nil && !slices.Contains(viewer.Blocked, sender.Owner) {
 			messages = append(messages, m)
 		}
 	}
 	return messages
+}
+
+// PrepareChatRemoval reads the room before the moderation transaction writes
+// anything. The caller runs the returned write after all enforcement reads.
+func PrepareChatRemoval(tx storage.Tx, report account.ChatReport) (func() error, error) {
+	if !validCode.MatchString(report.RoomID) || report.TargetID == "" || report.MessageID == 0 {
+		return nil, nil
+	}
+	i := slices.IndexFunc(report.Messages, func(m account.ReportMessage) bool { return m.ID == report.MessageID })
+	if i < 0 {
+		return nil, nil
+	}
+	original := report.Messages[i]
+	key := rooms + report.RoomID
+	var room Room
+	found, expires, err := tx.GetWithExpiry(key, &room)
+	if err != nil || !found {
+		return nil, err
+	}
+	// A code, seat, nickname and sequence number can all be reused.
+	author := room.Players[original.PlayerID]
+	if room.ID != report.RoomID || room.Mode == "practice" || author == nil || author.Bot ||
+		author.ID != original.PlayerID || author.Owner != report.TargetID || original.Name != report.TargetName {
+		return nil, nil
+	}
+	row := slices.Index(room.Chat, ChatMessage{
+		ID: original.ID, PlayerID: original.PlayerID, Name: original.Name, Text: original.Text, SentAt: original.SentAt,
+	})
+	if row < 0 {
+		return nil, nil
+	}
+	room.Chat = slices.Delete(room.Chat, row, row+1)
+	room.Seq++
+	return func() error {
+		room.expireChat(time.Now())
+		return tx.Put(key, &room, expires)
+	}, nil
 }
 
 func (m *Manager) Blocks(ctx context.Context, session account.Session) ([]ChatBlock, error) {
@@ -169,7 +207,7 @@ func (m *Manager) ModerateChat(ctx context.Context, session account.Session, act
 				return ErrRequest
 			}
 		} else {
-			transcript := room.visibleChat(viewer)
+			transcript := room.visibleChat(viewer, now)
 			index := slices.IndexFunc(transcript, func(m ChatMessage) bool { return m.ID == in.MessageID })
 			if index < 0 {
 				return ErrChatMissing
@@ -190,6 +228,10 @@ func (m *Manager) ModerateChat(ctx context.Context, session account.Session, act
 					ReporterID: viewer.Owner, ReporterName: viewer.Name, ReporterGuest: viewer.Guest,
 					TargetID: target.Owner, TargetName: target.Name, TargetGuest: target.Guest,
 				}
+				// Count context in the reported player's own visible messages.
+				// Interleaved replies never enter the report or consume its limit.
+				transcript = slices.DeleteFunc(transcript, func(m ChatMessage) bool { return m.PlayerID != target.ID })
+				index = slices.IndexFunc(transcript, func(m ChatMessage) bool { return m.ID == in.MessageID })
 				for _, m := range transcript[max(0, index-4):min(len(transcript), index+5)] {
 					report.Messages = append(report.Messages, account.ReportMessage{
 						ID: m.ID, Name: m.Name, PlayerID: m.PlayerID, Text: m.Text, SentAt: m.SentAt,
@@ -204,6 +246,7 @@ func (m *Manager) ModerateChat(ctx context.Context, session account.Session, act
 			}
 		}
 		list.apply(viewer)
+		room.expireChat(now)
 		room.Seq++
 		expires := time.Time{}
 		if session.Guest {

@@ -3107,6 +3107,47 @@ async function coinShop(admin,member,name,memberID) {
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
 }
 
+// Advance the browser clock independently of the server. A mute can outlast
+// a suspension, and old evidence must leave the DOM even before a refresh.
+async function restrictionExpiry(browser,base) {
+  const p = await open(browser,base,true,"en-US");
+  await p.clock.install();
+  const started = Date.now()-3600000;
+  let stage = 0;
+  await p.route("**/api/auth/session",async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const serverTime = started+stage*60000;
+    const limits = {};
+    if (stage < 1) limits.suspendUntil = started+60000;
+    if (stage < 2) limits.muteUntil = started+120000;
+    json.user = {name:"Visitor",guest:true,serverTime,...limits,restrictions:stage<2 ? [
+      {reviewedAt:started,sentAt:started-2000,reason:"Moderator explanation",message:"Reported text",...limits}
+    ] : []};
+    await route.fulfill({response,json});
+  });
+  await p.reload();
+  await p.waitForSelector("#restriction[open]");
+  assert.ok(await p.isDisabled("#quick"));
+  const advance = async () => {
+    stage++;
+    const fetched = p.waitForResponse("**/api/auth/session");
+    await p.clock.fastForward(61000);
+    await (await fetched).finished();
+  };
+  await advance();
+  await p.waitForSelector("#quick:enabled");
+  assert.ok(await p.isDisabled("#chat-input"));
+  assert.match(await p.innerText("#restriction"),/Chat temporarily muted/);
+  assert.doesNotMatch(await p.innerText("#restriction"),/Suspension ends/);
+  await advance();
+  await p.waitForSelector("#restriction",{state:"hidden"});
+  assert.ok(await p.isHidden("#restriction-banner") && await p.isEnabled("#chat-input"));
+  assert.equal(await p.textContent("#restriction-details"),"");
+  await p.context().close();
+  console.log("PASS timed suspension, independent mute expiry and removal of private evidence");
+}
+
 async function moderateChat(admin,member,name) {
   await member.click("#account");
   await member.waitForSelector("#account-id");
@@ -3148,8 +3189,9 @@ async function moderateChat(admin,member,name) {
   await admin.waitForSelector("#chat-options",{state:"hidden"});
   await admin.waitForSelector("#chat-empty");
   assert.equal(await admin.locator(".cat-bubble").count(),0);
-  await say(member,"hidden while blocked");
-  await member.waitForSelector('#chat-log .own:has-text("hidden while blocked")');
+  const second = "hidden while blocked";
+  await say(member,second);
+  await member.locator("#chat-log .own").filter({hasText:second}).waitFor();
   await say(admin,"still playing");
   await admin.waitForSelector("#chat-log .own");
   assert.equal(await admin.locator("#chat-log > div").count(),1);
@@ -3162,15 +3204,25 @@ async function moderateChat(admin,member,name) {
   await admin.waitForSelector("#blocked-players button",{state:"hidden"});
   await admin.keyboard.press("Escape");
   await admin.waitForSelector("#chat-log .p1");
-  assert.deepEqual(await admin.locator("#chat-log bdi:last-child").allTextContents(),[text,"hidden while blocked","still playing"]);
+  assert.deepEqual(await admin.locator("#chat-log bdi:last-child").allTextContents(),[text,second,"still playing"]);
   assert.equal(await admin.locator(".rival.p1 .cat-bubble").count(),0);
+
+  // File a second report after unblocking. Only the reported player's
+  // visible messages may be included, even with replies interleaved.
+  await admin.locator("#chat-log .p1").filter({hasText:second}).locator(".chat-options").click();
+  await admin.fill("#chat-reason","Second report");
+  await admin.click("#chat-report");
+  await admin.waitForSelector("#chat-options",{state:"hidden"});
   await admin.click("#leave");
   await admin.waitForSelector("#lobby");
+  await acceptAI(member,1);
   await admin.click("#account");
   await admin.click("#open-reports");
   await admin.waitForSelector("#report-list > button");
+  const reports = admin.locator("#report-list > button");
+  assert.equal(await reports.count(),2);
   await audit(admin,"pending chat reports");
-  await admin.click("#report-list > button");
+  await reports.filter({hasText:"Please review"}).click();
   assert.equal(await admin.textContent("#review-target summary"),name);
   assert.equal(await admin.textContent("#review-reason"),"Please review <b>this</b>");
   assert.equal(await admin.locator("#review-chat > li").count(),1);
@@ -3182,23 +3234,101 @@ async function moderateChat(admin,member,name) {
   await admin.check("#suspend-enabled");
   await admin.fill("#suspend-duration","2");
   await admin.selectOption("#suspend-unit","60");
+  const reason = "Repeated messages <b>warning</b>";
+  await admin.fill("#review-action-reason",reason);
   await fits(admin);
   await audit(admin,"combined chat and account restrictions");
-  await admin.click("#review-submit");
-  await admin.waitForSelector("#confirm");
-  const [response] = await Promise.all([admin.waitForResponse("**/api/reports/review"),admin.click("#confirm-submit")]);
-  assert.equal(response.status(),200);
-  const {report} = await response.json();
+  async function applyRestriction(expectedReason,original) {
+    await admin.click("#review-submit");
+    await admin.waitForSelector("#confirm");
+    assert.ok((await admin.innerText("#confirm-text")).includes(expectedReason));
+    const [response] = await Promise.all([admin.waitForResponse("**/api/reports/review"),admin.click("#confirm-submit")]);
+    assert.equal(response.status(),200);
+    const {report} = await response.json();
+    assert.equal(report.actionReason,expectedReason);
+    assert.ok(!report.reason,"reporter's reason retained after review");
+    await admin.waitForSelector("#review-outcome");
+    assert.ok(await admin.isHidden("#review-form"));
+    assert.ok(await admin.isHidden("#review-reason"));
+    assert.deepEqual(await admin.locator("#review-chat bdi").allTextContents(),[original]);
+    return report;
+  }
+  async function notice(original,explanation) {
+    await member.waitForSelector("#restriction[open]");
+    const content = await member.innerText("#restriction");
+    assert.ok(content.includes(original) && content.includes(explanation),content);
+    assert.doesNotMatch(content,/Please review|Second report|OldPlayer|still playing/);
+    await fits(member);
+    assert.ok(await member.locator("#restriction").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  // The active match must end for this player without requiring a reload.
+  await member.waitForSelector("#resign");
+  const report = await applyRestriction(reason,text);
   assert.equal(report.muteUntil-report.reviewedAt,5*86400000);
   assert.equal(report.suspendUntil-report.reviewedAt,2*3600000);
-  await admin.waitForSelector("#review-outcome");
-  assert.ok(await admin.isHidden("#review-form"));
+  await notice(text,reason);
+  await member.waitForSelector("#lobby");
+  assert.ok(await member.isHidden("#room"));
+  assert.ok(!(await member.innerText("#restriction")).includes(second));
+  await audit(member,"temporary suspension notice");
+  await member.click("#restriction-close");
+  await member.click("#restriction-banner");
+  await notice(text,reason);
+  await member.click("#restriction-close");
+  for (const id of ["quick","private","practice"]) assert.ok(await member.isDisabled("#"+id),id);
+  await audit(member,"lobby during temporary suspension");
+  for (const [button,panel] of [["record","overview"],["mail","inbox"],["customize","cat-preview"]]) {
+    await member.click("#"+button);
+    await member.waitForSelector("#"+panel);
+    await member.keyboard.press("Escape");
+    await member.waitForSelector("#"+panel,{state:"hidden"});
+  }
   await audit(admin,"reviewed chat report");
   await admin.click("#review-back");
   await admin.click("#reports-reviewed");
-  assert.equal(await admin.locator("#report-list > button").count(),1);
-  await member.waitForSelector("#lobby");
-  console.log("PASS chat filters, private blocks, authentic report evidence and combined restrictions");
+  assert.equal(await reports.count(),1);
+  await reports.click();
+  await admin.click("#review-delete");
+  await admin.click("#confirm-submit");
+  await admin.waitForSelector("#report-review",{state:"hidden"});
+  assert.equal(await reports.count(),0);
+
+  // Deleting the admin copy must leave the player's notice and restrictions intact.
+  await member.click("#account");
+  await member.click("#logout");
+  await member.waitForSelector("#profile",{state:"hidden"});
+  await login(member,false,"gift-password");
+  await notice(text,reason);
+  await member.click("#restriction-close");
+  assert.ok(await member.isDisabled("#practice"));
+  await member.click("#account");
+  await member.click("#logout");
+  await member.waitForSelector("#profile",{state:"hidden"});
+
+  await admin.click("#reports-pending");
+  await reports.click();
+  assert.deepEqual(await admin.locator("#review-chat bdi").allTextContents(),[text,second]);
+  assert.equal(await admin.textContent("#review-chat .reported bdi"),second);
+  await admin.check("#suspend-enabled");
+  await admin.check("#suspend-permanent");
+  assert.ok(await admin.isDisabled("#suspend-duration"));
+  const permanentReason = "Repeat violation";
+  await admin.fill("#review-action-reason",permanentReason);
+  const permanent = await applyRestriction(permanentReason,second);
+  assert.equal(permanent.suspendUntil,253402300799999);
+  await member.click("#account");
+  await verify(member);
+  await notice(second,permanentReason);
+  assert.ok(await member.isHidden("#restriction-close"));
+  await member.keyboard.press("Escape");
+  assert.ok(await member.isVisible("#restriction:modal"));
+  await audit(member,"permanently suspended member");
+  const [session] = await Promise.all([member.waitForResponse("**/api/auth/session"),member.reload()]);
+  const {user} = await session.json();
+  assert.ok(user.permanent && user.suspendUntil === permanent.suspendUntil);
+  await notice(second,permanentReason);
+  assert.ok(await member.isVisible("#restriction:modal"));
+  console.log("PASS chat filters, target-only reports, live restrictions, report deletion, suspended lobby and permanent lock");
 }
 
 async function googleButtonRetry(browser,base) {
@@ -3374,6 +3504,7 @@ async function main() {
     await googleButtonRetry(browser,base);
     await signupPolicies(browser);
     await withoutGoogle(browser);
+    await restrictionExpiry(browser,base);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");
     if (accessibility) console.log("PASS accessibility on",audited.size,"views");

@@ -39,6 +39,7 @@ export function toast(message) {
 
 export function show(id) {
   const dialog = $(id);
+  if (id !== "restriction" && $("restriction").hasAttribute("data-locked")) return;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -48,7 +49,7 @@ for (const button of document.querySelectorAll("[data-close]")) {
 }
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.addEventListener("click", e => {
-    if (e.target !== dialog) return;
+    if (e.target !== dialog || dialog.hasAttribute("data-locked")) return;
     const box = dialog.getBoundingClientRect();
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) dialog.close("cancel");
   });
@@ -167,6 +168,7 @@ export async function api(path, data, {keepalive = false} = {}) {
     }
   }
   if (!response.ok) {
+    if (result.code === "suspended" && !session) window.dispatchEvent(new Event("mms-access-changed"));
     const error = new Error(t(result.error || "요청을 처리할 수 없어요. 다시 시도해 주세요."));
     error.code = result.code;
     error.status = response.status;

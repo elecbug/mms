@@ -51,6 +51,9 @@ type Options struct {
 	GoogleClientID string
 	// Production uses Google's verifier. Tests supply an isolated identity provider.
 	VerifyGoogle func(context.Context, string, string) (*idtoken.Payload, error)
+	// The room service prepares a write before enforcement so that moderation
+	// can commit both changes in a single read-before-write transaction.
+	PrepareChatRemoval func(storage.Tx, ChatReport) (func() error, error)
 }
 
 func (o Options) Validate() error {
@@ -139,7 +142,27 @@ func randomID() string {
 func nameKey(name string) string   { return "mms_names/" + digest(strings.ToLower(name)) }
 func tokenKey(token string) string { return "mms_sessions/" + digest(token) }
 
+// Session authorizes entry to any game, including solo practice.
 func (s *Service) Session(ctx context.Context, token string) (Session, error) {
+	session, err := s.SessionStatus(ctx, token)
+	if err == nil && session.suspended() {
+		return Session{}, ErrSession
+	}
+	return session, err
+}
+
+// LobbyAccess allows temporarily suspended players to use their profile,
+// wardrobe, and inbox. A permanent suspension only permits the login notice.
+func (s *Service) LobbyAccess(ctx context.Context, token string) (Session, error) {
+	session, err := s.SessionStatus(ctx, token)
+	if err == nil && session.SuspendUntil == PermanentSuspension {
+		return Session{}, ErrSuspended
+	}
+	return session, err
+}
+
+// SessionStatus authenticates a browser for its own sign-in status only.
+func (s *Service) SessionStatus(ctx context.Context, token string) (Session, error) {
 	if len(token) != 43 {
 		return Session{}, ErrSession
 	}
@@ -149,7 +172,7 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	if !ok || !time.Now().Before(session.ExpiresAt) || session.suspended() {
+	if !ok || !time.Now().Before(session.ExpiresAt) {
 		return Session{}, ErrSession
 	}
 	session.key = key
@@ -196,7 +219,10 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 
 // Check also invalidates already-open sockets after a logout on another tab.
 func (s Session) Check(tx storage.Tx) error {
-	_, err := s.current(tx)
+	current, err := s.current(tx)
+	if err == nil && current.suspended() {
+		return ErrSession
+	}
 	return err
 }
 
@@ -209,7 +235,7 @@ func (s Session) current(tx storage.Tx) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	if !ok || s.ID != current.ID || s.Guest != current.Guest || !time.Now().Before(current.ExpiresAt) || current.suspended() {
+	if !ok || s.ID != current.ID || s.Guest != current.Guest || !time.Now().Before(current.ExpiresAt) || current.SuspendUntil == PermanentSuspension {
 		return Session{}, ErrSession
 	}
 	current.key = s.key
@@ -220,20 +246,33 @@ func (s Session) current(tx storage.Tx) (Session, error) {
 // different server, even when this socket is idle. Do not rely on TTL removal
 // to close a connection at its expiration time.
 func (s Session) WatchRevocation(ctx context.Context, db storage.DB) error {
+	return s.watchAccess(ctx, db, true)
+}
+
+var ErrRestrictionsChanged = errors.New("session restrictions changed")
+
+// WatchLobbyChanges lets an active inbox client refresh its private notice
+// when moderation changes, without disconnecting muted players from games.
+func (s Session) WatchLobbyChanges(ctx context.Context, db storage.DB) error {
+	return s.watchAccess(ctx, db, false)
+}
+
+func (s Session) watchAccess(ctx context.Context, db storage.DB, playing bool) error {
 	ctx, cancel := context.WithDeadline(ctx, s.ExpiresAt)
 	defer cancel()
 	err := db.Watch(ctx, s.key, func(data []byte) error {
 		if data == nil {
 			return ErrSession
 		}
-		if s.Guest {
-			var limits restrictions
-			if err := json.Unmarshal(data, &limits); err != nil {
-				return err
-			}
-			if limits.suspended() {
-				return ErrSession
-			}
+		var limits restrictions
+		if err := json.Unmarshal(data, &limits); err != nil {
+			return err
+		}
+		if playing && limits.suspended() {
+			return ErrSession
+		}
+		if !playing && (limits.SuspendUntil > s.SuspendUntil || limits.MuteUntil > s.MuteUntil) {
+			return ErrRestrictionsChanged
 		}
 		return nil
 	})
@@ -301,6 +340,7 @@ func (s *Service) Limit(ctx context.Context, scope string, max int, window time.
 }
 
 func (s *Session) apply(c credential) {
+	s.restrictions = c.restrictions
 	s.Avatar = c.Avatar
 	s.Google = c.GoogleKey != ""
 	s.HasPassword = len(c.PasswordHash) > 0
@@ -319,7 +359,7 @@ func (s *Service) SetLanguage(ctx context.Context, token, language string) error
 	if !validLanguage(language) {
 		return ErrLanguage
 	}
-	session, err := s.Session(ctx, token)
+	session, err := s.LobbyAccess(ctx, token)
 	if err != nil {
 		return err
 	}
@@ -337,7 +377,7 @@ func (s *Service) SetLanguage(ctx context.Context, token, language string) error
 }
 
 func (s Session) account(tx storage.Tx) (credential, error) {
-	if err := s.Check(tx); err != nil {
+	if _, err := s.current(tx); err != nil {
 		return credential{}, err
 	}
 	var c credential
@@ -345,7 +385,7 @@ func (s Session) account(tx storage.Tx) (credential, error) {
 	if err != nil {
 		return c, err
 	}
-	if !ok || s.Guest || s.ID != c.ID {
+	if !ok || s.Guest || s.ID != c.ID || c.SuspendUntil == PermanentSuspension {
 		return credential{}, ErrSession
 	}
 	return c, nil

@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"sync"
@@ -38,6 +39,19 @@ func (s *Server) guestEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.sessionMatches(w, r) {
 		return
+	}
+
+	// Visitors need no cookie, but an authenticated permanent suspension
+	// also applies to the public stream used by the lobby.
+	if token := s.cookie(r, "session"); token != "" {
+		err := runWithTimeout(r.Context(), func(ctx context.Context) error {
+			_, err := s.accounts.LobbyAccess(ctx, token)
+			return err
+		})
+		if err != nil && !errors.Is(err, account.ErrSession) {
+			apiError(w, err)
+			return
+		}
 	}
 
 	g := &s.guests

@@ -60,13 +60,18 @@ func (f *fileDB) Get(ctx context.Context, key string, dst any) (found bool, err 
 }
 
 func (t *fileTx) Get(key string, dst any) (bool, error) {
+	found, _, err := t.GetWithExpiry(key, dst)
+	return found, err
+}
+
+func (t *fileTx) GetWithExpiry(key string, dst any) (bool, time.Time, error) {
 	raw := t.bucket.Get([]byte(key))
 	if raw == nil {
-		return false, nil
+		return false, time.Time{}, nil
 	}
 	var d document
 	if err := json.Unmarshal(raw, &d); err != nil {
-		return false, err
+		return false, time.Time{}, err
 	}
 	return decode(d, dst)
 }

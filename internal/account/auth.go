@@ -143,6 +143,14 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 	key := tokenKey(grant.Token)
 	err := s.db.Run(ctx, func(tx storage.Tx) error {
 		c := base
+		if (method == "guest" || method == "signup") && len(oldToken) == 43 {
+			var old Session
+			if ok, err := tx.Get(tokenKey(oldToken), &old); err != nil {
+				return err
+			} else if ok && time.Now().Before(old.ExpiresAt) && old.suspended() {
+				return ErrSuspended
+			}
+		}
 		switch method {
 		case "signup", "google", "setup":
 			intent := method
@@ -189,7 +197,7 @@ func (s *Service) Authenticate(ctx context.Context, method string, in Input, old
 			}
 		}
 		if !c.Guest {
-			if c.suspended() {
+			if method == "setup" && c.SuspendUntil == PermanentSuspension {
 				return ErrSuspended
 			}
 			// This may read other sessions on login, before any writes.
@@ -355,7 +363,7 @@ func (s *Service) Manage(ctx context.Context, method string, in Input, token, se
 	if method == "reset" {
 		return s.resetPassword(ctx, in, token, secret)
 	}
-	session, err := s.Session(ctx, token)
+	session, err := s.LobbyAccess(ctx, token)
 	if err != nil {
 		return err
 	}
@@ -418,7 +426,7 @@ func (s *Service) Manage(ctx context.Context, method string, in Input, token, se
 			return err
 		}
 		if method == "delete" {
-			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, "mms_chat_blocks/" + c.ID, memberIndexKey(c.ID), inboxKey(c.ID), nameKey(c.Name)} {
+			for _, key := range []string{c.GoogleKey, c.EmailKey, "mms_stats/" + c.ID, "mms_chat_blocks/" + c.ID, memberIndexKey(c.ID), "mms_moderation/mute-" + c.ID, "mms_moderation/suspend-" + c.ID, inboxKey(c.ID), nameKey(c.Name)} {
 				if key != "" {
 					if err := tx.Delete(key); err != nil {
 						return err

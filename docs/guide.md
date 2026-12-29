@@ -82,17 +82,40 @@ Each player's latest message appears in a bubble above their cat for 4.5 seconds
 
 Each message can contain up to 120 characters. The server blocks links and repeated messages from the same player within eight seconds. You can send four messages in a burst. One more becomes available every two seconds.
 
-The room keeps the latest 30 messages. You see only messages sent after you took your seat. A reconnect preserves that boundary. Leaving the waiting room removes your messages. Switching rooms clears your draft. A new opponent after a finished match clears the old conversation. Chat stays out of account stats and match history.
+Room chat shows up to the **30 most recent messages**. Each expires **48 hours after it was sent**, even if the room stays active. You see only messages sent after you took your seat. Reconnecting preserves that boundary.
+
+Rooms expire after 24 hours of inactivity. Leaving the waiting room removes your messages. Switching rooms clears your draft. A new opponent after a finished match clears the old conversation. Chat stays out of account stats and match history.
 
 ### Blocking and reporting
 
 Select **•••** beside another player’s message. **Block this player's chat** hides their messages and speech bubbles for you across rooms. Select **Blocked → Unblock** to undo it. Blocks follow the account or current guest session. You can block up to 100 players.
 
-To [report a message](screenshots/chat-report.en.jpg), enter a reason, optionally check **Also block this player's chat**, then select **Report message**. The server records both players’ names and IDs, the room code, the reason, the original message and up to four visible messages on each side. Only the administrator can review this record, even after the room closes.
+To [report a message](screenshots/chat-report.en.jpg), enter a reason, optionally check **Also block this player's chat**, then select **Report message**. The administrator receives the room code, both players’ names and IDs, and your reason. The report includes only messages **from the reported player** that you could see at the time. It includes the selected message and up to four of that player's messages before it and four after it.
 
-The [administrator](#admin-access-and-gifts) can open **Account → Chat reports** to [review pending and completed reports](screenshots/chat-review.en.jpg). Expand a name to see the ID. The reported message is highlighted. Choose **Mute chat**, **Suspend account**, both, or close the report without action. Set each duration independently from one minute to 365 days. Both timers start on confirmation. A suspension ends all member sessions and blocks sign-in. A mute only prevents sending room chat. A guest restriction applies to the current guest identity.
+#### If you receive a restriction
 
-Reports are kept for up to 30 days. The list holds 100 reports and removes the oldest reviewed entry first when full. Restrictions expire independently of the report.
+You can sign in during a suspension. Once the game verifies your identity at sign-in or connection, the notice shows your reported message, the administrator’s explanation (if provided) and when each restriction starts and ends. A permanent suspension has no end date. The reporter’s identity, their reason and surrounding messages stay private.
+
+| Restriction | What you can do |
+| --- | --- |
+| Chat mute | Play as usual. Sending room chat is disabled. |
+| [Temporary suspension](screenshots/temporary-suspension.en.png) | Use the lobby, view stats and announcements, and customize your cat. Public matches, private matches and solo practice are disabled. |
+| Permanent suspension (members only) | Sign in to read the notice in the center of the locked screen. All game and lobby features are disabled. |
+
+If you close a mute or temporary suspension notice, select the banner in the lobby to read it again.
+
+#### Reviewing reports
+
+The server keeps pending reports for up to **30 days** from submission, even if the room closes. Only the [administrator](#admin-access-and-gifts) can [review reports](screenshots/chat-review.en.jpg) under **Account → Chat reports**. Expand a name to see the ID. The reported message is highlighted.
+
+Resolving or deleting a report also removes the reported message from every player’s view in an active room. Other messages and the room’s expiration time stay unchanged.
+
+- **Delete report** removes the entire report. **Close without action** keeps a record of the decision. Both immediately erase the attached messages and the reporter’s reason.
+- Choose **Mute chat**, **Suspend account** or both. Set each timed restriction independently from one minute to 365 days. Restrictions start on confirmation. Guest restrictions end no later than the current session.
+- For members, **Suspend account → Permanent suspension** blocks all features after sign-in. **This action cannot be undone.**
+- In **Reason for action**, you can write a separate explanation for the player on one line, up to 200 characters. Keep the reporter's details private.
+
+Applying a restriction immediately removes the reporter's reason and surrounding messages. Of the original chat, only the reported message remains. The player's separate notice keeps this message, the administrator’s explanation and the dates for as long as the restriction applies. Deleting a reviewed report leaves the restriction and notice in place. The list holds up to 100 reports and removes the oldest reviewed entry first when full.
 
 ## Boards and controls
 

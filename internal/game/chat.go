@@ -3,6 +3,7 @@ package game
 import (
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -15,6 +16,7 @@ import (
 
 const (
 	chatHistory             = 30
+	chatTTL                 = 48 * time.Hour
 	chatLength              = 120
 	chatBurst               = 4
 	chatInterval            = 2 * time.Second
@@ -24,6 +26,20 @@ const (
 	errChatURL    RuleError = "채팅에는 링크를 보낼 수 없어요."
 	errChatRepeat RuleError = "같은 내용을 연달아 보낼 수 없어요. 잠시 후 다시 시도해 주세요."
 )
+
+func (m ChatMessage) expiresAt() time.Time {
+	return time.UnixMilli(m.SentAt).Add(chatTTL)
+}
+
+// Heartbeats renew the room, never a message. Advance the room sequence
+// even when expiry alone changes the transcript, including the last row.
+func (r *Room) expireChat(now time.Time) {
+	before := len(r.Chat)
+	r.Chat = slices.DeleteFunc(r.Chat, func(m ChatMessage) bool { return !now.Before(m.expiresAt()) })
+	if len(r.Chat) != before {
+		r.Seq++
+	}
+}
 
 // Chat belongs to the room across rounds. Check the room code so an input
 // queued just before switching queues cannot be posted in the next room.

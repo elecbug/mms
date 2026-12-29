@@ -17,6 +17,21 @@ export function setChatRoom(id) {
   form.reset();
 }
 
+export function pruneChatSelection(ids) {
+  if (!selected || ids.has(selected.id)) return;
+  $("chat-original").textContent = "";
+  if (!form.inert) {
+    options.close();
+    selected = null;
+  }
+}
+options.addEventListener("close", () => {
+  if (options.open) return;
+  selected = null;
+  $("chat-author").textContent = $("chat-original").textContent = "";
+  form.reset();
+});
+
 export function chatOptions(message) {
   const button = el("button", "•••", "chat-options plain");
   button.type = "button";
