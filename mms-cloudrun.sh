@@ -192,7 +192,7 @@ build_and_push_local() (
   local metadata
   metadata="$(mktemp "${TMPDIR:-/tmp}/mms-build.XXXXXXXX")" || exit 1
   trap 'rm -f -- "$metadata"' EXIT
-  docker buildx build --platform=linux/amd64 --tag="$IMAGE:latest" --push \
+  sudo docker buildx build --platform=linux/amd64 --tag="$IMAGE:latest" --push \
     --metadata-file="$metadata" "$ROOT" >&2 ||
     die "Local build or push failed. Check Docker and registry access for $REGION-docker.pkg.dev."
   jq -er '."containerimage.digest"' "$metadata" || die "No image digest returned by Docker Buildx."
