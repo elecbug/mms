@@ -1,0 +1,328 @@
+# Player guide
+
+[README](../README.md) · **English** · [한국어](guide.kr.md)
+
+[Find a match](#finding-a-match) · [Controls](#boards-and-controls) · [Rules and scoring](#game-rules) · [Customize your cat](#cat-customization-and-rewards) · [Stats](#my-stats) · [Accounts](#accounts-and-data)
+
+## Lobby
+
+In the [lobby](screenshots/lobby.en.jpg), you can find a match, invite friends or practice solo.
+
+Hover over a top bar icon or press **Tab** to see its name. Choose the cat to change your look, the shopping bag to open the [Coin shop](#coin-shop), the trophy to see your stats, or the person to sign in or manage your account.
+
+The **online** count on the lobby banner estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
+
+Use the globe in the top bar to switch between English and [Korean](screenshots/lobby.jpg). The game follows your browser's language preferences and falls back to English if neither language is listed. Members save their preferences to their account. Guests save them in the current browser.
+
+## Finding a match
+
+- **Quick match** pairs you with players who chose the same [mode, player count, and board](screenshots/settings.en.jpg). Normal and Hardcore have separate queues.
+- **Join any open room** checks all public waiting rooms once, regardless of settings. It prioritizes rooms that need the fewest players to start, then the room that has waited longest. Private rooms and matches in progress are excluded.
+  - If [no rooms are open](screenshots/quick-empty.en.jpg), the dialog keeps your selections. Choose **Try again** to check all public rooms or **Find players** to queue with your settings.
+  - If you're [already waiting in a room](screenshots/quick-waiting.en.jpg), an unsuccessful search preserves your seat and ready status. Select **Check other rooms again** to look for a vacancy.
+- **Create room** lets you choose the settings and share an invite link or a six-character room code. Friends can follow the link or use **Join by code**. Everyone plays with the host's settings.
+- Solo **Practice** starts as soon as you choose a mode and a board.
+
+### Waiting room and next match
+
+In quick and private matches, the player marked **Host** in the [waiting room](screenshots/waiting-room.en.png) can open [Room settings](screenshots/room-settings.en.png) to change the mode, player count (2–4), and board size. The room must have enough seats for everyone already in it. If the host leaves or disconnects while waiting, another connected player becomes the host.
+
+Changing settings clears everyone's ready status and votes to play with AI. Quick match fills open seats using the new settings. The room code and existing seats stay the same.
+
+When every seat is filled and everyone selects **Ready**, the [3–2–1 countdown](screenshots/countdown.en.png) begins. A short chime sounds with each number when sound effects are on. Selecting **Unready** or losing a connection cancels the countdown. It starts again from three once everyone is ready. The center opens and the match clock and scoring start at the end of the countdown.
+
+After a match, choose **Back to room** to prepare for another round with the same group. Other players can finish reading their results before they return. Select **Back to lobby** to leave the room.
+
+### Play with AI
+
+In a quick or private waiting room, select **Play with AI** and choose **Auto** or a level from 1 to 5. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
+
+Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
+
+**Auto** uses each participant's average score in matches between people, giving each player equal weight. It skips players without these scores and uses level 2 if nobody has a score history. Check **Lv.** beside each AI name on the scoreboard.
+
+| AI level | Group average for Auto | Base time per move | Mistake chance |
+| --- | --- | ---: | ---: |
+| 1 · Rookie | Below 250 | 6.2 s | 18% |
+| 2 · Beginner | 250 to under 1,000 | 5 s | 12% |
+| 3 · Intermediate | 1,000 to under 2,000 | 4.1 s | 8% |
+| 4 · Advanced | 2,000 to under 5,000 | 3.2 s | 4% |
+| 5 · Expert | 5,000 or more | 2.4 s | 2% |
+
+AI players only choose tiles **next to an open tile, including diagonally**. They use visible clues and their own mine hits to identify safe tiles and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Level 5 also compares groups that overlap only partly.
+
+When the AI cannot prove a tile safe, its next move depends on the mode.
+
+- In **Normal**, it lets the time bonus grow for at least eight seconds after the last safe tile opened, then tries a low-risk tile along the edge. If someone opens a safe tile first, the AI reassesses the new clues.
+- In **Hardcore**, it waits for an automatic safe reveal or another player to open a tile.
+- **Mistakes** happen independently at the rates above in both modes. Even with a safe move available, the AI may try an uncertain tile along the edge and hit a mine. If every tile on the edge is a known mine, it waits for new information.
+
+Members can find these matches under [My stats → With AI](screenshots/ai-stats.en.png). When only AI players remain, their current scores decide the result. Cancelling the countdown or returning to the waiting room after a match frees the AI seats. Wait for other players or select **Play with AI** to choose the difficulty again.
+
+### Room chat
+
+In quick and private matches, type a message under the [ready controls](screenshots/chat-waiting.en.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on wide screens and [below it in portrait](screenshots/chat.en.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
+
+Each player's latest message appears in a bubble above their cat for 4.5 seconds, even with chat collapsed. Open **Room chat** to read long messages in full. Reconnecting restores the history without replaying old bubbles.
+
+Each message can contain up to 120 characters. The server blocks links and repeated messages from the same player within eight seconds. You can send four messages in a burst. One more becomes available every two seconds.
+
+The room keeps the latest 30 messages. You see only messages sent after you took your seat. A reconnect preserves that boundary. Leaving the waiting room removes your messages. Switching rooms clears your draft. A new opponent after a finished match clears the old conversation. Chat stays out of account stats and match history.
+
+### Blocking and reporting
+
+Select **•••** beside another player’s message. **Block this player's chat** hides their messages and speech bubbles for you across rooms. Select **Blocked → Unblock** to undo it. Blocks follow the account or current guest session. You can block up to 100 players.
+
+To [report a message](screenshots/chat-report.en.jpg), enter a reason, optionally check **Also block this player's chat**, then select **Report message**. The server records both players’ names and IDs, the room code, the reason, the original message and up to four visible messages on each side. Only the administrator can review this record, even after the room closes.
+
+The [administrator](#admin-access-and-gifts) can open **Account → Chat reports** to [review pending and completed reports](screenshots/chat-review.en.jpg). Expand a name to see the ID. The reported message is highlighted. Choose **Mute chat**, **Suspend account**, both, or close the report without action. Set each duration independently from one minute to 365 days. Both timers start on confirmation. A suspension ends all member sessions and blocks sign-in. A mute only prevents sending room chat. A guest restriction applies to the current guest identity.
+
+Reports are kept for up to 30 days. The list holds 100 reports and removes the oldest reviewed entry first when full. Restrictions expire independently of the report.
+
+## Boards and controls
+
+| Board | Width × height | Mines | Safe tiles |
+| --- | --- | ---: | ---: |
+| Beginner | 8 × 8 | 10 | 54 |
+| Intermediate (default) | 12 × 12 | 25 | 119 |
+| Advanced | 16 × 16 | 45 | 211 |
+| Expert | 16 × 30 | 99 | 381 |
+| Giant | 48 × 64 | 600 | 2,472 |
+| [Mega](screenshots/large-board.en.jpg) | 100 × 100 | 2,000 | 8,000 |
+
+Each round starts with the server opening the center as if someone had double-clicked a blank tile. The center 3 × 3 area is always safe. The connected blanks and the numbers around them open for everyone, and nobody scores points for this opening.
+
+A number counts the mines in the eight surrounding tiles. When your flags and confirmed mines add up to that number, select it to open the remaining neighbors at once. A misplaced flag can cause you to hit a mine. Flags also block expansion through blank tiles. Clear the flag and double-click an open blank to expand the area again.
+
+| Action | Mouse or touch | Keyboard |
+| --- | --- | --- |
+| Move and select | Click or tap a tile | Tab to the board, move with the arrow keys, then press Enter or Space |
+| Cycle marks | Right-click to cycle through flag → question mark → clear | F |
+| Choose a tool | Select Open, Flag, Mark ?, or Neighbors | 1–4 |
+| Open neighbors | Click a number, double-click or double-tap a blank, or use Neighbors | Enter or Space on an open number or blank |
+| Navigate a large board | Select an arrow, scroll, drag, tap the map, or use Recenter | Home or End for the start or end of a row, Ctrl+Home or Ctrl+End for the first or last tile |
+
+**Board zoom** starts at 100% each round. Beginner through Expert fit the full width of the play area. Giant and Mega start at the center with 16 columns in view, matching Expert’s tile size on the same screen.
+
+Hold **Ctrl** and scroll over the board, or **pinch with two fingers**, to zoom around the pointer or the midpoint of your fingers. Select the percentage to jump to 200% or return to 100% after zooming. When you zoom far out on Giant or Mega, tap the overview to enlarge that area before opening a tile.
+
+On a phone, the tools sit below the board in [portrait](screenshots/match-mobile.en.jpg). In [landscape](screenshots/match-landscape.en.jpg), the scoreboard moves to the right and the tools run down the side when there is enough room. When you rotate a large board, the game keeps the area you were playing in view.
+
+With **Swipe** on, the [action wheel](screenshots/controls.en.png) appears as soon as you swipe a tile. Holding the tile for 0.3 seconds opens the same wheel. Release your finger or mouse button to apply the highlighted action to the original tile. On a phone, the highlight stays visible briefly after a quick flick. After choosing a direction, return to the center and release to cancel.
+
+Swipe **↑** to flag, **↓** to mark a question, **←** to cancel, or **→** to open neighbors. Repeat a mark to clear it. A quick tap opens the tile. To pan a large board on a phone, start dragging immediately and keep going past the rim of the wheel. If you open the wheel by holding first, it stays open however far you drag. This browser remembers your choice of controls.
+
+When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
+
+## Game rules
+
+Compare the [desktop view](screenshots/match.en.jpg) and [another player's phone](screenshots/match-mobile.en.jpg) in the same four-player match. Everyone sees the open safe tiles and scores. Your flags and question marks stay private.
+
+In both modes, when an opponent hits a mine, their cat flinches on the scoreboard. Only the player who hit the mine sees its location during play. At the end of the round, the board reveals all mines without identifying which ones your opponents hit.
+
+- In **Normal**, hitting a mine costs 30 points, resets your combo, and [stuns you for 2 seconds](screenshots/stun.en.jpg). Your score can go below zero. The mine stays visible and blocked on your board only.
+  - The stun also applies in Normal practice and when a misplaced flag causes you to hit a mine while opening neighbors. Until the countdown ends, you can't open tiles, change marks, or open neighbors. Only you see the impact and countdown. Other players can keep playing, and the hit leaves the time bonus intact.
+- **Hardcore** eliminates you immediately if you hit a mine. You can spectate for the rest of the round. After eight seconds without a safe tile opening, the server reveals a safe tile and resets the time bonus and all combos.
+- **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
+- **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically.
+- **If everyone loses connection**, each player's grace period runs separately. If only one player still has time to reconnect, they must return before their own deadline to win. If all remaining players time out, the match is abandoned and doesn't count toward stats.
+- **Practice** disables automatic reveals, time bonuses, and match records.
+- **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
+
+### Match coins
+
+Sign in and finish in the top half of a quick or private match in Normal or Hardcore. **First place** earns coins in two- and three-player games. **First and second place** earn coins in four-player games. Check the result screen or recent matches for the amount. Your balance appears in [Customize cat](#cat-customization-and-rewards) and the [Coin shop](#coin-shop).
+
+| Match | 1st place | 2nd place in a four-player game |
+| --- | ---: | ---: |
+| Players only | 6 coins | 3 coins |
+| AI level 1 | 1 coin | 1 coin |
+| AI level 2 | 2 coins | 1 coin |
+| AI level 3 | 3 coins | 1 coin |
+| AI level 4 | 4 coins | 2 coins |
+| AI level 5 | 5 coins | 2 coins |
+
+- Guests and AI players count toward placement. Only members earn coins. If any AI players join, the level shown on the scoreboard determines the award, even when you choose **Auto**.
+- When the board clears, the remaining players rank by score. If a mine hit leaves one survivor in a four-player Hardcore match, the player who hit it places second.
+- If exactly two players tie for first in a four-player game, each gets the second-place amount. If a tie spans the cutoff, none of the tied players earn coins. This includes a tie for second.
+- Practice and abandoned rounds award no coins. Players who resign or time out earn none.
+
+## Cat customization and rewards
+
+Select the cat in the lobby to open [Customize cat](screenshots/customize.en.jpg). Start with one of eight featured looks or build your own. On [mobile](screenshots/customize-mobile.en.jpg), scroll the items below the preview.
+
+| Tab | What you can change |
+| --- | --- |
+| Looks | Select an empty slot to save your current outfit. Keep up to four looks and select one to wear it again. |
+| [Fur](screenshots/coats.en.jpg) | Pair face markings with one of 12 free coats, 13 shop coats or two special ghost coats. |
+| Face | Set your eye color under **Lenses**, then choose an expression, glasses and frame color independently. **Natural** uses the coat's original eye color. |
+| Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
+| Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
+| [Paws](screenshots/props.en.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
+| [Decorations](cosmetics.md#decorations) | Add a badge, a pair of wings or orbiting planets to your outfit. |
+| [Perks](#perks) | Track your progress and equip special items and match rewards. |
+
+Use the preview controls to switch seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
+
+Cats bob gently in the lobby, fitting preview, waiting room, and scoreboard. Sprouts sway, medals swing, and fireworks sparkle. Enable **Reduce motion** on your device to keep everything still. Use the **download icon** by the preview to save a static 960 × 960 PNG sticker with a transparent background.
+
+### Coin shop
+
+Select the shopping bag in the lobby or **Shop** at the top of **Customize cat** to open the [Coin shop](screenshots/shop.en.jpg). Select an item to see it on your cat beside the grid or above it on [mobile](screenshots/shop-mobile.en.jpg). Guests can preview items too. If you open the shop while editing, close it to pick up where you left off.
+
+New members start with **10 coins**, enough for one face marking. Existing balances stay unchanged. Administrators see **∞** and can wear every item for free. Expand **How to earn coins** to see [match rewards](#match-coins).
+
+Browse [all 64 items and prices](cosmetics.md#coins) across five categories. Scroll the grid to compare items while your cat stays in view.
+
+| Category | Items | Coins |
+| --- | --- | ---: |
+| [Gear](screenshots/shop-items.gif) | 20 items including Neon shutters, Baby dragon, Dragon crown and Solar eclipse | 20–400 |
+| Fur | 13 coats including Orca, Tiger and Opal | 30–220 |
+| Marks | 9 face markings including Four-leaf clover, Blaze and Constellation | 10–40 |
+| Mood | 11 expressions including Yawn, Determined and Coin eyes | 15–55 |
+| Colors | 11 palettes including Peacock, Volcano and Champagne gold | 20–70 |
+
+<details>
+<summary>Preview 30 items in price order</summary>
+
+![A cat wearing each item, from the 10-coin Four-leaf clover to the 400-coin Solar eclipse](screenshots/shop-collection.gif)
+
+</details>
+
+One palette unlocks a color for hats, eyes, glasses frames and accessories. Change each color separately in **Hats**, **Face** or **Extras**.
+
+Confirm a purchase or select **Try on** for an item you own. The item appears in **Customize cat**. Press **Save** to wear it in matches. [Purchases are permanent](cosmetics.md#coins), even if you close the editor without saving.
+
+### Perks
+
+Open [Customize cat → Perks](screenshots/perks.en.png) to browse special perks and check your current and best quick match streaks, total quick match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item. Gifts count as unlocked.
+
+When you earn a perk in a match, the results show the item and how you earned it. If you play several rounds in a row, the [lobby notification](screenshots/perk-unlock.en.png) shows all your new perks together when you return. Select a card to open that perk in **Customize cat**, or press **×** to dismiss the notice.
+
+Choose an item in **Perks** or in its usual slot and press **Save** to wear it. Hover over an item, focus it with **Tab**, or tap it to check the requirement. Special perks show `???` until you earn them or receive them as gifts. You can then revisit the requirement in either place.
+
+#### Special perks
+
+All nine special perks are permanent. The administrator can gift any of them. **Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and decorations with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
+
+| Item | Slot | Before unlocking |
+| --- | --- | --- |
+| `$-$` glasses | Face → Glasses | `???` |
+| Mine detector | Paws → Either paw | `???` |
+| Terminator glasses | Face → Glasses | `???` |
+| Comeback king | Hats | `???` |
+| Ghost cat | Fur | `???` |
+| Super ghost cat | Fur | `???` |
+| Sniper scope | Face → Glasses | `???` |
+| Master of the cosmos | Decorations | `???` |
+| Hourglass | Paws → Either paw | `???` |
+
+#### Win rewards
+
+Sign in and win quick matches against other people. Wins in Normal and Hardcore add up, even across losses and draws. Earlier wins count if the match type was recorded as a quick match. AI matches, private matches, and practice are excluded.
+
+| Total quick match wins | Reward | Slot |
+| ---: | --- | --- |
+| 100 | Victory medal | Extras → Neckwear |
+| 200 | Comet glasses | Face → Glasses |
+| 500 | Fireworks | Extras → Effects |
+| 1,000 | Golden laurel | Hats → Headwear |
+
+Each reward is permanent and uses a different slot. Once you unlock two or more, choose **Equip all** in **Perks** to wear them together. [See all four rewards in motion](screenshots/win-rewards.gif).
+
+#### Quick match streak
+
+Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](screenshots/trophy.en.jpg) permanently. The trophy and Golden laurel share the **Hats** slot, so you can wear one at a time.
+
+- The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
+- Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
+- Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](cosmetics.md).
+
+#### Decorations
+
+Open [Customize cat → Decorations](screenshots/decorations.en.jpg), select one decoration, and press **Save**. Check your progress toward the next pair of wings in [Perks](#perks). Quick and private matches between people count toward your total score.
+
+| Decoration | Requirement |
+| --- | --- |
+| Robot wings | 100,000 total points or an admin gift |
+| Demon wings | 500,000 total points or an admin gift |
+| Angel wings | 1,000,000 total points or an admin gift |
+| Early adopter wings | Permanent gift from the administrator |
+| Master of the cosmos | `???` or an admin gift |
+| Admin badge | Your account ID matches `MMS_ADMIN_ID` |
+
+If a negative score takes your total below a threshold, you can wear those wings again once you reach it. Gifted wings are yours permanently, regardless of score.
+
+### Admin access and gifts
+
+Open the person icon in the lobby and copy your game **Account ID** from **Account**. Set `MMS_ADMIN_ID` to that value in the shell and restart the server or run a [regular Cloud Run deployment](cloud-run.md). The designated account can wear all items without earning them.
+
+In [Customize cat → Gifts](screenshots/gifts.en.jpg), enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending.
+
+- [**Coins**](screenshots/coin-gifts.en.jpg) is the first category and the default selection. Send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
+- **Items** include all wings, shop items and rewards. Only the Admin badge is excluded. A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
+- **Color palette** groups all nine free colors and 11 shop colors. Earlier hat, frame and accessory color gifts appear here too.
+
+Both [gift types](cosmetics.md#administrator-access-and-gifts) appear in the recipient's inbox and leave their outfit and match stats unchanged.
+
+### Inbox
+
+Sign in and select the envelope in the top bar to open your [inbox](screenshots/inbox.en.png). It keeps the last 100 gifts, private messages and announcements. Opening the inbox marks the displayed entries as read.
+
+The [lobby](screenshots/notice.en.jpg) shows the newest announcement you received that hasn’t expired. Select it to read the full text. Viewing it there or dismissing a banner leaves the inbox read status unchanged.
+
+Each new entry triggers a single banner in one visible tab, even during a match. When you return, you’ll see banners for gifts, private messages and standard announcements you received while away.
+
+Administrators can open [**Inbox → Send message**](screenshots/announcement.en.png), choose an audience and enter up to 500 characters.
+
+- **Private** is the default. Enter a member’s nickname or account ID. You can select **Check** before sending.
+- **Standard announcement** reaches everyone who has an account when you publish, including you. People who sign up later won’t receive it.
+- **Live announcement** reaches members with a visible game tab connected to notifications when you publish. Leave **Delivery deadline** blank to reach only those members. Set a future date and time in your browser’s time zone to include anyone who connects before then, even if they sign up after publication. Each account receives the announcement once.
+
+For a maintenance warning, set the deadline to the start of maintenance. At that time delivery and banners stop, and the lobby returns to the previous unexpired announcement, if any. Members keep the copy they received in their inbox.
+
+**Include active guests** is off by default for both announcement types. Enable it to show guests a banner and lobby notice on the current page. With a deadline, guests who arrive later or reload the page before the cutoff can also see the notice. The browser remembers the last timed alert number to avoid repeating the banner. Guests have no inbox.
+
+Review the audience, message and any deadline, then select **Publish**. The form returns to **Private** after sending.
+
+To remove a standard or live announcement, the administrator can select **Delete** beside it in the inbox or open [**Inbox → Manage announcements**](screenshots/manage-announcements.en.png). The management list also includes recent live announcements that have expired or never reached the administrator’s inbox. Check the text and confirm **Delete**.
+
+Deletion stops delivery and removes the announcement from member inboxes, alerts and lobbies, including guest screens where it was shared. Offline members see the change when they reconnect. The lobby shows the previous eligible announcement, if any. Deletion is permanent and cannot undo what someone has already seen.
+
+## My stats
+
+**Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](screenshots/ai-stats.en.png). [Recent AI matches](screenshots/ai-history.en.png) show the number of AI players and their level. You can earn [match coins](#match-coins) against AI. These results have no effect on player-only scores, quick match win rewards, win streaks or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
+
+[Stats](screenshots/stats.en.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
+
+Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
+
+[Recent matches](screenshots/recent.en.jpg) charts your last 10 scores and their average. Select a bar to see the opponents, result, score, and how that match ended. Negative scores appear below the baseline.
+
+Older accounts keep their lifetime results and best score. Score summaries start with up to 10 retained matches and accumulate each new score. Missing board and match type data appear as **Unrecorded**. The screen shows how many games each average covers when the counts differ.
+
+Guests have no personal match history. Practice rounds and matches abandoned after all remaining players disconnect are excluded. Your nickname may still appear in an opponent's recent matches.
+
+## Accounts and data
+
+### Sign in or join
+
+- **New players** can select [**Sign in → Continue with Google**](screenshots/google-login.en.png) and verify a Gmail or Google Workspace account. When registration is open, the game creates your account and signs you in immediately. Invitation-only servers also ask for a code. You get a random nickname unrelated to your email and can keep using Google alone. You cannot register with just an ID and password.
+- **Already linked to Google?** Use the same Google account to return to your game account.
+- **Have an older account without Google?** Choose **Sign in → Link an existing account** before using the main Google button, which can create a separate account. Verify Google, enter your existing nickname and password, and select **Link and sign in**. You can also sign in with your password first and use **Account → Add Google account**. Verify Google and enter your current password to finish.
+
+### Add or manage sign-in methods
+
+To add password sign-in, open [**Account → Set up ID and password**](screenshots/google-account.en.png) and verify the same Google account again. Choose your sign-in ID once. It becomes your public nickname. Use 2–16 precomposed Hangul syllables, English letters, digits, `_`, or `-`. English letters are case-insensitive. Enter a password of 10–128 characters twice.
+
+You can now sign in with Google or your ID and password. Your permanent **Account ID**, stats, coins and outfits stay the same. You stay signed in on this device and other devices sign out.
+
+- **Account → Switch account** is the only way to replace an existing Google link. Set up a password first if you use Google alone. Linking or switching preserves your stats, outfits, language, and rewards and signs you out on other devices. Each Google account can link to only one game account.
+- If you forget an existing password, use **Sign in → Forgot password?**, verify your linked Google account and enter a new password twice within 10 minutes. Changing or resetting a password or deleting an account signs you out everywhere.
+
+### Sessions and stored data
+
+- The server verifies passwords with Argon2id and a random salt per account. It stores session token hashes and sends the tokens in HttpOnly cookies. Member sessions last 30 days and guest sessions last 24 hours. Rooms expire 24 hours after the last activity.
+- You can have up to 10 active sessions. Signing in again at that limit signs out the oldest active session. Tabs in the same browser share a login. When you switch accounts, the other tabs close the previous account's dialogs and return to the lobby.
+- The server stores hashes of Google account IDs and email addresses. It never stores Google ID tokens, raw email addresses, or profile photos. Each document in `mms_names` uses the SHA-256 hash of the lowercase nickname as its key and includes the original nickname for display.
+- Without a [Google web client ID](cloud-run.md#google-sign-in), registration, Google sign-in, linking, password setup and account recovery are disabled. Guests can play and existing users can sign in with their passwords.

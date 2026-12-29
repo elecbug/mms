@@ -2,13 +2,13 @@
 
 **English** · [한국어](cosmetics.kr.md)
 
-[How to customize your cat](../README.md#cat-customization-and-rewards) · [Preview the trophy](en/trophy.jpg)
+[How to customize your cat](guide.md#cat-customization-and-rewards) · [Preview the trophy](screenshots/trophy.en.jpg)
 
-Signed-in players can permanently unlock nine [special perks](../README.md#special-perks), four [win rewards](../README.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
+Signed-in players can permanently unlock nine [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
-Open [Customize cat → Perks](../README.md#perks) to browse special perks, quick match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over an item, focus it with **Tab**, or tap it to check the requirement.
+Open [Customize cat → Perks](guide.md#perks) to browse special perks, quick match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over an item, focus it with **Tab**, or tap it to check the requirement.
 
 Special perks show `???` until you earn them or receive them as gifts. Once you own one, its requirement appears on its **Perks** card and in the hint for its equipment slot. Administrators can preview every item, but only see requirements for special perks they own.
 
@@ -44,16 +44,16 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 
 **Customize cat → Decorations** adds a separate slot for a badge, a pair of wings or the orbiting planets of **Master of the cosmos**. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
 
-Check **Total score** in [My stats → Players only](../README.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Quick and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
+Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Quick and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
 
-The administrator can send any pair of wings through **Customize cat → Gifts → Decorations**, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](en/decorations.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
+The administrator can send any pair of wings through **Customize cat → Gifts → Decorations**, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](screenshots/decorations.en.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
 
 ## Administrator access and gifts
 
 To designate one administrator, have the player open the person icon in the lobby and copy their permanent **Account ID** from **Account**. Set the optional server variable `MMS_ADMIN_ID` to that ID. While designated, the administrator can equip any valid item and save it in a look. This access grants no achievements or ownership. Removing or changing the setting ends the previous administrator's privileges and leaves all gifts already sent intact.
 
 - To **send a gift**, open **Customize cat → Gifts** and enter another member's nickname or case-sensitive account ID. The optional **Check** button also works for private messages. Only administrators can check recipients. The server verifies the recipient again at delivery.
-- [**Coins**](en/coin-gifts.jpg) appears first and is selected by default. Enter a whole number from 1 to 100,000 and confirm the recipient and amount. The balance updates immediately. The [coin gift service](../internal/account/coin_gifts.go) recognizes retries with the same request ID for 24 hours to prevent duplicate credits.
+- [**Coins**](screenshots/coin-gifts.en.jpg) appears first and is selected by default. Enter a whole number from 1 to 100,000 and confirm the recipient and amount. The balance updates immediately. The [coin gift service](../internal/account/coin_gifts.go) recognizes retries with the same request ID for 24 hours to prevent duplicate credits.
 - Every item except the Admin badge can be a gift, including free items, match rewards, wings and shop items. **Paws** gifts use a shared key such as `hand:fish`. Earlier `left:fish` and `right:fish` gifts count as the same item. Outfits still save each paw separately.
 - To **wear a gift**, reopen **Customize cat → Gifts**, select the item, then choose **Save**. Receiving a gift leaves the recipient's stats and current outfit unchanged.
 - You cannot send gifts to yourself or guests. The server also rejects items the recipient already owns through a purchase, reward or active gift.
@@ -62,39 +62,67 @@ The [gift service](../internal/account/gifts.go) checks each `slot:value` pair a
 
 The miner's helmet, White coat, blush and neutral expression use empty values in an outfit. Their gift keys are `head:default`, `fur:default`, `mark:default` and `mood:default`. Removing an item and selecting automatic colors are editor controls and do not appear in the gift list.
 
-The server saves each grant and its [inbox notification](../README.md#inbox) in one transaction. A rejected or duplicate gift creates no notification. Gifts from before the inbox update remain in **Gifts** without triggering old alerts.
+The server saves each grant and its [inbox notification](guide.md#inbox) in one transaction. A rejected or duplicate gift creates no notification. Gifts from before the inbox update remain in **Gifts** without triggering old alerts.
 
 ## Coins
 
 Members can see their balance at the top of **Customize cat** and the **Coin shop**. The server grants 10 coins at signup or when it first initializes an older account with no `coins` field. Existing balances, including zero and previous 100-coin grants, stay unchanged. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
 
-Members earn [match coins](../README.md#match-coins) for first place in a quick or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
+Members earn [match coins](guide.md#match-coins) for first place in a quick or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
 
-Open the [**Coin shop**](en/shop.jpg) with the shopping bag in the lobby or **Shop** at the top of **Customize cat**. Guests can preview items. Close the shop to return to the lobby or resume editing your outfit.
+Open the [**Coin shop**](screenshots/shop.en.jpg) with the shopping bag in the lobby or **Shop** at the top of **Customize cat**. Guests can preview items. Close the shop to return to the lobby or resume editing your outfit.
 
 Confirming a purchase permanently unlocks the item and adds it to the preview in **Customize cat**. Choose **Try on** for an item you already own. Press **Save** to apply the new look. Closing the editor without saving keeps the purchase and leaves the equipped outfit unchanged.
 
 | Category | Coins each | Items | Key prefix |
 | --- | ---: | --- | --- |
 | Fur | 30 | Panda, Bengal, Snow leopard, Red panda, Mocha swirl, Cloud, Galaxy, Koi | `fur:` |
-| Marks | 10 | Cherries, Crescent, Petals, Stripes, Diamond, Paw print | `mark:` |
-| Mood | 15 | Angry, Tears, Pleading, Dizzy, Smug, Content, Tongue out, Sparkle | `mood:` |
+| Fur | 35 | Choco chip | `fur:` |
+| Fur | 45 | Orca | `fur:` |
+| Fur | 55 | Tiger | `fur:` |
+| Fur | 85 | Jade | `fur:` |
+| Fur | 220 | Opal | `fur:` |
+| Marks | 10 | Cherries, Crescent, Petals, Stripes, Diamond, Paw print, Four-leaf clover | `mark:` |
+| Marks | 20 | Blaze | `mark:` |
+| Marks | 40 | Constellation | `mark:` |
+| Mood | 15 | Angry, Tears, Pleading, Dizzy, Smug, Content, Tongue out, Sparkle, Yawn | `mood:` |
+| Mood | 25 | Determined | `mood:` |
+| Mood | 55 | Coin eyes | `mood:` |
 | Colors | 20 | Sunset, Lagoon, Sakura, Nebula, Honey, Matcha, Berry, Midnight | `palette:` |
+| Colors | 25 | Peacock | `palette:` |
+| Colors | 35 | Volcano | `palette:` |
+| Colors | 70 | Champagne gold | `palette:` |
 
-One purchase or **Color palette** gift unlocks a color for hats, eyes, glasses frames and accessories. Trying it on sets all four colors in one edit and keeps the current gear. Choose **Face → Lenses** to change just the eyes or return to the coat's natural color. The gift list includes all 17 colors. Earlier `hat:blue`, `frame:blue` and `accent:blue` gifts count as the same `palette:blue` gift.
+One purchase or **Color palette** gift unlocks a color for hats, eyes, glasses frames and accessories. Trying it on sets all four colors in one edit and keeps the current gear. Choose **Face → Lenses** to change just the eyes or return to the coat's natural color. The gift list includes all 20 colors. Earlier `hat:blue`, `frame:blue` and `accent:blue` gifts count as the same `palette:blue` gift.
 
 | Gear | Coins | Slot | Inventory and gift key |
 | --- | ---: | --- | --- |
-| Prism pendant | 20 | Neckwear | `neck:prism` |
-| Phoenix | 30 | Either or both paws | `hand:phoenix` |
+| Mushroom cap | 35 | Headwear | `head:mushroom` |
 | Orbit crown | 40 | Headwear | `head:orbit` |
+| Aviator | 55 | Headwear | `head:pilot` |
+| Pirate captain | 90 | Headwear | `head:pirate` |
+| Dragon crown | 300 | Headwear | `head:dragon` |
+| Flower frames | 30 | Glasses | `glasses:flower` |
+| Steam goggles | 65 | Glasses | `glasses:goggles` |
+| Neon shutters | 125 | Glasses | `glasses:neon` |
+| Prism pendant | 20 | Neckwear | `neck:prism` |
+| Headphones | 50 | Neckwear | `neck:headphones` |
+| Star compass | 100 | Neckwear | `neck:compass` |
+| Phoenix | 30 | Either or both paws | `hand:phoenix` |
+| Ramen | 35 | Either or both paws | `hand:ramen` |
+| Bubble tea | 40 | Either or both paws | `hand:boba` |
+| Light blade | 100 | Either or both paws | `hand:saber` |
+| Baby dragon | 250 | Either or both paws | `hand:wyvern` |
 | Aurora | 50 | Effects | `effect:aurora` |
+| Butterfly garden | 80 | Effects | `effect:butterflies` |
+| Meteor shower | 160 | Effects | `effect:meteors` |
+| Solar eclipse | 400 | Effects | `effect:eclipse` |
 
 The [shop service](../internal/account/shop.go) sets prices and checks the price shown at confirmation. [SpendCoins](../internal/account/coins.go) debits the balance and grants the item in a single transaction. A price change, insufficient funds or an existing unlock cancels the purchase without charging the player.
 
 ## Add an item
 
-1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key and a positive price on the [server](../internal/account/shop.go). The client builds listings from `shopFur`, `shopMarks`, `shopMoods` and `palettes`. Add gear directly to `shopItems`.
+1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key and a positive price on the [server](../internal/account/shop.go). Add the item to the corresponding group in the cat catalog. The client builds `shopItems` from those groups. Add a crop to `itemFrames` for gear and register animated items in `movingItems` or `movingProps`.
 2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot` as a string (such as `"head"`), and the award criteria. Set `totalQuickWins` for total quick match wins or `quickWins` for consecutive quick match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
 3. Set the award window and the item's lifetime independently. The server checks the timestamps in Unix milliseconds. To give players seven full days of use even if they earn an item just before the event ends, set `lifetime` to `7 * 24 * time.Hour`.
 

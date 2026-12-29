@@ -1,0 +1,81 @@
+# 개발과 아키텍처
+
+[README](../README.kr.md) · [English](development.md) · **한국어**
+
+[코드 구성](#코드-구성) · [WebSocket 메시지](#websocket-메시지) · [로컬 설정](#로컬-설정) · [테스트](#개발과-검증) · [Cloud Run](cloud-run.kr.md)
+
+Go 서버가 지뢰 배치, 점수와 승패를 판정하고 WebSocket으로 각 플레이어에게 보이는 정보만 전송합니다. 기본 설정에서는 계정과 방 상태를 로컬 bbolt 파일에 저장합니다. Cloud Run에서는 여러 인스턴스가 Firestore 트랜잭션과 변경 구독을 통해 상태를 공유합니다.
+
+[바로 실행하기](../README.kr.md#바로-실행하기)를 따라 서버를 시작하세요. 웹 클라이언트가 Go 바이너리에 포함되므로 HTML, JavaScript, CSS나 이미지를 수정하면 `go run ./cmd/server`를 다시 실행하거나 컨테이너를 다시 빌드하세요. [웹 자산 처리 코드](../web/assets.go)는 파일 내용에 따라 묶음의 URL을 바꿔 브라우저가 변경된 파일을 함께 불러오게 합니다.
+
+Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data` 볼륨에 저장됩니다. `docker compose down`으로 종료해도 볼륨은 유지됩니다. 한 컴퓨터에서 여러 명으로 테스트하려면 참가자마다 쿠키가 분리된 브라우저 프로필을 사용하세요.
+
+## 코드 구성
+
+- [`cmd/server`](../cmd/server)에서 환경 변수를 검사하고 서버 시작과 종료를 처리합니다.
+- [`internal/account`](../internal/account)와 [`internal/storage`](../internal/storage)에서 계정, 전적, 세션, 트랜잭션과 변경 구독을 처리합니다.
+- [`internal/game`](../internal/game)이 방, 매칭, 보드, 점수와 각 사용자에게 전송할 상태를 관리합니다.
+- [`internal/transport`](../internal/transport)가 HTTP와 WebSocket 요청을 처리합니다. `GET /livez`는 프로세스, `GET /healthz`는 저장소 연결까지 확인합니다.
+- [`web`](../web)은 별도 프런트엔드 빌드가 필요 없는 HTML, CSS, JavaScript와 이미지입니다. [Galmuri11 일반체와 굵은체](https://github.com/quiple/galmuri)는 [SIL Open Font License](../web/assets/LICENSE.txt)를 따릅니다.
+
+## WebSocket 메시지
+
+브라우저는 게스트 또는 회원 쿠키로 `/ws`에 연결합니다. 일반 4인전 초대형 보드의 빠른 대전 요청은 다음과 같습니다.
+
+```json
+{"type":"join","mode":"quick","gameMode":"normal","capacity":4,"level":"mega"}
+```
+
+설정 없이 입장할 때는 `{"type":"join","mode":"any"}`를, 빠른 대전 대기 중 다른 공개 방으로 옮길 때는 `{"type":"any"}`를 전송합니다. 이동에 성공하면 서버가 새 방의 `welcome`과 `state`를 보냅니다. 빈방이 없는 경우 `error` 응답의 `reason`은 `no_open_room`입니다. 최초 검색은 `code`가 `room`이고 검색 연결이 종료됩니다. 대기 중 재검색은 `code`가 `rule`이고 기존 연결을 유지합니다.
+
+웹 클라이언트는 세션 조회 응답의 `X-MMS-Session` 값을 계정 요청 헤더와 WebSocket 입장 메시지의 `sessionMarker`에 담아 보냅니다. 서버는 이 값으로 다른 탭에서 계정이 바뀌기 전에 작성한 요청을 구분해 거절합니다. 인증에는 여전히 세션 쿠키가 필요합니다. 채팅과 방 설정, 준비 요청에는 최신 `roomId`, `phase`, `round`를 함께 보냅니다. `returnedBy`가 있으면 채팅에 `roster`를 포함해 이전 참가자에게 보낸 메시지가 새 상대에게 전달되지 않게 합니다.
+
+대기 중 `ready` 요청에는 현재 `settingsVersion`을 포함합니다. `hostId`인 플레이어는 `settings` 요청에 같은 버전과 `roster`, 새 `settings` 객체(`gameMode`, `capacity`, `level`)를 보냅니다. 서버는 카운트다운 동안 `phase`를 `waiting`으로 유지하고 `countdownMsLeft`로 남은 시간을 알립니다. 대전이 끝나면 `returnWaiting`에 결과 화면의 `roomId`, `phase`, `round`를 함께 전송합니다.
+
+초대 링크에는 `?room=`과 방 코드만 들어갑니다. 기존 플레이어의 자리로 돌아가려면 본인의 세션이 필요합니다. 1,024칸 이상인 보드는 처음 연결하거나 새 판을 시작할 때 전체 공개 상태를 보내고, 경기 중에는 `delta: true`로 바뀐 칸과 표시만 보냅니다. 브라우저는 큰 보드에서 화면 주변의 칸만 렌더링하고, 내게 보이는 정보로 미니맵을 그립니다.
+
+## 로컬 설정
+
+기본값으로 실행할 때는 설정 파일이 필요 없습니다. 값을 바꾸려면 [`.env.example`](../.env.example)을 `.env`로 복사해 수정하세요. 직접 실행할 때 기존 환경 변수가 `.env`보다 우선합니다.
+
+로컬에서 회원가입을 허용하려면 [Google 웹 클라이언트](cloud-run.kr.md#google-로그인)를 만들고 승인된 JavaScript 원본에 `http://localhost:8080`을 추가하세요. 호스트나 포트를 바꿨다면 실제 주소를 사용하세요. `.env`의 `MMS_GOOGLE_CLIENT_ID`에 클라이언트 ID를 넣고 서버를 다시 시작하세요.
+
+| 변수 | 기본값 | 용도 |
+| --- | --- | --- |
+| `ADDR`, `PORT` | `:8080`, 미설정 | Go 수신 주소. `PORT`가 있으면 해당 포트를 모든 인터페이스에서 사용 |
+| `MMS_HOST`, `MMS_PORT`, `MMS_SUBNET` | `127.0.0.1`, `8080`, `10.230.17.0/24` | Compose 호스트 바인딩 및 네트워크 |
+| `MMS_DB_BACKEND`, `MMS_DB_PATH` | `file`, `var/mms.db` | 단일 서버용 bbolt 파일. Compose 내부 경로는 `/app/var/mms.db` |
+| `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | 미설정, `mms-game` | `MMS_DB_BACKEND=firestore`일 때 사용할 프로젝트와 데이터베이스 |
+| `MMS_SECURE_COOKIES` | 로컬 `false`, Cloud Run `true` | HTTPS 사용 시 활성화 |
+| `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, 미설정 | `open`, `closed` 또는 `invite`. 가입 초대 코드는 대소문자를 구분하는 영문과 숫자 8자리 |
+| `MMS_GOOGLE_CLIENT_ID` | 미설정 | 신규 가입, Google 로그인, 계정 연결·교체, 비밀번호 설정과 재설정에 필요 |
+| `MMS_ADMIN_ID` | 미설정 | 선물, 개인 메시지, 공지를 보낼 관리자 한 명의 게임 계정 ID입니다. 대소문자를 구분하며 빈 값으로 지정하면 권한을 해제합니다. |
+| `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | 중급 보드. 각 변은 4–100칸, 지뢰는 1개 이상, 안전한 칸은 10개 이상입니다. 더 긴 변이 세로가 됩니다. |
+| `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | 초당 누적 점수와 칸 보너스. 각각 양수와 0 이상, 상한 10,000 |
+| `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | 하드코어 자동 공개와 공통 재접속 유예 시간. 각각 1–3,600초와 1–600초 |
+
+## 개발과 검증
+
+```bash
+make test                 # Go 테스트와 배포 스크립트의 오프라인 테스트
+make check                # go vet, race 검사, 배포 스크립트 및 diff 점검
+```
+
+브라우저 테스트에는 Node.js와 Playwright의 Chromium이 필요합니다. 다음 명령은 테스트 도구를 임시 디렉터리에 설치하고 axe-core 접근성 검사도 함께 실행합니다.
+
+브라우저 테스트는 `go test -c`로 빌드한 로컬 전용 서버와 모의 Google 인증을 사용합니다. 테스트용 인증 코드는 배포 바이너리에 포함되지 않습니다. 실제 OAuth 동의 화면과 허용 원본은 별도로 확인하세요.
+
+```bash
+tools_dir="$(mktemp -d)"
+npm install --prefix "$tools_dir" --no-save playwright@1.64.1 axe-core@4.14.1
+"$tools_dir/node_modules/.bin/playwright" install chromium
+export NODE_PATH="$tools_dir/node_modules"
+MMS_A11Y=1 make browser-test
+```
+
+Firestore 에뮬레이터가 실행 중이면 다음처럼 테스트합니다. 서버 두 개가 같은 테스트용 프로젝트에서 대전 상태를 공유하는지 확인합니다. 에뮬레이터 주소를 지정하지 않으면 로컬 파일을 사용하는 테스트만 실행합니다.
+
+```bash
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make check
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make browser-test
+```

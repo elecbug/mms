@@ -1,0 +1,83 @@
+# Development and architecture
+
+[README](../README.md) · **English** · [한국어](development.kr.md)
+
+[Project layout](#project-layout) · [WebSocket messages](#websocket-messages) · [Local configuration](#local-configuration) · [Tests](#development-and-testing) · [Cloud Run](cloud-run.md)
+
+The Go server places the mines, calculates scores and decides the outcome. Each player receives their own view of the board over WebSocket. The server stores accounts and room state in a local bbolt file by default. Cloud Run instances share state through Firestore transactions and change listeners.
+
+Follow the [quick start](../README.md#quick-start) to run the server. Go embeds the web client in the binary. After editing HTML, JavaScript, CSS or images, restart `go run ./cmd/server` or rebuild the container. The [asset handler](../web/assets.go) gives each bundle a content-based URL so browsers fetch the updated files together.
+
+Docker Compose binds to `127.0.0.1:8080` by default and stores data in the `mms-data` volume. The volume survives `docker compose down`. To test multiplayer on one computer, use a separate browser profile for each player so they have independent cookies.
+
+## Project layout
+
+- [`cmd/server`](../cmd/server) validates configuration and handles startup and shutdown.
+- [`internal/account`](../internal/account) and [`internal/storage`](../internal/storage) manage accounts, stats, sessions, transactions, and change subscriptions.
+- [`internal/game`](../internal/game) manages rooms, matchmaking, boards, scores, and each player's view.
+- [`internal/transport`](../internal/transport) handles HTTP and WebSocket requests. `GET /livez` checks the process. `GET /healthz` also checks storage connectivity.
+- [`web`](../web) contains HTML, CSS, JavaScript, and images. No separate frontend build is required. [Galmuri11 Regular and Bold](https://github.com/quiple/galmuri) use the [SIL Open Font License](../web/assets/LICENSE.txt).
+
+## WebSocket messages
+
+The browser connects to `/ws` using a guest or member session cookie. This request joins the four-player Normal quick match queue on a Mega board.
+
+```json
+{"type":"join","mode":"quick","gameMode":"normal","capacity":4,"level":"mega"}
+```
+
+Send `{"type":"join","mode":"any"}` to join any open room from the lobby or `{"type":"any"}` to switch rooms while waiting for a quick match. On success, the server sends `welcome` and `state` for the destination room.
+
+The web client echoes the `X-MMS-Session` response header from the session endpoint on account requests and as `sessionMarker` in the WebSocket join message. This lets the server reject requests from tabs that still show a previous login. Authentication still requires the session cookie. Send the latest `roomId`, `phase` and `round` with chat, settings and ready actions. When `returnedBy` is set, include `roster` in chat messages to prevent delayed messages from reaching a new opponent.
+
+Include the current `settingsVersion` with `ready`. The player identified by `hostId` can send a `settings` action with the same version, the current `roster` and a new `settings` object containing `gameMode`, `capacity` and `level`. The server keeps the room in `waiting` during the countdown and reports the time remaining in `countdownMsLeft`. Send `returnWaiting` with the final `roomId`, `phase` and `round` to reopen a finished match.
+
+When no room is available, the server sends an `error` with `reason` set to `no_open_room`. A search from the lobby returns `code` set to `room` and closes the search connection. A search from a waiting room returns `code` set to `rule` and keeps the current connection open.
+
+Invite links contain only `?room=` and the room code. Reclaiming a seat requires the original player's session. For boards with 1,024 tiles or more, the server sends the full visible state on connection and at the start of each round. During play, messages with `delta: true` carry only changes to tiles and marks. The browser renders tiles near the viewport and builds the map from the information visible to that player.
+
+## Local configuration
+
+You can run the game with the defaults. To change them, copy [`.env.example`](../.env.example) to `.env` and edit it. When running Go directly, existing environment variables take precedence over `.env`.
+
+To enable local registration, [create a Google web client](cloud-run.md#google-sign-in) with `http://localhost:8080` as an authorized JavaScript origin. Set `MMS_GOOGLE_CLIENT_ID` in `.env` and restart the server. Use the actual origin if you changed the host or port.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ADDR`, `PORT` | `:8080`, unset | Go listen address. Setting `PORT` binds that port on all interfaces. |
+| `MMS_HOST`, `MMS_PORT`, `MMS_SUBNET` | `127.0.0.1`, `8080`, `10.230.17.0/24` | Compose host binding and network |
+| `MMS_DB_BACKEND`, `MMS_DB_PATH` | `file`, `var/mms.db` | Single-server bbolt file. Compose uses `/app/var/mms.db` inside the container. |
+| `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | unset, `mms-game` | Project and database for `MMS_DB_BACKEND=firestore` |
+| `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
+| `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
+| `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, password setup and recovery |
+| `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts, private messages and announcements. An empty value disables admin access. |
+| `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. The longer side runs vertically. |
+| `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
+| `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |
+
+## Development and testing
+
+```bash
+make test                 # Go tests and offline deployment script tests
+make check                # go vet, race detection, deployment script tests, and diff checks
+```
+
+Browser tests require Node.js and Playwright's Chromium. These commands install the tools in a temporary directory and enable axe-core accessibility checks.
+
+```bash
+tools_dir="$(mktemp -d)"
+npm install --prefix "$tools_dir" --no-save playwright@1.64.1 axe-core@4.14.1
+"$tools_dir/node_modules/.bin/playwright" install chromium
+export NODE_PATH="$tools_dir/node_modules"
+MMS_A11Y=1 make browser-test
+```
+
+The tests use a local server built with `go test -c` and a simulated Google identity provider. The release binary excludes the test provider. Verify the actual OAuth consent screen and authorized origins separately.
+
+To test with a running Firestore emulator, set its address as shown below. The browser suite then checks that two server processes share matches in one test project. Without an emulator address, it uses local file storage.
+
+```bash
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make check
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make browser-test
+```
