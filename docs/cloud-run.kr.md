@@ -168,20 +168,37 @@ done
 | 작업 | 명령 |
 | --- | --- |
 | 현재 소스만 배포하고 기존 설정 유지 | `./mms-cloudrun.sh deploy --source-only` |
-| 최신 코드를 받아 빌드하고 결과 이미지 배포 | `./mms-cloudrun.sh update-deploy` |
+| 최신 코드를 받아 Cloud Build로 빌드하고 결과 이미지 배포 | `./mms-cloudrun.sh update-deploy` |
+| 최신 코드를 받아 로컬에서 빌드하고 Artifact Registry에 푸시 후 배포 | `./mms-cloudrun.sh update-deploy-local` |
 | 최신 코드를 받고 빌드 없이 Artifact Registry의 최신 이미지 배포 | `./mms-cloudrun.sh update-image` |
 | 최근 리비전과 트래픽 확인 | `./mms-cloudrun.sh status` |
 | 최근 로그 100개 확인 | `./mms-cloudrun.sh logs 100` |
 | 빌드와 데이터베이스 역할 다시 부여 | `./mms-cloudrun.sh fix-iam` |
 
-두 업데이트 명령은 이미 배포한 서비스에 사용하며 Git, Google Cloud CLI, `jq`가 필요합니다. 추적 중인 파일에 변경이 없으면 `git pull --ff-only`로 갱신한 뒤 새 스크립트를 실행합니다. 기존 서비스 설정은 유지합니다.
+세 가지 업데이트 배포 명령은 이미 배포한 서비스에 사용하며 Git, Google Cloud CLI, `jq`가 필요합니다. 추적 중인 파일에 변경이 없으면 `git pull --ff-only`로 갱신한 뒤 새 스크립트를 실행합니다. 기존 서비스 설정은 유지합니다.
 
 - **`update-image`**는 빌드를 건너뛰고 `$REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/$SERVICE`에서 생성 시각이 가장 최근인 [이미지 버전](https://docs.cloud.google.com/sdk/gcloud/reference/artifacts/versions/list)을 배포합니다. 방금 받은 커밋이 이미지에는 아직 반영되지 않았을 수 있습니다. 다른 곳에서 빌드를 마친 이미지가 레지스트리에 있을 때 사용하세요.
 - **`update-deploy`**는 갱신 전후의 Git 커밋이 같으면 빌드 전에 경고합니다. 기존 빌드 계정과 Dockerfile로 [Cloud Build](../mms-cloudbuild.yaml)를 실행한 뒤 해당 빌드가 반환한 이미지 다이제스트를 배포합니다. 소스 업로드용 리전 버킷이 생성될 수 있으며 빌드 로그는 Cloud Logging에 저장됩니다.
+- **`update-deploy-local`**도 Git 커밋이 같으면 경고합니다. 로컬 Docker Buildx로 빌드해 해당 서비스의 `:latest` 태그로 푸시하고, [Buildx가 반환한 다이제스트](https://docs.docker.com/reference/cli/docker/buildx/build/#metadata-file)로 로컬에서 `gcloud run deploy`를 실행합니다. 빌드나 푸시가 실패하면 배포를 중단합니다.
 
-두 명령 모두 배포 직전에 대상 이미지와 현재 트래픽을 받는 [각 리비전](https://docs.cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions)의 SHA-256 다이제스트를 비교합니다. 하나라도 같으면 **경고를 출력하고 배포를 계속합니다**. 대상 이미지나 현재 리비전을 확인할 수 없으면 배포 전에 중단합니다. 특정 리비전에 트래픽을 고정했다면 배포 후 `status`로 트래픽을 확인하세요.
+세 명령 모두 배포 직전에 대상 이미지와 현재 트래픽을 받는 [각 리비전](https://docs.cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions)의 SHA-256 다이제스트를 비교합니다. 하나라도 같으면 **경고를 출력하고 배포를 계속합니다**. 대상 이미지나 현재 리비전을 확인할 수 없으면 배포 전에 중단합니다. 특정 리비전에 트래픽을 고정했다면 배포 후 `status`로 트래픽을 확인하세요.
 
 가입 방식, Google 클라이언트 ID, 보드와 점수 설정을 바꾸려면 셸에서 해당 변수를 지정하고 일반 `deploy`를 실행하세요. 생략한 선택 설정은 기존 서비스 값을 유지합니다. `REGION`, `SERVICE`, `MMS_FIRESTORE_DATABASE`를 별도로 지정한 경우 셸을 다시 연 뒤에도 값을 확인하세요.
+
+### 로컬 터미널에서 빌드하고 배포하기
+
+로컬 Docker 엔진을 실행하고 `linux/amd64` 빌드를 지원하는 Buildx 빌더를 사용하세요. 계정에 Cloud Run 배포 권한과 기존 저장소의 [Artifact Registry Writer](https://cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling) 권한이 필요합니다. [Docker 인증](https://cloud.google.com/artifact-registry/docs/docker/authentication)은 레지스트리 호스트별로 한 번 설정하세요. 기본 리전에서는 저장소 루트에서 다음 명령을 실행합니다.
+
+```bash
+gcloud auth login
+gcloud auth configure-docker asia-northeast3-docker.pkg.dev
+./mms-cloudrun.sh project
+./mms-cloudrun.sh update-deploy-local
+```
+
+`project`와 `update-deploy-local`은 `PROJECT_ID` 환경 변수, `.PROJECT_ID`, `.image` 순서로 프로젝트를 확인합니다. `.image`를 사용한다면 `asia-northeast3-docker.pkg.dev/YOUR_PROJECT_ID/cloud-run-source-deploy/multiminesweeper:latest`처럼 리전과 서비스가 일치하는 주소를 한 줄로 입력하세요. 이 파일들과 `.env`는 [Docker 빌드 대상](../.dockerignore)에서 제외됩니다.
+
+### 런타임과 비용
 
 Cloud Run의 WebSocket 요청 제한 시간을 60분으로 두고 컨테이너까지의 HTTP/2를 끕니다. 브라우저는 연결이 끊기면 자동으로 재접속합니다. 각 인스턴스는 Firestore 트랜잭션과 변경 구독으로 같은 방을 공유합니다. 로비에서는 WebSocket을 열지 않습니다. [Cloud Run WebSocket 운영](https://docs.cloud.google.com/run/docs/triggering/websockets)
 

@@ -38,6 +38,25 @@ case "$*" in
     exit "${BUILD_STATUS:-0}" ;;
 esac
 STUB
+cat > docker <<'STUB'
+#!/usr/bin/env bash
+set -eu
+printf 'docker %s\n' "$*" >> calls
+case "$*" in
+  "buildx build "*) [[ "${!#}" == "$PWD" ]] ;;
+  *) exit 1 ;;
+esac
+for arg in "$@"; do
+  if [[ "$arg" == --metadata-file=* ]]; then metadata="${arg#*=}"; fi
+done
+printf '%s\n' "$metadata" >> metadata-files
+echo 'Docker Buildx progress'
+if [[ -z "${SKIP_METADATA:-}" ]]; then
+  printf '{"containerimage.digest":"%s","containerimage.config.digest":"%s"}\n' \
+    "${PUSH_DIGEST-$NEW_DIGEST}" "${LIVE_IMAGE##*@}" > "$metadata"
+fi
+exit "${PUSH_STATUS:-0}"
+STUB
 cat > curl <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> calls
@@ -56,7 +75,7 @@ case "$*" in
   *) exit 1 ;;
 esac
 STUB
-chmod +x gcloud curl git
+chmod +x gcloud docker curl git
 run() { ./mms-cloudrun.sh "$@"; }
 expect_failure() { if run "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
 called() { grep -Fq -- "$1" calls || { echo "Missing command fragment: $1" >&2; exit 1; }; }
@@ -136,13 +155,13 @@ export LIVE_IMAGE="$image@sha256:$(printf 'b%.0s' {1..64})"
 # Traffic is pinned to "first". The latest ready revision has the candidate
 # image but should only trigger a warning if it actually receives traffic.
 export MOCK_SERVICE='{"status":{"latestReadyRevisionName":"second","traffic":[{"revisionName":"first","percent":100},{"revisionName":"second","percent":0}]}}'
-for command in update-image update-deploy; do
+for command in update-image update-deploy update-deploy-local; do
   : > calls
   expect_failure "$command" extra
   TRACKED_CHANGES=' M Dockerfile' expect_failure "$command"
   grep -q 'pull --ff-only' calls && exit 1
   PULL_STATUS=1 expect_failure "$command"
-  grep -Eq 'run deploy|builds submit|artifacts versions list' calls && exit 1
+  grep -Eq 'run deploy|builds submit|artifacts versions list|docker buildx build' calls && exit 1
 
   # Simulate a pull that changed the helper itself.
   : > calls
@@ -166,13 +185,20 @@ for command in update-image update-deploy; do
     called '--location=asia-northeast3'
     called '--sort-by=~create_time'
     called '--limit=1'
-    grep -Eq 'builds submit|--build-service-account' calls && exit 1
-  else
+    grep -Eq 'builds submit|--build-service-account|docker buildx build' calls && exit 1
+  elif [[ "$command" == update-deploy ]]; then
     called 'builds submit'
     called '--service-account=projects/demo-mms-test/serviceAccounts/mms-build@demo-mms-test.iam.gserviceaccount.com'
     called "--substitutions=_IMAGE=$image"
     called 'value(results.images[0].digest)'
-    grep -q 'artifacts versions list' calls && exit 1
+    grep -Eq 'artifacts versions list|docker buildx build' calls && exit 1
+  else
+    called 'docker buildx build'
+    called '--platform=linux/amd64'
+    called "--tag=$image:latest"
+    called '--push'
+    called '--metadata-file='
+    grep -Eq 'builds submit|artifacts versions list' calls && exit 1
   fi
 
   # A warning must precede deployment and must not cancel the requested operation.
@@ -184,7 +210,7 @@ for command in update-image update-deploy; do
 
   : > calls
   DESCRIBE_STATUS=1 expect_failure "$command"
-  grep -Eq 'builds submit|run deploy' calls && exit 1
+  grep -Eq 'builds submit|run deploy|docker buildx build' calls && exit 1
   MOCK_SERVICE='{}' expect_failure "$command"
   LIVE_IMAGE=invalid expect_failure "$command"
   grep -q 'run deploy' calls && exit 1
@@ -196,7 +222,35 @@ REGISTRY_DIGEST='' expect_failure update-image
 REGISTRY_DIGEST=latest expect_failure update-image
 BUILD_STATUS=1 expect_failure update-deploy
 BUILD_DIGEST=sha256:short expect_failure update-deploy
+PUSH_STATUS=1 expect_failure update-deploy-local
+SKIP_METADATA=1 expect_failure update-deploy-local
+PUSH_DIGEST=sha256:short expect_failure update-deploy-local
 grep -q 'run deploy' calls && exit 1
+
+# A local image reference supplies the project only when no project was set.
+: > calls
+mv .PROJECT_ID saved-project
+printf '%s\n' "$image:latest" > .image
+run update-deploy-local >/dev/null 2>>calls
+called "--tag=$image:latest"
+called "--image=$image@$NEW_DIGEST"
+called '--project=demo-mms-test run deploy'
+
+: > calls
+REGION=us-west1 expect_failure update-deploy-local
+SERVICE=staging expect_failure update-deploy-local
+printf '%s\n' 'touch sourced-image' "$image:latest" > .image
+expect_failure update-deploy-local
+[[ ! -e sourced-image ]]
+grep -Eq 'docker buildx build|run deploy' calls && exit 1
+
+mv saved-project .PROJECT_ID
+run update-deploy-local >/dev/null 2>>calls
+called "--image=$image@$NEW_DIGEST"
+: > calls
+PROJECT_ID=demo-override run update-deploy-local >/dev/null 2>>calls
+called "--image=${image/demo-mms-test/demo-override}@$NEW_DIGEST"
+called '--project=demo-override run deploy'
 
 : > calls
 MOCK_SERVICE='{"status":{"latestReadyRevisionName":"second","traffic":[{"revisionName":"first","percent":90},{"latestRevision":true,"percent":10}]}}' \
@@ -207,10 +261,13 @@ called 'run revisions describe second '
 called 'WARNING:'
 called "--image=us-west1-docker.pkg.dev/demo-mms-test/cloud-run-source-deploy/staging@$NEW_DIGEST"
 
-: > calls
-UNCHANGED=1 run update-deploy >/dev/null 2>>calls
-called 'WARNING: Git HEAD is unchanged'
-called 'builds submit'
+for command in update-deploy update-deploy-local; do
+  : > calls
+  UNCHANGED=1 run "$command" >/dev/null 2>>calls
+  called 'WARNING: Git HEAD is unchanged'
+  called "--image=$image@$NEW_DIGEST"
+done
+while IFS= read -r file; do [[ ! -e "$file" ]] || exit 1; done < metadata-files
 
 run logs 30
 called 'services logs read multiminesweeper --region=asia-northeast3 --limit=30'

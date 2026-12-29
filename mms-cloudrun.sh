@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from Cloud Shell in a checkout of MultiMinesweeper.
+# Run from a checkout of MultiMinesweeper in Cloud Shell or a local terminal.
 set -euo pipefail
 export LC_ALL=C
 
@@ -8,6 +8,7 @@ SERVICE="${SERVICE:-multiminesweeper}"
 REGION="${REGION:-asia-northeast3}"
 DOMAIN="${MMS_DOMAIN:-multiminesweeper.cloud.run}"
 DATABASE="${MMS_FIRESTORE_DATABASE:-mms-game}"
+REPOSITORY=cloud-run-source-deploy
 
 usage() {
   cat <<'HELP'
@@ -21,7 +22,8 @@ Usage: ./mms-cloudrun.sh <command> [argument]
   deploy                 Deploy this checkout with Cloud Run and Firestore settings
   deploy --source-only   Deploy using the existing service configuration
   update                 Pull the tracked branch (fast-forward only)
-  update-deploy          Pull, build the source and deploy the resulting image
+  update-deploy          Pull, build with Cloud Build and deploy the resulting image
+  update-deploy-local    Pull, build and push with local Docker Buildx, then deploy
   update-image           Pull, then deploy the newest registry image without building
   status | url           Show revision and traffic, or print the default .run.app URL
   logs [count]           Show recent service logs (default 50)
@@ -31,30 +33,34 @@ Usage: ./mms-cloudrun.sh <command> [argument]
   domains                List mappings in the project and region
   check-domain           Check the configured .cloud.run URL after mapping
 
-Use PROJECT_ID or a single project ID in .PROJECT_ID. Defaults:
+Use PROJECT_ID or a single project ID in .PROJECT_ID.
+project and update-deploy-local also accept a matching .image file as a fallback.
+
+Defaults:
 SERVICE=multiminesweeper    REGION=asia-northeast3
 MMS_DOMAIN=multiminesweeper.cloud.run    MMS_FIRESTORE_DATABASE=mms-game
 To grant admin access, export MMS_ADMIN_ID with the ID from the Account tab.
 An empty value disables admin access. Omit it to keep the existing setting.
-update-image and update-deploy keep service settings and warn on duplicate images.
+All three deployment updates keep service settings and warn on duplicate images.
+For update-deploy-local, configure Docker access to REGION-docker.pkg.dev first.
 See docs/cloud-run.md for permissions, login options and costs.
 HELP
 }
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
-require() { command -v "$1" >/dev/null || die "Missing $1. Use Google Cloud Shell."; }
+require() { command -v "$1" >/dev/null || die "Missing $1. Install it and retry."; }
 
 update_source() {
   require git
   local changes before after
   changes="$(git -C "$ROOT" status --porcelain --untracked-files=no)"
   [[ -z "$changes" ]] || die "Tracked files have local changes. Review git status before updating."
-  if [[ "$cmd" == update-deploy ]]; then before="$(git -C "$ROOT" rev-parse HEAD)"; fi
+  if [[ "$cmd" == update-deploy* ]]; then before="$(git -C "$ROOT" rev-parse HEAD)"; fi
   git -C "$ROOT" pull --ff-only
-  if [[ "$cmd" == update-deploy ]]; then
+  if [[ "$cmd" == update-deploy* ]]; then
     after="$(git -C "$ROOT" rev-parse HEAD)"
     if [[ "$before" == "$after" ]]; then
-      printf 'WARNING: Git HEAD is unchanged. Cloud Build will still rebuild this checkout.\n' >&2
+      printf 'WARNING: Git HEAD is unchanged. This checkout will still be rebuilt.\n' >&2
     fi
   fi
 }
@@ -65,8 +71,8 @@ case "$cmd" in
   help|-h|--help) usage; exit 0 ;;
   deploy|logs|domain-check|domain) (( $# <= 1 )) || die "Too many arguments." ;;
   _deploy-updated)
-    [[ $# == 1 && ( "$1" == update-image || "$1" == update-deploy ) ]] || die "Invalid update mode." ;;
-  project|billing|setup|fix-iam|invite|files|update|update-deploy|update-image|status|url|check|check-domain|domains)
+    [[ $# == 1 && ( "$1" == update-image || "$1" == update-deploy || "$1" == update-deploy-local ) ]] || die "Invalid update mode." ;;
+  project|billing|setup|fix-iam|invite|files|update|update-deploy|update-deploy-local|update-image|status|url|check|check-domain|domains)
     (( $# == 0 )) || die "Unexpected argument to $cmd." ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -77,10 +83,21 @@ case "$cmd" in
 esac
 
 if [[ -z "${PROJECT_ID:-}" ]]; then
-  [[ -r "$ROOT/.PROJECT_ID" ]] || die "Set PROJECT_ID or save the target project ID in .PROJECT_ID."
-  stored="$(<"$ROOT/.PROJECT_ID")"
-  [[ "$stored" =~ ^[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]] || die "Expected one project ID in .PROJECT_ID."
-  PROJECT_ID="${BASH_REMATCH[1]}"
+  if [[ -r "$ROOT/.PROJECT_ID" ]]; then
+    stored="$(<"$ROOT/.PROJECT_ID")"
+    [[ "$stored" =~ ^[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]] || die "Expected one project ID in .PROJECT_ID."
+    PROJECT_ID="${BASH_REMATCH[1]}"
+  elif [[ ( "$cmd" == update-deploy-local || "$cmd" == project ) && -r "$ROOT/.image" ]]; then
+    # Accept only the expected service path. Never source a local image file.
+    stored="$(<"$ROOT/.image")"
+    part="${stored#*/}"
+    PROJECT_ID="${part%%/*}"
+    [[ "$stored" == "$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$SERVICE:latest" ]] ||
+      die "Expected $REGION-docker.pkg.dev/PROJECT_ID/$REPOSITORY/$SERVICE:latest in .image."
+    export PROJECT_ID
+  else
+    die "Set PROJECT_ID or save the target project ID in .PROJECT_ID."
+  fi
 fi
 [[ "$PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "Invalid Google Cloud project ID."
 [[ "$REGION" =~ ^[a-z]+-[a-z]+[0-9]+$ ]] || die "Invalid REGION."
@@ -89,7 +106,6 @@ fi
   die "Use a dedicated Firestore database ID (4-63 lowercase letters, digits or hyphens)."
 RUNTIME="mms-run@$PROJECT_ID.iam.gserviceaccount.com"
 BUILDER="mms-build@$PROJECT_ID.iam.gserviceaccount.com"
-REPOSITORY=cloud-run-source-deploy
 IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$SERVICE"
 
 cloud() { gcloud --project="$PROJECT_ID" "$@"; }
@@ -170,6 +186,18 @@ warn_if_serving() {
   done <<< "$revisions"
 }
 
+# Buildx records the manifest digest from this push, independent of later tag
+# changes. Keep its progress on stderr and remove metadata on all exit paths.
+build_and_push_local() (
+  local metadata
+  metadata="$(mktemp "${TMPDIR:-/tmp}/mms-build.XXXXXXXX")" || exit 1
+  trap 'rm -f -- "$metadata"' EXIT
+  docker buildx build --platform=linux/amd64 --tag="$IMAGE:latest" --push \
+    --metadata-file="$metadata" "$ROOT" >&2 ||
+    die "Local build or push failed. Check Docker and registry access for $REGION-docker.pkg.dev."
+  jq -er '."containerimage.digest"' "$metadata" || die "No image digest returned by Docker Buildx."
+)
+
 deploy_updated() {
   require jq
   local digest
@@ -179,12 +207,16 @@ deploy_updated() {
       --package="$SERVICE" --sort-by='~create_time' --limit=1 --format='value(name.basename())')"
     [[ -n "$digest" ]] || die "No image found for $IMAGE. Build it first with update-deploy."
   else
-    # Check the service before starting a billable build. Read this build's
-    # digest directly so a concurrent push cannot change what we deploy.
+    # Check the service before building or publishing an image.
     cloud run services describe "$SERVICE" --region="$REGION" --format=none
-    digest="$(cloud builds submit "$ROOT" --region="$REGION" --config="$ROOT/mms-cloudbuild.yaml" \
-      --service-account="projects/$PROJECT_ID/serviceAccounts/$BUILDER" --substitutions="_IMAGE=$IMAGE" \
-      --default-buckets-behavior=regional-user-owned-bucket --suppress-logs --format='value(results.images[0].digest)')"
+    if [[ "$1" == update-deploy-local ]]; then
+      require docker
+      digest="$(build_and_push_local)"
+    else
+      digest="$(cloud builds submit "$ROOT" --region="$REGION" --config="$ROOT/mms-cloudbuild.yaml" \
+        --service-account="projects/$PROJECT_ID/serviceAccounts/$BUILDER" --substitutions="_IMAGE=$IMAGE" \
+        --default-buckets-behavior=regional-user-owned-bucket --suppress-logs --format='value(results.images[0].digest)')"
+    fi
   fi
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Missing or invalid image digest for $IMAGE."
   warn_if_serving "$digest"
@@ -293,7 +325,7 @@ case "$cmd" in
   fix-iam) fix_iam ;;
   invite) invite ;;
   deploy) deploy "$@" ;;
-  update-deploy|update-image)
+  update-deploy|update-deploy-local|update-image)
     update_source
     # Run the helper we just pulled, with the same project validation as deploy.
     exec bash "$ROOT/mms-cloudrun.sh" _deploy-updated "$cmd" ;;

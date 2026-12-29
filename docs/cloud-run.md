@@ -170,20 +170,37 @@ done
 | Task | Command |
 | --- | --- |
 | Deploy the current source and keep the service configuration | `./mms-cloudrun.sh deploy --source-only` |
-| Pull, build and deploy the resulting image | `./mms-cloudrun.sh update-deploy` |
+| Pull, build with Cloud Build and deploy the resulting image | `./mms-cloudrun.sh update-deploy` |
+| Pull, build locally, push to Artifact Registry and deploy | `./mms-cloudrun.sh update-deploy-local` |
 | Pull and deploy the newest Artifact Registry image without building | `./mms-cloudrun.sh update-image` |
 | Check recent revisions and traffic | `./mms-cloudrun.sh status` |
 | Read the latest 100 log entries | `./mms-cloudrun.sh logs 100` |
 | Reapply the build and database roles | `./mms-cloudrun.sh fix-iam` |
 
-Both update commands require an existing service, Git, the Google Cloud CLI and `jq`. With a clean tracked working tree, they run `git pull --ff-only` and restart the updated helper. Both preserve the current service settings.
+All three deployment updates require an existing service, Git, the Google Cloud CLI and `jq`. With a clean tracked working tree, they run `git pull --ff-only` and restart the updated helper. They preserve the current service settings.
 
 - **`update-image`** skips Cloud Build. It selects the most recently created [image version](https://docs.cloud.google.com/sdk/gcloud/reference/artifacts/versions/list) for `$REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/$SERVICE`. The image may predate the commit you just pulled. Use this command when the build is already in the registry.
 - **`update-deploy`** warns before building if Git HEAD stayed the same. It uses [Cloud Build](../mms-cloudbuild.yaml) with the existing build account and Dockerfile, then deploys the digest returned by that build. Cloud Build can create a regional source staging bucket. Build logs go to Cloud Logging.
+- **`update-deploy-local`** gives the same Git warning, builds with Docker Buildx and pushes to the service's `:latest` tag. It runs `gcloud run deploy` locally with the [digest returned by Buildx](https://docs.docker.com/reference/cli/docker/buildx/build/#metadata-file). A failed build or push stops the deployment.
 
 Before deployment, the helper compares the selected SHA-256 digest with [each revision](https://docs.cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions) receiving traffic. A match prints a **warning and continues**. If the image or current revisions cannot be resolved, the command stops before rollout. Use `status` to check traffic after deployment, especially if you pinned it to a specific revision.
 
 To change the registration policy, Google client ID, board settings, or scoring, set the relevant variables in your shell and run the regular `deploy` command. Optional settings you omit retain their current service values. If you customized `REGION`, `SERVICE`, or `MMS_FIRESTORE_DATABASE`, check those values each time you open a new shell.
+
+### Build and deploy from a local terminal
+
+Use a running local Docker engine with a Buildx builder that supports `linux/amd64`. Your account needs Cloud Run deployment access and [Artifact Registry Writer](https://cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling) on the existing repository. [Configure Docker authentication](https://cloud.google.com/artifact-registry/docs/docker/authentication) once per registry host. For the default region, run the following from the repository root.
+
+```bash
+gcloud auth login
+gcloud auth configure-docker asia-northeast3-docker.pkg.dev
+./mms-cloudrun.sh project
+./mms-cloudrun.sh update-deploy-local
+```
+
+For `project` and `update-deploy-local`, the helper checks `PROJECT_ID`, then `.PROJECT_ID`, then an optional `.image` file. That file must contain a single matching reference such as `asia-northeast3-docker.pkg.dev/YOUR_PROJECT_ID/cloud-run-source-deploy/multiminesweeper:latest`. The [Docker build context](../.dockerignore) excludes these local files and `.env`.
+
+### Runtime and costs
 
 The deployment sets a 60-minute timeout for WebSocket requests and disables HTTP/2 between Cloud Run and the container. Browsers reconnect automatically after a disconnection. Server instances share room state through Firestore transactions and change listeners. The lobby keeps no WebSocket open. See [Using WebSockets on Cloud Run](https://docs.cloud.google.com/run/docs/triggering/websockets).
 
