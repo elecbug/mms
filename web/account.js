@@ -108,7 +108,7 @@ for (const choice of choices) choice.onclick = async () => {
 const authLabels = {
   login: ["로그인", "계정에 대전 결과와 전적을 저장하세요.", "로그인"],
   invite: ["회원가입", "인증한 Google 계정으로 가입하려면 초대 코드를 입력하세요.", "가입 완료"],
-  "link-login": ["기존 아이디에 Google 추가", "연결할 Google 계정을 인증한 뒤 기존 아이디와 현재 비밀번호를 입력하세요. 다른 기기에서는 로그아웃돼요.", "연결하고 로그인"],
+  signup: ["회원가입", "Google 계정으로 가입하면 닉네임이 자동으로 정해져요. 아이디와 비밀번호는 나중에 설정할 수 있어요.", "가입 완료"],
   guest: ["게스트 닉네임", "게스트는 전적이 저장되지 않아요.", "닉네임 저장"]
 };
 
@@ -141,32 +141,27 @@ function openAuth(mode, initial = "", googleCheck = null) {
   if (!inLobby()) return toast(t("계정은 로비에서 변경할 수 있어요."));
   clearAuth();
   const [title, sub, label] = authLabels[mode];
-  const login = mode === "login", linking = mode === "link-login", invite = mode === "invite";
-  const form = $("auth-form"), error = $("auth-error");
+  const login = mode === "login", signup = mode === "signup", invite = mode === "invite";
+  const canSignup = googleAvailable() && config.signupMode !== "closed";
+  const form = $("auth-form"), error = $("auth-error"), change = $("switch-auth");
+  $("auth").dataset.mode = mode;
   $("auth-title").textContent = t(title);
-  $("auth-sub").textContent = t(sub);
-  if (login && googleAvailable()) {
-    $("auth-sub").textContent = t(config.signupMode === "closed" ? "현재는 기존 회원만 로그인할 수 있어요." :
-      config.signupMode === "invite" ? "신규 가입은 Google 인증과 초대 코드가 필요해요. 아이디와 비밀번호는 가입 후 설정할 수 있어요." :
-      "처음 Google로 로그인하면 자동 닉네임으로 가입돼요. 아이디와 비밀번호는 나중에 설정할 수 있어요.");
-  }
+  $("auth-sub").textContent = t(login && googleAvailable() && !canSignup ? "현재는 기존 회원만 로그인할 수 있어요." :
+    signup && config.signupMode === "invite" ? "신규 가입은 Google 인증과 초대 코드가 필요해요. 아이디와 비밀번호는 가입 후 설정할 수 있어요." : sub);
   $("auth-submit").textContent = t(label);
-  $("auth-submit").disabled = false;
+  $("auth-submit").disabled = change.disabled = $("forgot-password").disabled = false;
   error.textContent = "";
-  form.hidden = linking && !googleCheck;
-  $("name-label").textContent = t(mode === "guest" ? "닉네임" : "로그인 아이디 (닉네임)");
+  form.hidden = signup;
+  $("name-label").textContent = t(login ? "로그인 아이디 (닉네임)" : "닉네임");
+  $("name").placeholder = t(login ? "아이디 입력" : "한글, 영문, 숫자, _, -  2~16자");
   $("name").value = initial;
-  fields("name-row", !invite);
-  fields("password-row", login || linking);
+  fields("name-row", login || mode === "guest");
+  fields("password-row", login);
   fields("invite-row", invite);
-  // Keep the existing-account option beside Google before a first sign-in
-  // can create a separate account. Other views use it as a back button.
-  const change = $("switch-auth");
-  if (login) $("google").after(change);
-  else $("forgot-password").before(change);
-  change.hidden = mode === "guest" || !googleAvailable();
-  change.textContent = t(login ? "기존 아이디에 Google 추가" : "로그인으로 돌아가기");
-  change.onclick = () => openAuth(login ? "link-login" : "login", $("name").value);
+  $("auth-switch").hidden = mode === "guest" || (login && !canSignup);
+  $("signup-prompt").hidden = !login;
+  $("switch-label").textContent = t(login ? "회원가입" : "로그인으로 돌아가기");
+  change.onclick = () => openAuth(login ? "signup" : "login", $("name").value);
   $("or-password").hidden = $("forgot-password").hidden = !login || !googleAvailable();
   $("auth-unavailable").hidden = !login || googleAvailable();
   show("auth");
@@ -180,44 +175,41 @@ function openAuth(mode, initial = "", googleCheck = null) {
       updateUser(user);
       setting("room", null, true);
       $("auth").close();
-      toast(t(linking ? "Google 계정을 연결했어요." : user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
+      toast(t(user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
     } catch (err) {
-      if (login && action === "continue") throw err;
-      if (err.code === "google_expired" && (invite || linking)) openAuth(linking ? "link-login" : "login", $("name").value);
+      // A failed Google button needs a fresh nonce. An incorrect invite can
+      // be corrected in place while the verified signup receipt is valid.
+      if (action === "google" || signup) throw err;
+      if (invite && err.code === "google_expired") openAuth("signup", initial);
       error.textContent = err.message;
     } finally {
       $("auth-submit").disabled = change.disabled = $("forgot-password").disabled = false;
     }
   }
-  function continueWithGoogle(check, code) {
-    const data = {proof:check.proof};
-    if (check.newAccount) Object.assign(data, {
-      invite:code, language:preference, avatar:config.user?.avatar || guestAvatar(), wardrobe:guestWardrobe()
+
+  function createAccount(check, code) {
+    return submit("signup", {
+      proof:check.proof, invite:code, language:preference,
+      avatar:config.user?.avatar || guestAvatar(), wardrobe:guestWardrobe()
     });
-    return submit("continue", data);
   }
-  if (googleCheck) {
-    verified("auth-verified", googleCheck, () => openAuth(linking ? "link-login" : "login", $("name").value));
-  } else if (linking) {
-    // This explicit path can only add Google to a password-only account.
-    googleButton($("google"), config.googleClientId, "login", check => {
-      if (!check.unlinked) throw new Error(t("이미 다른 회원에게 연결된 Google 계정이에요."));
-      openAuth("link-login", $("name").value, check);
+  if (invite) {
+    verified("auth-verified", googleCheck, () => openAuth("signup", initial));
+    $("invite-input").focus();
+  } else if (signup) {
+    googleButton($("google"), config.googleClientId, "signup", check => {
+      if (config.signupMode === "invite") return openAuth("invite", initial, check);
+      return createAccount(check);
     });
   } else if (login && googleAvailable()) {
-    googleButton($("google"), config.googleClientId, "continue", check => {
-      if (check.newAccount && config.signupMode === "invite") return openAuth("invite", "", check);
-      return continueWithGoogle(check);
-    });
+    googleButton($("google"), config.googleClientId, "login", check => submit("google", {proof:check.proof}));
   }
-  if (invite) $("invite-input").focus();
-  else if (!form.hidden && (!login || !googleAvailable())) $("name").focus();
+  if (!invite) (signup || (login && googleAvailable()) ? $("auth-title") : $("name")).focus();
   form.onsubmit = e => {
     e.preventDefault();
     if (form.hidden) return;
-    if (invite) return continueWithGoogle(googleCheck, $("invite-input").value);
+    if (invite) return createAccount(googleCheck, $("invite-input").value);
     const data = Object.fromEntries(new FormData(form));
-    if (linking) data.proof = googleCheck.proof;
     if (mode === "guest") Object.assign(data, {language, avatar:config.user?.avatar || guestAvatar()});
     submit(mode, data);
   };

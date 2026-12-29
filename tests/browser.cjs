@@ -94,7 +94,13 @@ function fakeGoogle() {
       style.textContent = "#fixture-google { height: 40px; color: #222; background: white }";
       document.head.append(style);
       button.setAttribute("style", "width:" + opts.width + "px");
-      button.textContent = opts.locale === "ko" ? "Google로 계속하기" : "Continue with Google";
+      button.dataset.action = opts.text;
+      const labels = {
+        signin_with:["Google로 로그인","Sign in with Google"],
+        signup_with:["Google로 가입","Sign up with Google"],
+        continue_with:["Google로 계속하기","Continue with Google"]
+      };
+      button.textContent = labels[opts.text][opts.locale === "ko" ? 0 : 1];
       button.type = "button";
       button.onclick = () => this.options.callback({
         credential:(window.parent.testSubject || "player") + "|" + this.options.nonce
@@ -124,7 +130,7 @@ async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
     // Recipient, first login ID and signup policy tests exercise these errors.
     if (e.location().url===base+"/api/auth/recipient" && e.text().includes("404")) return;
     if (e.location().url===base+"/api/auth/setup" && e.text().includes("409")) return;
-    if (e.location().url===base+"/api/auth/google-verify" && e.text().includes("403")) return;
+    if (e.location().url===base+"/api/auth/google-verify" && e.text().includes("409")) return;
     // The live member and guest responses are deliberately cut short by SIGKILL.
     if (interruptedStreams.get(p)===e.location().url &&
         e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
@@ -186,16 +192,46 @@ async function lobbyLabels(p) {
   await p.waitForSelector(".top nav button:focus-visible .nav-label");
 }
 
-async function googleSignup(p, password) {
+async function authView(p, signup) {
   const control = p.frameLocator("#google iframe").locator("#fixture-google");
   await control.waitFor();
+  assert.equal(await control.getAttribute("data-action"),signup ? "signup_with" : "signin_with");
   assert.equal(await control.evaluate(node => node.offsetHeight),40);
   assert.ok(await control.evaluate(node => node.offsetWidth === node.parentElement.clientWidth));
   assert.ok(await p.isHidden("#google [role=status]"));
+  for (const id of ["name","password","auth-submit","forgot-password"]) {
+    assert.equal(await p.isVisible("#"+id),!signup,id+" visibility");
+  }
+  assert.ok(await p.isHidden("#link-google") && await p.isHidden("#invite-input"));
+  const english = await p.getAttribute("html","lang") === "en";
+  const signIn = english ? "Sign in" : "로그인", create = english ? "Create account" : "회원가입";
+  assert.equal(await p.textContent("#auth-title"),signup ? create : signIn);
+  assert.equal((await p.textContent("#switch-auth")).trim(),signup ? (english ? "Back to sign in" : "로그인으로 돌아가기") : create);
+  assert.ok(await p.locator("#auth").evaluate(el => el.scrollWidth <= el.clientWidth+1));
+  if (!signup) assert.ok(await p.locator("#switch-auth").evaluate(el =>
+    el.getBoundingClientRect().top >= document.getElementById("auth-submit").getBoundingClientRect().bottom));
+  await fits(p);
+  await audit(p,(english ? "English mobile " : "")+(signup ? "Google signup" : "login"));
+}
+
+async function googleSignup(p, password) {
+  await authView(p,false);
   const base = new URL(p.url()).origin;
   const session = async () => (await (await p.request.get(base+"/api/auth/session")).json()).user;
   const profile = async () => (await p.request.get(base+"/api/profile")).json();
-  await verify(p);
+  // A new Google identity must not silently register through the sign-in button.
+  const prior = await session();
+  const [unknown] = await Promise.all([p.waitForResponse("**/api/auth/google-verify"),verify(p)]);
+  assert.equal(unknown.status(),409);
+  assert.equal((await unknown.json()).code,"google_unknown");
+  await p.waitForSelector("#google [role=alert]");
+  assert.deepEqual(await session(),prior);
+  await p.click("#switch-auth");
+  await authView(p,true);
+  const [registered] = await Promise.all([p.waitForResponse("**/api/auth/signup"),verify(p)]);
+  assert.equal(registered.status(),200);
+  const payload = registered.request().postDataJSON();
+  assert.ok(payload.proof && !("name" in payload) && !("password" in payload));
   await p.waitForSelector("#auth",{state:"hidden"});
   const user = await session(), before = await profile();
   assert.ok(user.google && !user.guest && !user.hasPassword);
@@ -210,9 +246,18 @@ async function googleSignup(p, password) {
   await p.click("#logout");
   await p.waitForSelector("#profile",{state:"hidden"});
 
-  // The same Google identity can play across sessions without a password.
+  // A duplicate signup stays signed out until the member chooses sign in.
   await p.click("#account");
-  await verify(p);
+  await p.click("#switch-auth");
+  const [duplicate] = await Promise.all([p.waitForResponse("**/api/auth/google-verify"),verify(p)]);
+  assert.equal(duplicate.status(),409);
+  assert.equal((await duplicate.json()).code,"google_taken");
+  await p.waitForSelector("#google [role=alert]");
+  assert.equal((await p.request.get(base+"/api/profile")).status(),401);
+  await p.click("#switch-auth");
+  await authView(p,false);
+  const [signedIn] = await Promise.all([p.waitForResponse("**/api/auth/google"),verify(p)]);
+  assert.equal(signedIn.status(),200);
   await p.waitForSelector("#auth",{state:"hidden"});
   assert.deepEqual(await session(),user);
   assert.equal((await profile()).accountId,before.accountId);
@@ -238,12 +283,11 @@ async function googleSignup(p, password) {
   assert.deepEqual(await session(),{...user,name:"테스트고양이",hasPassword:true});
   assert.deepEqual(await profile(),before,"setting up password login changed player data");
   await p.keyboard.press("Escape");
-  console.log("PASS Google-only signup and return, optional login ID, name conflict and retained profile");
+  console.log("PASS separate Google sign-in and signup, optional login ID, name conflict and retained profile");
 }
 
 async function login(p, signup, password) {
   await p.click("#account");
-  await audit(p,"login");
   if (signup) {
     await googleSignup(p,password);
   } else {
@@ -1879,29 +1923,7 @@ async function legacyLinks(browser, base, secondBase) {
   await b.setViewportSize({width:320,height:700});
   for (const [page,name,sub] of [[a,"LegacyCat","firstcat"],[b,"OldPlayer","secondcat"]]) {
     await page.click("#account");
-    if (page === b) {
-      // Choose the legacy link path before verifying an unlinked identity.
-      await page.click("#switch-auth");
-      assert.ok(await page.isHidden("#auth-form"));
-      await verify(page, sub);
-      await page.waitForSelector("#auth-verified");
-      assert.match(await page.textContent("#auth-verified"),/secondcat@gmail.com/);
-      assert.equal(await page.textContent("#auth-submit"),"Link and sign in");
-      assert.ok(await page.isVisible("#password"));
-      await audit(page,"link an existing account");
-      await page.click("#switch-auth");
-      assert.ok(await page.isHidden("#auth-verified"));
-      assert.ok(await page.isVisible("#auth-form"));
-      await page.click("#switch-auth");
-      await verify(page, sub);
-      await page.waitForSelector("#auth-verified");
-      assert.equal((await page.request.get(secondBase+"/api/profile")).status(),401);
-      await page.fill("#name",name);
-      await page.fill("#password","wrong-password");
-      await page.click("#auth-submit");
-      await page.waitForSelector("#auth-error");
-      assert.equal((await page.request.get(secondBase+"/api/profile")).status(),401);
-    }
+    await authView(page,false);
     await page.fill("#name",name);
     await page.fill("#password","legacy-cat-secret");
     await page.click("#auth-submit");
@@ -1909,17 +1931,25 @@ async function legacyLinks(browser, base, secondBase) {
     assert.equal(await page.textContent("#account-label"),name);
     await page.click("#account");
     await page.waitForSelector("#profile-actions");
-    if (page === a) {
-      await audit(page,"password-only account");
-      assert.ok(await page.isVisible("#link-info"));
-      assert.equal(await page.textContent("#link-google"),"Google 계정 추가");
-      await page.click("#link-google");
-      await verify(page, sub);
-      await page.waitForSelector("#manage-verified");
-      await page.fill("#current-password","legacy-cat-secret");
+    const accountId = await page.inputValue("#account-id");
+    await audit(page,page === b ? "mobile password-only account" : "password-only account");
+    assert.ok(await page.isVisible("#link-info") && await page.isHidden("#reset-password"));
+    assert.equal(await page.textContent("#link-google"),page === b ? "Add Google account" : "Google 계정 추가");
+    await page.click("#link-google");
+    await verify(page, sub);
+    await page.waitForSelector("#manage-verified");
+    assert.ok((await page.textContent("#manage-verified")).includes(sub+"@gmail.com"));
+    if (page === b) {
+      await audit(page,"mobile Google link in Account");
+      await page.fill("#current-password","wrong-password");
       await page.click("#manage-submit");
-      await page.waitForSelector("#profile-actions");
+      await page.waitForSelector("#manage-error");
+      assert.equal((await (await page.request.get(secondBase+"/api/auth/session")).json()).user.google,false);
     }
+    await page.fill("#current-password","legacy-cat-secret");
+    await page.click("#manage-submit");
+    await page.waitForSelector("#profile-actions");
+    assert.equal(await page.inputValue("#account-id"),accountId);
     assert.ok(await page.isVisible("#reset-password"));
     assert.ok(await page.isHidden("#link-info"));
     await page.click('[aria-controls="overview"]');
@@ -1977,7 +2007,7 @@ async function legacyLinks(browser, base, secondBase) {
     await audit(page, page === b ? "mobile perks" : "desktop perks");
     await page.context().close();
   }
-  console.log("PASS first Google binding from account and login, legacy totals, reward cards and history");
+  console.log("PASS Google linking after password login, legacy totals, reward cards and history");
 }
 
 async function quickReward(browser, base, secondBase) {
@@ -3032,7 +3062,14 @@ async function googleButtonRetry(browser,base) {
 async function signupPolicies(browser) {
   const base = await startServer(undefined,true,"","policy","invite");
   const p = await open(browser,base,true,"en-US");
+  await p.setViewportSize({width:320,height:650});
   await p.click("#account");
+  await authView(p,false);
+  await p.tap("#switch-auth");
+  await authView(p,true);
+  await p.tap("#switch-auth");
+  await authView(p,false);
+  await p.tap("#switch-auth");
   await verify(p,"invited");
   await p.waitForSelector("#invite-input");
   assert.ok(await p.isHidden("#name") && await p.isHidden("#password"));
@@ -3052,9 +3089,14 @@ async function signupPolicies(browser) {
   await startServer(base,true,"","policy","closed");
   const closed = await open(browser,base,true,"en-US");
   await closed.click("#account");
+  await closed.waitForSelector("#password");
+  assert.ok(await closed.isHidden("#switch-auth"));
+  const signup = await closed.request.post(base+"/api/auth/google-nonce",{headers:{Origin:base},data:{intent:"signup"}});
+  assert.equal(signup.status(),403);
+  assert.equal((await signup.json()).code,"closed");
   const [denied] = await Promise.all([closed.waitForResponse("**/api/auth/google-verify"),verify(closed,"newcomer")]);
-  assert.equal(denied.status(),403);
-  assert.equal((await denied.json()).code,"closed");
+  assert.equal(denied.status(),409);
+  assert.equal((await denied.json()).code,"google_unknown");
   await closed.waitForSelector("#google [role=alert]");
   assert.equal((await closed.request.get(base+"/api/profile")).status(),401);
   await closed.click("#google button");

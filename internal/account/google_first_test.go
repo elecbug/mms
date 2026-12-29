@@ -9,27 +9,30 @@ import (
 	"google.golang.org/api/idtoken"
 )
 
-func googleContinue(t *testing.T, s *Service, subject, token string, isNew bool) Grant {
+func googleAuth(t *testing.T, s *Service, intent, subject, token string) Grant {
 	t.Helper()
 	ctx := t.Context()
-	secret, nonce, err := s.BeginGoogle(ctx, "continue", token)
+	secret, nonce, err := s.BeginGoogle(ctx, intent, token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check, err := s.VerifyGoogle(ctx, Input{Intent: "continue", Credential: subject + "|" + nonce}, token, secret)
-	if err != nil || check.NewAccount != isNew || check.Unlinked || (check.Name == "") != isNew {
-		t.Fatalf("Google continuation: %+v %v", check, err)
+	check, err := s.VerifyGoogle(ctx, Input{Intent: intent, Credential: subject + "|" + nonce}, token, secret)
+	if err != nil || (check.Name == "") != (intent == "signup") {
+		t.Fatalf("Google %s: %+v %v", intent, check, err)
 	}
 	in := Input{Proof: check.Proof}
-	if isNew {
+	method := "google"
+	if intent == "signup" {
+		method = "signup"
 		in.Language, in.Avatar.Hat = "en", "mint"
+		in.Wardrobe = Wardrobe{nil, {Glasses: "round"}}
 	}
-	g, err := s.Authenticate(ctx, "continue", in, token, secret)
+	g, err := s.Authenticate(ctx, method, in, token, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Authenticate(ctx, "continue", in, token, secret); err != ErrGoogleExpired {
-		t.Fatal("reused continuation receipt", err)
+	if _, err := s.Authenticate(ctx, method, in, token, secret); err != ErrGoogleExpired {
+		t.Fatal("reused Google receipt", err)
 	}
 	return g
 }
@@ -41,11 +44,15 @@ func TestGoogleFirstAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := googleContinue(t, s, "firstplayer", guest.Token, true)
+	first := googleAuth(t, s, "signup", "firstplayer", guest.Token)
 	member := first.Session
 	if !member.Google || member.HasPassword || member.Guest || member.ID == guest.Session.ID ||
 		!validName.MatchString(member.Name) || strings.Contains(member.Name, "firstplayer") || member.Name == guest.Session.Name {
 		t.Fatalf("unexpected Google-only profile: %+v", member)
+	}
+	stats, err := s.Stats(ctx, member)
+	if err != nil || len(stats.Wardrobe) != 2 || stats.Wardrobe[0] != nil || stats.Wardrobe[1] == nil || stats.Wardrobe[1].Glasses != "round" {
+		t.Fatal("lost wardrobe during signup", err)
 	}
 	if _, err := s.Session(ctx, guest.Token); err != ErrSession {
 		t.Fatal("guest session survived signup", err)
@@ -59,11 +66,11 @@ func TestGoogleFirstAccount(t *testing.T) {
 	if _, _, err := s.BeginGoogle(ctx, "setup", ""); err != ErrSession {
 		t.Fatal("setup without a member session", err)
 	}
-	other := googleContinue(t, s, "otherplayer", "", true)
+	other := googleAuth(t, s, "signup", "otherplayer", "")
 	if _, _, err := receipt(ctx, s, "setup", "otherplayer", first.Token); err != ErrGoogleUnknown {
 		t.Fatal("verified the wrong Google owner", err)
 	}
-	second := googleContinue(t, s, "firstplayer", "", false)
+	second := googleAuth(t, s, "login", "firstplayer", "")
 	if second.Session.Identity != member.Identity || second.Session.Language != "en" {
 		t.Fatal("Google login lost the original member or preferences")
 	}
@@ -109,7 +116,7 @@ func TestGoogleFirstAccount(t *testing.T) {
 	if err != nil || byID.Session.Identity != updated.Session.Identity {
 		t.Fatal("password login did not restore the member", err)
 	}
-	byGoogle := googleContinue(t, s, "firstplayer", "", false)
+	byGoogle := googleAuth(t, s, "login", "firstplayer", "")
 	if byGoogle.Session.Identity != updated.Session.Identity {
 		t.Fatal("Google login no longer matches the password login")
 	}
@@ -136,14 +143,14 @@ func TestGoogleFirstAccount(t *testing.T) {
 	}); err != nil {
 		t.Fatal("unrelated namesake muted", err)
 	}
-	pending, pendingProof, err := receipt(ctx, s, "continue", "firstplayer", "")
+	pending, pendingProof, err := receipt(ctx, s, "login", "firstplayer", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Manage(ctx, "delete", Input{Password: in.NewPassword}, updated.Token, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Authenticate(ctx, "continue", Input{Proof: pendingProof}, "", pending); err != ErrGoogleUnknown {
+	if _, err := s.Authenticate(ctx, "google", Input{Proof: pendingProof}, "", pending); err != ErrGoogleUnknown {
 		t.Fatal("old login receipt recreated a deleted account", err)
 	}
 	if found, err := db.Get(ctx, memberIndexKey(member.ID), new(string)); err != nil || found {
@@ -151,51 +158,57 @@ func TestGoogleFirstAccount(t *testing.T) {
 	}
 }
 
-func TestGoogleContinuationRules(t *testing.T) {
+func TestGoogleSignupRules(t *testing.T) {
 	ctx := t.Context()
 	s := googleService(openTest(t))
-	in := Input{Name: "Player", Password: "my-new-password"}
-	if _, err := s.Authenticate(ctx, "continue", in, "", ""); err != ErrGoogle {
+	in := Input{}
+	if _, err := s.Authenticate(ctx, "signup", in, "", ""); err != ErrGoogle {
 		t.Fatal("unverified registration", err)
 	}
-	if _, err := s.Authenticate(ctx, "setup", in, "", ""); err != ErrGoogle {
+	if _, err := s.Authenticate(ctx, "setup", Input{Name: "Player"}, "", ""); err != ErrGoogle {
 		t.Fatal("unverified setup", err)
 	}
-	// Resolve two simultaneous first visits before either one finishes.
-	a, firstProof, err := receipt(ctx, s, "continue", "invited", "")
+	// Resolve two simultaneous signups before either one finishes.
+	a, firstProof, err := receipt(ctx, s, "signup", "invited", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, secondProof, err := receipt(ctx, s, "continue", "invited", "")
+	b, secondProof, err := receipt(ctx, s, "signup", "invited", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.options.SignupMode, s.options.InviteCode = "invite", "MMS12345"
 	in.Proof = firstProof
-	if _, err := s.Authenticate(ctx, "continue", in, "", a); err != ErrInvite {
+	if _, err := s.Authenticate(ctx, "signup", in, "", a); err != ErrInvite {
 		t.Fatal("missing invitation accepted", err)
 	}
 	in.Invite = s.options.InviteCode
-	first, err := s.Authenticate(ctx, "continue", in, "", a)
-	if err != nil || first.Session.HasPassword || first.Session.Name == in.Name {
-		t.Fatal("Google continuation accepted unsolicited credentials", err)
+	if _, err := s.Authenticate(ctx, "signup", Input{Proof: firstProof, Invite: in.Invite, Name: "Player"}, "", a); err != ErrPassword {
+		t.Fatal("accepted a login ID without a password", err)
+	}
+	if _, err := s.Authenticate(ctx, "signup", Input{Proof: firstProof, Invite: in.Invite, Password: "my-new-password"}, "", a); err != ErrName {
+		t.Fatal("accepted a password without a login ID", err)
+	}
+	first, err := s.Authenticate(ctx, "signup", in, "", a)
+	if err != nil || first.Session.HasPassword || !strings.HasPrefix(first.Session.Name, "Cat-") {
+		t.Fatal("expected a Google-only account", err)
 	}
 	in.Proof = secondProof
-	if _, err := s.Authenticate(ctx, "continue", in, "", b); err != ErrGoogleTaken {
+	if _, err := s.Authenticate(ctx, "signup", in, "", b); err != ErrGoogleTaken {
 		t.Fatal("duplicate signup", err)
 	}
-	c, pending, err := receipt(ctx, s, "continue", "newplayer", "")
+	c, pending, err := receipt(ctx, s, "signup", "newplayer", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.options.SignupMode = "closed"
-	if _, err := s.Authenticate(ctx, "continue", Input{Proof: pending}, "", c); err != ErrClosed {
+	if _, err := s.Authenticate(ctx, "signup", Input{Proof: pending}, "", c); err != ErrClosed {
 		t.Fatal("accepted signup after closure", err)
 	}
-	if _, _, err := receipt(ctx, s, "continue", "newplayer", ""); err != ErrClosed {
+	if _, _, err := receipt(ctx, s, "signup", "newplayer", ""); err != ErrClosed {
 		t.Fatal("offered signup after closure", err)
 	}
-	if got := googleContinue(t, s, "invited", "", false); got.Session.ID != first.Session.ID {
+	if got := googleAuth(t, s, "login", "invited", ""); got.Session.ID != first.Session.ID {
 		t.Fatal("existing Google-only account changed when signups closed")
 	}
 	s.options.SignupMode = "open"
@@ -205,7 +218,7 @@ func TestGoogleContinuationRules(t *testing.T) {
 		p.Claims["email"] = "player@example.org"
 		return p, err
 	}
-	if _, _, err := receipt(ctx, s, "continue", "external", ""); err != ErrGoogleEmail {
+	if _, _, err := receipt(ctx, s, "signup", "external", ""); err != ErrGoogleEmail {
 		t.Fatal("unmanaged address accepted", err)
 	}
 }

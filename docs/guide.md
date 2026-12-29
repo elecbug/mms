@@ -307,9 +307,9 @@ Guests have no personal match history. Practice rounds and matches abandoned aft
 
 ### Sign in or join
 
-- **New players** can select [**Sign in → Continue with Google**](screenshots/google-login.en.png) and verify a Gmail or Google Workspace account. When registration is open, the game creates your account and signs you in immediately. Invitation-only servers also ask for a code. You get a random nickname unrelated to your email and can keep using Google alone. You cannot register with just an ID and password.
-- **Already linked to Google?** Use the same Google account to return to your game account.
-- **Have an older account without Google?** Choose **Sign in → Link an existing account** before using the main Google button, which can create a separate account. Verify Google, enter your existing nickname and password, and select **Link and sign in**. You can also sign in with your password first and use **Account → Add Google account**. Verify Google and enter your current password to finish.
+- **Returning players** can [sign in](screenshots/google-login.en.png) with a linked Google account or a previously configured ID and password. Signing in never creates a new account.
+- **New players** can select [**Create account**](screenshots/google-signup.en.png) at the bottom of the sign-in window. Verify a Gmail or Google Workspace account, then enter an invitation code if the server requires one. The game signs you in with a random nickname unrelated to your email. You can keep using Google alone or set up an ID and password later.
+- **Already have an ID and password but no Google link?** Sign in with those credentials and select **Account → Add Google account**. Verify the Google account you want to add and enter your current game password. This works even when registration is closed.
 
 ### Add or manage sign-in methods
 

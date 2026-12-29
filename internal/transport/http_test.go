@@ -77,24 +77,67 @@ func request(t *testing.T, server *httptest.Server, path, body string, cookie *h
 	return b, nil
 }
 
-func signup(t *testing.T, server *httptest.Server, name, password string, session *http.Cookie) ([]byte, *http.Cookie) {
+func googleProof(t *testing.T, server *httptest.Server, intent, subject string, session *http.Cookie, wantCode string) (string, *http.Cookie) {
 	t.Helper()
-	body, cookie := request(t, server, "/api/auth/google-nonce", `{"intent":"signup"}`, session, 200)
+	body, cookie := request(t, server, "/api/auth/google-nonce", `{"intent":"`+intent+`"}`, session, 200)
 	var challenge struct{ Nonce string }
 	if err := json.Unmarshal(body, &challenge); err != nil || cookie == nil || !cookie.HttpOnly || cookie.Value == challenge.Nonce {
 		t.Fatal("unsafe Google challenge", err)
 	}
-	credentials, _ := json.Marshal(map[string]string{"intent": "signup", "credential": name + "|" + challenge.Nonce})
+	credentials, _ := json.Marshal(map[string]string{"intent": intent, "credential": subject + "|" + challenge.Nonce})
 	request(t, server, "/api/auth/google-verify", string(credentials), session, 401)
-	body, _ = request(t, server, "/api/auth/google-verify", string(credentials), session, 200, cookie)
-	var verified struct{ Proof string }
-	if err := json.Unmarshal(body, &verified); err != nil || len(verified.Proof) != 43 {
-		t.Fatal("expected proof", err)
+	status := http.StatusOK
+	if wantCode != "" {
+		status = http.StatusConflict
 	}
-	data, _ := json.Marshal(map[string]string{"name": name, "password": password, "proof": verified.Proof})
+	body, _ = request(t, server, "/api/auth/google-verify", string(credentials), session, status, cookie)
+	var verified struct{ Proof, Code string }
+	if err := json.Unmarshal(body, &verified); err != nil || verified.Code != wantCode ||
+		(wantCode == "" && len(verified.Proof) != 43) || (wantCode != "" && verified.Proof != "") {
+		t.Fatalf("unexpected Google %s verification: %s", intent, body)
+	}
+	return verified.Proof, cookie
+}
+
+func signup(t *testing.T, server *httptest.Server, name, password string, session *http.Cookie) ([]byte, *http.Cookie) {
+	t.Helper()
+	proof, cookie := googleProof(t, server, "signup", name, session, "")
+	data, _ := json.Marshal(map[string]string{"name": name, "password": password, "proof": proof})
 	user, auth := request(t, server, "/api/auth/signup", string(data), session, 200, cookie)
 	request(t, server, "/api/auth/signup", string(data), session, 401, cookie)
 	return user, auth
+}
+
+func TestGoogleLoginAndSignupAreSeparate(t *testing.T) {
+	_, server := testServer(t, game.DefaultConfig())
+	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
+	request(t, server, "/api/auth/link-login", "{}", guest, 404)
+	request(t, server, "/api/auth/continue", "{}", guest, 404)
+	request(t, server, "/api/auth/google-nonce", `{"intent":"continue"}`, guest, 401)
+	request(t, server, "/api/auth/google-verify", `{"intent":"login","offerLink":true}`, guest, 400)
+	request(t, server, "/api/auth/google-nonce", `{"intent":"link"}`, guest, 401)
+	request(t, server, "/api/auth/link", "{}", guest, 401)
+
+	googleProof(t, server, "login", "NewCat", guest, "google_unknown")
+	proof, cookie := googleProof(t, server, "signup", "NewCat", guest, "")
+	data := `{"proof":"` + proof + `","language":"en","avatar":{"hat":"mint"}}`
+	request(t, server, "/api/auth/google", data, guest, 401, cookie)
+	body, member := request(t, server, "/api/auth/signup", data, guest, 200, cookie)
+	var original publicUser
+	if err := json.Unmarshal(body, &original); err != nil || !original.Google || original.HasPassword ||
+		original.Guest || !strings.HasPrefix(original.Name, "Cat-") || original.Language != "en" || original.Avatar.Hat != "mint" {
+		t.Fatalf("unexpected Google-only signup: %s", body)
+	}
+	request(t, server, "/api/auth/logout", "{}", member, 200)
+	googleProof(t, server, "signup", "NewCat", nil, "google_taken")
+	proof, cookie = googleProof(t, server, "login", "NewCat", nil, "")
+	data = `{"proof":"` + proof + `"}`
+	request(t, server, "/api/auth/signup", data, nil, 401, cookie)
+	body, _ = request(t, server, "/api/auth/google", data, nil, 200, cookie)
+	var returning publicUser
+	if err := json.Unmarshal(body, &returning); err != nil || returning != original {
+		t.Fatalf("Google sign-in did not restore the account: %s", body)
+	}
 }
 
 func TestPublicBundleAndSession(t *testing.T) {

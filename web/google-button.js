@@ -26,7 +26,7 @@ function start(event) {
           button.replaceChildren();
           google.renderButton(button, {
             type:"standard", size:"large", theme:"outline", locale:language, width,
-            text:intent === "login" ? "signin_with" : "continue_with"
+            text:intent === "login" ? "signin_with" : intent === "signup" ? "signup_with" : "continue_with"
           });
         }
         // A loaded script can still leave an empty button when blocked.

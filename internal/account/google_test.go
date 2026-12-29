@@ -371,17 +371,16 @@ func testCompetingFirstLink(t *testing.T, ctx context.Context, first, second *Se
 		}); err != nil {
 			t.Fatal(err)
 		}
-		secret, nonce, err := s.BeginGoogle(ctx, "login", "")
+		member, err := s.Authenticate(ctx, "login", Input{Name: c.Name, Password: password}, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		check, err := s.VerifyGoogle(ctx, Input{Intent: "login", OfferLink: true, Credential: "contested|" + nonce}, "", secret)
-		if err != nil || !check.Unlinked {
-			t.Fatal("expected a first-link offer", err)
+		secret, proof, err := receipt(ctx, s, "link", "contested", member.Token)
+		if err != nil {
+			t.Fatal(err)
 		}
 		attempts = append(attempts, func() error {
-			_, err := s.Authenticate(ctx, "link-login", Input{Name: c.Name, Password: password, Proof: check.Proof}, "", secret)
-			return err
+			return s.Manage(ctx, "link", Input{Password: password, Proof: proof}, member.Token, secret)
 		})
 	}
 	results := make(chan error, 2)
@@ -410,7 +409,7 @@ func testCompetingFirstLink(t *testing.T, ctx context.Context, first, second *Se
 	}
 }
 
-func TestLinkOnSignIn(t *testing.T) {
+func TestLinkRequiresSignedInMember(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)
 	s.options.SignupMode = "closed"
@@ -436,48 +435,48 @@ func TestLinkOnSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	verify := func(sub, token string) (string, GoogleCheck) {
-		t.Helper()
-		secret, nonce, err := s.BeginGoogle(ctx, "login", token)
-		if err != nil {
-			t.Fatal(err)
+	for _, token := range []string{"", guest.Token} {
+		if _, _, err := s.BeginGoogle(ctx, "link", token); err != ErrSession {
+			t.Fatal("offered linking without a member session", err)
 		}
-		check, err := s.VerifyGoogle(ctx, Input{Intent: "login", OfferLink: true, Credential: sub + "|" + nonce}, token, secret)
-		if err != nil {
-			t.Fatal(err)
+		if _, _, err := receipt(ctx, s, "login", "pending", token); err != ErrGoogleUnknown {
+			t.Fatal("unlinked Google identity accepted on sign-in", err)
 		}
-		return secret, check
 	}
-	secret, check := verify("pending", guest.Token)
-	if !check.Unlinked || check.Name != "" || check.Email != "pending@gmail.com" || check.Proof == "" {
-		t.Fatal("missing link offer")
+	member, err := s.Authenticate(ctx, "login", Input{Name: legacy.Name, Password: password}, guest.Token, "")
+	if err != nil || member.Session.Google {
+		t.Fatal("password sign-in should leave Google unlinked", err)
 	}
-	if _, err := s.Session(ctx, old.Token); err != nil {
-		t.Fatal("offer changed session", err)
+	secret, proof, err := receipt(ctx, s, "link", "pending", member.Token)
+	if err != nil {
+		t.Fatal(err)
 	}
-	input := Input{Name: legacy.Name, Password: password, Proof: check.Proof}
-	if _, err := s.Authenticate(ctx, "google", input, guest.Token, secret); err != ErrGoogleExpired {
-		t.Fatal("linked without consent", err)
+	input := Input{Password: password, Proof: proof}
+	if _, err := s.Authenticate(ctx, "google", input, member.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("link proof used for sign-in", err)
 	}
-	if err := s.Manage(ctx, "reset", Input{Proof: check.Proof, NewPassword: "other-passwd"}, guest.Token, secret); err != ErrGoogleExpired {
-		t.Fatal("reset using link offer", err)
+	if err := s.Manage(ctx, "reset", Input{Proof: proof, NewPassword: "other-passwd"}, member.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("link proof used for reset", err)
 	}
-	if _, err := s.Authenticate(ctx, "link-login", input, "", secret); err != ErrGoogleExpired {
-		t.Fatal("wrong cookie session", err)
+	if err := s.Manage(ctx, "link", input, old.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("link proof worked in another session", err)
 	}
 	input.Password = "incorrect"
-	if _, err := s.Authenticate(ctx, "link-login", input, guest.Token, secret); err != ErrLogin {
+	if err := s.Manage(ctx, "link", input, member.Token, secret); err != ErrLogin {
 		t.Fatal("wrong password", err)
 	}
 	if _, _, err := receipt(ctx, s, "recover", "pending", ""); err != ErrGoogleUnknown {
 		t.Fatal("bound before consent", err)
 	}
 	input.Password = password
-	linked, err := s.Authenticate(ctx, "link-login", input, guest.Token, secret)
-	if err != nil || !linked.Session.Google || linked.Session.ID != legacy.ID || linked.Session.Language != "en" || linked.Session.Avatar != legacy.Avatar {
+	if err := s.Manage(ctx, "link", input, member.Token, secret); err != nil {
+		t.Fatal(err)
+	}
+	linked, err := s.Session(ctx, member.Token)
+	if err != nil || !linked.Google || linked.ID != legacy.ID || linked.Language != "en" || linked.Avatar != legacy.Avatar {
 		t.Fatal("link failed or replaced existing identity", err)
 	}
-	stats, err := s.Stats(ctx, linked.Session)
+	stats, err := s.Stats(ctx, linked)
 	if err != nil || stats.Wins != 5 || stats.BestScore != 97.5 {
 		t.Fatal("lost stats", err)
 	}
@@ -486,22 +485,18 @@ func TestLinkOnSignIn(t *testing.T) {
 			t.Fatal("old session not revoked", err)
 		}
 	}
-	if _, err := s.Authenticate(ctx, "link-login", input, guest.Token, secret); err != ErrGoogleExpired {
-		t.Fatal("replayed offer", err)
+	if err := s.Manage(ctx, "link", input, member.Token, secret); err != ErrGoogleExpired {
+		t.Fatal("replayed link proof", err)
 	}
-	secret, check = verify("different", "")
-	input.Proof = check.Proof
-	if _, err := s.Authenticate(ctx, "link-login", input, "", secret); err != ErrGoogleLinked {
-		t.Fatal("unexpected replacement", err)
+	secret, proof, err = receipt(ctx, s, "login", "pending", member.Token)
+	if err != nil {
+		t.Fatal(err)
 	}
-	secret, check = verify("pending", "")
-	if check.Unlinked || check.Name != legacy.Name {
-		t.Fatal("known subject not found")
-	}
-	if _, err := s.Authenticate(ctx, "link-login", Input{Name: legacy.Name, Password: password, Proof: check.Proof}, "", secret); err != ErrGoogleExpired {
+	input.Proof = proof
+	if err := s.Manage(ctx, "link", input, member.Token, secret); err != ErrGoogleExpired {
 		t.Fatal("login used as link", err)
 	}
-	actual, err := s.Authenticate(ctx, "google", Input{Proof: check.Proof}, "", secret)
+	actual, err := s.Authenticate(ctx, "google", Input{Proof: proof}, member.Token, secret)
 	if err != nil || actual.Session.ID != legacy.ID {
 		t.Fatal("linked sign-in failed", err)
 	}

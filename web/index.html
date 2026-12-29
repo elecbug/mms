@@ -542,9 +542,9 @@
     </form>
   </dialog>
 
-  <dialog id="auth" aria-labelledby="auth-title">
+  <dialog id="auth" aria-labelledby="auth-title" aria-describedby="auth-sub">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <h2 id="auth-title">로그인</h2>
+    <h2 id="auth-title" tabindex="-1">로그인</h2>
     <p id="auth-sub">계정에 대전 결과와 전적을 저장하세요.</p>
     <div id="google" class="google-control" hidden></div>
     <p id="auth-verified" class="verified" role="status" hidden></p>
@@ -552,10 +552,13 @@
     <form id="auth-form">
       <div id="name-row">
         <label for="name" id="name-label">로그인 아이디 (닉네임)</label>
-        <input id="name" name="name" minlength="2" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="한글, 영문, 숫자, _, -  2~16자" required>
+        <input id="name" name="name" minlength="2" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디 입력" required>
       </div>
       <div id="password-row">
-        <label for="password">비밀번호</label>
+        <div class="password-heading">
+          <label for="password">비밀번호</label>
+          <button type="button" id="forgot-password" class="plain">비밀번호 찾기</button>
+        </div>
         <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="비밀번호 입력" required>
       </div>
       <div id="invite-row" hidden>
@@ -565,9 +568,11 @@
       <button class="primary" id="auth-submit">로그인</button>
     </form>
     <small class="error" role="alert" id="auth-error"></small>
-    <div class="auth-links">
-      <button id="switch-auth" class="plain text-link" hidden>기존 아이디에 Google 추가</button>
-      <button id="forgot-password" class="plain text-link">비밀번호 찾기</button>
+    <div id="auth-switch" hidden>
+      <span id="signup-prompt">처음 오셨나요?</span>
+      <button type="button" id="switch-auth" class="secondary">
+        <span id="switch-label">회원가입</span><i data-icon="right"></i>
+      </button>
     </div>
     <p id="auth-unavailable" class="note" hidden>현재 Google 인증을 사용할 수 없어 신규 가입과 비밀번호 재설정이 중지됐어요.</p>
   </dialog>
@@ -642,7 +647,7 @@
     <div id="profile-actions" hidden>
       <div class="binding">
         <i data-icon="shield"></i><span id="link-status"></span>
-        <button class="plain" id="link-google"></button>
+        <button class="plain" id="link-google" aria-haspopup="dialog" hidden></button>
       </div>
       <p class="note" id="link-info" hidden></p>
       <button class="secondary" id="setup-login" aria-haspopup="dialog" hidden>아이디·비밀번호 설정<i data-icon="right"></i></button>

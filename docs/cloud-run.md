@@ -37,13 +37,13 @@ Check the project ID, billing status, and list of files to upload. The `setup` c
 
 ## 2. Choose a sign-in and registration policy
 
-**New accounts require a Google web client ID.** With the default `open` policy, the first verified Google sign-in creates a member account with a random nickname. The `invite` policy asks new players for an invitation code after Google verification. The `closed` policy blocks new accounts and keeps sign-in available for existing members. All three policies prevent registration with an ID and password alone. Without a client ID, players can join as guests or sign in with an existing password.
+**New accounts require a Google web client ID.** Signing in never creates an account. With the default `open` policy, players choose **Create account** at the bottom of the sign-in window and verify their Google account to receive a random nickname. The `invite` policy also requires an invitation code after Google verification. The `closed` policy hides **Create account** and blocks registration. Existing members can still sign in. Without a client ID, players can join as guests or sign in with an existing password.
 
 Set the variables in the shell you use for deployment. The deployment script ignores the local `.env` file.
 
 | Registration policy | Command to run before deployment |
 | --- | --- |
-| Register on first Google sign-in | `export MMS_SIGNUP_MODE=open` |
+| Allow registration with Google | `export MMS_SIGNUP_MODE=open` |
 | Disable new registrations | `export MMS_SIGNUP_MODE=closed` |
 | Require an invitation code | Run `./mms-cloudrun.sh invite`, then execute the `export` commands it prints. |
 
@@ -63,7 +63,7 @@ The server validates the ID token’s signature, issuer, audience, timestamps, v
 
 - Each verification request is valid for one action in one browser session and expires after 10 minutes. This applies to registration, account linking, sign-in, password setup and recovery, and account deletion. Verification results are single-use. The `mms_google` collection stores hashes of Google account IDs and email addresses to prevent duplicate links.
 - Members can keep signing in with Google alone or [add a sign-in ID and password](guide.md#add-or-manage-sign-in-methods) in **Account → Set up ID and password**. This requires verifying the same Google account again. The ID becomes the public nickname. The permanent **Account ID** stays the same, so `MMS_ADMIN_ID` needs no change. Other devices sign out.
-- To add Google to an existing account, choose **Sign in → Link an existing account** before using **Continue with Google**, which can create a separate account. Verify Google, enter your game nickname and current password, then select **Link and sign in**. Alternatively, sign in with your password and use **Account → Add Google account**. Both paths work when registration is closed.
+- To add Google to an existing account, sign in with your ID and password and select **Account → Add Google account**. Verify the Google account and enter your current game password. This works even when registration is closed.
 - To change a linked Google account, set up a password if needed and select **Account → Switch account**. Adding or replacing a link signs you out on other devices. To reset an existing password, select **Sign in → Forgot password?**, verify the linked Google account again, and set a new password. A reset ends all sessions.
 - The [Google sign-in button](screenshots/google-login.en.png) loads only in a same-origin frame at `/google.html`. If a proxy adds security headers, make sure this document can load the Google script, button frame, inline styles, and `data:` logo. Keep the policies for other pages intact. If a blank white rectangle appears, check the browser console for blocked styles. If the sign-in window reports an error, check the OAuth client ID and authorized origins. See [Google button setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 - Before disabling the integration, give Google-only members time to set up an ID and password so they can still sign in. Then run `export MMS_GOOGLE_CLIENT_ID=''` and redeploy. This disables registration, Google sign-in, account linking, password setup and recovery.

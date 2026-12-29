@@ -263,9 +263,17 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 .verified, .binding { display: flex; align-items: center; gap: 10px; color: var(--mint); font-size: 13px; margin-top: 17px; padding: 8px 12px; border: 1px solid #395363; background: #162c3c; border-radius: 11px }
 .verified button, .binding button { flex-shrink: 0; min-height: 32px; color: #e3eeff; margin-left: auto; text-decoration: underline; text-underline-offset: 3px }
 .verified span, .binding span { overflow-wrap: anywhere }
-#auth > #switch-auth { color: var(--mint); margin-top: 3px; font-size: 13px }
-#auth .or { display: flex; align-items: center; gap: 12px; font-size: 12px; margin-top: 8px; color: var(--muted) }
+#auth .or { display: flex; align-items: center; gap: 12px; font-size: 12px; margin-top: 17px; color: var(--muted) }
 .or::before, .or::after { content: ""; height: 1px; background: #434971; flex: 1 }
+.password-heading, #auth-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.password-heading { margin: 10px 0 2px }
+#auth .password-heading label { margin: 0 }
+#forgot-password { min-height: 36px; color: var(--blue); font-size: 13px }
+#forgot-password:hover { color: var(--gold) }
+#auth-switch { border-top: 1px solid var(--edge); margin-top: 24px; padding-top: 18px; color: var(--muted); font-size: 14px }
+#switch-auth { width: auto; margin: 0; min-height: 44px; color: var(--mint); gap: 5px; padding: 8px 12px }
+#auth:not([data-mode=login]) #switch-auth { flex: 1; flex-direction: row-reverse; color: #e7e8ff }
+#auth:not([data-mode=login]) #switch-auth i { transform: rotate(180deg) }
 .auth-links, .manage-links { display: flex; gap: 4px 18px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 14px }
 .auth-links .text-link { width: auto; margin-top: 15px }
 #auth-sub, #manage-text { font-size: 14px; line-height: 1.6 }
@@ -276,6 +284,23 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
   :is(#auth,#manage) .text-link { margin-top: 8px }
   #auth-sub, #manage-text { font-size: 13px }
   #manage-title, #auth-title { font-size: 19px }
+  #auth-switch { margin-top: 19px; padding-top: 13px; font-size: 13px }
+  #auth .or { margin-top: 12px }
+  .password-heading { margin-top: 5px }
+}
+@media (max-width: 360px) {
+  #signup-prompt { display: none }
+  #switch-auth { width: 100% }
+}
+@media (max-height: 620px) {
+  #auth { padding: 17px 18px }
+  #auth .close { top: 13px; right: 13px }
+  #auth[data-mode=login]:has(#auth-switch:not([hidden])) #auth-sub { display: none }
+  #auth .google-control { margin-top: 10px }
+  #auth .google-control .error { margin-top: 0; font-size: 12px }
+  #auth .or { margin-top: 6px }
+  #auth input { height: 44px }
+  #auth-switch { padding-top: 10px; margin-top: 16px }
 }
 .auth-links:has(> button:not([hidden]) + button:not([hidden])) { justify-content: space-between }
 .auth-links button:not([hidden]):has(+ button:not([hidden])) { color: var(--mint) }

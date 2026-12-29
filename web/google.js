@@ -44,7 +44,7 @@ export async function googleButton(target, clientId, intent, onVerified) {
     if (signal.aborted) return;
     const frame = el("iframe");
     frame.className = "loading";
-    frame.title = t("Google로 본인 확인");
+    frame.title = t(intent === "login" ? "Google로 로그인" : intent === "signup" ? "Google로 회원가입" : "Google로 본인 확인");
     frame.allow = "identity-credentials-get";
     frame.onload = () => frame.contentWindow?.postMessage({type:"setup", nonce, intent, clientId, language},location.origin);
     frame.src = "/google.html";
@@ -64,11 +64,17 @@ export async function googleButton(target, clientId, intent, onVerified) {
       status.hidden = false;
       status.textContent = t("Google 계정을 확인하고 있어요.");
       try {
-        const check = await api("auth/google-verify", {intent, credential, offerLink:intent === "login"});
+        const check = await api("auth/google-verify", {intent, credential});
         if (signal.aborted) return;
         await onVerified(check);
         if (!signal.aborted) controller.abort();
-      } catch (err) { failure(err.message); }
+      } catch (err) {
+        if (intent === "login" && err.code === "google_unknown") {
+          failure(t("연결된 계정이 없어요. 기존 아이디가 있다면 아이디로 로그인해 주세요."));
+        } else if (intent === "signup" && err.code === "google_taken") {
+          failure(t("이미 가입한 Google 계정이에요. 로그인으로 돌아가 주세요."));
+        } else failure(err.message);
+      }
     }, {signal});
     target.append(frame);
   } catch (err) { failure(err.message); }
