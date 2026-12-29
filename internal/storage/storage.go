@@ -26,6 +26,9 @@ type Tx interface {
 	GetWithExpiry(key string, dst any) (bool, time.Time, error)
 	// List returns unexpired documents in a small, server-selected collection.
 	List(collection string) (map[string]json.RawMessage, error)
+	// ListPrefix limits List to document IDs starting with prefix. Keys in
+	// the result still include the collection name.
+	ListPrefix(collection, prefix string) (map[string]json.RawMessage, error)
 	Put(key string, value any, expiresAt time.Time) error
 	Delete(key string) error
 }

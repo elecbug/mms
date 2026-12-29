@@ -120,3 +120,31 @@ func (s *Server) deleteReport(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
 }
+
+func (s *Server) activeRestrictions(w http.ResponseWriter, r *http.Request) {
+	if !s.sessionMatches(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	rows, err := s.accounts.ActiveRestrictions(ctx, s.cookie(r, "session"))
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string][]account.ActiveRestriction{"restrictions": rows})
+}
+
+func (s *Server) liftRestrictions(w http.ResponseWriter, r *http.Request) {
+	var in account.LiftRequest
+	if !s.jsonRequest(w, r, &in) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	if err := s.accounts.LiftRestrictions(ctx, s.cookie(r, "session"), in); err != nil {
+		apiError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
+}

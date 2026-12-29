@@ -562,8 +562,10 @@ async function watch(state) {
   async function connect() {
     if (!valid() || document.hidden) return;
     keepAlive();
+    const headers = {"X-MMS-Session":state.marker};
+    if (state.member) headers["X-MMS-Restrictions"] = state.limits;
     const response = await fetch(state.member ? "/api/inbox/events" : "/api/announcements/events",{
-      signal:controller.signal, headers:{"X-MMS-Session":state.marker}
+      signal:controller.signal, headers
     });
     if (!valid()) return;
     if (!response.ok) {
@@ -650,8 +652,11 @@ window.addEventListener("mms-language",() => {
   refreshLists(active);
 });
 
-export function setupInbox(member) {
-  if (active?.member === member && current(active)) return;
+export function setupInbox(member,limits) {
+  if (active?.member === member && current(active)) {
+    active.limits = limits;
+    return;
+  }
   stop();
   clearTimeout(active?.dismissTimer);
   clearTimeout(active?.postTimer);
@@ -675,7 +680,7 @@ export function setupInbox(member) {
   $("mail").hidden = !member;
   $("mail-open").title = t(member ? "메시지함 열기" : "전체 공지 열기");
   if (sessionMarker && member !== null) {
-    active = {member,marker:sessionMarker,backoff:1000,requests:{},revision:0,unread:0,queue:[],posts:[],lastGuestID:0};
+    active = {member,limits,marker:sessionMarker,backoff:1000,requests:{},revision:0,unread:0,queue:[],posts:[],lastGuestID:0};
     resume();
   }
 }

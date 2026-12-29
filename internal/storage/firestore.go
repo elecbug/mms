@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+	"unicode/utf8"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/grpc/codes"
@@ -78,7 +79,38 @@ func (t cloudTx) GetWithExpiry(key string, dst any) (bool, time.Time, error) {
 }
 
 func (t cloudTx) List(collection string) (map[string]json.RawMessage, error) {
-	docs, err := t.tx.Documents(t.client.Collection(collection)).GetAll()
+	return t.ListPrefix(collection, "")
+}
+
+// Compute the exclusive upper bound in document ID order. For example,
+// every "mute-" ID sorts before "mute.", including non-ASCII suffixes.
+func endOfPrefix(prefix string) string {
+	id := []rune(prefix)
+	for i := len(id) - 1; i >= 0; i-- {
+		if id[i] == utf8.MaxRune {
+			continue
+		}
+		id[i]++
+		if id[i] == '/' { // A slash would start a new path segment.
+			id[i]++
+		}
+		if !utf8.ValidRune(id[i]) {
+			id[i] = 0xe000 // Skip the surrogate range.
+		}
+		return string(id[:i+1])
+	}
+	return ""
+}
+
+func (t cloudTx) ListPrefix(collection, prefix string) (map[string]json.RawMessage, error) {
+	query := t.client.Collection(collection).Query
+	if prefix != "" {
+		query = query.OrderBy(firestore.DocumentID, firestore.Asc).StartAt(prefix)
+		if end := endOfPrefix(prefix); end != "" {
+			query = query.EndBefore(end)
+		}
+	}
+	docs, err := t.tx.Documents(query).GetAll()
 	if err != nil {
 		return nil, err
 	}

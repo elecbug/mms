@@ -4,7 +4,7 @@ import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
 import {setupInbox} from "./inbox.js";
-import {updateRestrictions} from "./restrictions.js";
+import {restrictionMarker, updateRestrictions} from "./restrictions.js";
 import {setupModeration} from "./moderation.js";
 import {setupPerkNotices} from "./perk-notice.js";
 
@@ -58,7 +58,7 @@ function updateUser(user, settings = config) {
   config.user = user;
   displayAvatar(user?.avatar || guestAvatar());
   useLanguage(isMember() ? user.language : guestLanguage);
-  setupInbox(user?.permanent ? null : isMember());
+  setupInbox(user?.permanent ? null : isMember(),restrictionMarker(user));
   updateRestrictions(user);
   setupPerkNotices(isMember() && !user.permanent && inLobby(), id => dressUp("perks",id));
   updateLabels();

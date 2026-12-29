@@ -3328,7 +3328,55 @@ async function moderateChat(admin,member,name) {
   assert.ok(user.permanent && user.suspendUntil === permanent.suspendUntil);
   await notice(second,permanentReason);
   assert.ok(await member.isVisible("#restriction:modal"));
-  console.log("PASS chat filters, target-only reports, live restrictions, report deletion, suspended lobby and permanent lock");
+
+  // The mute remains manageable even after its original report was deleted.
+  assert.ok(await admin.isVisible("#review-active"));
+  await admin.click("#review-back");
+  await admin.click("#reports-active");
+  const active = admin.locator("#report-list .restriction-row").filter({hasText:name});
+  const lift = action => active.locator('[data-lift="'+action+'"]');
+  await lift("both").waitFor();
+  await fits(admin);
+  await audit(admin,"active restrictions");
+  await lift("both").click();
+  await admin.click('#confirm [value="cancel"]');
+  assert.ok(await member.isVisible("#restriction:modal"));
+  await lift("suspend").click();
+  await admin.click("#confirm-submit");
+
+  // The member can play again without reloading, but the mute still applies.
+  await member.waitForSelector("#private:enabled");
+  await member.waitForSelector("#restriction-banner");
+  await notice(text,reason);
+  const remaining = await member.innerText("#restriction");
+  assert.ok(!remaining.includes(second) && !remaining.includes(permanentReason));
+  await member.click("#restriction-close");
+  await member.click("#private");
+  await member.click("#create");
+  await member.click("#start");
+  await member.waitForSelector("#ready");
+  assert.ok(await member.isDisabled("#chat-input"));
+  await lift("suspend").waitFor({state:"hidden"});
+  await lift("mute").waitFor();
+  assert.ok(await lift("both").isHidden());
+  await lift("mute").click();
+  await admin.click("#confirm-submit");
+  await active.waitFor({state:"hidden"});
+  await member.waitForSelector("#chat-input:enabled");
+  assert.equal(await member.textContent("#restriction-details"),"");
+  await say(member,"back in chat");
+  await member.waitForSelector('#chat-log .own:has-text("back in chat")');
+  await member.click("#leave");
+  await member.waitForSelector("#lobby");
+  assert.ok(await member.isHidden("#restriction-banner"));
+
+  await admin.click("#reports-reviewed");
+  await reports.click();
+  await admin.waitForSelector("#review-outcome");
+  assert.ok(await admin.isHidden("#review-active"));
+  assert.equal(await admin.locator("#review-chat > li").count(),0);
+  assert.ok(!(await admin.innerText("#review-outcome")).includes(permanentReason));
+  console.log("PASS chat filters, target-only reports, suspended lobby, permanent lock and live independent lifts");
 }
 
 async function googleButtonRetry(browser,base) {

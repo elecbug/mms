@@ -170,6 +170,13 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A member may have missed a lift while a mobile browser was asleep.
+	// Older clients that do not supply a marker keep the original stream.
+	if seen := r.Header.Get(restrictionHeader); seen != "" && seen != restrictionMarker(session) {
+		jsonResponse(w, http.StatusOK, map[string]bool{"accessChanged": true})
+		return
+	}
+
 	ctx, cancel := context.WithCancel(r.Context())
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()

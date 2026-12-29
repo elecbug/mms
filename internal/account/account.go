@@ -271,7 +271,7 @@ func (s Session) watchAccess(ctx context.Context, db storage.DB, playing bool) e
 		if playing && limits.suspended() {
 			return ErrSession
 		}
-		if !playing && (limits.SuspendUntil > s.SuspendUntil || limits.MuteUntil > s.MuteUntil) {
+		if now := time.Now().UnixMilli(); !playing && limits.active(now) != s.restrictions.active(now) {
 			return ErrRestrictionsChanged
 		}
 		return nil

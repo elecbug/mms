@@ -713,8 +713,9 @@
       <div class="report-tabs">
         <button id="reports-pending" aria-pressed="true">검토 대기<span></span></button>
         <button id="reports-reviewed" aria-pressed="false">처리 완료<span></span></button>
+        <button id="reports-active" aria-pressed="false">제재 중</button>
       </div>
-      <button id="reports-refresh" class="icon-button" aria-label="신고 목록 새로고침" title="신고 목록 새로고침"><i data-icon="refresh"></i></button>
+      <button id="reports-refresh" class="icon-button" aria-label="목록 새로고침" title="목록 새로고침"><i data-icon="refresh"></i></button>
     </div>
     <p id="reports-status" role="status"></p>
     <div id="report-list"></div>
@@ -766,6 +767,7 @@
       <button id="review-submit" class="secondary" type="submit"></button>
     </form>
     <div id="review-outcome" role="status" hidden></div>
+    <button id="review-active" type="button" class="secondary" hidden><i data-icon="shield"></i>제재 관리</button>
     <small id="review-error" role="alert" class="error"></small>
     <div class="review-footer">
       <button class="plain text-link" id="review-back" data-close>신고 목록으로 돌아가기</button>

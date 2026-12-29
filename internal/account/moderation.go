@@ -15,14 +15,15 @@ import (
 )
 
 var (
-	ErrReportInvalid   = errors.New("신고 내용이나 조치 기간을 확인해 주세요.")
-	ErrReportDuplicate = errors.New("이미 신고한 채팅이에요.")
-	ErrReportMissing   = errors.New("신고 기록을 찾을 수 없어요.")
-	ErrReportReviewed  = errors.New("이미 처리한 신고예요.")
-	ErrReportFull      = errors.New("지금은 신고를 더 받을 수 없어요. 잠시 후 다시 시도해 주세요.")
-	ErrReportTarget    = errors.New("이 사용자에게는 조치를 적용할 수 없어요. 조치 없이 종결할 수 있어요.")
-	ErrChatMuted       = errors.New("채팅 금지 기간에는 메시지를 보낼 수 없어요.")
-	ErrSuspended       = errors.New("이용 정지 중에는 이 작업을 할 수 없어요.")
+	ErrRestrictionChanged = errors.New("제재 상태가 변경됐어요. 목록을 새로고침하고 다시 확인해 주세요.")
+	ErrReportInvalid      = errors.New("신고 내용이나 조치 기간을 확인해 주세요.")
+	ErrReportDuplicate    = errors.New("이미 신고한 채팅이에요.")
+	ErrReportMissing      = errors.New("신고 기록을 찾을 수 없어요.")
+	ErrReportReviewed     = errors.New("이미 처리한 신고예요.")
+	ErrReportFull         = errors.New("지금은 신고를 더 받을 수 없어요. 잠시 후 다시 시도해 주세요.")
+	ErrReportTarget       = errors.New("이 사용자에게는 조치를 적용할 수 없어요. 조치 없이 종결할 수 있어요.")
+	ErrChatMuted          = errors.New("채팅 금지 기간에는 메시지를 보낼 수 없어요.")
+	ErrSuspended          = errors.New("이용 정지 중에는 이 작업을 할 수 없어요.")
 )
 
 const (
@@ -44,21 +45,23 @@ type ReportMessage struct {
 // The room supplies the evidence and identities. Only the administrator
 // receives this record, even if the reporting player is also signed in.
 type ChatReport struct {
-	ID            string          `json:"id"`
-	CreatedAt     int64           `json:"createdAt"`
-	ExpiresAt     int64           `json:"expiresAt"`
-	RoomID        string          `json:"roomId"`
-	MessageID     uint64          `json:"messageId"`
-	ReporterID    string          `json:"reporterId"`
-	ReporterName  string          `json:"reporterName"`
-	ReporterGuest bool            `json:"reporterGuest"`
-	TargetID      string          `json:"targetId"`
-	TargetName    string          `json:"targetName"`
-	TargetGuest   bool            `json:"targetGuest"`
-	Reason        string          `json:"reason"`
-	Messages      []ReportMessage `json:"messages"`
-	ReviewedAt    int64           `json:"reviewedAt,omitempty"`
-	ActionReason  string          `json:"actionReason,omitempty"`
+	ID              string          `json:"id"`
+	CreatedAt       int64           `json:"createdAt"`
+	ExpiresAt       int64           `json:"expiresAt"`
+	RoomID          string          `json:"roomId"`
+	MessageID       uint64          `json:"messageId"`
+	ReporterID      string          `json:"reporterId"`
+	ReporterName    string          `json:"reporterName"`
+	ReporterGuest   bool            `json:"reporterGuest"`
+	TargetID        string          `json:"targetId"`
+	TargetName      string          `json:"targetName"`
+	TargetGuest     bool            `json:"targetGuest"`
+	Reason          string          `json:"reason"`
+	Messages        []ReportMessage `json:"messages"`
+	ReviewedAt      int64           `json:"reviewedAt,omitempty"`
+	ActionReason    string          `json:"actionReason,omitempty"`
+	MuteLiftedAt    int64           `json:"muteLiftedAt,omitempty"`
+	SuspendLiftedAt int64           `json:"suspendLiftedAt,omitempty"`
 	restrictions
 }
 
@@ -76,6 +79,9 @@ type RestrictionNotice struct {
 type storedNotice struct {
 	RestrictionNotice
 	ReportID string
+	// Only the server needs the name to find the account after report expiry.
+	TargetName  string
+	TargetGuest bool
 }
 
 // RestrictionNotices exposes only active decisions for the signed-in player.
@@ -426,7 +432,7 @@ func (r *ChatReport) extend(tx storage.Tx, current *restrictions) error {
 	}
 	// A shorter overlapping decision must not replace the explanation for the
 	// longer action. Each restriction owns just one independently expiring copy.
-	notice := storedNotice{ReportID: r.ID, RestrictionNotice: RestrictionNotice{
+	notice := storedNotice{ReportID: r.ID, TargetName: r.TargetName, TargetGuest: r.TargetGuest, RestrictionNotice: RestrictionNotice{
 		ReviewedAt: r.ReviewedAt, Reason: r.ActionReason, Message: r.Messages[0].Text, SentAt: r.Messages[0].SentAt,
 	}}
 	if r.MuteUntil > previous.MuteUntil {
@@ -446,47 +452,60 @@ func (r *ChatReport) extend(tx storage.Tx, current *restrictions) error {
 	return nil
 }
 
-func (r *ChatReport) enforce(tx storage.Tx) error {
+// Resolve a report or notice by immutable ID. Names can change and may
+// belong to another player by the time a moderator acts.
+type moderationTarget struct {
+	key    string
+	member credential
+	guest  Session
+}
+
+func (r *ChatReport) resolve(tx storage.Tx) (moderationTarget, error) {
 	if r.TargetGuest {
 		var key string
 		if found, err := tx.Get(guestIndexKey(r.TargetID), &key); err != nil {
-			return err
+			return moderationTarget{}, err
 		} else if !found {
-			return ErrReportTarget
+			return moderationTarget{}, ErrReportTarget
 		}
 		var guest Session
 		if found, err := tx.Get(key, &guest); err != nil {
-			return err
+			return moderationTarget{}, err
 		} else if !found || !guest.Guest || guest.ID != r.TargetID {
-			return ErrReportTarget
+			return moderationTarget{}, ErrReportTarget
 		}
-		until := guest.ExpiresAt.UnixMilli()
-		r.MuteUntil, r.SuspendUntil = min(r.MuteUntil, until), min(r.SuspendUntil, until)
-		guest.MuteUntil, guest.SuspendUntil = min(guest.MuteUntil, until), min(guest.SuspendUntil, until)
-		if err := r.extend(tx, &guest.restrictions); err != nil {
-			return err
-		}
-		return tx.Put(key, guest, guest.ExpiresAt)
+		return moderationTarget{guest: guest, key: key}, nil
 	}
 	key := nameKey(r.TargetName)
 	var c credential
 	if found, err := tx.Get(key, &c); err != nil {
-		return err
+		return moderationTarget{}, err
 	} else if !found || c.Guest || c.ID != r.TargetID {
 		// Reports preserve the name shown in chat. If the player has since
 		// chosen a login ID, follow their account ID, never a new namesake.
 		if found, err := tx.Get(memberIndexKey(r.TargetID), &key); err != nil {
-			return err
+			return moderationTarget{}, err
 		} else if !found {
-			return ErrReportTarget
+			return moderationTarget{}, ErrReportTarget
 		}
 		c = credential{}
 		if found, err := tx.Get(key, &c); err != nil {
-			return err
+			return moderationTarget{}, err
 		} else if !found || c.Guest || c.ID != r.TargetID {
-			return ErrReportTarget
+			return moderationTarget{}, ErrReportTarget
 		}
 	}
+	return moderationTarget{member: c, key: key}, nil
+}
+
+func (target *moderationTarget) update(tx storage.Tx, change func(*restrictions) error) error {
+	if target.guest.Guest {
+		if err := change(&target.guest.restrictions); err != nil {
+			return err
+		}
+		return tx.Put(target.key, target.guest, target.guest.ExpiresAt)
+	}
+	c := &target.member
 	// Firestore requires all reads before any writes. Old keys may belong
 	// to signed-out or expired devices and must never resurrect a session.
 	var devices []Session
@@ -501,7 +520,7 @@ func (r *ChatReport) enforce(tx storage.Tx) error {
 			devices = append(devices, device)
 		}
 	}
-	if err := r.extend(tx, &c.restrictions); err != nil {
+	if err := change(&c.restrictions); err != nil {
 		return err
 	}
 	for _, device := range devices {
@@ -510,7 +529,20 @@ func (r *ChatReport) enforce(tx storage.Tx) error {
 			return err
 		}
 	}
-	return tx.Put(key, c, time.Time{})
+	return tx.Put(target.key, c, time.Time{})
+}
+
+func (r *ChatReport) enforce(tx storage.Tx) error {
+	target, err := r.resolve(tx)
+	if err != nil {
+		return err
+	}
+	if r.TargetGuest {
+		until := target.guest.ExpiresAt.UnixMilli()
+		r.MuteUntil, r.SuspendUntil = min(r.MuteUntil, until), min(r.SuspendUntil, until)
+		target.guest.MuteUntil, target.guest.SuspendUntil = min(target.guest.MuteUntil, until), min(target.guest.SuspendUntil, until)
+	}
+	return target.update(tx, func(current *restrictions) error { return r.extend(tx, current) })
 }
 
 // CheckChat validates the session and reads current restrictions in the

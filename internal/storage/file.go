@@ -77,10 +77,14 @@ func (t *fileTx) GetWithExpiry(key string, dst any) (bool, time.Time, error) {
 }
 
 func (t *fileTx) List(collection string) (map[string]json.RawMessage, error) {
-	prefix := []byte(collection + "/")
+	return t.ListPrefix(collection, "")
+}
+
+func (t *fileTx) ListPrefix(collection, prefix string) (map[string]json.RawMessage, error) {
+	start := []byte(collection + "/" + prefix)
 	out := make(map[string]json.RawMessage)
 	cursor := t.bucket.Cursor()
-	for k, buf := cursor.Seek(prefix); bytes.HasPrefix(k, prefix); k, buf = cursor.Next() {
+	for k, buf := cursor.Seek(start); bytes.HasPrefix(k, start); k, buf = cursor.Next() {
 		var d document
 		if err := json.Unmarshal(buf, &d); err != nil {
 			return nil, err

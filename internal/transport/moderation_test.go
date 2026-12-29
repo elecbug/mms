@@ -235,6 +235,57 @@ func TestChatReportReview(t *testing.T) {
 		request(t, server, "/api/auth/avatar", `{}`, cookie, 403)
 		dial(t, server, cookie, server.URL, "", 401)
 	}
+
+	const active, lift = "/api/restrictions", "/api/restrictions/lift"
+	request(t, console, active, "", nil, 401)
+	request(t, console, active, "", reporter, 403)
+	request(t, server, active, "", admin, 403)
+	listing, _ := request(t, console, active, "", admin, 200)
+	var restrictions struct{ Restrictions []account.ActiveRestriction }
+	if err := json.Unmarshal(listing, &restrictions); err != nil || len(restrictions.Restrictions) != 1 ||
+		strings.Contains(string(listing), "Visitor") || strings.Contains(string(listing), "reason") ||
+		strings.Contains(string(listing), next.Text) || strings.Contains(string(listing), after.Text) {
+		t.Fatalf("incorrect or over-broad restriction list: %s", listing)
+	}
+	row := restrictions.Restrictions[0]
+	if row.TargetID != one.TargetID || row.TargetGuest || row.SuspendUntil != account.PermanentSuspension ||
+		row.MuteUntil != result.Report.MuteUntil || row.Version == "" {
+		t.Fatalf("wrong target or deadline: %s", listing)
+	}
+	liftBody := fmt.Sprintf(`{"targetId":%q,"version":%q,"suspend":true,"mute":true}`, row.TargetID, row.Version)
+	request(t, console, lift, liftBody, nil, 401)
+	request(t, console, lift, liftBody, reporter, 403)
+	request(t, server, lift, liftBody, admin, 403)
+	request(t, console, lift, strings.ReplaceAll(liftBody, "true", "false"), admin, 400)
+	request(t, console, lift, strings.Replace(liftBody, row.Version, strings.Repeat("f", 64), 1), admin, 409)
+	request(t, console, lift, strings.Replace(liftBody, row.TargetID, "../names", 1), admin, 400)
+	request(t, console, lift, liftBody, admin, 200)
+	request(t, console, lift, liftBody, admin, 409)
+	listing, _ = request(t, console, active, "", admin, 200)
+	if strings.TrimSpace(string(listing)) != `{"restrictions":[]}` {
+		t.Fatalf("restriction still listed: %s", listing)
+	}
+	for _, cookie := range []*http.Cookie{player, second, third, fourth} {
+		request(t, server, "/api/profile", "", cookie, 200)
+		fresh, err := s.accounts.Session(t.Context(), cookie.Value)
+		if err != nil || fresh.MuteUntil != 0 || fresh.SuspendUntil != 0 {
+			t.Fatalf("session still blocked after lift: %v", err)
+		}
+	}
+	// A tab that slept through the lift must refresh when its stream resumes.
+	req.Header.Set(restrictionHeader, fmt.Sprintf("%d:%d", row.MuteUntil, row.SuspendUntil))
+	reconnected, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reconnected.Body.Close()
+	var missed map[string]bool
+	if err := json.NewDecoder(reconnected.Body).Decode(&missed); err != nil || !missed["accessChanged"] || len(missed) != 1 {
+		t.Fatal("reconnected tab missed a lift", missed, err)
+	}
+	resumed, welcome := join(t, server, fourth, "quick", "")
+	message(t, resumed, "state")
+	postChatLine(t, resumed, welcome.RoomID, "playing again")
 }
 
 func TestChatBlocksAcrossRooms(t *testing.T) {

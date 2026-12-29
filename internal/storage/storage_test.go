@@ -3,11 +3,81 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+func TestListPrefix(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := t.Context()
+			var db DB
+			var err error
+			if backend == "file" {
+				db, err = OpenFile(filepath.Join(t.TempDir(), "prefix.db"))
+			} else {
+				if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
+					t.Skip("requires Firestore emulator")
+				}
+				db, err = OpenFirestore(ctx, fmt.Sprintf("demo-mms-%x", time.Now().UnixNano()), "mms-game")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if err := db.Run(ctx, func(tx Tx) error {
+				for _, key := range []string{"mod/mute", "mod/mute-", "mod/mute-🐱", "mod/mute.",
+					"mod/suspend-id", "mod/member-id", "other/mute-id"} {
+					if err := tx.Put(key, key, time.Time{}); err != nil {
+						return err
+					}
+				}
+				return tx.Put("mod/mute-id", "active", time.Now().Add(time.Hour))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			// The file sweep already ran. This row still exists physically.
+			if err := db.Run(ctx, func(tx Tx) error {
+				return tx.Put("mod/mute-expired", "expired", time.Now().Add(-time.Second))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Run(ctx, func(tx Tx) error {
+				mutes, err := tx.ListPrefix("mod", "mute-")
+				if err != nil || len(mutes) != 3 || string(mutes["mod/mute-id"]) != `"active"` ||
+					mutes["mod/mute-"] == nil || mutes["mod/mute-🐱"] == nil {
+					return fmt.Errorf("unexpected mute records %v: %v", mutes, err)
+				}
+				empty, err := tx.ListPrefix("mod", "missing-")
+				if err != nil || len(empty) != 0 {
+					return fmt.Errorf("unexpected missing records %v: %v", empty, err)
+				}
+				all, err := tx.List("mod")
+				if err != nil || len(all) != 7 || all["mod/mute-expired"] != nil {
+					return fmt.Errorf("unexpected collection %v: %v", all, err)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestEndOfPrefix(t *testing.T) {
+	for prefix, want := range map[string]string{
+		"mute-": "mute.", "suspend-": "suspend.", "key.": "key0", "가": "각",
+		"x\U0010ffff": "y", "\U0010ffff": "", "\ud7ff": "\ue000",
+	} {
+		if got := endOfPrefix(prefix); got != want {
+			t.Errorf("endOfPrefix(%q) = %q, want %q", prefix, got, want)
+		}
+	}
+}
 
 func TestGetWithExpiryPreservesDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

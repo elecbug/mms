@@ -56,6 +56,9 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("POST /api/auth/gift-coins", s.giftCoins)
 	s.mux.HandleFunc("GET /api/chat/blocks", s.chatBlocks)
 	s.mux.HandleFunc("POST /api/chat/{action}", s.moderateChat)
+	s.mux.HandleFunc("GET /api/restrictions", s.activeRestrictions)
+	s.mux.HandleFunc("POST /api/restrictions/lift", s.liftRestrictions)
+	s.mux.HandleFunc("GET /api/restrictions/events", s.restrictionEvents)
 	s.mux.HandleFunc("GET /api/reports", s.reports)
 	s.mux.HandleFunc("POST /api/reports/review", s.reviewReport)
 	s.mux.HandleFunc("POST /api/reports/delete", s.deleteReport)
@@ -231,6 +234,8 @@ func apiError(w http.ResponseWriter, err error) {
 		code, status = "admin_required", http.StatusForbidden
 	case account.ErrSuspended:
 		code, status = "suspended", http.StatusForbidden
+	case account.ErrRestrictionChanged:
+		code, status = "restriction_changed", http.StatusConflict
 	case account.ErrReportInvalid:
 		code = "report_invalid"
 	case account.ErrReportDuplicate, account.ErrReportReviewed, account.ErrReportTarget:

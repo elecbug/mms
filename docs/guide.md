@@ -112,10 +112,16 @@ Resolving or deleting a report also removes the reported message from every play
 
 - **Delete report** removes the entire report. **Close without action** keeps a record of the decision. Both immediately erase the attached messages and the reporter’s reason.
 - Choose **Mute chat**, **Suspend account** or both. Set each timed restriction independently from one minute to 365 days. Restrictions start on confirmation. Guest restrictions end no later than the current session.
-- For members, **Suspend account → Permanent suspension** blocks all features after sign-in. **This action cannot be undone.**
+- For members, **Suspend account → Permanent suspension** blocks all features after sign-in until an administrator lifts it.
 - In **Reason for action**, you can write a separate explanation for the player on one line, up to 200 characters. Keep the reporter's details private.
 
 Applying a restriction immediately removes the reporter's reason and surrounding messages. Of the original chat, only the reported message remains. The player's separate notice keeps this message, the administrator’s explanation and the dates for as long as the restriction applies. Deleting a reviewed report leaves the restriction and notice in place. The list holds up to 100 reports and removes the oldest reviewed entry first when full.
+
+#### Lifting restrictions
+
+Open **Account → Chat reports → [Active restrictions](screenshots/active-restrictions.en.png)** or select **Manage restrictions** from a reviewed report. Check the player’s name and ID, choose **Unmute**, **Lift suspension** or **Lift both**, then confirm. The list includes permanent suspensions and restrictions whose original reports were deleted.
+
+The change takes effect while the player is online. Lifting only the suspension lets the player start a match while the chat mute stays in effect. The lifted restriction disappears from the player’s notice. Once the last restriction from a report ends, the server clears the private notice and removes the message and administrator’s explanation from the reviewed report.
 
 ## Boards and controls
 

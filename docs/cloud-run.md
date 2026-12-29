@@ -163,9 +163,13 @@ The account designated by `MMS_ADMIN_ID` can [review reports](guide.md#reviewing
 | `mms_moderation` | Report queue, identity references and separate [restriction notices](guide.md#if-you-receive-a-restriction). Each notice keeps the reported message, administrator's explanation and timing for the duration of the restriction. A permanent suspension has no expiry. |
 | `mms_chat_blocks` | Member block lists persist. Guest lists expire with the guest session. |
 
-In a connected room a timer removes each message as it expires. Otherwise, reads exclude expired messages and the next room update removes them. Firestore TTL may delete expired documents later. Deleting a report leaves active restrictions and their notices intact. The server enforces restrictions on the account or guest session independently of the report.
+In a connected room a timer removes each message as it expires. Otherwise, reads exclude expired messages and the next room update removes them. Firestore TTL may delete expired documents later.
+
+The server enforces restrictions on the account or guest session independently of the report. Deleting a report leaves restrictions and notices intact. An administrator can [lift a mute or suspension](guide.md#lifting-restrictions) even after the report expires. When the last restriction from a report is lifted, its private notice is deleted and the reviewed report loses the message and administrator’s explanation. The lift time stays on the report until its original expiration date.
 
 When a member replaces their automatic nickname with a sign-in ID, `mms_moderation/member-<account ID>` points to their new `mms_names` record. This keeps earlier reports tied to the correct account. The server removes that reference when the member deletes the account.
+
+New restrictions store a target name alongside the immutable ID. If an older notice has no name, no surviving report and no account reference, opening **Active restrictions** may read the `mms_names` collection once to rebuild missing references by ID. The list sent to the browser contains no credentials or chat text.
 
 The existing `expiresAt` TTL policies cover restriction notices. Source-only deployments leave TTL policies unchanged. If the database predates chat moderation and lacks these policies, verify the project and database before enabling them once.
 
