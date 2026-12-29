@@ -38,7 +38,7 @@ Invite links contain only `?room=` and the room code. Reclaiming a seat requires
 
 ## Local configuration
 
-You can run the game with the defaults. To change them, copy [`.env.example`](../.env.example) to `.env` and edit it. When running Go directly, existing environment variables take precedence over `.env`.
+You can run the game without an `.env` file. [`.env.example`](../.env.example) shows the local addresses and optional account settings. Add only the overrides you need from the table below. When running Go directly, existing environment variables take precedence over `.env`. The [Cloud Run helper](cloud-run.md#updates-and-operations) reads its settings from the shell and project files.
 
 To enable local registration, [create a Google web client](cloud-run.md#google-sign-in) with `http://localhost:8080` as an authorized JavaScript origin. Set `MMS_GOOGLE_CLIENT_ID` in `.env` and restart the server. Use the actual origin if you changed the host or port.
 
@@ -48,6 +48,7 @@ To enable local registration, [create a Google web client](cloud-run.md#google-s
 | `MMS_HOST`, `MMS_PORT`, `MMS_SUBNET` | `127.0.0.1`, `8080`, `10.230.17.0/24` | Compose host binding and network |
 | `MMS_DB_BACKEND`, `MMS_DB_PATH` | `file`, `var/mms.db` | Single-server bbolt file. Compose uses `/app/var/mms.db` inside the container. |
 | `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | unset, `mms-game` | Project and database for `MMS_DB_BACKEND=firestore` |
+| `FIRESTORE_EMULATOR_HOST` | unset | Local Firestore emulator address, e.g. `127.0.0.1:8081`. Leave unset on Cloud Run. |
 | `MMS_SECURE_COOKIES` | `false` locally, `true` on Cloud Run | Enable secure cookies over HTTPS. |
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, unset | `open`, `closed`, or `invite`. Invitation codes contain eight case-sensitive ASCII letters or digits. |
 | `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, password setup and recovery |

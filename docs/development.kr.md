@@ -36,7 +36,7 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 ## 로컬 설정
 
-기본값으로 실행할 때는 설정 파일이 필요 없습니다. 값을 바꾸려면 [`.env.example`](../.env.example)을 `.env`로 복사해 수정하세요. 직접 실행할 때 기존 환경 변수가 `.env`보다 우선합니다.
+기본값으로 실행할 때는 `.env`가 필요 없습니다. [`.env.example`](../.env.example)에는 로컬 주소와 계정 설정 예시를 담았습니다. 아래 표에서 바꿀 값만 골라 `.env`에 추가하세요. Go로 직접 실행할 때는 기존 환경 변수가 `.env`보다 우선합니다. [Cloud Run 배포 스크립트](cloud-run.kr.md#업데이트와-운영)는 셸과 프로젝트 파일에서 설정을 읽습니다.
 
 로컬에서 회원가입을 허용하려면 [Google 웹 클라이언트](cloud-run.kr.md#google-로그인)를 만들고 승인된 JavaScript 원본에 `http://localhost:8080`을 추가하세요. 호스트나 포트를 바꿨다면 실제 주소를 사용하세요. `.env`의 `MMS_GOOGLE_CLIENT_ID`에 클라이언트 ID를 넣고 서버를 다시 시작하세요.
 
@@ -46,6 +46,7 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 | `MMS_HOST`, `MMS_PORT`, `MMS_SUBNET` | `127.0.0.1`, `8080`, `10.230.17.0/24` | Compose 호스트 바인딩 및 네트워크 |
 | `MMS_DB_BACKEND`, `MMS_DB_PATH` | `file`, `var/mms.db` | 단일 서버용 bbolt 파일. Compose 내부 경로는 `/app/var/mms.db` |
 | `GOOGLE_CLOUD_PROJECT`, `MMS_FIRESTORE_DATABASE` | 미설정, `mms-game` | `MMS_DB_BACKEND=firestore`일 때 사용할 프로젝트와 데이터베이스 |
+| `FIRESTORE_EMULATOR_HOST` | 미설정 | 로컬 Firestore 에뮬레이터 주소(예시 `127.0.0.1:8081`). Cloud Run에서는 설정하지 않습니다. |
 | `MMS_SECURE_COOKIES` | 로컬 `false`, Cloud Run `true` | HTTPS 사용 시 활성화 |
 | `MMS_SIGNUP_MODE`, `MMS_INVITE_CODE` | `open`, 미설정 | `open`, `closed` 또는 `invite`. 가입 초대 코드는 대소문자를 구분하는 영문과 숫자 8자리 |
 | `MMS_GOOGLE_CLIENT_ID` | 미설정 | 신규 가입, Google 로그인, 계정 연결·교체, 비밀번호 설정과 재설정에 필요 |
