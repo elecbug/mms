@@ -19,6 +19,7 @@ function updateLabels() {
   $("account-caption").textContent = isMember() ? t("계정 관리") : "";
   $("account-label").textContent = isMember() ? user.name : t("로그인");
   $("nickname").hidden = isMember();
+  $("private-gate").hidden = isMember();
   $("nickname-text").textContent = user?.guest ? t("게스트 · {name}", user) : t("게스트 닉네임 설정");
   $("normal-rule").textContent = t("−{minePenalty}점 · {stunSeconds}초 행동 불능", config);
   $("normal-guide").textContent = t("일반에서는 지뢰를 밟으면 {minePenalty}점이 깎이고 {stunSeconds}초간 칸을 열거나 표시할 수 없어요. 상대는 계속 플레이해요. 밟은 지뢰는 내 화면에만 보이며 깃발처럼 계산해요. 점수는 음수가 될 수 있어요.", config);
@@ -35,7 +36,7 @@ function clearAccount() {
   setupPerkNotices(false);
   setupModeration(false);
   stopGoogle();
-  for (const id of ["confirm","manage","auth","gifts","shop","customizer","profile","languages"]) {
+  for (const id of ["confirm","manage","auth","gifts","shop","customizer","profile","languages","match-dialog","settings","join-dialog"]) {
     $(id).close("cancel");
   }
   $("account-id").value = $("gift-name").value = "";
@@ -72,6 +73,19 @@ window.addEventListener("mms-session-changed", () => {
 export async function ensurePlayer() {
   if (!config) await loadSession();
   if (!config.user) updateUser(await api("auth/guest", {language, avatar:guestAvatar()}));
+}
+
+// Keep the invitation in the calling dialog flow, never in shared storage.
+// Switching from login to signup leaves this dialog open until completion.
+export async function requirePrivateLogin() {
+  if (!config) await loadSession();
+  if (isMember()) return true;
+  if (!inLobby() || $("auth").open) return false;
+  $("private-login-hint").hidden = false;
+  openAuth("login");
+  await new Promise(resolve => $("auth").addEventListener("close", resolve, {once:true}));
+  $("private-login-hint").hidden = true;
+  return isMember() && inLobby();
 }
 
 const choices = [...document.querySelectorAll("[data-language]")];
@@ -145,6 +159,7 @@ function openAuth(mode, initial = "", googleCheck = null) {
   const canSignup = googleAvailable() && config.signupMode !== "closed";
   const form = $("auth-form"), error = $("auth-error"), change = $("switch-auth");
   $("auth").dataset.mode = mode;
+  $("auth").setAttribute("aria-describedby", login && !$("private-login-hint").hidden ? "private-login-hint" : "auth-sub");
   $("auth-title").textContent = t(title);
   $("auth-sub").textContent = t(login && googleAvailable() && !canSignup ? "현재는 기존 회원만 로그인할 수 있어요." :
     signup && config.signupMode === "invite" ? "신규 가입은 Google 인증과 초대 코드가 필요해요. 아이디와 비밀번호는 가입 후 설정할 수 있어요." : sub);

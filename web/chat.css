@@ -16,14 +16,19 @@
 #chat-toggle[aria-expanded=true] > :last-child { transform: rotate(-90deg) }
 #chat-toggle:hover { color: var(--mint) }
 #chat-unread { margin-left: auto; font-size: 12px; color: var(--gold) }
-.chat-history { position: relative; border-top: 1px solid #3d4167; padding-top: 5px; margin: 4px 0 8px }
-#chat-empty { pointer-events: none; position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--muted) }
-#chat-log {
-  height: clamp(114px,14svh,168px); padding: 3px;
+#chat-history {
+  border-top: 1px solid #3d4167; margin: 4px 0 8px; padding: 6px 3px 3px;
+  height: clamp(120px,14svh,168px);
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   font-size: 14px; line-height: 1.5; word-break: normal; overflow-wrap: anywhere;
 }
-#chat-log:focus-visible { outline: 2px solid var(--gold); border-radius: 4px }
+#chat-history:focus-visible { outline: 2px solid var(--gold); border-radius: 4px }
+#chat-privacy {
+  display: flex; gap: 7px; margin-bottom: 4px; padding: 7px 10px;
+  background: #272d51; border-radius: 8px; color: #d1dafb;
+  font-size: 12px; line-height: 1.5; word-break: keep-all; text-wrap: pretty;
+}
+#chat-empty { display: block; text-align: center; font-size: 13px; color: var(--muted); margin-top: 7px }
 #chat-log > div { padding-block: 4px; position: relative }
 #chat-log > div:not(.own) { padding-right: 38px }
 #chat-log bdi:first-of-type { color: var(--player); margin-right: 4px; font-weight: 700 }
@@ -129,7 +134,7 @@
   .versus[data-count="4"] small { font-size: 12px }
   .versus[data-count="4"] .me { top: 6px; right: 6px }
   #waiting #chat { margin-top: 14px }
-  #waiting #chat-log { height: 87px }
+  #waiting #chat-history { height: 93px }
 }
 @media (max-width:800px), (orientation:landscape) and (max-height:600px) {
   #players:not([data-count="1"]) { padding-top: 20px }

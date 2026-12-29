@@ -3,7 +3,7 @@ import {language, levels, matchCoins, t} from "./i18n.js";
 import {$, el, picture} from "./ui.js";
 
 const modes = {normal:"일반", hardcore:"하드코어"};
-const types = {quick:"빠른 대전", create:"친구 대전"};
+const types = {quick:"공개 대전", create:"비공개 대전"};
 const outcomes = {win:"승리", loss:"패배", draw:"무승부"};
 const reasons = {resign:"기권", score:"점수", disconnect:"연결 종료", mine:"지뢰", draw:"동점", survival:"최후 생존"};
 const categories = {
@@ -39,7 +39,7 @@ function overview(stats, withAI) {
   $("lowest-score").textContent = score(scores.games ? scores.lowestScore : null);
   $("total-score").textContent = score(scores.games ? scores.totalScore : null);
   $("quick-streak").hidden = withAI;
-  $("quick-streak").textContent = withAI ? "" : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승", {
+  $("quick-streak").textContent = withAI ? "" : t("공개 대전 · 현재 {current}연승 · 최고 {best}연승", {
     current:(stats.quickStreak || 0).toLocaleString(language), best:(stats.bestQuickStreak || 0).toLocaleString(language)
   });
   $("score-coverage").hidden = scores.games === total;

@@ -98,8 +98,8 @@ func join(t *testing.T, s *httptest.Server, cookie *http.Cookie, mode, room stri
 
 func TestSocketHandshakeAndPlay(t *testing.T) {
 	_, server := testServer(t, game.DefaultConfig())
-	_, alice := request(t, server, "/api/auth/guest", `{"name":"Alice"}`, nil, 200)
-	_, bob := request(t, server, "/api/auth/guest", `{"name":"Bob"}`, nil, 200)
+	_, alice := signup(t, server, "Alice", "temporary-alice", nil)
+	_, bob := signup(t, server, "Bob", "temporary-bob", nil)
 	dial(t, server, nil, server.URL, "", 401)
 	dial(t, server, alice, "https://other.example", "", 403)
 	dial(t, server, alice, server.URL, "?token=bad", 400)
@@ -195,6 +195,32 @@ func TestSocketHandshakeAndPlay(t *testing.T) {
 	}
 }
 
+func TestPrivateMatchesRequireSignIn(t *testing.T) {
+	_, server := testServer(t, game.DefaultConfig())
+	_, member := signup(t, server, "Host", "temporary-host", nil)
+	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
+	host, private := join(t, server, member, "create", "")
+	message(t, host, "state")
+	for _, req := range []game.JoinRequest{
+		{Type: "join", Mode: "create"},
+		{Type: "join", Mode: "join", Room: private.RoomID},
+		{Type: "join", Mode: "join", Room: "000000"},
+	} {
+		conn := dial(t, server, guest, server.URL, "", 101)
+		if err := conn.WriteJSON(req); err != nil {
+			t.Fatal(err)
+		}
+		if msg := message(t, conn, "error"); msg.Code != "room" || msg.Error != game.ErrPrivateSignIn.Error() {
+			t.Fatalf("guest %s: %+v", req.Mode, msg)
+		}
+	}
+	// Refusing a private invitation does not revoke the guest session.
+	public, w := join(t, server, guest, "quick", "")
+	if s := message(t, public, "state").State; w.RoomID == private.RoomID || s.Mode != "quick" || !s.Players[0].Guest {
+		t.Fatal("guest did not reach a separate public match")
+	}
+}
+
 func TestEmptyRoomSearch(t *testing.T) {
 	_, server := testServer(t, game.DefaultConfig())
 	_, guest := request(t, server, "/api/auth/guest", `{"name":"Searcher"}`, nil, 200)
@@ -223,9 +249,9 @@ func TestDeadlineAndShutdown(t *testing.T) {
 	s, server := testServer(t, cfg)
 	_, alice := request(t, server, "/api/auth/guest", "{}", nil, 200)
 	_, bob := request(t, server, "/api/auth/guest", "{}", nil, 200)
-	a, w := join(t, server, alice, "create", "")
+	a, _ := join(t, server, alice, "quick", "")
 	message(t, a, "state")
-	b, _ := join(t, server, bob, "join", w.RoomID)
+	b, _ := join(t, server, bob, "quick", "")
 	message(t, b, "state")
 	message(t, a, "state")
 	send(t, a, `{"type":"ready"}`)

@@ -171,7 +171,7 @@ main { flex: 1 }
 .primary.quick { min-height: 61px; min-width: 217px; margin-top: 30px; font-size: 22px; gap: 14px }
 .quick i { font-size: 20px }
 .quick svg { stroke-width: 2.5 }
-.modes { display: grid; grid-template-columns: repeat(3,1fr); gap: 18px; margin-top: 24px }
+.modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; margin-top: 24px }
 .mode {
   --tint: #b39bff;
   --shade: #312b59;
@@ -187,7 +187,10 @@ main { flex: 1 }
   box-shadow: 0 5px #090b20;
   border-radius: 18px;
 }
-.mode.create { --tint: #75f4cf; --shade: #193e49; --line: #325767 }
+#private-gate {
+  display: inline-block; vertical-align: middle; white-space: nowrap; margin-left: 3px; padding: 2px 7px;
+  border: 1px solid #7566ae; border-radius: 6px; color: #e0d8ff; font-size: 11px; letter-spacing: 0;
+}
 .mode.practice { --tint: #83c9ff; --shade: #1d3458; --line: #36537d }
 .mode:hover { border-color: var(--tint); transform: translateY(-4px); box-shadow: 0 7px #090b20 }
 .mode img { width: clamp(42px,4.5vw,63px); height: auto; filter: drop-shadow(0 4px 0 #0a0b2055); transition: transform .2s }
@@ -276,7 +279,9 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 #auth:not([data-mode=login]) #switch-auth i { transform: rotate(180deg) }
 .auth-links, .manage-links { display: flex; gap: 4px 18px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: 14px }
 .auth-links .text-link { width: auto; margin-top: 15px }
-#auth-sub, #manage-text { font-size: 14px; line-height: 1.6 }
+#auth-sub, #manage-text, #private-login-hint { font-size: 14px; line-height: 1.6 }
+#private-login-hint { color: var(--gold) }
+#auth[data-mode=login] #private-login-hint:not([hidden]) + #auth-sub { display: none }
 #setup-name-hint { display: block; font-size: 12px; margin-top: 5px }
 @media (max-width: 460px), (max-height: 740px) {
   :is(#auth,#manage) label { margin: 12px 0 5px }
@@ -307,10 +312,25 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 .manage-links { margin-top: 12px }
 .manage-links button { min-height: 36px }
 .note { font-size: 13px; margin-top: 16px }
-#open-match { margin-top: 17px; padding-bottom: 15px; border-bottom: 1px solid var(--edge) }
-#open-match button { margin: 0; min-height: 46px; color: var(--mint); border-color: #3e7278; background: #1d3746 }
-#open-match button:hover { background: #24475a }
-#join-any-info { display: block; margin-top: 6px; font-size: 13px; text-align: center }
+#match-dialog { width: min(480px,calc(100% - 24px)); padding: 26px }
+.match-options { display: grid; gap: 14px; margin-top: 18px }
+.match-choice {
+  --accent: var(--blue);
+  display: flex; width: 100%; min-height: 94px; padding: 16px; gap: 15px; justify-content: flex-start;
+  background: linear-gradient(110deg,#23375a,#22284c); border: 2px solid #3c5481;
+  border-radius: 14px; box-shadow: 0 4px #10122c; text-align: left;
+}
+#join-any, #create { --accent: var(--mint); border-color: #366562; background: linear-gradient(110deg,#193e49,#1e2d47) }
+#join { --accent: #c9b6ff; border-color: #544b81; background: linear-gradient(110deg,#332d5c,#262747) }
+#match-dialog .match-choice:enabled:hover { border-color: var(--accent) }
+.match-choice strong { display: block; color: var(--accent); font-size: 18px; letter-spacing: -.035em }
+.match-choice small { display: block; margin-top: 5px; font-size: 13px; font-weight: 400; color: #d1d9f2; line-height: 1.5; text-wrap: pretty }
+.match-choice img, .match-choice i:first-child { width: 42px; flex: none }
+.match-choice i:first-child { height: 42px; color: var(--accent); justify-content: center; font-size: 24px }
+.match-choice i:last-child { margin-left: auto; color: var(--accent) }
+.match-heading { display: flex; align-items: center; gap: 5px }
+.match-heading button { width: 38px; min-height: 36px; margin-left: -9px; color: #d1d9f2; font-size: 19px }
+.match-heading button:hover { color: var(--gold) }
 #join-any-error:empty, #switch-status:empty { position: absolute; width: 0; height: 0; overflow: hidden }
 #open-match:has(#join-any-error:not(:empty)), #switch-status:not(:empty) {
   display: flex; align-items: center; gap: 12px; padding: 12px;
@@ -320,9 +340,12 @@ input.code, input.code::placeholder { text-transform: uppercase; text-align: cen
 #join-any-error .avatar, #switch-status .avatar { width: 54px }
 #join-any-error strong, #switch-status strong { display: block; font-size: 15px; color: #fff1ba; text-wrap: balance }
 #join-any-error small, #switch-status small { display: block; margin-top: 2px; color: #c7cceb; font-size: 13px; text-wrap: balance }
-#join-any-error:not(:empty) + button { width: auto; padding: 8px 13px; min-height: 42px; gap: 6px; font-size: 14px }
+#open-match:has(#join-any-error:not(:empty)) #join-any {
+  order: 1; width: auto; min-height: 44px; padding: 8px 12px; gap: 6px; white-space: nowrap;
+}
+#join-any:has(small[hidden]) :is(i,strong) { width: auto; height: auto; font-size: 14px }
 #open-match[data-status="failed"] { background: #36273f; border-color: #674263 }
-#open-match[data-status="failed"] :is(strong,i) { color: var(--red) }
+#open-match[data-status="failed"] #join-any-error :is(strong,i) { color: var(--red) }
 #switch-status:not(:empty) { width: fit-content; margin: 20px auto 0; padding: 10px 18px; text-align: left }
 #switch-any[data-status=empty] { color: var(--mint); border-color: #3e7278; background: #1d3746 }
 button[data-status=searching] { cursor: progress }

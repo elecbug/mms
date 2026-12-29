@@ -4,11 +4,11 @@
 
 [How to customize your cat](guide.md#cat-customization-and-rewards) · [Preview the trophy](screenshots/trophy.en.jpg)
 
-Signed-in players can permanently unlock ten [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
+Signed-in players can permanently unlock ten [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a public match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
-Open [Customize cat → Perks](guide.md#perks) to browse special perks, quick match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over an item, focus it with **Tab**, or tap it to check the requirement.
+Open [Customize cat → Perks](guide.md#perks) to browse special perks, public match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over an item, focus it with **Tab**, or tap it to check the requirement.
 
 Special perks show `???` until you earn them or receive them as gifts. Once you own one, its requirement appears on its **Perks** card and in the hint for its equipment slot. Administrators can preview every item, but only see requirements for special perks they own.
 
@@ -28,17 +28,17 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 | `???` | Master of the cosmos | `cosmos` | `decoration:cosmos` |
 | `???` | Hourglass | `hourglass` | `hand:hourglass` |
 | `???` | Battlefield | `battlefield` | `effect:battlefield` |
-| 100 quick match wins | Victory medal | `wins100` | `neck:medal` |
-| 200 quick match wins | Comet glasses | `wins200` | `glasses:comet` |
-| 500 quick match wins | Fireworks | `wins500` | `effect:fireworks` |
-| 1,000 quick match wins | Golden laurel | `wins1000` | `head:laurel` |
-| 10 consecutive quick match wins | Gold #1 trophy | `quick10` | `head:trophy` |
+| 100 public match wins | Victory medal | `wins100` | `neck:medal` |
+| 200 public match wins | Comet glasses | `wins200` | `glasses:comet` |
+| 500 public match wins | Fireworks | `wins500` | `effect:fireworks` |
+| 1,000 public match wins | Golden laurel | `wins1000` | `head:laurel` |
+| 10 consecutive public match wins | Gold #1 trophy | `quick10` | `head:trophy` |
 
-- Special perks for wins against other players now count only human quick matches. Existing grants remain valid. For past board wins, the server uses recent results marked as quick or totals that prove a quick win. It keeps new progress by mode and board even after a match leaves recent history.
+- Special perks for beating other players require a public match with no AI. Existing grants remain valid. Past board wins count when recent results or totals confirm a public match win. The server keeps new progress by mode and board even after a match leaves recent history.
 - The administrator can gift all ten special perks. Both ghost coats work with other equipment. The **Mine detector** and **Hourglass** fit either paw.
-- Only completed quick matches between people count toward the four win rewards and the trophy. Private matches, AI matches, practice and abandoned games are excluded.
-- [The stats service](../internal/account/stats.go) checks `Stats.ByRoomType["quick"].Wins` for milestones. Earlier wins count if the match type identifies them as quick matches. Existing accounts see eligible rewards when the profile loads, without playing another match. The next stats write saves those grants.
-- A quick match win increases both the total and the streak. A loss or draw resets only the streak. Importing old scores leaves the streak unchanged. The server records new awards in the same transaction as the match result. Earning a reward again preserves its original grant time and any gift details.
+- Only completed public matches between people count toward the four win rewards and the trophy. Private matches, AI matches, practice and abandoned games are excluded.
+- [The stats service](../internal/account/stats.go) checks `Stats.ByRoomType["quick"].Wins` for milestones. Earlier wins count if the match type identifies them as public matches. Existing accounts see eligible rewards when the profile loads, without playing another match. The next stats write saves those grants.
+- A public match win increases both the total and the streak. A loss or draw resets only the streak. Importing old scores leaves the streak unchanged. The server records new awards in the same transaction as the match result. Earning a reward again preserves its original grant time and any gift details.
 - The server tracks ownership. The client submits [approved appearance IDs](../internal/account/avatar.go) and up to four saved looks. The server checks access when a player equips an item or saves a look. Guests and players signing up can select only free items. Opponents see the equipped look. Saved looks and reward records stay private.
 - After an item expires, its slot reverts to the default the next time the player signs in, the server checks the session, the player enters a new room, or the player loads a saved look. In an existing room, the cat keeps the appearance it had on entry.
 
@@ -46,7 +46,7 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 
 **Customize cat → Decorations** adds a separate slot for a badge, a pair of wings or the orbiting planets of **Master of the cosmos**. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
 
-Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Quick and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
+Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Public and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
 
 The administrator can send any pair of wings through **Customize cat → Gifts → Decorations**, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](screenshots/decorations.en.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
 
@@ -70,7 +70,7 @@ The server saves each grant and its [inbox notification](guide.md#inbox) in one 
 
 Members can see their balance at the top of **Customize cat** and the **Coin shop**. The server grants 10 coins at signup or when it first initializes an older account with no `coins` field. Existing balances, including zero and previous 100-coin grants, stay unchanged. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
 
-Members earn [match coins](guide.md#match-coins) for first place in a quick or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
+Members earn [match coins](guide.md#match-coins) for first place in a public or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
 
 Open the [**Coin shop**](screenshots/shop.en.jpg) with the shopping bag in the lobby or **Shop** at the top of **Customize cat**. Guests can preview items. Close the shop to return to the lobby or resume editing your outfit.
 
@@ -125,7 +125,7 @@ The [shop service](../internal/account/shop.go) sets prices and checks the price
 ## Add an item
 
 1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key and a positive price on the [server](../internal/account/shop.go). Add the item to the corresponding group in the cat catalog. The client builds `shopItems` from those groups. Add a crop to `itemFrames` for gear and register animated items in `movingItems` or `movingProps`.
-2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot` as a string (such as `"head"`), and the award criteria. Set `totalQuickWins` for total quick match wins or `quickWins` for consecutive quick match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
+2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot` as a string (such as `"head"`), and the award criteria. Set `totalQuickWins` for total public match wins or `quickWins` for consecutive public match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
 3. Set the award window and the item's lifetime independently. The server checks the timestamps in Unix milliseconds. To give players seven full days of use even if they earn an item just before the event ends, set `lifetime` to `7 * 24 * time.Hour`.
 
    | Setting | Behavior |
@@ -135,5 +135,5 @@ The [shop service](../internal/account/shop.go) sets prices and checks the price
    | `lifetime` | A Go duration measured from the time of the grant. Zero grants permanent ownership. |
    | `grantedAt`, `expiresAt` | The account's grant and expiration timestamps. Players cannot equip expired items. |
 
-4. In the cat catalog, add total quick match win thresholds and IDs to `winRewards` and special perks to `milestones.special`. Add English and Korean descriptions of special requirements to `Stats.PerkConditions` on the server. Send them only to owners. In [Customize cat](../web/closet.js), show ownership and any remaining time. Display `???` for special perks until unlocked. Make sure featured looks, random selection, and saved guest looks cannot equip an unearned item.
-5. Add [server tests](../internal/account/rewards_test.go) for eligibility before and after the grant, duplicate grants, time boundaries, saved looks, and reconnection. Run `make browser-test` to verify existing quick match wins, the 1,000th win, the 10-win streak, saved outfits, and how they appear to an opponent.
+4. In the cat catalog, add total public match win thresholds and IDs to `winRewards` and special perks to `milestones.special`. Add English and Korean descriptions of special requirements to `Stats.PerkConditions` on the server. Send them only to owners. In [Customize cat](../web/closet.js), show ownership and any remaining time. Display `???` for special perks until unlocked. Make sure featured looks, random selection, and saved guest looks cannot equip an unearned item.
+5. Add [server tests](../internal/account/rewards_test.go) for eligibility before and after the grant, duplicate grants, time boundaries, saved looks, and reconnection. Run `make browser-test` to verify existing public match wins, the 1,000th win, the 10-win streak, saved outfits, and how they appear to an opponent.

@@ -20,13 +20,15 @@ Docker Compose binds to `127.0.0.1:8080` by default and stores data in the `mms-
 
 ## WebSocket messages
 
-The browser connects to `/ws` using a guest or member session cookie. This request joins the four-player Normal quick match queue on a Mega board.
+The browser connects to `/ws` using a guest or member session cookie. Both can play public matches and solo practice (`practice`). **Public match → Find opponents** uses the existing `quick` mode. This request queues for a four-player Normal match on a Mega board.
 
 ```json
 {"type":"join","mode":"quick","gameMode":"normal","capacity":4,"level":"mega"}
 ```
 
-Send `{"type":"join","mode":"any"}` to join any open room from the lobby or `{"type":"any"}` to switch rooms while waiting for a quick match. On success, the server sends `welcome` and `state` for the destination room.
+**Join an open room** sends `{"type":"join","mode":"any"}` from the lobby or `{"type":"any"}` from a public waiting room. Both search across all public queues without settings. On success, the server sends `welcome` and `state` for the destination room.
+
+**Private match** requires a member session to create a room (`create`), enter by code or invite link (`join`), or reconnect (`resume`). The server rejects guest requests to create or join before looking up a room code.
 
 The web client echoes the `X-MMS-Session` response header from the session endpoint on account requests and as `sessionMarker` in the WebSocket join message. This lets the server reject requests from tabs that still show a previous login. Authentication still requires the session cookie. Send the latest `roomId`, `phase` and `round` with chat, settings and ready actions. When `returnedBy` is set, include `roster` in chat messages to prevent delayed messages from reaching a new opponent.
 

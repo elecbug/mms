@@ -6,7 +6,7 @@
 
 ## Lobby
 
-In the [lobby](screenshots/lobby.en.jpg), you can find a match, invite friends or practice solo.
+The [lobby](screenshots/lobby.en.jpg) offers **Public match**, **Private match** and **Solo practice**. Guests can play public matches and practice. Everyone in a private room must sign in.
 
 Hover over a top bar icon or press **Tab** to see its name. Choose the cat to change your look, the shopping bag to open the [Coin shop](#coin-shop), the trophy to see your stats, or the person to sign in or manage your account.
 
@@ -16,18 +16,31 @@ Use the globe in the top bar to switch between English and [Korean](screenshots/
 
 ## Finding a match
 
-- **Quick match** pairs you with players who chose the same [mode, player count, and board](screenshots/settings.en.jpg). Normal and Hardcore have separate queues.
-- **Join any open room** checks all public waiting rooms once, regardless of settings. It prioritizes rooms that need the fewest players to start, then the room that has waited longest. Private rooms and matches in progress are excluded.
-  - If [no rooms are open](screenshots/quick-empty.en.jpg), the dialog keeps your selections. Choose **Try again** to check all public rooms or **Find players** to queue with your settings.
-  - If you're [already waiting in a room](screenshots/quick-waiting.en.jpg), an unsuccessful search preserves your seat and ready status. Select **Check other rooms again** to look for a vacancy.
-- **Create room** lets you choose the settings and share an invite link or a six-character room code. Friends can follow the link or use **Join by code**. Everyone plays with the host's settings.
-- Solo **Practice** starts as soon as you choose a mode and a board.
+### Public match
+
+Choose how to find a seat in [Public match](screenshots/public-match.en.jpg).
+
+- **Join an open room** checks public waiting rooms once, with no settings to choose. It favors rooms that need the fewest players, then the one that has waited longest. If [no rooms are open](screenshots/quick-empty.en.jpg), try again or choose **Find opponents**.
+- **Find opponents** lets you pick a [mode, player count and board](screenshots/settings.en.jpg). You'll wait for players who chose the same three settings. Normal and Hardcore have separate queues.
+
+If you're [already waiting](screenshots/quick-waiting.en.jpg), you can check other open rooms. You keep your seat and ready status if none are available. Searches skip private rooms and matches in progress.
+
+### Private match
+
+Sign in to open [Private match](screenshots/private-match.en.jpg). Invited players also need to sign in, even when they follow a link.
+
+- **Create room** lets you pick the mode, player count and board. Share the invite link or six-character room code with your friends.
+- **Join by code** lets you enter the host's room code and play with their settings.
+
+### Solo practice
+
+Choose a mode and a board to start immediately. Practice rounds don't affect your stats.
 
 ### Waiting room and next match
 
-In quick and private matches, the player marked **Host** in the [waiting room](screenshots/waiting-room.en.png) can open [Room settings](screenshots/room-settings.en.png) to change the mode, player count (2–4), and board size. The room must have enough seats for everyone already in it. If the host leaves or disconnects while waiting, another connected player becomes the host.
+In public and private matches, the player marked **Host** in the [waiting room](screenshots/waiting-room.en.png) can open [Room settings](screenshots/room-settings.en.png) to change the mode, player count (2–4), and board size. The room must have enough seats for everyone already in it. If the host leaves or disconnects while waiting, another connected player becomes the host.
 
-Changing settings clears everyone's ready status and votes to play with AI. Quick match fills open seats using the new settings. The room code and existing seats stay the same.
+Changing settings clears everyone's ready status and votes to play with AI. In public matches, new players join based on the updated settings. The room code and existing seats stay the same.
 
 When every seat is filled and everyone selects **Ready**, the [3–2–1 countdown](screenshots/countdown.en.png) begins. A short chime sounds with each number when sound effects are on. Selecting **Unready** or losing a connection cancels the countdown. It starts again from three once everyone is ready. The center opens and the match clock and scoring start at the end of the countdown.
 
@@ -35,7 +48,7 @@ After a match, choose **Back to room** to prepare for another round with the sam
 
 ### Play with AI
 
-In a quick or private waiting room, select **Play with AI** and choose **Auto** or a level from 1 to 5. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
+In a public or private waiting room, select **Play with AI** and choose **Auto** or a level from 1 to 5. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
 
 Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
 
@@ -61,7 +74,9 @@ Members can find these matches under [My stats → With AI](screenshots/ai-stats
 
 ### Room chat
 
-In quick and private matches, type a message under the [ready controls](screenshots/chat-waiting.en.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on wide screens and [below it in portrait](screenshots/chat.en.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
+When you enter a room, a notice at the top of chat reminds you to keep contact details, addresses and passwords private. If someone reports a message, the administrator may receive part of the conversation.
+
+In public and private matches, type a message under the [ready controls](screenshots/chat-waiting.en.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on wide screens and [below it in portrait](screenshots/chat.en.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
 
 Each player's latest message appears in a bubble above their cat for 4.5 seconds, even with chat collapsed. Open **Room chat** to read long messages in full. Reconnecting restores the history without replaying old bubbles.
 
@@ -126,12 +141,12 @@ In both modes, when an opponent hits a mine, their cat flinches on the scoreboar
 - **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
 - **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically.
 - **If everyone loses connection**, each player's grace period runs separately. If only one player still has time to reconnect, they must return before their own deadline to win. If all remaining players time out, the match is abandoned and doesn't count toward stats.
-- **Practice** disables automatic reveals, time bonuses, and match records.
+- **Solo practice** disables automatic reveals, time bonuses, and match records.
 - **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
 
 ### Match coins
 
-Sign in and finish in the top half of a quick or private match in Normal or Hardcore. **First place** earns coins in two- and three-player games. **First and second place** earn coins in four-player games. Check the result screen or recent matches for the amount. Your balance appears in [Customize cat](#cat-customization-and-rewards) and the [Coin shop](#coin-shop).
+Sign in and finish in the top half of a public or private match in Normal or Hardcore. **First place** earns coins in two- and three-player games. **First and second place** earn coins in four-player games. Check the result screen or recent matches for the amount. Your balance appears in [Customize cat](#cat-customization-and-rewards) and the [Coin shop](#coin-shop).
 
 | Match | 1st place | 2nd place in a four-player game |
 | --- | ---: | ---: |
@@ -195,7 +210,7 @@ Confirm a purchase or select **Try on** for an item you own. The item appears in
 
 ### Perks
 
-Open [Customize cat → Perks](screenshots/perks.en.png) to browse special perks and check your current and best quick match streaks, total quick match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item. Gifts count as unlocked.
+Open [Customize cat → Perks](screenshots/perks.en.png) to browse special perks and check your current and best public match streaks, total public match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item. Gifts count as unlocked.
 
 When you earn a perk in a match, the results show the item and how you earned it. If you play several rounds in a row, the [lobby notification](screenshots/perk-unlock.en.png) shows all your new perks together when you return. Select a card to open that perk in **Customize cat**, or press **×** to dismiss the notice.
 
@@ -203,7 +218,7 @@ Choose an item in **Perks** or in its usual slot and press **Save** to wear it. 
 
 #### Special perks
 
-All ten special perks are permanent and can be gifted by the administrator. For perks earned by beating other players, only quick matches between people count. You keep perks you already own.
+All ten special perks are permanent and can be gifted by the administrator. For perks earned by beating other players, only public matches between people count. You keep perks you already own.
 
 [**Battlefield**](screenshots/battlefield-cat.png) launches missiles and sets off mines behind your cat. Turn on reduced motion to show a still scene.
 
@@ -224,9 +239,9 @@ All ten special perks are permanent and can be gifted by the administrator. For 
 
 #### Win rewards
 
-Sign in and win quick matches against other people. Wins in Normal and Hardcore add up, even across losses and draws. Earlier wins count if the match type was recorded as a quick match. AI matches, private matches, and practice are excluded.
+Sign in and win public matches against other people. Wins in Normal and Hardcore add up, even across losses and draws. Earlier wins count if the recorded match type identifies a public room. AI matches, private matches, and practice are excluded.
 
-| Total quick match wins | Reward | Slot |
+| Total public match wins | Reward | Slot |
 | ---: | --- | --- |
 | 100 | Victory medal | Extras → Neckwear |
 | 200 | Comet glasses | Face → Glasses |
@@ -235,17 +250,17 @@ Sign in and win quick matches against other people. Wins in Normal and Hardcore 
 
 Each reward is permanent and uses a different slot. Once you unlock two or more, choose **Equip all** in **Perks** to wear them together. [See all four rewards in motion](screenshots/win-rewards.gif).
 
-#### Quick match streak
+#### Public match streak
 
-Sign in and **win 10 quick matches in a row** to keep the [Gold #1 trophy](screenshots/trophy.en.jpg) permanently. The trophy and Golden laurel share the **Hats** slot, so you can wear one at a time.
+Sign in and **win 10 public matches in a row** to keep the [Gold #1 trophy](screenshots/trophy.en.jpg) permanently. The trophy and Golden laurel share the **Hats** slot, so you can wear one at a time.
 
-- The streak spans Normal and Hardcore, all player counts, and all boards. Public rooms joined through **Join any open room** and quick match rematches count too.
-- Losing or drawing a quick match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
-- Earlier versions did not record match type. Streaks count completed quick matches from the update onward. Developers can [configure rewards and availability periods](cosmetics.md).
+- The streak spans Normal and Hardcore, all player counts, and all boards. Both **Join an open room** and **Find opponents** count, as do rematches in the same public room.
+- Losing or drawing a public match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
+- Earlier versions did not record match type. Streaks count completed public matches from the update onward. Developers can [configure rewards and availability periods](cosmetics.md).
 
 #### Decorations
 
-Open [Customize cat → Decorations](screenshots/decorations.en.jpg), select one decoration, and press **Save**. Check your progress toward the next pair of wings in [Perks](#perks). Quick and private matches between people count toward your total score.
+Open [Customize cat → Decorations](screenshots/decorations.en.jpg), select one decoration, and press **Save**. Check your progress toward the next pair of wings in [Perks](#perks). Public and private matches between people count toward your total score.
 
 | Decoration | Requirement |
 | --- | --- |
@@ -296,9 +311,9 @@ Deletion stops delivery and removes the announcement from member inboxes, alerts
 
 ## My stats
 
-**Players only** and **With AI** each keep their own totals and last 10 matches. Quick and private matches with at least one AI player count toward the [AI difficulty breakdown](screenshots/ai-stats.en.png). [Recent AI matches](screenshots/ai-history.en.png) show the number of AI players and their level. You can earn [match coins](#match-coins) against AI. These results have no effect on player-only scores, quick match win rewards, win streaks or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
+**Players only** and **With AI** each keep their own totals and last 10 matches. Public and private matches with at least one AI player count toward the [AI difficulty breakdown](screenshots/ai-stats.en.png). [Recent AI matches](screenshots/ai-history.en.png) show the number of AI players and their level. You can earn [match coins](#match-coins) against AI. These results have no effect on player-only scores, public match win rewards, win streaks or automatic AI difficulty. Earlier AI matches were never saved and cannot be recovered.
 
-[Stats](screenshots/stats.en.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best quick match streaks and your average tiles opened, mines hit, and duration per match.
+[Stats](screenshots/stats.en.jpg) shows wins, losses, draws, win rate, and average, best, lowest, and total scores. It also tracks your current and best public match streaks and your average tiles opened, mines hit, and duration per match.
 
 Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
 

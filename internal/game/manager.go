@@ -94,6 +94,11 @@ func code() string {
 }
 
 func (m *Manager) Connect(ctx context.Context, session account.Session, req JoinRequest) (*Link, error) {
+	// Reject guest invitations before looking up the code so the response
+	// does not reveal whether a private room exists.
+	if session.Guest && (req.Mode == "create" || req.Mode == "join") {
+		return nil, ErrPrivateSignIn
+	}
 	if req.Mode == "any" {
 		if req.GameMode != "" || req.Capacity != 0 || req.Level != "" || req.Room != "" {
 			return nil, ErrRequest
@@ -134,6 +139,11 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 				return err
 			}
 			if !found || req.Mode == "join" && r.Mode != "create" {
+				return ErrMissing
+			}
+			// Old private rooms can still contain guest seats. A resume
+			// must enforce the same access policy as a new invitation.
+			if session.Guest && r.Mode == "create" {
 				return ErrMissing
 			}
 		case "quick":

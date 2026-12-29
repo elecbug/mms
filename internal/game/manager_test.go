@@ -49,6 +49,25 @@ func TestPersistentGame(t *testing.T) {
 	testSharedGame(t, db, db)
 }
 
+func TestGuestCannotResumeLegacyPrivateSeat(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	accounts := account.New(db, identity.Options())
+	guest, err := accounts.Authenticate(ctx, "guest", account.Input{}, "", "")
+	must(t, err)
+	// A guest in a private room persisted by a previous server version.
+	now := time.Now()
+	r := newRoom("OLD123", "create", Settings{Normal, 2, "normal"}, DefaultConfig())
+	_, err = r.join(now, guest.Session.Identity, "old", false)
+	must(t, err)
+	must(t, db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put(rooms+r.ID, r, now.Add(retention))
+	}))
+	server := NewManager(db, DefaultConfig())
+	if _, err := server.Connect(ctx, guest.Session, JoinRequest{Mode: "resume", Room: r.ID}); err != ErrMissing {
+		t.Fatalf("private guest resume: %v", err)
+	}
+}
+
 func TestReconnectAwardsSurvivorOnce(t *testing.T) {
 	ctx, db := t.Context(), testDB(t)
 	service := account.New(db, identity.Options())

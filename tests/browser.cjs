@@ -63,8 +63,9 @@ async function restartDuringPlay(a, b, flag, question) {
   const child = servers.get(base);
   const exited = once(child, "exit");
   const offline = a.waitForSelector("#connection:not(.online)");
-  interruptedStreams.set(a,base+"/api/inbox/events");
-  if (new URL(b.url()).origin===base) interruptedStreams.set(b,base+"/api/announcements/events");
+  for (const page of [a,b]) {
+    if (new URL(page.url()).origin===base) interruptedStreams.set(page,base+"/api/inbox/events");
+  }
   const reconnected = Promise.all([...interruptedStreams].map(([p,url])=>
     p.waitForResponse(r=>r.url()===url && r.ok())));
   child.kill("SIGKILL");
@@ -131,7 +132,7 @@ async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
     if (e.location().url===base+"/api/auth/recipient" && e.text().includes("404")) return;
     if (e.location().url===base+"/api/auth/setup" && e.text().includes("409")) return;
     if (e.location().url===base+"/api/auth/google-verify" && e.text().includes("409")) return;
-    // The live member and guest responses are deliberately cut short by SIGKILL.
+    // Both private room members' live responses are cut short by SIGKILL.
     if (interruptedStreams.get(p)===e.location().url &&
         e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
     errors.push(e.text());
@@ -165,6 +166,12 @@ async function fits(p) {
 async function lobbyFits(p) {
   await p.waitForSelector(".top nav #customize #cat-badge canvas");
   await fits(p);
+  const labels = await p.getAttribute("html","lang") === "en" ?
+    ["Public match","Private match","Solo practice"] : ["공개 대전","비공개 대전","혼자 연습"];
+  const choices = p.locator("#lobby :is(#quick,#private,#practice,#create,#join):visible");
+  assert.deepEqual(await choices.evaluateAll(nodes=>nodes.map(button=>button.id)),["quick","private","practice"]);
+  assert.ok((await choices.allTextContents()).every((text,i)=>text.includes(labels[i])));
+  assert.ok(await choices.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth <= el.clientWidth+1)));
   assert.ok(await p.locator(".top nav button:visible").evaluateAll(buttons=>{
     let edge = document.getElementById("home").getBoundingClientRect().right;
     for (const button of buttons) {
@@ -174,6 +181,16 @@ async function lobbyFits(p) {
     }
     return buttons.at(-1).id === "account" && edge <= innerWidth-7;
   }),"lobby menu touch targets overlap or do not fit at "+p.viewportSize().width);
+}
+
+async function matchChoices(p, isPublic) {
+  const dialog = p.locator("#match-dialog[open]");
+  await dialog.waitFor();
+  const actions = dialog.locator(".match-choice:visible");
+  assert.deepEqual(await actions.evaluateAll(nodes=>nodes.map(button=>button.id)),isPublic ? ["join-any","find"] : ["create","join"]);
+  assert.equal(await p.locator("#settings:visible,#join-dialog:visible").count(),0);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth <= el.clientWidth+1));
+  await fits(p);
 }
 
 async function lobbyLabels(p) {
@@ -582,38 +599,52 @@ async function preferences(browser, base, a, b) {
   await english.waitForSelector("#open-shop:focus");
   assert.equal(await english.locator("dialog[open]").count(),0,"closing the lobby shop opened the wardrobe");
   await english.tap("#quick");
-  await english.waitForSelector("#open-match");
-  await audit(english,"English quick match");
+  await matchChoices(english,true);
+  assert.equal(await english.textContent("#join-any-label"),"Join an open room");
+  assert.match(await english.textContent("#find"),/Find opponents/);
+  await audit(english,"English public match choices");
+  await english.tap("#find");
+  await english.waitForSelector("#settings");
+  assert.ok(await english.isHidden("#join-any"));
+  assert.equal(await english.textContent("#start"),"Find opponents");
+  await audit(english,"English public match settings");
   for (const [width,height] of [[320,568],[568,320],[740,360]]) {
     await english.setViewportSize({width,height});
     await fits(english);
     assert.ok(await english.locator("#settings-scroll").evaluate(el=>el.scrollHeight <= el.clientHeight+1),
-      "quick match hides board options at "+width+"×"+height);
+      "public match hides board options at "+width+"×"+height);
   }
-  await english.setViewportSize({width:320,height:650});
-  await english.check("#rules [value=hardcore]");
-  await english.check('#party [value="4"]');
-  await english.check("#levels [value=mega]");
+  await english.setViewportSize({width:320,height:568});
+  await english.tap("#settings-back");
+  await matchChoices(english,true);
   await english.evaluate(() => {
-    const dialog = document.getElementById("settings");
+    const dialog = document.getElementById("match-dialog");
     dialog.addEventListener("close", () => dialog.dataset.closed = "yes", {once:true});
   });
   await english.tap("#join-any");
   await english.getByText("No open rooms right now.").waitFor();
-  assert.equal(await english.getAttribute("#settings","data-closed"),null);
-  assert.equal(await english.textContent("#join-any"),"Try again");
+  assert.equal(await english.getAttribute("#match-dialog","data-closed"),null);
+  assert.equal(await english.textContent("#join-any-label"),"Try again");
   assert.ok(await english.isHidden("#room"));
-  assert.ok(await english.isEnabled("#start"));
-  assert.ok(await english.evaluate(() => {
-    const scroll = document.getElementById("settings-scroll");
-    const start = document.getElementById("start").getBoundingClientRect();
-    const top = document.getElementById("join-any-error").getBoundingClientRect().top;
-    return top >= scroll.getBoundingClientRect().top && start.top >= scroll.getBoundingClientRect().bottom &&
-      start.bottom <= innerHeight && scroll.clientWidth === scroll.scrollWidth;
+  assert.ok(await english.isEnabled("#find"));
+  await audit(english,"no open rooms on a small screen");
+  assert.ok(await english.evaluate(async () => {
+    const dialog = document.getElementById("match-dialog");
+    await Promise.allSettled(dialog.getAnimations({subtree:true}).filter(anim=>
+      anim.effect.getComputedTiming().endTime !== Infinity).map(anim=>anim.finished));
+    const boxes = ["join-any","join-any-error","find"].map(id=>document.getElementById(id).getBoundingClientRect());
+    return boxes.every((box,i)=>box.top>=0 && box.bottom<=innerHeight && box.height>0 &&
+      boxes.slice(i+1).every(other=>other.top>=box.bottom || other.bottom<=box.top ||
+        other.left>=box.right || other.right<=box.left));
   }), "empty message and fallback should fit without overlapping choices");
-  await audit(english,"empty quick match on a small screen");
+  await english.tap("#find");
+  await english.check("#rules [value=hardcore]");
+  await english.check('#party [value="4"]');
+  await english.check("#levels [value=mega]");
   await english.tap("#start");
   await english.waitForSelector("#ready");
+  await english.waitForSelector("#chat-privacy");
+  assert.match(await english.textContent("#chat-privacy"),/Never share personal information/);
   assert.ok(await english.isHidden("#customize"));
   assert.ok(await english.isHidden("#open-shop"));
   assert.equal(await english.getAttribute("#room","data-rules"),"hardcore");
@@ -622,6 +653,13 @@ async function preferences(browser, base, a, b) {
   await english.tap("#leave");
   await english.waitForSelector("#lobby");
   await english.waitForSelector("#open-shop");
+  await english.tap("#private");
+  await english.waitForSelector("#private-login-hint");
+  assert.match(await english.textContent("#private-login-hint"),/private/i);
+  assert.ok(await english.isHidden("#match-dialog") && await english.isHidden("#join-dialog"));
+  await audit(english,"mobile guest private sign-in");
+  await english.keyboard.press("Escape");
+  await english.setViewportSize({width:320,height:650});
   await language(english,"ko");
   assert.equal(await english.textContent("#help .nav-label"),"게임 방법");
   await english.reload();
@@ -661,6 +699,13 @@ async function checkBubble(page, speaker, message) {
 }
 
 async function readyChat(a,b) {
+  for (const page of [a,b]) {
+    await page.waitForSelector("#chat-privacy");
+    assert.match(await page.textContent("#chat-privacy"),/🔒\s*연락처, 주소, 비밀번호 등 개인정보를 공유하지 마세요\. 신고 시 대화 내용이 운영자에게 전달될 수 있어요\./);
+    assert.equal(await page.locator("#chat-log > *").count(),0);
+    assert.equal(await page.textContent("#chat-unread"),"");
+    assert.ok(await page.isHidden("#chat-jump b"));
+  }
   await b.fill("#chat-input","   ");
   assert.ok(await b.isDisabled("#chat-send"));
   await b.fill("#chat-input","가".repeat(121));
@@ -828,7 +873,39 @@ async function wheelZoom(p) {
   await defaultBoard(p,12);
 }
 
+async function signOut(p) {
+  await p.click("#account");
+  await p.click("#logout");
+  await p.waitForSelector("#profile",{state:"hidden"});
+}
+
 async function play(a,b,secondBase) {
+  // Dismissing the member gate must not send a later, unrelated login into
+  // a private room. Register the guest's existing look, then use the invite.
+  await b.tap("#private");
+  await b.waitForSelector("#private-login-hint");
+  assert.ok(await b.isVisible("#private-gate"));
+  assert.ok(await b.isHidden("#match-dialog"));
+  await b.keyboard.press("Escape");
+  await b.tap("#account");
+  await b.waitForSelector("#auth");
+  assert.ok(await b.isHidden("#private-login-hint"));
+  await b.tap("#switch-auth");
+  await verify(b,"invited");
+  await b.waitForSelector("#auth",{state:"hidden"});
+  assert.ok(await b.isHidden("#match-dialog") && await b.isHidden("#private-gate"));
+  await signOut(b);
+
+  await a.click("#private");
+  await matchChoices(a,false);
+  await audit(a,"private match choices");
+  await a.click("#join");
+  await a.waitForSelector("#code");
+  await a.click("#join-back");
+  await matchChoices(a,false);
+  await a.click("#create");
+  await a.click("#settings-back");
+  await matchChoices(a,false);
   await a.click("#create");
   await audit(a,"board settings");
   await a.click("#start");
@@ -837,10 +914,15 @@ async function play(a,b,secondBase) {
   const code = await a.textContent("#invite-code");
   assert.match(code,/^[A-Z0-9]{6}$/);
   await b.goto(secondBase+"/?room="+code);
+  await b.waitForSelector("#private-login-hint");
+  assert.ok(await b.isHidden("#join-form") && await b.isHidden("#match-dialog"));
+  assert.equal(new URL(b.url()).search,"");
+  await audit(b,"invitation sign-in");
+  await verify(b,"invited");
   await b.waitForSelector("#join-form");
   await audit(b,"join by code");
   assert.equal(await b.inputValue("#code"),code);
-  await b.click("#join-form button");
+  await b.click("#join-form .primary");
   await a.waitForSelector('.rival.p2 [data-hat="mint"][data-glasses="round"]');
   await b.waitForSelector('.rival.p1 [data-hat="rose"][data-glasses="shades"]');
   await readyChat(a,b);
@@ -882,6 +964,7 @@ async function play(a,b,secondBase) {
   assert.equal(await b.locator(".cell.flag").count(),0);
   assert.equal(await a.locator(".cell.question").count(),0);
   await language(b,"en");
+  assert.match(await b.textContent("#chat-privacy"),/Never share personal information/);
   assert.equal(await b.getAttribute("#chat-input","placeholder"),"Type a message");
   assert.equal(await b.locator("#chat-log .p1 bdi:last-child").first().textContent(),"준비 완료");
   assert.ok(await b.isVisible(".cell.question"));
@@ -945,9 +1028,10 @@ async function play(a,b,secondBase) {
   await a.waitForSelector("#lobby");
   await b.waitForSelector("#result-title.win");
   await b.fill("#chat-input","old opponent");
+  await a.click("#private");
   await a.click("#join");
   await a.fill("#code",code);
-  await a.click("#join-form button");
+  await a.click("#join-form .primary");
   for (const page of [a,b]) {
     await page.waitForSelector("#ready");
     assert.equal(await page.inputValue("#chat-input"),"");
@@ -957,11 +1041,13 @@ async function play(a,b,secondBase) {
     await page.click("#leave");
     await page.waitForSelector("#lobby");
   }
-  console.log("PASS invitation, 3-2-1 countdown, private marks, reconnect, touch, keyboard and return to waiting");
+  await signOut(b);
+  console.log("PASS private guest gate, invitation after sign-in, 3-2-1 countdown, private marks, reconnect, touch, keyboard and return to waiting");
 }
 
 async function practice(p) {
   await p.click("#practice");
+  assert.ok(await p.isHidden("#settings-back") && await p.isHidden("#party"));
   await p.click("#start");
   await p.waitForSelector(".cell");
   const original = p.viewportSize(), desktop = {width:1280,height:768};
@@ -1293,6 +1379,9 @@ async function accountSync(p, browser, secondBase) {
   await audit(remote,"English score breakdown");
   await remote.tap('[data-group="byLevel"]');
   assert.match(await remote.textContent('#score-rows [data-category="normal"] th'),/Intermediate/);
+  await remote.tap('[data-group="byRoomType"]');
+  assert.match(await remote.textContent('#score-rows [data-category="create"] th'),/^Private match/);
+  assert.match(await remote.textContent('#score-rows [data-category="quick"] th'),/^Public match/);
   await remote.tap('[aria-controls="recent"]');
   await remote.waitForSelector("#history li");
   assert.equal(await remote.textContent("#history .match-coins"),"1st · +6 coins");
@@ -1441,6 +1530,7 @@ async function accounts(p,browser,secondBase) {
 
 async function queue(p, mode, count, level="normal") {
   await p.click("#quick");
+  await p.click("#find");
   await p.check("#rules input[value='"+mode+"']");
   await p.check("#party input[value='"+count+"']");
   await p.check("#levels input[value='"+level+"']");
@@ -1578,6 +1668,7 @@ async function aiMatches(a,b) {
   await b.click("#confirm-submit");
   await b.waitForSelector("#lobby");
 
+  await a.click("#private");
   await a.click("#create");
   await a.check('#party input[value="4"]');
   await a.check('#rules input[value="normal"]');
@@ -1586,9 +1677,14 @@ async function aiMatches(a,b) {
   await a.waitForSelector("#start-ai");
   await a.click("#start-ai");
   await a.waitForSelector("#confirm");
+  await b.click("#private");
+  await b.waitForSelector("#private-login-hint");
+  await verify(b,"invited");
+  await matchChoices(b,false);
+  await audit(b,"mobile private match choices");
   await b.click("#join");
   await b.fill("#code",await a.textContent("#invite-code"));
-  await b.click("#join-form button");
+  await b.click("#join-form .primary");
   await a.waitForSelector("#seats .p2:not(.absent)");
   await a.waitForSelector("#confirm",{state:"hidden"});
   await acceptAI(a,5);
@@ -1641,22 +1737,22 @@ async function interruptedSearch(browser, base) {
   await p.tap("#join-any");
   await p.waitForSelector('#open-match[data-status=searching]');
   await p.waitForFunction(async () => await window.searchMessageCount() >= 1);
-  assert.ok(await p.isDisabled("#start"));
+  assert.ok(await p.isDisabled("#find"));
   assert.ok(await p.isDisabled("#join-any"));
   assert.ok(await p.isHidden("#room"));
   await p.evaluate(() => document.querySelector("#join-any").click());
   await audit(p,"searching public rooms");
   await p.keyboard.press("Escape");
-  await p.waitForSelector("#settings",{state:"hidden"});
+  await p.waitForSelector("#match-dialog",{state:"hidden"});
   await p.waitForFunction(async () => await window.searchMessageCount() >= 2);
   await p.tap("#quick");
   await p.waitForSelector('#open-match[data-status=idle]');
-  assert.ok(await p.isEnabled("#start"));
+  assert.ok(await p.isEnabled("#find"));
   assert.ok(await p.isHidden("#join-any-error"));
   await p.tap("#join-any");
   await p.waitForSelector('#open-match[data-status=failed]');
   assert.match(await p.textContent("#join-any-error"),/Couldn't check for open rooms/);
-  assert.ok(await p.isEnabled("#start"));
+  assert.ok(await p.isEnabled("#find"));
   assert.ok(await p.isEnabled("#join-any"));
   const sessionMarker = messages[0].sessionMarker;
   assert.ok(sessionMarker && sessionMarker !== "none");
@@ -1667,16 +1763,23 @@ async function interruptedSearch(browser, base) {
 }
 
 async function joinAny(a,b,c) {
+  await a.click("#private");
+  await a.waitForSelector("#private-login-hint");
+  await a.click("#switch-auth");
+  await verify(a,"privatehost");
+  await matchChoices(a,false);
   await a.click("#create");
   await a.click("#start");
   await a.waitForSelector("#ready");
   assert.ok(await a.isHidden("#switch-any"));
   await c.click("#quick");
+  await matchChoices(c,true);
+  assert.equal(await c.textContent("#join-any-label"),"열린 방 바로 입장");
   await c.click("#join-any");
   await c.waitForSelector("#join-any-error");
-  assert.equal(await c.textContent("#join-any"),"다시 찾기");
+  assert.equal(await c.textContent("#join-any-label"),"다시 찾기");
   assert.equal(await c.evaluate(()=>document.activeElement.id),"join-any");
-  assert.equal(await c.textContent("#start"),"이 조건으로 상대 찾기");
+  assert.match(await c.textContent("#find"),/상대 찾기/);
   assert.equal(await a.locator("#seats .absent").count(),1,"joined a private room");
   await a.click("#leave");
   await a.waitForSelector("#lobby");
@@ -2143,7 +2246,7 @@ async function quickReward(browser, base, secondBase) {
   await a.setViewportSize({width:1366,height:768});
   await a.click("#record");
   await a.waitForSelector("#quick-streak");
-  assert.match(await a.textContent("#quick-streak"),/현재 0연승 · 최고 10연승/);
+  assert.match(await a.textContent("#quick-streak"),/공개 대전 · 현재 0연승 · 최고 10연승/);
   await a.keyboard.press("Escape");
   await openPerks(a);
   await a.waitForSelector('#streak-list [data-status="available"]');
@@ -2232,7 +2335,7 @@ async function quickReward(browser, base, secondBase) {
   const earned = await (await a.request.get(base+"/api/profile")).json();
   assert.ok(earned.inventory.battlefield);
   assert.equal(earned.quickBoards,undefined);
-  assert.match(earned.perkConditions.battlefield.ko,/빠른 대전/);
+  assert.match(earned.perkConditions.battlefield.ko,/공개 대전/);
   assert.match(earned.perkConditions.battlefield.en,/100×100/);
   await a.click("#back");
   await a.click('#perk-unlocks [data-perk="battlefield"]');
@@ -3009,6 +3112,7 @@ async function moderateChat(admin,member,name) {
   await member.waitForSelector("#account-id");
   assert.ok(await member.isHidden("#open-reports"));
   await member.keyboard.press("Escape");
+  await member.click("#private");
   await member.click("#create");
   await member.click("#start");
   await member.waitForSelector("#ready");
@@ -3019,9 +3123,10 @@ async function moderateChat(admin,member,name) {
   }
   await say(member,"private");
   await member.waitForSelector("#chat-log .own");
+  await admin.click("#private");
   await admin.click("#join");
   await admin.fill("#code",room);
-  await admin.click("#join-form button");
+  await admin.click("#join-form .primary");
   await admin.waitForSelector("#ready");
   assert.equal(await admin.locator("#chat-log > div").count(),0);
   await say(member,"example.com");
@@ -3246,11 +3351,14 @@ async function main() {
     await interruptedSearch(browser,base);
     await multi(browser,a,b,base,secondBase);
     await a.click("#quick");
-    await audit(a,"quick game settings");
+    await audit(a,"public match choices");
+    await a.click("#find");
+    await audit(a,"public game settings");
     await a.check('#party [value="2"]');
     await a.click("#start");
     await a.waitForSelector("#ready");
     await b.click("#quick");
+    await b.click("#find");
     await b.check('#party [value="2"]');
     await b.click("#start");
     await a.waitForSelector(".rival.p2:not(.absent)");

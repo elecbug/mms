@@ -7,6 +7,7 @@ import (
 
 	"github.com/elecbug/mms/internal/account"
 	"github.com/elecbug/mms/internal/storage"
+	"github.com/elecbug/mms/tests/identity"
 )
 
 func TestOpenMatch(t *testing.T) {
@@ -22,7 +23,7 @@ func TestOpenMatch(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 			defer cancel()
 			left, right := NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())
-			accounts := account.New(a, account.Options{SignupMode: "open"})
+			accounts := account.New(a, identity.Options())
 			guest := func() account.Session {
 				t.Helper()
 				g, err := accounts.Authenticate(ctx, "guest", account.Input{Avatar: account.Avatar{Hat: "rose", Glasses: "round"}}, "", "")
@@ -46,7 +47,10 @@ func TestOpenMatch(t *testing.T) {
 				return &r
 			}
 			anyRoom := JoinRequest{Mode: "any"}
-			private := join(left, JoinRequest{Mode: "create"})
+			member, err := identity.Signup(ctx, accounts, "host", account.Input{}, "")
+			must(t, err)
+			private, err := left.Connect(ctx, member.Session, JoinRequest{Mode: "create"})
+			must(t, err)
 			if _, err := right.Connect(ctx, guest(), anyRoom); err != ErrNoOpenRoom {
 				t.Fatalf("private room exposed: %v", err)
 			}

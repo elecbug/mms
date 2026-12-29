@@ -76,17 +76,16 @@
           <div class="eyebrow"><span class="dot"></span>실시간 2~4인 대전</div>
           <h1>지뢰찾기 <em>대전</em></h1>
           <p>안전한 칸을 열고 가장 높은 점수를 노리세요!</p>
-          <button class="primary quick" id="quick"><i data-icon="swords"></i>빠른 대전</button>
+          <button class="primary quick" id="quick" aria-haspopup="dialog"><i data-icon="swords"></i>공개 대전</button>
         </div>
       </div>
       <div class="modes">
-        <button class="mode create" id="create">
-          <img src="/assets/flag.svg" alt=""><span><strong>방 만들기</strong><small>친구를 초대해 대전해요</small></span><i data-icon="right"></i>
+        <button class="mode" id="private" aria-haspopup="dialog">
+          <img src="/assets/key.svg" alt="">
+          <span><strong>비공개 대전 <span id="private-gate">로그인 필요</span></strong><small>방 만들기 또는 코드로 입장</small></span>
+          <i data-icon="right"></i>
         </button>
-        <button class="mode join" id="join">
-          <img src="/assets/key.svg" alt=""><span><strong>코드로 입장</strong><small>초대받은 방에 참여해요</small></span><i data-icon="right"></i>
-        </button>
-        <button class="mode practice" id="practice">
+        <button class="mode practice" id="practice" aria-haspopup="dialog">
           <img src="/assets/pick.svg" alt=""><span><strong>혼자 연습</strong><small>시간 제한 없이 연습해요</small></span><i data-icon="right"></i>
         </button>
       </div>
@@ -105,7 +104,7 @@
     <section id="room" aria-label="게임방" hidden>
       <div class="room-head">
         <button class="plain" id="leave"><i data-icon="left"></i>로비</button>
-        <h1 id="room-title">친구 대전</h1>
+        <h1 id="room-title">비공개 대전</h1>
         <button class="plain invite" id="invite" title="초대 링크 복사" hidden><span id="invite-code"></span><i data-icon="copy"></i></button>
         <span class="connection" id="connection" role="status">연결 중</span>
         <button id="chat-jump" aria-controls="chat" title="방 채팅" aria-label="방 채팅" hidden><i data-icon="chat"></i><b hidden></b></button>
@@ -144,8 +143,9 @@
             <button id="chat-blocks" type="button" aria-haspopup="dialog" class="plain"><i data-icon="shield"></i>차단 목록</button>
           </div>
           <div id="chat-body">
-            <div class="chat-history">
-              <div id="chat-log" role="log" aria-label="채팅 내역" aria-relevant="additions" tabindex="0"></div>
+              <div id="chat-history" role="region" aria-label="방 채팅" tabindex="0">
+                <div id="chat-privacy" role="note"><span aria-hidden="true">🔒</span> 연락처, 주소, 비밀번호 등 개인정보를 공유하지 마세요. 신고 시 대화 내용이 운영자에게 전달될 수 있어요.</div>
+                <div id="chat-log" role="log" aria-label="채팅 내역" aria-relevant="additions"></div>
               <span id="chat-empty">이 방의 플레이어와 대화해 보세요.</span>
             </div>
             <form id="chat-form" autocomplete="off">
@@ -477,7 +477,7 @@
     </div>
     <details id="shop-rewards">
       <summary><i data-icon="help"></i>코인 모으는 법<i data-icon="right"></i></summary>
-      <p>회원으로 빠른 대전이나 친구 대전에서 상위 50% 안에 들면 코인을 받아요.</p>
+      <p>회원으로 공개 대전이나 비공개 대전에서 상위 50% 안에 들면 코인을 받아요.</p>
       <table aria-label="대전 코인 보상">
         <thead><tr><th scope="col">대전</th><th scope="col">1위</th><th scope="col">4인전 2위</th></tr></thead>
         <tbody>
@@ -505,17 +505,46 @@
     <small class="error" id="language-error" role="alert"></small>
   </dialog>
 
+  <dialog id="match-dialog" aria-labelledby="match-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="match-title"></h2>
+    <div id="public-options" class="match-options" hidden>
+      <div id="open-match">
+        <button id="join-any" class="match-choice" aria-describedby="join-any-error">
+          <i data-icon="bolt"></i>
+          <span><strong id="join-any-label" aria-live="polite">열린 방 바로 입장</strong><small id="join-any-info">모드, 인원, 보드에 상관없이 빈자리를 찾아요.</small></span>
+        </button>
+        <div id="join-any-error" role="status" aria-atomic="true"></div>
+      </div>
+      <button id="find" class="match-choice" aria-haspopup="dialog">
+        <i data-icon="target"></i>
+        <span><strong>상대 찾기</strong><small>모드, 인원, 보드를 직접 선택해요.</small></span>
+        <i data-icon="right"></i>
+      </button>
+    </div>
+    <div id="private-options" class="match-options" hidden>
+      <button id="create" class="match-choice" aria-haspopup="dialog">
+        <img src="/assets/flag.svg" alt="">
+        <span><strong>방 만들기</strong><small>초대 링크나 방 코드를 공유해요.</small></span>
+        <i data-icon="right"></i>
+      </button>
+      <button id="join" class="match-choice" aria-haspopup="dialog">
+        <img src="/assets/key.svg" alt="">
+        <span><strong>코드로 입장</strong><small>초대받은 방의 코드 6자리를 입력해요.</small></span>
+        <i data-icon="right"></i>
+      </button>
+    </div>
+  </dialog>
+
   <dialog id="settings" aria-labelledby="settings-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <h2 id="settings-title">방 만들기</h2>
+    <div class="match-heading">
+      <button class="plain" id="settings-back" aria-label="뒤로 가기" hidden><i data-icon="left"></i></button>
+      <h2 id="settings-title">방 만들기</h2>
+    </div>
     <form id="settings-form">
       <div id="settings-scroll">
         <p id="settings-sub"></p>
-        <div id="open-match" hidden>
-          <div id="join-any-error" role="status" aria-atomic="true"></div>
-          <button id="join-any" class="secondary" type="button" aria-describedby="join-any-info"><i data-icon="bolt"></i><span aria-live="polite">열린 방 바로 입장</span></button>
-          <small id="join-any-info">모드, 인원, 보드에 상관없이 빈자리를 찾아요.</small>
-        </div>
         <fieldset id="rules" class="options">
           <legend>게임 모드</legend>
           <label><input type="radio" name="gameMode" value="normal" checked><span><i data-icon="shield"></i>일반</span><small id="normal-rule"></small></label>
@@ -535,7 +564,11 @@
 
   <dialog id="join-dialog" aria-labelledby="join-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
-    <h2 id="join-title">코드로 입장</h2><p>친구에게 받은 방 코드 6자리를 입력하세요.</p>
+    <div class="match-heading">
+      <button class="plain" id="join-back" aria-label="뒤로 가기"><i data-icon="left"></i></button>
+      <h2 id="join-title">코드로 입장</h2>
+    </div>
+    <p>친구에게 받은 방 코드 6자리를 입력하세요.</p>
     <form id="join-form"><label for="code">방 코드</label>
       <input id="code" name="code" class="code" maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" pattern="[A-Za-z0-9]{6}" title="영문과 숫자 6자리" required placeholder="ABC123" autofocus>
       <button class="primary">입장하기</button>
@@ -545,6 +578,7 @@
   <dialog id="auth" aria-labelledby="auth-title" aria-describedby="auth-sub">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="auth-title" tabindex="-1">로그인</h2>
+    <p id="private-login-hint" hidden>비공개 대전은 로그인 후 이용할 수 있어요.</p>
     <p id="auth-sub">계정에 대전 결과와 전적을 저장하세요.</p>
     <div id="google" class="google-control" hidden></div>
     <p id="auth-verified" class="verified" role="status" hidden></p>
@@ -593,7 +627,7 @@
         <button id="stats-human" aria-pressed="true"><i data-icon="users"></i>사람끼리</button>
         <button id="stats-ai" aria-pressed="false"><i data-icon="bot"></i>AI 대전</button>
       </div>
-      <p id="ai-stats-note" hidden>AI가 한 명이라도 참여한 대전이에요. 코인은 받을 수 있지만 빠른 대전 승수와 연승에는 영향이 없어요.</p>
+      <p id="ai-stats-note" hidden>AI가 한 명이라도 참여한 대전이에요. 코인은 받을 수 있지만 공개 대전 승수와 연승에는 영향이 없어요.</p>
     </div>
     <section id="overview" aria-label="점수 통계">
       <div class="overall">
@@ -759,22 +793,23 @@
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
     <h2 id="guide-title">게임 방법</h2>
     <h3>2~4명이 한 보드에서 대결해요</h3>
+    <p>공개 대전에서 ‘열린 방 바로 입장’을 누르면 조건 없이 빈자리를 찾아요. ‘상대 찾기’에서는 모드, 인원, 보드를 선택할 수 있어요. 비공개 대전에서는 로그인한 회원끼리 초대 링크나 방 코드로 만나요.</p>
     <p>방장은 대기방의 ‘방 설정’에서 모드, 인원, 보드를 바꿀 수 있어요. 설정을 바꾸면 모두 다시 준비해야 해요. 대전이 끝나면 결과 화면에서 같은 대기방으로 돌아갈 수 있어요.</p>
     <p>모두 준비하면 3초 뒤에 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 시작 전까지 준비를 취소할 수 있어요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
     <h3>AI와 시작</h3>
-    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 사람끼리 대전한 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 빠른 대전 승수와 연승에는 영향이 없어요.</p>
+    <p>‘AI와 시작’에서 자동 또는 1~5단계를 고르세요. 자동은 사람끼리 대전한 평균 점수로 난이도를 정해요. 모두 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 공개 대전 승수와 연승에는 영향이 없어요.</p>
     <p>AI는 이미 열린 칸과 가로나 세로, 대각선으로 맞닿은 칸만 열어요. 열린 숫자와 직접 밟은 지뢰로 안전한 칸을 찾지 못하면 일반에서는 대기 보너스를 8초 이상 모은 뒤 위험이 낮아 보이는 칸을 골라요. 하드코어에서는 자동 공개를 기다려요. 두 모드 모두 난이도별 실수 확률에 따라 불확실한 칸을 먼저 열 수도 있어요.</p>
     <h3>일반과 하드코어</h3>
     <p id="normal-guide"></p>
     <p>상대가 지뢰를 밟으면 상대 고양이가 깜짝 놀라요. 어느 칸이었는지는 표시되지 않아요.</p>
     <p>하드코어에서는 지뢰를 밟으면 즉시 탈락해요. 탈락한 사람은 대전이 끝날 때까지 관전할 수 있어요. 연습에서는 자동 공개와 대기 보너스가 꺼져요.</p>
     <h3>대전 코인 보상</h3>
-    <p>회원으로 빠른 대전이나 친구 대전에서 상위 50% 안에 들면 코인을 받아요. 2·3인전은 1위, 4인전은 2위까지예요. AI와 게스트도 순위에 포함돼요. 기권하거나 연결 시간 초과로 탈락하면 코인을 받지 못해요.</p>
+    <p>회원으로 공개 대전이나 비공개 대전에서 상위 50% 안에 들면 코인을 받아요. 2·3인전은 1위, 4인전은 2위까지예요. AI와 게스트도 순위에 포함돼요. 기권하거나 연결 시간 초과로 탈락하면 코인을 받지 못해요.</p>
     <p>사람끼리 대전하면 1위는 6코인, 4인전 2위는 3코인을 받아요. AI 대전은 난이도에 따라 보상이 달라져요. ‘고양이 꾸미기 → 상점 → 코인 모으는 법’에서 단계별 보상을 확인하세요.</p>
-    <h3>빠른 대전 연승 특전</h3>
-    <p>회원으로 빠른 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 친구 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
+    <h3>공개 대전 연승 특전</h3>
+    <p>회원으로 공개 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 비공개 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
     <h3>승리와 누적 점수 특전</h3>
-    <p>회원으로 사람끼리 플레이한 빠른 대전에서 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. ‘고양이 꾸미기 → 특전’에서 네 가지를 함께 착용할 수 있어요.</p>
+    <p>회원으로 사람끼리 플레이한 공개 대전에서 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. ‘고양이 꾸미기 → 특전’에서 네 가지를 함께 착용할 수 있어요.</p>
     <p>사람끼리 한 대전의 누적 점수가 10만 점이면 로봇 날개, 50만 점이면 악마 날개, 100만 점이면 천사 날개를 착용할 수 있어요. 잠긴 아이템에 마우스를 올리거나 터치하면 조건을 볼 수 있어요.</p>
     <h3>특수 특전</h3>
     <p>비밀 특전을 얻으면 ???로 숨겨진 조건이 공개돼요. 로비에서 새 특전을 누르거나 ‘고양이 꾸미기 → 특전’에서 다시 확인하세요.</p>

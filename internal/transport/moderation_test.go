@@ -50,10 +50,10 @@ func TestChatReportReview(t *testing.T) {
 	request(t, console, reports, "", nil, 401)
 	request(t, console, reports, "", reporter, 403)
 	request(t, console, reports, "", player, 403)
-	a, w := join(t, server, player, "create", "")
+	a, w := join(t, server, player, "quick", "")
 	message(t, a, "state")
 	old := postChatLine(t, a, w.RoomID, "before joining")
-	b, _ := join(t, server, reporter, "join", w.RoomID)
+	b, _ := join(t, server, reporter, "quick", "")
 	message(t, a, "state")
 	message(t, b, "state")
 	before := postChatLine(t, b, w.RoomID, "hello")
@@ -157,9 +157,9 @@ func TestChatBlocksAcrossRooms(t *testing.T) {
 		t.Fatal(err)
 	}
 	const blocks, unblock, file = "/api/chat/blocks", "/api/chat/unblock", "/api/chat/report"
-	a, w := join(t, server, guest, "create", "")
+	a, w := join(t, server, guest, "quick", "")
 	message(t, a, "state")
-	b, _ := join(t, server, viewer, "join", w.RoomID)
+	b, _ := join(t, server, viewer, "quick", "")
 	message(t, a, "state")
 	message(t, b, "state")
 	line := postChatLine(t, a, w.RoomID, "visible")
@@ -192,9 +192,9 @@ func TestChatBlocksAcrossRooms(t *testing.T) {
 	message(t, b, "left")
 
 	// Swap seats in a new room. The block follows the sender's identity.
-	b, w = join(t, server, viewer, "create", "")
+	b, w = join(t, server, viewer, "quick", "")
 	message(t, b, "state")
-	a, _ = join(t, server, guest, "join", w.RoomID)
+	a, _ = join(t, server, guest, "quick", "")
 	message(t, a, "state")
 	message(t, b, "state")
 	line = postChatLine(t, a, w.RoomID, "hidden")

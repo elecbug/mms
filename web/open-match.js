@@ -10,7 +10,7 @@ function searchButton(button, status, retry, compact = false) {
   button.setAttribute("aria-disabled", String(busy));
   icon(button.querySelector("i"), status === "idle" ? "bolt" : "refresh");
   const progress = compact ? "찾는 중…" : "열린 방 찾는 중…";
-  button.querySelector("span").textContent = t(busy ? progress : status === "idle" ? "열린 방 바로 입장" : retry);
+  button.querySelector("[aria-live]").textContent = t(busy ? progress : status === "idle" ? "열린 방 바로 입장" : retry);
 }
 
 function result(title, hint, failed = false) {
@@ -22,8 +22,7 @@ function result(title, hint, failed = false) {
   return [art, copy];
 }
 
-// A search from the lobby has no seat. Let the player retry or start
-// matchmaking with the draft settings already visible in the dialog.
+// A failed instant join leaves both retry and manual matchmaking available.
 export function lobbySearch(status = "idle", message = "") {
   const feedback = $("join-any-error");
   const retrying = status === "searching" && feedback.hasChildNodes();
@@ -32,12 +31,10 @@ export function lobbySearch(status = "idle", message = "") {
   searchButton(button, status, "다시 찾기", retrying);
   $("open-match").dataset.status = status;
   $("join-any-info").hidden = hasResult;
-  button.setAttribute("aria-describedby", hasResult ? feedback.id : "join-any-info");
-  $("start").disabled = status === "searching";
-  $("start").textContent = t(hasResult ? "이 조건으로 상대 찾기" : "상대 찾기");
+  $("find").disabled = status === "searching";
   if (retrying) return;
   if (status === "empty") {
-    feedback.replaceChildren(...result(t("지금은 열린 방이 없어요"),t("조건을 골라 대기해 보세요.")));
+    feedback.replaceChildren(...result(t("지금은 열린 방이 없어요"),t("‘상대 찾기’에서 조건을 골라 대기할 수 있어요.")));
   } else if (status === "failed") {
     feedback.replaceChildren(...result(t("열린 방을 확인하지 못했어요"),message,true));
   } else {

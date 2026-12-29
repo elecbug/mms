@@ -177,7 +177,7 @@ function renderWaiting() {
     seats.append(slot);
     if (index === 0 && game.capacity === 2) seats.append(el("span","VS","vs"));
   }
-  text("waiting-party", t("{mode} · {count}/{capacity}명", {mode:t(quick ? "빠른 대전" : "친구 대전"),count:game.players.length,capacity:game.capacity}));
+  text("waiting-party", t("{mode} · {count}/{capacity}명", {mode:t(quick ? "공개 대전" : "비공개 대전"),count:game.players.length,capacity:game.capacity}));
   text("waiting-board", t("{width}×{height} · 지뢰 {mines}", {width:game.width,height:game.height,mines:game.mineCount}));
   $("ready").className = counting ? "secondary" : "primary";
   text("ready", me.ready ? t("준비 취소") : t("준비 완료"));
@@ -291,7 +291,7 @@ function renderRewards() {
   if (rewards?.quick) {
     messages.push(rewards.trophy
       ? t("10연승! 금빛 #1 트로피를 획득했어요. 고양이 꾸미기에서 착용하세요.")
-      : t("빠른 대전 · 현재 {current}연승 · 최고 {best}연승",rewards));
+      : t("공개 대전 · 현재 {current}연승 · 최고 {best}연승",rewards));
     if (rewards.win) {
       const {wins,part,value} = rewards.win;
       messages.push(t("누적 {n}승 달성! {item} 획득",{n:wins.toLocaleString(language),item:t(itemLabel(part,value))}));

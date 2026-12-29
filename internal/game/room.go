@@ -17,11 +17,12 @@ func (e RuleError) Error() string { return string(e) }
 func rule(s string) error         { return RuleError(s) }
 
 const (
-	ErrRequest  RuleError = "요청을 확인해 주세요."
-	ErrRoomFull RuleError = "이미 대전 중이거나 자리가 없는 방이에요."
-	ErrMissing  RuleError = "방을 찾을 수 없어요. 코드를 확인해 주세요."
-	ErrReplaced RuleError = "다른 창에서 이 방에 접속했어요."
-	ErrStunned  RuleError = "지뢰를 밟아 잠시 행동할 수 없어요."
+	ErrRequest       RuleError = "요청을 확인해 주세요."
+	ErrPrivateSignIn RuleError = "비공개 대전은 로그인 후 이용할 수 있어요."
+	ErrRoomFull      RuleError = "이미 대전 중이거나 자리가 없는 방이에요."
+	ErrMissing       RuleError = "방을 찾을 수 없어요. 코드를 확인해 주세요."
+	ErrReplaced      RuleError = "다른 창에서 이 방에 접속했어요."
+	ErrStunned       RuleError = "지뢰를 밟아 잠시 행동할 수 없어요."
 )
 
 type Room struct {

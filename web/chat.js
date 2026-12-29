@@ -2,7 +2,7 @@ import {t} from "./i18n.js";
 import {$, el} from "./ui.js";
 import {chatOptions, setChatRoom} from "./chat-actions.js";
 
-const panel = $("chat"), log = $("chat-log"), input = $("chat-input");
+const panel = $("chat"), scroller = $("chat-history"), log = $("chat-log"), input = $("chat-input");
 const jump = $("chat-jump"), toggle = $("chat-toggle"), body = $("chat-body");
 const badge = jump.querySelector("b");
 const limit = 120;
@@ -26,8 +26,13 @@ $("chat-form").onsubmit = event => {
   }
 };
 
+let following = true;
 function atBottom() {
-  return log.scrollHeight - log.scrollTop - log.clientHeight < 8;
+  return !log.childElementCount || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8;
+}
+function followChat() {
+  following = true;
+  scroller.scrollTop = log.childElementCount ? scroller.scrollHeight : 0;
 }
 
 function updateUnread() {
@@ -45,14 +50,24 @@ function updateUnread() {
 new IntersectionObserver(([entry]) => {
   inView = entry.intersectionRatio >= .75;
   updateUnread();
-}, {threshold:.75}).observe(log);
-log.onscroll = updateUnread;
+}, {threshold:.75}).observe(scroller);
+scroller.onscroll = () => {
+  following = atBottom();
+  updateUnread();
+};
+// The privacy notice can wrap onto more lines in the in-game sidebar.
+// Keep the latest message visible unless the reader scrolled up.
+const chatResize = new ResizeObserver(() => {
+  if (following && !body.hidden) followChat();
+});
+chatResize.observe(scroller);
+chatResize.observe($("chat-privacy"));
 window.addEventListener("mms-language", updateUnread);
 
 function expand(open) {
   body.hidden = !open;
   toggle.setAttribute("aria-expanded",String(open));
-  if (open) log.scrollTop = log.scrollHeight;
+  if (open) followChat();
   updateUnread();
 }
 toggle.onclick = () => expand(body.hidden);
@@ -199,6 +214,6 @@ export function renderChat(state, playerId, sender, waiting) {
     }
     $("chat-empty").hidden = !!log.childElementCount;
   }
-  if (follow) log.scrollTop = log.scrollHeight;
+  if (follow) followChat();
   updateUnread();
 }

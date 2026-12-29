@@ -381,8 +381,8 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       } else hidden.push(card);
     }
     list.append(...hidden);
-    section("streak","빠른 대전 연승 보상",streak,t("현재 {current}연승 · 최고 {best}연승",{current:number(streak),best:number(best)}),winCount);
-    section("wins","빠른 대전 승리 보상",wins,t("누적 {wins}",{wins:winCount(wins)}),winCount);
+    section("streak","공개 대전 연승 보상",streak,t("현재 {current}연승 · 최고 {best}연승",{current:number(streak),best:number(best)}),winCount);
+    section("wins","공개 대전 승리 보상",wins,t("누적 {wins}",{wins:winCount(wins)}),winCount);
     section("wings","누적 점수 날개 보상",total,t("누적 {score}점",{score:number(total)}),points);
   }
 

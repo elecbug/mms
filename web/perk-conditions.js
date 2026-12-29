@@ -9,8 +9,8 @@ export function perkCondition({id,part,threshold}, profile) {
   }
   const n = threshold.toLocaleString(language);
   let text;
-  if (id === "quick10") text = t("사람끼리 빠른 대전 {n}연승",{n});
+  if (id === "quick10") text = t("사람끼리 공개 대전 {n}연승",{n});
   else if (part === "decoration") text = t("사람끼리 대전 누적 {n}점",{n});
-  else text = t("사람끼리 빠른 대전 누적 {n}승",{n});
+  else text = t("사람끼리 공개 대전 누적 {n}승",{n});
   return profile ? text : t("로그인 후 · {condition}",{condition:text});
 }

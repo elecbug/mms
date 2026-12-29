@@ -32,8 +32,6 @@
   .hero-copy { padding: 22px 0 26px 27px }
   .hero h1 { margin: 6px 0 10px }
   .primary.quick { min-height: 52px; margin-top: 18px; font-size: 19px; min-width: 170px }
-  .mode i { display: none }
-  .mode { justify-content: center }
 }
 @media (max-width: 800px), (orientation: landscape) and (max-height: 600px) {
   body:has(#room:not([hidden])) .nav { height: 48px }
@@ -182,14 +180,17 @@
 @media (max-width: 530px) {
   #settings { padding: 21px 16px }
   #settings-sub { font-size: 13px }
-  #open-match { margin-top: 12px; padding-bottom: 12px }
-  #join-any-info { font-size: 12px }
+  #match-dialog { padding: 20px 15px }
+  .match-choice { min-height: 86px; padding: 12px 10px; gap: 10px }
+  .match-choice strong { font-size: 16px }
+  .match-choice small { font-size: 12px }
+  .match-choice i:first-child, .match-choice img { width: 32px; font-size: 21px }
+  .match-choice i:last-child { font-size: 13px }
   #open-match:has(#join-any-error:not(:empty)), #switch-status:not(:empty), #join-any-error { gap: 8px }
   #open-match:has(#join-any-error:not(:empty)), #switch-status:not(:empty) { padding: 10px }
   #join-any-error .avatar, #switch-status .avatar { width: 40px }
   #join-any-error strong, #switch-status strong { font-size: 14px }
   #join-any-error small, #switch-status small { font-size: 12px }
-  #join-any-error:not(:empty) + button { padding: 8px 10px; font-size: 13px }
   #settings #start { font-size: 16px; margin-top: 10px }
   .options { margin-top: 13px; gap: 6px }
   .options label { padding: 7px 2px; font-size: 14px }
@@ -251,8 +252,11 @@
 @media (max-width: 380px) {
   #settings { width: calc(100% - 16px); max-width: none; padding-inline: 12px }
   #levels small { letter-spacing: -.04em }
-  #join-any-error .avatar { display: none }
-  #join-any-error:not(:empty) + button { padding-inline: 9px; gap: 4px }
+  #open-match:has(#join-any-error:not(:empty)) { flex-direction: column }
+  #open-match:has(#join-any-error:not(:empty)) #join-any { width: 100%; justify-content: center }
+  .mode { gap: 10px; padding-inline: 12px }
+  .mode small { font-size: 12px }
+  #private-gate { font-size: 10px; padding: 1px 4px; margin-left: 0 }
   .frame { width: calc(100% - 22px) }
   .hero p { display: none }
   .primary.quick { margin-top: 10px }
@@ -284,8 +288,6 @@
   .mode { min-height: 62px; padding-block: 6px }
   #settings { max-height: calc(100svh - 22px); padding-block: 13px 16px }
   #settings h2 { font-size: 19px }
-  #open-match { margin-top: 6px; padding-bottom: 6px }
-  #join-any-info { margin-top: 3px }
   #settings .options { margin-top: 6px; gap: 4px }
   #settings .options legend { margin-bottom: 4px; line-height: 1.35 }
   #settings .options label { padding-block: 3px; line-height: 1.35 }
@@ -309,20 +311,24 @@
   .hero p, .mode i, .mode small { display: none }
   #online { top: 8px; right: 10px; font-size: 11px; padding: 3px 8px }
   .primary.quick { margin-top: 12px; width: auto; min-height: 46px; font-size: 17px; min-width: 156px }
-  .modes { grid-template-columns: repeat(3,1fr); gap: 9px; margin-top: 15px }
+  .modes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 15px }
   .mode { justify-content: center; min-height: 63px; padding: 8px 4px; gap: 8px; border-radius: 13px }
   .mode img { width: 32px }
   .mode strong { margin: 0; font-size: 15px }
   .lobby-info { flex-direction: row; margin-top: 12px }
 
+  #match-dialog { padding: 13px 18px }
+  #match-dialog h2 { font-size: 20px }
+  #match-dialog .close { top: 10px; right: 12px }
+  .match-options { gap: 10px; margin-top: 10px }
+  .match-choice { min-height: 78px; padding-block: 9px }
+  .match-choice strong { font-size: 16px }
+  .match-choice small { margin-top: 2px; font-size: 12px }
   #settings { width: min(780px,calc(100% - 16px)); max-width: none; max-height: calc(100svh - 18px); padding: 10px 12px 16px }
   #settings h2 { font-size: 19px }
   #settings .close { top: 5px; right: 10px }
   #settings-scroll { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; padding-block: 4px }
-  #settings-sub, #open-match { grid-column: 1 / -1; margin: 0; font-size: 13px }
-  #open-match { display: flex; align-items: center; gap: 10px; border: 0; padding: 0 }
-  #open-match button { min-height: 40px; padding: 6px 12px; width: auto; font-size: 14px; white-space: nowrap }
-  #join-any-info { margin: 0; font-size: 12px }
+  #settings-sub { grid-column: 1 / -1; margin: 0; font-size: 13px }
   #settings .options { margin-top: 0; gap: 5px }
   #settings .options legend { margin-bottom: 3px; line-height: 1.35 }
   #settings .options label {

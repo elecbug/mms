@@ -1,7 +1,7 @@
 import {levels, t} from "./i18n.js";
 import "./presence.js";
 import {$, api, confirmAction, el, sessionMarker, setting, show, sound, toast} from "./ui.js";
-import {config, ensurePlayer, loadSession} from "./account.js";
+import {config, ensurePlayer, loadSession, requirePrivateLogin} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
 import {lobbySearch, waitingSearch} from "./open-match.js";
 import {setupPerkNotices} from "./perk-notice.js";
@@ -16,7 +16,7 @@ const tips = [
   "열린 빈칸을 더블클릭하면 연결된 영역이 펼쳐져요.",
   "일반 모드에서 내가 밟은 지뢰는 나에게만 보여요.",
   "큰 보드는 지도를 눌러 원하는 곳으로 이동하세요.",
-  "빠른 대전은 모드, 인원, 보드가 같은 사람끼리 만나요.",
+  "공개 대전에서 ‘열린 방 바로 입장’을 누르면 조건 없이 참여할 수 있어요.",
   "오른쪽 클릭이나 F 키로 깃발, 물음표, 지우기를 전환해요.",
   "안전한 칸을 연속으로 열면 최대 1.5배 보너스를 받아요."
 ];
@@ -34,20 +34,36 @@ $("help").onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 
+function matchDialog(publicMatch, focus) {
+  if (lookup) finishLookup("idle");
+  $("match-title").textContent = t(publicMatch ? "공개 대전" : "비공개 대전");
+  $("public-options").hidden = !publicMatch;
+  $("private-options").hidden = publicMatch;
+  if (publicMatch) lobbySearch();
+  show("match-dialog");
+  $(focus).focus();
+}
+
+async function privateMatch(code) {
+  try {
+    if (!await requirePrivateLogin()) return;
+    if (code !== undefined) joinDialog(code);
+    else matchDialog(false, "create");
+  } catch (err) { toast(err.message); }
+}
+
 async function settings(mode) {
   try {
     if (!config) await loadSession();
-    if (lookup) finishLookup("idle");
+    if (lookup) return;
+    $("match-dialog").close();
     selectedMode = mode;
     const practice = mode === "practice";
     const quick = mode === "quick";
-    $("settings-title").textContent = practice ? t("혼자 연습") : quick ? t("빠른 대전") : t("방 만들기");
-    $("settings-sub").hidden = quick;
+    $("settings-back").hidden = practice;
+    $("settings-title").textContent = t(practice ? "혼자 연습" : quick ? "상대 찾기" : "방 만들기");
     $("settings-sub").textContent = practice ? t("시간 제한 없이 연습해요. 전적에 반영되지 않아요.") : quick ? t("모드, 인원, 보드가 같은 사람끼리 매칭돼요.") : t("방을 만든 다음 초대 링크나 코드를 공유하세요.");
-    $("open-match").hidden = !quick;
-    $("start").disabled = false;
-    if (quick) lobbySearch();
-    else $("start").textContent = practice ? t("연습 시작") : t("방 만들기");
+    $("start").textContent = t(practice ? "연습 시작" : quick ? "상대 찾기" : "방 만들기");
     $("party").hidden = $("party").disabled = practice;
     const form = $("settings-form").elements;
     form.gameMode.value = setting(mode+":rules") === "hardcore" ? "hardcore" : "normal";
@@ -74,30 +90,43 @@ async function settings(mode) {
 }
 
 function joinDialog(code = "") {
+  $("match-dialog").close();
   $("code").value = code;
   show("join-dialog");
   $("code").focus();
 }
 
+$("quick").onclick = () => matchDialog(true, "join-any");
+$("private").onclick = () => privateMatch();
 $("practice").onclick = () => settings("practice");
+$("find").onclick = () => settings("quick");
 $("create").onclick = () => settings("create");
+$("join").onclick = () => joinDialog();
+$("settings-back").onclick = () => {
+  $("settings").close();
+  const quick = selectedMode === "quick";
+  matchDialog(quick, quick ? "find" : "create");
+};
+$("join-back").onclick = () => {
+  $("join-dialog").close();
+  matchDialog(false, "join");
+};
 $("join-any").onclick = async () => {
-  if (lookup || connecting || !$("room").hidden) return;
-  // Leave the dialog in place until a seat is actually confirmed. Keeping
-  // the same form also preserves unsaved choices, scroll and keyboard focus.
+  if (lookup || connecting || !$("room").hidden || $("public-options").hidden) return;
+  // Keep the chooser open until a seat is confirmed so retry stays in place.
   const request = {mode:"any"};
   lookup = request;
   sound("click");
   lobbySearch("searching");
   try {
     await ensurePlayer();
-    if (lookup === request && $("settings").open) connect(request);
+    if (lookup === request && $("match-dialog").open) connect(request);
   } catch (err) {
     if (lookup === request) finishLookup("failed",err.message);
   }
 };
-$("settings").addEventListener("close", () => {
-  if (lookup && !$("settings").open) finishLookup("idle");
+$("match-dialog").addEventListener("close", () => {
+  if (lookup && !$("match-dialog").open) finishLookup("idle");
 });
 
 function finishLookup(status, message) {
@@ -112,8 +141,6 @@ function finishLookup(status, message) {
 $("switch-any").onclick = () => {
   if ($("switch-any").dataset.status !== "searching" && send({type:"any"})) waitingSearch("searching");
 };
-$("quick").onclick = () => settings("quick");
-$("join").onclick = () => joinDialog();
 $("settings-form").onsubmit = e => {
   e.preventDefault();
   if (lookup) return;
@@ -151,7 +178,9 @@ async function enter(request) {
   $("lobby").inert = true;
   sound("click");
   try {
-    if (request.mode !== "resume") await ensurePlayer();
+    if (request.mode === "create" || request.mode === "join") {
+      if (!await requirePrivateLogin()) return;
+    } else if (request.mode !== "resume") await ensurePlayer();
     showRoom(request);
     connect(request);
   } catch (err) { lobby(err.message); }
@@ -172,7 +201,7 @@ function connect(request) {
     if (socket !== ws) return;
     const msg = JSON.parse(event.data);
     if (lookup === request) {
-      if (!$("settings").open) return finishLookup("idle");
+      if (!$("match-dialog").open) return finishLookup("idle");
       if (msg.type === "error") {
         if (msg.reason === "no_open_room") return finishLookup("empty");
         if (msg.code === "session") loadSession().catch(() => {});
@@ -180,7 +209,7 @@ function connect(request) {
       }
       if (msg.type === "welcome") {
         lookup = null;
-        $("settings").close();
+        $("match-dialog").close();
         showRoom(request);
         setConnection("연결 중", false);
       }
@@ -334,7 +363,7 @@ async function boot() {
   const saved = setting("room",undefined,true);
   try {
     await loadSession();
-    if (code) joinDialog(/^[A-Z0-9]{6}$/.test(code) ? code : "");
+    if (code) await privateMatch(/^[A-Z0-9]{6}$/.test(code) ? code : "");
     else if (saved && config.user) await enter({mode:"resume",room:saved});
   } catch (err) { toast(err.message); }
 }

@@ -108,7 +108,7 @@ gcloud firestore fields ttls update expiresAt \
   --collection-group=mms_presence --enable-ttl --async
 ```
 
-The `mms_stats` collection stores each member’s score summary, last 10 matches, quick match win streaks, coin balance, [inventory and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
+The `mms_stats` collection stores each member’s score summary, last 10 matches, public match win streaks, coin balance, [inventory and saved outfits](cosmetics.md). The `ai` field on the same document keeps separate totals and the last 10 matches with AI. **Do not enable document TTL on this collection.** For older accounts, the app calculates score summaries from the matches still on file when it reads the record. It saves the totals with the next player-only result, so no batch migration is needed.
 
 ### Inbox and announcements
 
@@ -146,7 +146,11 @@ The `domain-check` command runs a `--dry-run` check. The `domain` command repeat
 
 Browsers keep cookies separate for each host. Open the same `multiminesweeper.cloud.run` URL in two to four browser profiles. Verify that members can sign in, invite one another, start a match when everyone is ready, reconnect after a refresh, and see updated match stats. Sign in to the same account in two browsers that allow Google sign-in. Change the language and cat outfit on one device and refresh the other to verify that the changes appear.
 
-Quick matches use a separate Firestore queue in `mms_queue` for each combination of mode, player count, and board. Have one player queue for Normal and another for Hardcore. Confirm that they stay in separate rooms, then select **Join any open room** on one device and check that the player moves to the other room. Only this button searches public waiting rooms across all settings. On a [100×100 board](screenshots/large-board.en.jpg), use the minimap to reach a corner, place a flag, and refresh. Check that the flag remains visible only to the player who placed it.
+Check the [lobby choices](guide.md#finding-a-match) in separate browser profiles.
+
+- In **Public match → Find opponents**, queue one guest for Normal and another for Hardcore. Firestore keeps a separate `mms_queue` entry for each mode, player count and board. Verify that the guests wait in separate rooms, then select **Join an open room** on one device to move to the other room.
+- Open a **Private match** invite link as a guest. Verify that the guest must sign in before joining and that the room stays out of public searches. In a match on a [100×100 board](screenshots/large-board.en.jpg), use the minimap to reach a corner, place a flag and refresh. Check that the flag remains visible only to the player who placed it.
+- Verify that a guest can start **Solo practice** without waiting for an opponent.
 
 ### Chat moderation
 
