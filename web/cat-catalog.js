@@ -1,15 +1,23 @@
 // IDs are persisted by the server. Labels stay in the client for translation.
 const shopFur = {
   panda:"판다", bengal:"벵갈", snowleopard:"눈표범", redpanda:"레서판다",
-  marble:"모카 마블", cloud:"뭉게구름", galaxy:"은하수", koi:"비단잉어"
+  marble:"모카 마블", cloud:"뭉게구름", galaxy:"은하수", koi:"비단잉어",
+  cookie:"초코칩 쿠키", orca:"범고래", tiger:"호랑이", jade:"비취", opal:"오팔"
 };
 const shopMarks = {
-  cherry:"체리", crescent:"초승달", petals:"꽃잎", stripes:"줄무늬", diamond:"다이아", paw:"발바닥"
+  cherry:"체리", crescent:"초승달", petals:"꽃잎", stripes:"줄무늬", diamond:"다이아", paw:"발바닥",
+  clover:"네잎클로버", blaze:"불꽃", constellation:"별자리"
 };
 const shopMoods = {
   angry:"버럭", tears:"엉엉", pleading:"애원", dizzy:"빙글빙글",
-  smug:"으쓱", content:"흐뭇", tongue:"메롱", sparkle:"초롱초롱"
+  smug:"으쓱", content:"흐뭇", tongue:"메롱", sparkle:"초롱초롱",
+  yawn:"하품", determined:"결의", coin:"코인 눈"
 };
+const shopHats = {orbit:"궤도 왕관", mushroom:"버섯 모자", pilot:"비행사", pirate:"해적 선장", dragon:"용의 왕관"};
+const shopGlasses = {flower:"꽃 안경", goggles:"스팀 고글", neon:"네온 셔터"};
+const shopNeck = {prism:"프리즘 펜던트", headphones:"헤드폰", compass:"별빛 나침반"};
+const shopHands = {phoenix:"불사조", ramen:"라멘", boba:"버블티", saber:"광선검", wyvern:"아기 용"};
+const shopEffects = {aurora:"오로라", butterflies:"나비 정원", meteors:"유성우", eclipse:"일식"};
 // Each palette supplies a base, shadow and highlight for all color slots.
 export const palettes = {
   sunset:   ["노을","#ff8761","#af3474","#ffec81"],
@@ -19,7 +27,10 @@ export const palettes = {
   honey:    ["꿀단지","#ffac19","#a65421","#fff090"],
   matcha:   ["말차","#9bc968","#427355","#fff5b3"],
   berry:    ["베리","#ed4280","#872563","#ffb390"],
-  midnight: ["한밤중","#3752a0","#1d2154","#6ff3ff"]
+  midnight: ["한밤중","#3752a0","#1d2154","#6ff3ff"],
+  peacock:  ["공작 깃","#0cc69f","#213387","#9dff55"],
+  volcano:  ["화산","#ff5227","#651944","#ffde53"],
+  champagne:["샴페인 골드","#f4d697","#a4695c","#ffffef"]
 };
 
 export function paletteColors(value) {
@@ -43,27 +54,27 @@ export const mood = {
 export const head = {
   "":"광부 헬멧", "bare":"맨머리", "cap":"야구 모자", "beanie":"털모자",
   "wizard":"마법사", "crown":"왕관", "sprout":"새싹", "chef":"요리사",
-  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관", "orbit":"궤도 왕관",
+  "ribbon":"리본", "frog":"개구리", "trophy":"금빛 트로피", "laurel":"황금 월계관", ...shopHats,
   "comeback":"역전의 제왕"
 };
 export const glasses = {
   "":"없음", "round":"동그리", "square":"네모", "shades":"선글라스",
   "heart":"하트", "visor":"고글", "mono":"외알 안경", "patch":"안대", "comet":"혜성 안경",
-  "dollar":"$-$ 안경", "laser":"터미네이터 안경", "scope":"저격수의 조준경"
+  "dollar":"$-$ 안경", "laser":"터미네이터 안경", "scope":"저격수의 조준경", ...shopGlasses
 };
 export const neck = {
   "":"없음", "scarf":"목도리", "bell":"방울", "bow":"나비넥타이",
-  "bandana":"반다나", "gem":"보석", "sailor":"세일러", "camera":"카메라", "medal":"승리 메달", "prism":"프리즘 펜던트"
+  "bandana":"반다나", "gem":"보석", "sailor":"세일러", "camera":"카메라", "medal":"승리 메달", ...shopNeck
 };
 export const hand = {
   "":"빈손", "pick":"곡괭이", "flag":"깃발", "fish":"생선",
   "milk":"우유", "wand":"요술봉", "balloon":"풍선", "flower":"꽃다발",
-  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", "phoenix":"불사조", "detector":"폭발물 탐지기",
+  "sword":"검", "shovel":"삽", "lantern":"랜턴", "gamepad":"게임패드", ...shopHands, "detector":"폭발물 탐지기",
   "hourglass":"시간의 모래시계"
 };
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
-  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포", "aurora":"오로라"
+  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포", ...shopEffects
 };
 export const decoration = {
   "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개",
@@ -110,7 +121,11 @@ function listings(part, options, category) {
 }
 
 export const shopItems = {
-  "head:orbit":"모자", "neck:prism":"목 장식", "effect:aurora":"주변 효과", "hand:phoenix":"손",
+  ...listings("head",shopHats,"모자"),
+  ...listings("glasses",shopGlasses,"안경"),
+  ...listings("neck",shopNeck,"목 장식"),
+  ...listings("hand",shopHands,"손"),
+  ...listings("effect",shopEffects,"주변 효과"),
   ...listings("fur",shopFur,"털색"),
   ...listings("mark",shopMarks,"얼굴 무늬"),
   ...listings("mood",shopMoods,"표정"),

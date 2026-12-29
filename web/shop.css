@@ -1,9 +1,13 @@
 #shop { width: min(890px,calc(100% - 24px)) }
+#shop[open] { display: flex; flex-direction: column }
+#shop .studio-footer, #shop-rewards, #shop-filters { flex: none }
+/* The reward table can fill a phone screen. Let the dialog scroll when it opens. */
+#shop:has(#shop-rewards[open]) .shop-display { flex-shrink: 0 }
 #shop-title i { color: var(--gold) }
 #shop-wallet { flex: 0 1 auto; min-width: 0 }
 .shop-display {
   display: grid; grid-template-columns: 36% minmax(0,1fr);
-  gap: 20px; padding: 20px var(--inset);
+  min-height: 244px; gap: 20px; padding: 20px var(--inset);
 }
 .shop-showcase {
   display: flex; flex-direction: column; border-radius: 15px; overflow: hidden;
@@ -13,7 +17,7 @@
 .shop-caption { display: grid; justify-items: center; padding: 10px; gap: 2px; text-align: center }
 #shop-category { color: #bfc5ea; font-size: 12px }
 #shop-name { font-size: 18px }
-.shop-catalog { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.shop-catalog { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0 }
 #shop-filters {
   display: flex; gap: 3px; padding: 4px; background: #10132c; border-radius: 12px;
 }
@@ -27,12 +31,13 @@
 #shop-items {
   --columns: 4;
   display: grid; grid-template-columns: repeat(var(--columns),minmax(0,1fr)); gap: 8px;
+  height: 418px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #797fae #151835;
+  align-content: start; padding: 3px 6px 3px 3px;
 }
-#shop-items[data-group=gear] { --columns: 2 }
 #shop-items[data-group=mark] { --columns: 3 }
 #shop-items button {
   --tint: #4e437c;
-  flex-direction: column; position: relative; padding: 13px 4px; gap: 5px;
+  flex-direction: column; position: relative; padding: 9px 4px; gap: 5px;
   border-radius: 14px; border: 1px solid #474c75; font-size: 14px;
   background: radial-gradient(ellipse at 50% 15%,var(--tint),transparent 75%), #11142f;
 }
@@ -42,8 +47,12 @@
 #shop-items [data-item="neck:prism"] { --tint: #7d386c }
 #shop-items [data-item="effect:aurora"] { --tint: #165b6d }
 #shop-items [data-item="hand:phoenix"] { --tint: #87412e }
+#shop-items [data-item="hand:wyvern"], #shop-items [data-item="fur:jade"] { --tint: #17645e }
+#shop-items [data-item="head:dragon"], #shop-items [data-item="effect:eclipse"] { --tint: #883c33 }
+#shop-items [data-item="glasses:neon"], #shop-items [data-item="fur:opal"] { --tint: #7b3f85 }
+#shop-items [data-item="effect:meteors"], #shop-items [data-item="hand:saber"] { --tint: #2e528e }
 #shop-items button:hover { border-color: #a3a9dc }
-#shop-items b { display: grid; align-items: center; flex: 1 }
+#shop-items b { display: grid; align-items: center; flex: 1; text-wrap: balance }
 #shop-items button[aria-pressed=true] { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint) }
 #shop-items button[aria-pressed=true]::after {
   content: ""; position: absolute; right: 12px; top: 11px;
@@ -53,7 +62,7 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   width: 100%; height: clamp(62px,11svh,90px);
 }
-.item-sprite { display: block; width: 65%; height: 88%; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 5px 0 #100f3066) }
+.item-sprite { display: block; width: 86%; height: 88%; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 5px 0 #100f3066) }
 .item-art .avatar { width: 92%; height: 83%; object-fit: contain; filter: drop-shadow(0 4px 0 #100f3066) }
 .palette-strip { height: 10%; width: 74%; margin-top: 4%; border-radius: 4px; box-shadow: 0 0 0 1px #fff4 }
 #shop-items button > span:last-child { display: flex; align-items: center; gap: 4px; min-height: 21px; color: var(--mint); font-size: 13px }
@@ -81,14 +90,14 @@
 @media (max-width: 735px) {
   #shop { width: min(440px,calc(100% - 16px)) }
   #shop-wallet { gap: 4px; padding: 3px 9px }
-  .shop-display { grid-template-columns: 1fr; padding-block: 12px; gap: 12px }
+  .shop-display { grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr); min-height: 284px; padding-block: 12px; gap: 12px }
   .shop-showcase { flex-direction: row; height: clamp(112px,24svh,202px) }
   .shop-scene { flex: 0 0 56% }
   .shop-caption { flex: 1; align-content: center; min-width: 0; padding: 6px; text-wrap: balance }
   #shop-name { font-size: 16px }
   .shop-catalog { gap: 9px }
   #shop-filters button { font-size: 12px; min-height: 36px }
-  #shop-items { gap: 6px }
+  #shop-items { --columns: 3; height: 356px; gap: 6px; padding-inline: 2px }
   #shop-items button { gap: 3px; padding: 7px 2px; font-size: 12px; border-radius: 10px }
   #shop-items button[aria-pressed=true]::after { right: 6px; top: 6px; width: 7px; height: 4px; border-width: 0 0 2px 2px }
   #shop-items button > span:last-child { font-size: 11px }
@@ -122,12 +131,13 @@
 }
 @media (min-width: 540px) and (max-height: 500px) {
   #shop { --inset: 12px; width: min(680px,calc(100% - 16px)); max-height: calc(100svh - 10px) }
-  .shop-display { grid-template-columns: 34% minmax(0,1fr); padding-block: 6px }
+  .shop-display { grid-template-columns: 34% minmax(0,1fr); grid-template-rows: auto; min-height: 162px; padding-block: 6px }
   .shop-catalog { gap: 4px }
   #shop-filters { padding: 2px }
   .shop-showcase { flex-direction: column; height: auto; max-height: none }
   .shop-scene { flex: 1 }
   #shop-items button { gap: 0; font-size: 11px; padding: 3px 2px }
+  #shop-items[data-group=gear] { --columns: 2 }
   #shop-items[data-group=gear] button { display: grid; grid-template-columns: 40% minmax(0,1fr); font-size: 12px }
   #shop-items button[aria-pressed=true]::after { display: none }
   #shop-items[data-group=gear] b { align-self: end }

@@ -24,6 +24,11 @@ const coats = {
   cloud:   ["#7fdfff","#539ae4","#d3f6ff","#ffffff","#193365"],
   galaxy:  ["#393472","#23204e","#8356ca","#8470bb","#fff298"],
   koi:     ["#fff8e9","#cbbec5","#f45334","#ffffff","#272137"],
+  cookie:  ["#ffc774","#cd773b","#67313b","#ffe7ad","#351731"],
+  orca:    ["#313565","#222548","#558bc1","#f3fbff","#73fff0"],
+  tiger:   ["#ff9231","#d74b25","#352337","#fff6d7","#211730"],
+  jade:    ["#19b38c","#087578","#074354","#c2ffcd","#113341"],
+  opal:    ["#d5eeff","#9482ed","#fa9fe1","#fffaff","#4d3384"],
   ghost:   ["#b1f8ffc9","#66ccf2cf","#6680dfda","#ebffffed","#232964"],
   superghost:["#6a45c5df","#4d3197e6","#ab83ffed","#ddcaffed","#9dfff5"]
 };
@@ -35,9 +40,25 @@ const cache = new Map();
 // Frame just the accessory for the shop, using the same layers as the live cat.
 const itemFrames = {
   "head:orbit": [8,0,24,12],
+  "head:mushroom": [6,0,28,14],
+  "head:pilot": [8,2,24,14],
+  "head:pirate": [5,0,30,15],
+  "head:dragon": [5,0,30,15],
+  "glasses:flower": [8,12,24,11],
+  "glasses:goggles": [8,13,24,10],
+  "glasses:neon": [8,14,24,8],
   "neck:prism": [12,20,16,13],
+  "neck:headphones": [12,21,16,10],
+  "neck:compass": [12,22,16,12],
   "effect:aurora": [0,0,22,16],
-  "hand:phoenix": [0,11,11,18]
+  "effect:butterflies": [0,0,20,16],
+  "effect:meteors": [0,0,20,16],
+  "effect:eclipse": [0,0,40,36],
+  "hand:phoenix": [0,11,11,18],
+  "hand:ramen": [0,11,12,15],
+  "hand:boba": [1,10,10,17],
+  "hand:saber": [0,5,11,24],
+  "hand:wyvern": [0,8,12,19]
 };
 
 export function itemSprite(item) {
@@ -284,6 +305,35 @@ function draw(a, seat, step = 0, crop) {
       box(23,27,3,3,naturalEye);
       box(23,31,3,1,stripe);
       box(31,25,3,2,naturalEye);
+    } else if (a.fur === "cookie") {
+      stamp(17,25,["..CC..",".CCC.B","..CCBB","BB....","BC..CC","...CCB"],{B:stripe,C:muzzle});
+      box(31,25,3,2,stripe);
+      dot(31,25,shade);
+      pair(() => box(13,31,2,2,stripe));
+    } else if (a.fur === "orca") {
+      box(17,24,6,7,muzzle);
+      box(18,31,4,1,stripe);
+      box(31,27,3,2,muzzle);
+      pair(() => box(14,32,3,2,muzzle));
+    } else if (a.fur === "tiger") {
+      pair(() => {
+        box(13,31,5,2,muzzle);
+        box(15,25,3,1,stripe);
+        box(15,28,3,1,stripe);
+      });
+      box(31,25,3,1,stripe);
+      box(30,30,4,1,stripe);
+    } else if (a.fur === "jade") {
+      stamp(17,25,["..GG..",".GWWG.","GWLSSG",".GDSG.","..GG.."],
+        {G:gold,W:muzzle,L:fur,S:shade,D:stripe});
+      pair(() => box(13,31,5,1,gold));
+      box(31,27,3,1,gold);
+    } else if (a.fur === "opal") {
+      stamp(17,25,["P..CC.","PPWWCC","PWWYY.","SWWY.P","CSWWPP","CCSSP."],
+        {P:stripe,W:muzzle,C:"#62e7ea",Y:"#ffdd95",S:shade});
+      pair(() => box(13,31,5,1,"#62e7ea"));
+      box(31,25,3,2,"#62e7ea");
+      if (step >= 4) stamp(31,26,[".W.","WWW",".W."],{W:white});
     }
   }
 
@@ -398,6 +448,52 @@ function draw(a, seat, step = 0, crop) {
         ".RR......RR......RRRRR","RRRRR...........RRRBB.","..RRRR..........R.BB..",
         "....BB..........RR...."
       ],{R:stripe,B:naturalEye});
+    } else if (a.fur === "cookie") {
+      // Uneven chocolate chips with a toasted rim and crumbs.
+      stamp(9,10,[
+        ".....SBB...C.C..S.....",".....BBB..CC....B.....",".C....S..C...SBBB.CC..",
+        ".CC...C..BBS..BB..C...",".SBB.C...BB..........S",".BBBS..C..S...CC...BBS",
+        ".SB........C......BBBS","C...C....C.........SC.",".C.......S....C.......",
+        ".........C....C...C..S","S..BB.............B.CS","..CBBS..CCCCCC...BBS..",
+        "....SSCCCCCCCCCCSS...."
+      ],{B:stripe,S:shade,C:muzzle});
+    } else if (a.fur === "orca") {
+      pair(() => stamp(9,10,[
+        ".....SSSBBB","....B......","...BB......","..WWW......",
+        ".WWWWW.....",".WWWB......","..B........","S.........S",
+        "SS.........","BBS........","WWBBB...WWW","..WWWWWWWWW","....WWWWWWW"
+      ],{S:shade,B:stripe,W:muzzle}));
+      box(16,23,8,1,muzzle);
+    } else if (a.fur === "tiger") {
+      pair(() => {
+        box(10,8,3,1,stripe);
+        stamp(9,10,[
+          "......KK..K",".......KK.K",".KK....SKKK",".KKK.....KK",
+          "..SKK.....K",".WWWWW.....","KK.WWWW....","SKK..WW....",
+          "W.KK.......","WW.......WW","KKWW...WWWW","..KKWWWWWWW","....KWWWWWW"
+        ],{K:stripe,S:shade,W:muzzle});
+      });
+      box(16,23,8,1,muzzle);
+    } else if (a.fur === "jade") {
+      pair(() => stamp(9,10,[
+        ".....SS...G",".....D...GW","..LL..S.GWL",".WWLL..GLLS",
+        ".W..LL..GSS",".L....L..GD","SS........G","DS........L",
+        "GDS.......W","LGSS...LLWW","LLGG..LWWWW","..LLGGWWWWW","....SSGWWWW"
+      ],{L:"#6bf6ae",S:shade,D:stripe,W:muzzle,G:gold}));
+    } else if (a.fur === "opal") {
+      stamp(9,10,[
+        ".....PPYY..CCC..S.....",".....PPYYWCC...SS.....",".CC..WWYWC....S..PPC..",
+        ".CCCWWWWC...SS..PPCCC.",".YYCC..C..SS...PP.CYY.",".PYYC...SS..WWWW..YYP.",
+        "SPP....W...WWYYW...PPS","CSS...WW..WWYYW....SSC","CCC...P..WWYY..CC..SSS",
+        "Y..C..PP.WW...CCC..PPY","YPPC....PP....CC..PPYY","..PPCCC......SS...PP..",
+        "....SSPPWWWWW..CCC...."
+      ],{P:stripe,W:muzzle,C:"#62e7ea",Y:"#ffdd95",S:shade});
+      for (const [x,y,offset] of [[15,13,0],[28,17,2],[23,12,4],[11,17,6]]) {
+        const phase = (step+offset)%8;
+        if (phase === 0) stamp(x-2,y-2,["..S..",".SWS.","SWWWS",".SWS.","..S.."],{W:white,S:shade});
+        else if (phase === 1 || phase === 7) stamp(x-1,y-1,[".S.","SWS",".S."],{S:shade,W:white});
+        else if (phase === 2 || phase === 6) dot(x,y,white);
+      }
     } else if (a.fur !== "") {
       pair(() => box(10,17,2,1,shade));
     }
@@ -410,6 +506,61 @@ function draw(a, seat, step = 0, crop) {
   function headwear() {
     switch (a.head) {
       case "bare": return;
+      case "mushroom": {
+        const cap = {"#":ink,H:a.hat ? hat : "#ff515b",D:a.hat ? dark : "#bc264b",
+          L:a.hat ? light : "#ff9771",W:white,C:"#fff1c4",O:"#df9865"};
+        pair(() => stamp(6,0,[
+          "........######",".....###LLLHHH","...##LLHHHHWWW","..#LLHHHHHWWWW",
+          "..#LHHHHHHWWWW",".#LHHWWWWHHWWW",".#HHWWWWWHHHHH","#LHHWWWWWHHHHH",
+          "#HHHHWWWHHHDDD","#DDHHHHDDDDDDD",".##DDDDDDDDDDD","...##CCOCCOCCO",
+          ".....##COCCOCC",".......#######"
+        ],cap));
+        return;
+      }
+      case "pilot": {
+        const leather = {"#":ink,B:"#934934",S:"#592d32",G:gold,Y:"#ffefa4",W:white,
+          H:a.hat ? hat : "#4baaca",D:a.hat ? dark : "#275180",L:a.hat ? light : "#9affff"};
+        pair(() => stamp(8,2,[
+          "........####",".....###BBBS","....#BBBBBBS","...#B######S",
+          "..#B#YYYGGG#",".###GYWWWLHG","##SGYWWLHHHD","#GSGGWLHHHDD",
+          "#GS#GGHHHDDG","#SSS#GGGGGG#","#BS#S######S","#BS#########",
+          "#SS#........",".##........."
+        ],leather));
+        tile(18,7,4,4,"#d27539");
+        box(19,8,2,1,gold);
+        return;
+      }
+      case "pirate": {
+        const captain = {"#":ink,W:white,G:gold,Y:"#fff59e",B:"#343052",S:"#574d75",
+          H:a.hat ? hat : "#ea2946",D:a.hat ? dark : "#a61940",L:a.hat ? light : "#ff9690"};
+        stamp(24,0,["....####","..##LLH#",".#LHHH#.","#LHHDD#.","#HH###..","#HD#....","#D#....."],captain);
+        pair(() => stamp(5,1,[
+          "............###","..........##SSS",".........#SSBBB","........#SBBBGG",
+          "###....#SBBGGBB","#YG##.#SBBGBBBB",".#YYG##BBGBBBBB","..#GYYGGGBBBBBB",
+          "...#BGGGBBBBBBB","....#BBBBBBBBBB","....#BBBBBBBBBB",".....#DDHHHHHHH",
+          "......#DDDDDDDD",".......########"
+        ],captain));
+        stamp(16,5,["..WWWW..",".WWWWWW.","WW#WW#WW",".W#WW#W.","..WWWW..","..W##W.."],captain);
+        return;
+      }
+      case "dragon": {
+        const dragon = {"#":ink,W:white,G:gold,Y:"#fff9aa",O:"#ce662d",K:"#353153",
+          H:a.hat ? hat : "#59dfbc",D:a.hat ? dark : "#14758d",L:a.hat ? light : "#a9fff2",
+          E:step === 5 ? "#ff5121" : "#fff067",R:"#f0323a"};
+        pair(() => {
+          stamp(5,0,[
+            "...##.........#","..#Y#........#G",".#YG#....#...#Y",".#YG#....#G.#YG",
+            ".#YOG#..#YG#HGO",".#GGOG##YG#HLHG","..#YGGGGO#HLHDG","..#HOGGO#HHHDDG",
+            ".#LH#HHHHHDDKK#","..#HD#Y##K###G#","...#H#GEERR#G#G","..#HDK##RRR##HG",
+            "...#DKH#KKK#H#O","....###GHHHGGG#",".......########"
+          ],dragon);
+          stamp(5,3+sway,[".L.","LWL",".L."],dragon);
+          if (step > 1 && step < 6) stamp(5,8-sway,["H..","LH.","LLH",".LH"],dragon);
+        });
+        stamp(17,6,["..GG..",".GYHG.","GYWLHG","GLHHHG",".GHOG.","..GG.."],dragon);
+        if (step < 4) dot(18+step,9-step%2,white);
+        return;
+      }
       case "comeback": {
         const ember = {"#":ink,K:"#2c213e",S:"#574963",H:"#998398",W:white,
           Y:"#fff494",G:gold,O:"#ff7e25",R:"#ff294a",D:"#b51248"};
@@ -659,6 +810,20 @@ function draw(a, seat, step = 0, crop) {
         pair(() => stamp(13,15,[".###.","##Y##","#WY##","YYWYY","#VYV#",".###."],
           {"#":"#292553",V:edge || "#8156ce",Y:iris || gold,W:white}));
         break;
+      case "yawn":
+        pair(() => stamp(12,16,["...EE.","......","E....E",".EEEE."],{E:eye}));
+        break;
+      case "determined":
+        pair(() => stamp(12,15,["EE....",".EEE..",".WEEEE",".WWEWE","..EEE."],
+          {E:edge || eye,W:white}));
+        break;
+      case "coin":
+        pair(() => {
+          stamp(12,14,["..###..",".#WYY#.","#WGDGG#","#YGDGG#","#YGDGD#",".#GDD#.","..###.."],
+            {"#":ink,W:white,Y:shine || "#ffed71",G:iris || gold,D:edge || "#d07213"});
+          if (step < 3) dot(14+step,16+step,white);
+        });
+        break;
       default: pair(openEye);
     }
     if (a.mood === "shock" || a.mood === "smile" || a.mood === "grin") {
@@ -678,6 +843,12 @@ function draw(a, seat, step = 0, crop) {
       stamp(18,20,["....#",".###."],{"#":ink});
     } else if (a.mood === "content") {
       stamp(17,20,["#.##.#",".#..#."],{"#":ink});
+    } else if (a.mood === "yawn") {
+      stamp(17,19,["..##..",".#RR#.","#RRRR#",".#PP#.","..##.."],{"#":ink,R:"#8c214b",P:cheek});
+    } else if (a.mood === "determined") {
+      stamp(17,20,[".####.","#WWWW#",".####."],{"#":ink,W:white});
+    } else if (a.mood === "coin") {
+      stamp(17,20,["#....#",".####.","..RR.."],{"#":ink,R:"#dd4777"});
     } else {
       box(19,20,2,1,ink);
       dot(18,21,ink); dot(21,21,ink);
@@ -710,6 +881,18 @@ function draw(a, seat, step = 0, crop) {
       case "paw":
         pair(() => stamp(8,17,[".P.P.","P...P","..P..",".PPP.",".PSP."],{P:"#dc4079",S:"#ff83ab"}));
         return;
+      case "clover":
+        pair(() => stamp(8,17,["LG.LG","GGGGG",".GYD.","GGDDD","DG.DD","..D.."],
+          {G:"#20bf5f",L:"#94de32",D:"#0a865d",Y:gold}));
+        return;
+      case "blaze":
+        pair(() => stamp(8,16,["..R..","..RR.",".RO.R",".ROOR","ROYYR",".RYR."],
+          {R:"#ec3140",O:"#ff8028",Y:"#fff165"}));
+        return;
+      case "constellation":
+        pair(() => stamp(8,16,["..B..",".BWB.","..BS.",".B..S","BYBS.",".B..B","...BWB","....B."],
+          {B:"#6043d7",S:"#4a99ff",W:step < 4 ? white : gold,Y:step < 4 ? gold : white}));
+        return;
     }
     pair(() => box(10,20,3,1,cheek));
     switch (a.mark) {
@@ -725,6 +908,44 @@ function draw(a, seat, step = 0, crop) {
 
   function glasses() {
     if (!a.glasses) return;
+    if (a.glasses === "flower") {
+      const petals = {G:gold,Y:"#fff9a5",F:a.frame ? frame : "#ff83b0",
+        L:a.frame ? glint : "#ffe0ca",D:a.frame ? rimDark : "#b52670"};
+      pair(() => stamp(8,12,[
+        "......FF....","...FFLFFLFF.","..LFFDLLDFFF","..LFFYYYYFFD","...FY....YF.",
+        ".FLFY....GFD",".FFFG....GFD","...FG....GF.","..FFDGGGGFFD","..FFFDFDFFD.","...DD.FD.D.."
+      ],petals));
+      box(19,17,2,2,ink);
+      box(19,17,2,1,gold);
+      return;
+    }
+    if (a.glasses === "goggles") {
+      const brass = {"#":ink,W:white,C:"#95f1ff",B:"#3087be",V:"#363369",
+        F:a.frame ? frame : "#db8036",L:a.frame ? glint : "#ffe69a",D:a.frame ? rimDark : "#834345"};
+      tile(8,16,24,4,brass.D);
+      pair(() => stamp(10,13,[
+        "...####...","..#LLFL#..",".#L#BB#F#.","#LF#WCB#F#","#LBCBBBVF#",
+        "#FBBBBVVF#","#FD#VV#DF#",".#LF##FD#.","..#FFDD#..","...####..."
+      ],brass));
+      pair(() => dot(8,17,brass.L));
+      return;
+    }
+    if (a.glasses === "neon") {
+      const lights = a.frame ? [glint,frame,rimDark] : ["#76faff","#9886ff","#ff4ba5"];
+      pair(() => {
+        stamp(8,14,[
+          "############","#KKKKKKKKKKK",".#KKKKKKKKKK",".#KKKKKKKK##",
+          "..#KKKKKKK#.","..#KKKKKKK#.","...#KKKKK#..","....#####..."
+        ],{"#":ink,K:"#292250"});
+        // A reflection moves from the bridge toward each temple.
+        for (let i=0;i<3;i++) {
+          box(9+i,15+2*i,10-i,1,lights[i]);
+          const x = 18-step-i;
+          if (x >= 9+i) dot(x,15+2*i,white);
+        }
+      });
+      return;
+    }
     if (a.glasses === "scope") {
       const scope = {"#":ink,F:a.frame ? frame : "#46607c",H:a.frame ? glint : "#a5d4e6",
         D:"#032d3a",B:"#146557",C:"#22e57d",W:"#beffad"};
@@ -836,6 +1057,32 @@ function draw(a, seat, step = 0, crop) {
       box(13,25,14,1,trim);
     }
     switch (a.neck) {
+      case "headphones": {
+        const audio = {"#":ink,K:"#403759",S:spark,A:accent,T:trim,W:white};
+        pair(() => stamp(12,23,[
+          "...#####","..#SSAAA",".#SA####",".#TKKA#.",
+          ".#AKWS#.","..#KSA#.","...#TT#.","....##.."
+        ],audio));
+        return;
+      }
+      case "compass": {
+        const dial = {"#":ink,Y:"#fff3a3",G:gold,O:"#bb6827",B:"#13335e",S:spark,A:accent,T:trim};
+        pair(() => stamp(12,22,[".###....","#SAA##..",".#TAAA##","..##TTA#"],dial));
+        stamp(15,24,[
+          "..######..",".#YYGGGG#.","#YBBBBBBG#","#YBBBBBBG#","#YSBBBBSG#",
+          "#GSBBBBYG#","#GBBBBBBO#","#GBBBBBBO#",".#GOOOOG#.","..######.."
+        ],dial);
+        // Swap the two needle colors after a half turn.
+        const needle = [
+          ["....N.","...NN.","..GN..","..SG..",".SS...",".S...."],
+          ["......","......",".SSGNN","SSGNN.","......","......"],
+          [".S....",".SS...","..SG..","..GN..","...NN.","....N."],
+          ["...S..","..SS..","..SG..","..GN..","..NN..","..N..."]
+        ];
+        const red = "#ff4646";
+        stamp(17,26,needle[step%4],{G:gold,N:step < 4 ? red : white,S:step < 4 ? white : red});
+        break;
+      }
       case "prism": {
         const gem = ["#8affed","#61dfff","#7897ff","#b585ff","#ff9bed","#ffb376","#fff7a7","#93ffd3"];
         const facets = {"#":ink,G:gold,W:white,Y:"#ffef93",V:"#693ab6",
@@ -894,6 +1141,57 @@ function draw(a, seat, step = 0, crop) {
     }
     const palette = {D:ink,A:accent,T:trim,W:white,S:spark,G:gold,P:cheek,B:"#84d2ff",L:"#78d47b",R:"#ff516d",O:"#ed9043"};
     switch (which) {
+      case "ramen": {
+        const bowl = {...palette,Y:"#ffef91",C:"#bb3644",H:"#b5feea"};
+        // Two chopsticks, a soft-boiled egg and a curl of steam.
+        for (let i=0; i<4; i++) {
+          dot(3+[0,1,1,0,0,-1,-1,0][(step+i)%8],12+i, i ? white : bowl.H);
+        }
+        stamp(0,11,[
+          ".........O..","........O..O","........O.O.",".......O.O..",
+          "...DDDDDD...",".DDYYWWWGDD.","DLYGYWOWYGYD","DWWWWWWWWWWD",
+          "DRRCRRRRCRRD",".DRWWRRWWCD.",".DRRRRRRCCD.","..DCCCCCCD..",
+          "...DDWWDD...","....DDDD...."
+        ],bowl);
+        break;
+      }
+      case "boba":
+        stamp(1,10,[
+          "......DD..",".....DRD..",".....DPD..","....DRD...","..DDDDDD..",
+          ".DWWSSSSD.","DPPPPPPPPD","DDDDDDDDDD",".DWYYGGGD.",".DWYGYGGD.",
+          ".DWGGGGOD.",".DGGDGGOD.",".DDOGODOD.",".DOGDGODD.","..DODDOD..","..DDDDDD.."
+        ],{...palette,Y:"#ffeda9"});
+        break;
+      case "saber": {
+        const beam = a.accent ? accent : "#23fbff";
+        box(3,7,5,15,beam+"55");
+        box(4,6,3,16,beam);
+        box(5,7,1,15,white);
+        const y = 20-2*step;
+        box(3,y,5,1,beam);
+        dot(4,y,white);
+        stamp(1,21,[
+          ".DDDDDDD.","DSBBBBBSD",".DDGGGDD.","..DTTTD..","..DASAD..","..DTTTD..","..DSBSD..","...DDD..."
+        ],palette);
+        break;
+      }
+      case "wyvern": {
+        const dragon = {D:ink,W:white,Y:"#ffef98",G:gold,L:"#98ff92",M:"#25c389",T:"#047178",V:"#7855c5",P:"#ff91d6"};
+        // The hatchling perches on the paw while its wing beats behind it.
+        stamp(0,19,[
+          "....DDDD...","...DMMYYD..","D..DMMLYYD.","DMDTMMLYYD.",".DTTMDLMD..","..DDDDDD..."
+        ],dragon);
+        const wing = [0,1,2,2,1,0,0,0][step];
+        stamp(0,13+wing,[
+          "DD....","DLD...","DMLDD.","DMPPLD","DTVPML",".DTVTM","..DDTM"
+        ].slice(wing),dragon);
+        stamp(3,10-sway,[
+          "...D..D..","..DGDGD..","..DGLMD..",".DLLLLMD.","DLWLLWLD.",
+          "DLDLLDLD.","DLMMLLMD.",".DLYYYD..","..DYYMD..","..DTYMD..","..DTTMD.."
+        ],dragon);
+        stamp(1,8+(step%3),[".G.","GWG",".G."],dragon);
+        break;
+      }
       case "hourglass": {
         const sand = {"#":ink,W:white,Y:"#fff7ae",G:gold,O:"#cc6330",C:"#8ffaff",B:"#4d69c6",V:"#30225c"};
         // Tip the empty top bulb onto its side before the loop starts again.
@@ -1010,6 +1308,67 @@ function draw(a, seat, step = 0, crop) {
 
   function effects() {
     const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    if (a.effect === "butterflies") {
+      function butterfly(x,y,color,phase) {
+        const folded = (step+phase)%4 === 3;
+        stamp(x,y,folded ? [
+          ".C...C.",".WCDCW.","..CDC..","..VDV..",".C...C."
+        ] : [
+          "CC...CC","CWCDCWC","VCCDCCV",".VCDCV.",".CC.CC."
+        ],{...palette,D:ink,C:color});
+      }
+      butterfly(1,3+sway,palette.P,2);
+      butterfly(crop ? 12 : 32,1-sway,palette.B,0);
+      butterfly(crop ? 7 : 1,(crop ? 10 : 30)-sway,gold,1);
+      if (!crop) butterfly(32,29+sway,palette.L,3);
+      return;
+    }
+    if (a.effect === "meteors") {
+      function meteor(x,y,phase,color) {
+        const age = (step+phase)%8;
+        x -= Math.floor(age/2);
+        y += age;
+        for (let i=1; i<=5; i++) {
+          dot(x+i,y-i,color);
+          dot(x+i,y-i+1,i < 3 ? white : palette.V);
+        }
+        stamp(x-2,y-2,["..C..","..W..","CWWWC","..W..","..C.."],{W:white,C:color});
+      }
+      meteor(5,5,1,palette.B);
+      meteor(crop ? 13 : 35,4,5,gold);
+      if (!crop) {
+        meteor(5,25,5,palette.P);
+        meteor(35,25,2,palette.B);
+      }
+      return;
+    }
+    if (a.effect === "eclipse") {
+      // Parallel scan lines keep the sun's rim a single pixel wide. The
+      // prominences move around the edge while the moon stays in place.
+      const corona = ["#fff4ac","#ffad32","#ff5926","#f4345166"];
+      for (let y=0; y<HEIGHT; y++) {
+        const dy = y-17.5;
+        const radius = Math.round(Math.sqrt(Math.max(0,15**2 - dy*dy)));
+        box(20-radius,y,radius*2,1,"#21153c");
+        for (let x=Math.max(0,radius-4); x<20; x++) {
+          const dx = x+.5;
+          const gap = Math.abs(Math.sqrt(dx*dx + dy*dy) - 15);
+          if (gap > 3.5) continue;
+          const color = corona[Math.round(gap)];
+          dot(20+x,y,color);
+          dot(19-x,y,color);
+        }
+      }
+      for (let i=0; i<8; i++) {
+        const angle = Math.PI*(i/4 + step/32);
+        const x = 18+Math.round(16*Math.cos(angle));
+        const y = 16+Math.round(16*Math.sin(angle));
+        stamp(x,y,[".O.","OGO",".O."],{G:gold,O:corona[2]});
+      }
+      stamp(6+sway,5-sway,["..G..","..W..","GWWWG","..W..","..G.."],palette);
+      stamp(29-sway,26+sway,["..G..","..W..","GWWWG","..W..","..G.."],palette);
+      return;
+    }
     if (a.effect === "aurora") {
       const wave = [0,1,2,1,0,-1,-2,-1];
       const curtain = ["#acfff2","#33f5ba","#2ae0dd","#45b2fc","#797dfa","#9867f3","#aa73e8a0","#ba87e960"];
@@ -1094,6 +1453,7 @@ function draw(a, seat, step = 0, crop) {
   effects();
   if (crop) {
     headwear();
+    glasses();
     neckwear();
     prop(a.left);
     return sprite;
@@ -1218,14 +1578,19 @@ function updateMotion() {
 reduced.addEventListener("change",updateMotion);
 document.addEventListener("visibilitychange",updateMotion);
 
+const movingProps = ["hourglass","phoenix","detector","balloon","ramen","saber","wyvern"];
+const movingItems = Object.entries({
+  fur:["ghost","superghost","opal"], mark:["constellation"], mood:["coin"],
+  head:["comeback","sprout","laurel","orbit","dragon"],
+  glasses:["scope","dollar","laser","neon"], neck:["medal","prism","compass"],
+  effect:["fireworks","aurora","butterflies","meteors","eclipse"],
+  decoration:["cosmos"], left:movingProps, right:movingProps
+});
+
 export function liveAvatar(choice,seat = "p1") {
   const a = normalize(choice);
-  const moving = a.fur === "ghost" || a.fur === "superghost" || a.head === "comeback" || a.glasses === "scope" ||
-    a.decoration === "cosmos" || a.left === "hourglass" || a.right === "hourglass" ||
-    a.head === "sprout" || a.head === "laurel" || a.neck === "medal" || a.effect === "fireworks" ||
-    a.head === "orbit" || a.neck === "prism" || a.effect === "aurora" || a.left === "phoenix" || a.right === "phoenix" ||
-    a.glasses === "dollar" || a.glasses === "laser" || a.left === "detector" || a.right === "detector" ||
-    a.left === "balloon" || a.right === "balloon" || (a.decoration === "early" && !a.effect);
+  const moving = movingItems.some(([slot,values]) => values.includes(a[slot])) ||
+    (a.decoration === "early" && !a.effect);
   const cat = copySprite(catSprite(a,seat,moving ? currentStep() : 0),"full");
   Object.assign(cat.dataset,a);
   if (moving) {

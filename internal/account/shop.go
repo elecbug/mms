@@ -60,6 +60,45 @@ var shopItems = []ShopItem{
 	{"palette:matcha", 20},
 	{"palette:berry", 20},
 	{"palette:midnight", 20},
+
+	{"fur:cookie", 35},
+	{"fur:orca", 45},
+	{"fur:tiger", 55},
+	{"fur:jade", 85},
+	{"fur:opal", 220},
+
+	{"mark:clover", 10},
+	{"mark:blaze", 20},
+	{"mark:constellation", 40},
+
+	{"mood:yawn", 15},
+	{"mood:determined", 25},
+	{"mood:coin", 55},
+
+	{"palette:peacock", 25},
+	{"palette:volcano", 35},
+	{"palette:champagne", 70},
+
+	{"head:mushroom", 35},
+	{"head:pilot", 55},
+	{"head:pirate", 90},
+	{"head:dragon", 300},
+
+	{"glasses:flower", 30},
+	{"glasses:goggles", 65},
+	{"glasses:neon", 125},
+
+	{"neck:headphones", 50},
+	{"neck:compass", 100},
+
+	{"hand:ramen", 35},
+	{"hand:boba", 40},
+	{"hand:saber", 100},
+	{"hand:wyvern", 250},
+
+	{"effect:butterflies", 80},
+	{"effect:meteors", 160},
+	{"effect:eclipse", 400},
 }
 
 func ShopItems() []ShopItem { return slices.Clone(shopItems) }

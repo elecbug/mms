@@ -134,6 +134,57 @@ func TestShopOwnership(t *testing.T) {
 	}
 }
 
+func TestPremiumShopOutfit(t *testing.T) {
+	ctx := t.Context()
+	s := googleService(openTest(t))
+	admin, err := registerTest(ctx, s, Input{Name: "Admin", Password: "admin-password"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.options.AdminID = admin.Session.ID
+	user := Input{Name: "Buyer", Password: "member-password"}
+	player, err := registerTest(ctx, s, user, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	look := Avatar{
+		Glasses: "neon", Left: "wyvern", Right: "wyvern", Effect: "eclipse",
+		Hat: "champagne", Frame: "champagne", Accent: "champagne", Lens: "champagne",
+	}
+	if err := s.SetAvatar(ctx, admin.Token, look); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SendGift(ctx, admin.Token, user.Name, "hand:wyvern"); err != nil {
+		t.Fatal(err)
+	}
+	const price = 70 + 125 + 400
+	if err := s.SendCoins(ctx, admin.Token, user.Name, price-startingCoins, "premium-shop-outfit"); err != nil {
+		t.Fatal(err)
+	}
+	for _, offer := range []ShopItem{{"palette:champagne", 70}, {"glasses:neon", 125}} {
+		if _, err := s.BuyItem(ctx, player.Session, offer.Item, &offer.Price); err != nil {
+			t.Fatalf("purchase %s: %v", offer.Item, err)
+		}
+	}
+	if _, err := s.BuyItem(ctx, player.Session, "effect:eclipse", new(40)); err != ErrPriceChanged {
+		t.Fatal("accepted a stale price", err)
+	}
+	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
+		t.Fatal("equipped the unpurchased effect", err)
+	}
+	receipt, err := s.BuyItem(ctx, player.Session, "effect:eclipse", new(400))
+	if err != nil || receipt.Coins != 0 || len(receipt.Inventory) != 4 {
+		t.Fatal("unexpected premium purchase receipt", receipt, err)
+	}
+	if err := s.SetOutfit(ctx, player.Token, look, Wardrobe{&look}); err != nil {
+		t.Fatal("failed to equip both paws and all four color slots", err)
+	}
+	login, err := s.Authenticate(ctx, "login", user, "", "")
+	if err != nil || login.Session.Avatar != look {
+		t.Fatal("lost premium outfit after login", err)
+	}
+}
+
 func TestConcurrentShopPurchases(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)

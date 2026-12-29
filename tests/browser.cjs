@@ -501,26 +501,34 @@ async function preferences(browser, base, a, b) {
   await english.waitForSelector("#shop-preview canvas");
   assert.ok(await english.isDisabled("#shop-buy"));
   await audit(english,"English guest shop from lobby");
-  for (const [width,height] of [[320,568],[740,360],[320,650]]) {
+  for (const [width,height] of [[390,844],[320,568],[740,360],[320,650]]) {
     await english.setViewportSize({width,height});
     await catDialogFits(english,"#shop");
+    await english.tap("#shop-rewards summary");
+    assert.ok(await english.locator("#shop-items").evaluate(grid=>grid.clientHeight >= grid.firstChild.offsetHeight),
+      "expanding coin rewards collapsed the shop catalog");
+    await english.tap("#shop-rewards summary");
   }
-  for (const [part,count] of [["fur",8],["mark",6],["mood",8],["palette",8]]) {
+  for (const [part,count] of [["gear",20],["fur",13],["mark",9],["mood",11],["palette",11]]) {
     await english.tap('#shop-filters [data-filter="'+part+'"]');
     assert.equal(await english.getAttribute('#shop-filters [aria-pressed="true"]',"data-filter"),part);
     const cards = english.locator("#shop-items button");
     const ids = await cards.evaluateAll(items=>items.map(item=>item.dataset.item));
     assert.equal(ids.length,count);
     assert.equal(new Set(ids).size,count);
-    assert.ok(ids.every(id=>id.startsWith(part+":")));
+    if (part === "gear") {
+      assert.deepEqual([...new Set(ids.map(id=>id.split(":")[0]))].sort(),["effect","glasses","hand","head","neck"]);
+    } else assert.ok(ids.every(id=>id.startsWith(part+":")));
     const images = await cards.evaluateAll(items=>items.map(item=>item.querySelector("canvas").toDataURL()));
     assert.equal(new Set(images).size,count,part+" thumbnails should be distinct");
     assert.doesNotMatch(await english.textContent("#shop"),/[가-힣]|undefined/);
     await cards.last().tap();
-    const value = ids.at(-1).split(":")[1];
-    for (const slot of part==="palette" ? ["hat","frame","lens","accent"] : [part]) {
+    const [slotName,value] = ids.at(-1).split(":");
+    for (const slot of part==="palette" ? ["hat","frame","lens","accent"] : [slotName]) {
       await english.waitForSelector('#shop-preview [data-'+slot+'="'+value+'"]');
     }
+    assert.ok(await english.locator("#shop-preview").evaluate(el=>el.getBoundingClientRect().top >= 0),
+      "browsing the catalog pushed the preview above the screen");
     assert.ok(await english.isDisabled("#shop-buy"));
     await catDialogFits(english,"#shop");
   }
@@ -2625,10 +2633,10 @@ async function adminGifts(browser) {
   assert.equal(await admin.locator("#gift-part option:is([value=left],[value=right],[value=hat],[value=frame],[value=lens],[value=accent])").count(),0);
   await admin.selectOption("#gift-part","palette");
   const colors = await admin.locator("#gift-item option").evaluateAll(opts=>opts.map(o=>o.value));
-  assert.equal(colors.length,17);
-  assert.equal(new Set(colors).size,17);
+  assert.equal(colors.length,20);
+  assert.equal(new Set(colors).size,20);
   assert.ok(!colors.includes(""));
-  for (const color of ["blue","sunset"]) {
+  for (const color of ["blue","sunset","champagne"]) {
     await admin.selectOption("#gift-item",color);
     await admin.waitForSelector('#gift-preview [data-hat="'+color+'"][data-frame="'+color+'"][data-lens="'+color+'"][data-accent="'+color+'"]');
   }
@@ -2759,8 +2767,12 @@ async function coinShop(admin,member,name,memberID) {
   await admin.click("#gift-send");
   assert.ok(await admin.isHidden("#confirm"));
   await sendCoins(100);
-  assert.equal(await member.locator("#shop-items button").count(),4);
-  for (const item of ["head:orbit","neck:prism","effect:aurora","hand:phoenix"]) {
+  assert.equal(await member.locator("#shop-items button").count(),20);
+  await choose("effect:eclipse");
+  assert.ok(await member.isDisabled("#shop-buy"));
+  assert.match(await member.textContent("#shop-hint"),/300/);
+  for (const item of ["head:orbit","neck:prism","effect:aurora","head:dragon","glasses:neon",
+    "neck:compass","hand:wyvern","effect:meteors","effect:eclipse","hand:phoenix"]) {
     await choose(item);
     const frame = await member.locator("#shop-preview canvas[data-motion]").evaluate(canvas=>canvas.toDataURL());
     await member.waitForFunction(before=>document.querySelector("#shop-preview canvas").toDataURL()!==before,frame);
@@ -2883,6 +2895,20 @@ async function coinShop(admin,member,name,memberID) {
   await member.reload();
   await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
   assert.ok(await member.isHidden("#perk-notice"));
+  await member.click("#open-shop");
+  await unlockShopItem(member,"effect:eclipse",400,590);
+  await member.click("#cat-shop");
+  await unlockShopItem(member,"glasses:neon",125,465);
+  await member.click("#cat-save");
+  const equipped = '#cat-badge [data-effect="eclipse"][data-glasses="neon"]';
+  await member.waitForSelector(equipped);
+  await member.reload();
+  await member.waitForSelector(equipped);
+  await member.click("#open-shop");
+  assert.equal(await member.textContent("#shop[open] #shop-balance:visible"),"465");
+  await choose("effect:eclipse");
+  assert.equal(await member.textContent("#shop-buy"),"입어 보기");
+  await member.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");

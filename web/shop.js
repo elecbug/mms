@@ -95,6 +95,9 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     items.dataset.group = group;
     items.replaceChildren(...visible.map(o => o.card ??= productCard(o,select)));
     select(visible.find(o => !available(o)) || visible[0]);
+    // Keep the first unowned item in view even after browsing another tab.
+    items.scrollTop = 0;
+    if (items.clientHeight) selected.card.scrollIntoView({block:"nearest"});
   }
   function enter() {
     if (buying || !catalog.length) return;
@@ -108,7 +111,7 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     }));
     filter(groups[0]);
     show("shop");
-    selected.card.focus({preventScroll:true});
+    selected.card.focus();
   }
   // A gift can arrive while a purchase is in flight. Fetch the final balance
   // after that write, and ignore older reads and responses for closed drafts.
