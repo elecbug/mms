@@ -198,6 +198,10 @@ gcloud auth configure-docker asia-northeast3-docker.pkg.dev
 ./mms-cloudrun.sh update-deploy-local
 ```
 
+Run the helper as the same user who configured Docker. On Linux, [`sudo docker` normally reads root's credentials](https://docs.cloud.google.com/artifact-registry/docs/docker/authentication#method-gcloud), which can cause `failed to fetch anonymous token: 403 Forbidden`. If the default local socket denies access and belongs to the `docker` group, the helper may prompt for your sudo password. It runs Docker as your user with that group for this operation only. It leaves your group membership and Docker settings unchanged.
+
+Before building, Buildx checks access to the service's `:latest` image. A missing tag is fine for a first push. If authentication fails, repeat the two `gcloud auth` commands above as your login user. If the check succeeds but a push is denied, check the account's write access to the repository.
+
 For `project` and `update-deploy-local`, the helper checks `PROJECT_ID`, then `.PROJECT_ID`, then an optional `.image` file. That file must contain a single matching reference such as `asia-northeast3-docker.pkg.dev/YOUR_PROJECT_ID/cloud-run-source-deploy/multiminesweeper:latest`. The [Docker build context](../.dockerignore) excludes these local files and `.env`.
 
 ### Runtime and costs

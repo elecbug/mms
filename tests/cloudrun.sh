@@ -9,6 +9,7 @@ cd "$scratch"
 export PATH="$scratch:$PATH"
 unset PROJECT_ID SERVICE REGION MMS_DOMAIN MMS_FIRESTORE_DATABASE MMS_SIGNUP_MODE MMS_INVITE_SECRET MMS_GOOGLE_CLIENT_ID MMS_ADMIN_ID
 unset BOARD_WIDTH BOARD_HEIGHT MINE_COUNT SCORE_RATE CELL_BONUS IDLE_AFTER DISCONNECT_GRACE
+unset DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG CLOUDSDK_CONFIG CLOUDSDK_ACTIVE_CONFIG_NAME CLOUDSDK_CORE_ACCOUNT BUILDX_CONFIG BUILDX_BUILDER
 cat > gcloud <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -38,11 +39,39 @@ case "$*" in
     exit "${BUILD_STATUS:-0}" ;;
 esac
 STUB
+cat > sudo <<'STUB'
+#!/usr/bin/env bash
+set -eu
+[[ "$1" == -u && "$2" == "$(id -un)" && "$3 $4 $5 $6" == '-g docker -- env' ]]
+[[ "$7" == "HOME=$HOME" && "$8" == "PATH=$PATH" && "$*" == *" docker "* ]]
+printf 'sudo as caller with docker group\n' >> calls
+shift 5
+export MOCK_GROUP=docker
+export HOME=/mock/root DOCKER_CONFIG=/wrong CLOUDSDK_CONFIG=/wrong
+exec "$@"
+STUB
+cat > stat <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == '-c %G /var/run/docker.sock' ]] || exit 1
+echo "${SOCKET_GROUP:-docker}"
+STUB
 cat > docker <<'STUB'
 #!/usr/bin/env bash
 set -eu
 printf 'docker %s\n' "$*" >> calls
+if [[ "${MOCK_GROUP:-}" == docker ]]; then
+  [[ "$HOME" == "$PWD/home" && "$DOCKER_CONFIG" == "$PWD/docker config" && "$CLOUDSDK_CONFIG" == "$PWD/gcloud config" ]]
+elif [[ -n "${SOCKET_ERROR:-}" && "$*" != "context show" ]]; then
+  echo "$SOCKET_ERROR" >&2
+  exit 1
+fi
 case "$*" in
+  "version "*) echo 29.0; exit "${VERSION_STATUS:-0}" ;;
+  "context show") echo "${DOCKER_CONTEXT:-default}"; exit 0 ;;
+  "buildx imagetools inspect "*)
+    if [[ -n "${INSPECT_ERROR:-}" ]]; then echo "$INSPECT_ERROR" >&2; exit 1; fi
+    echo 'Manifest output'
+    exit 0 ;;
   "buildx build "*) [[ "${!#}" == "$PWD" ]] ;;
   *) exit 1 ;;
 esac
@@ -75,7 +104,7 @@ case "$*" in
   *) exit 1 ;;
 esac
 STUB
-chmod +x gcloud docker curl git
+chmod +x gcloud docker sudo stat curl git
 run() { ./mms-cloudrun.sh "$@"; }
 expect_failure() { if run "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
 called() { grep -Fq -- "$1" calls || { echo "Missing command fragment: $1" >&2; exit 1; }; }
@@ -193,6 +222,8 @@ for command in update-image update-deploy update-deploy-local; do
     called 'value(results.images[0].digest)'
     grep -Eq 'artifacts versions list|docker buildx build' calls && exit 1
   else
+    called "docker buildx imagetools inspect $image:latest"
+    grep -q 'sudo' calls && exit 1
     called 'docker buildx build'
     called '--platform=linux/amd64'
     called "--tag=$image:latest"
@@ -226,6 +257,34 @@ PUSH_STATUS=1 expect_failure update-deploy-local
 SKIP_METADATA=1 expect_failure update-deploy-local
 PUSH_DIGEST=sha256:short expect_failure update-deploy-local
 grep -q 'run deploy' calls && exit 1
+
+# Never invoke root's Docker configuration. Only a permission error on the
+# standard local socket may use the caller's identity with the docker group.
+: > calls
+denied='permission denied while trying to connect to the docker API at unix:///var/run/docker.sock'
+SOCKET_ERROR='Docker daemon stopped' expect_failure update-deploy-local
+SOCKET_ERROR="$denied" SOCKET_GROUP=root expect_failure update-deploy-local
+SOCKET_ERROR="$denied" DOCKER_CONTEXT=other expect_failure update-deploy-local
+SOCKET_ERROR="$denied" DOCKER_HOST=tcp://other expect_failure update-deploy-local
+grep -Eq 'sudo|buildx build|run deploy' calls && exit 1
+
+export HOME="$PWD/home" DOCKER_CONFIG="$PWD/docker config" CLOUDSDK_CONFIG="$PWD/gcloud config"
+SOCKET_ERROR="$denied" VERSION_STATUS=1 expect_failure update-deploy-local
+SOCKET_ERROR="$denied" INSPECT_ERROR='failed to fetch anonymous token: 403 Forbidden' expect_failure update-deploy-local
+called "docker buildx imagetools inspect $image:latest"
+grep -Eq 'buildx build|run deploy' calls && exit 1
+: > calls
+SOCKET_ERROR="$denied" run update-deploy-local >/dev/null 2>>calls
+called 'sudo as caller with docker group'
+called 'docker buildx build'
+called "--image=$image@$NEW_DIGEST"
+
+: > calls
+INSPECT_ERROR='401 Unauthorized' expect_failure update-deploy-local
+INSPECT_ERROR='connection timed out' expect_failure update-deploy-local
+grep -Eq 'buildx build|run deploy' calls && exit 1
+INSPECT_ERROR="ERROR: $image:latest: not found" run update-deploy-local >/dev/null 2>>calls
+called "--image=$image@$NEW_DIGEST"
 
 # A local image reference supplies the project only when no project was set.
 : > calls

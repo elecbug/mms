@@ -196,6 +196,10 @@ gcloud auth configure-docker asia-northeast3-docker.pkg.dev
 ./mms-cloudrun.sh update-deploy-local
 ```
 
+Docker 인증을 설정한 사용자로 스크립트를 실행하세요. Linux에서 [`sudo docker`는 기본적으로 root의 인증 설정을 읽기 때문에](https://docs.cloud.google.com/artifact-registry/docs/docker/authentication#method-gcloud) `failed to fetch anonymous token: 403 Forbidden` 오류가 발생할 수 있습니다. 기본 로컬 소켓의 소유 그룹이 `docker`이고 접근 권한이 부족하면 스크립트가 sudo 암호를 요청할 수 있습니다. 이때 현재 사용자로 Docker를 실행하면서 이번 작업에만 `docker` 그룹 권한을 적용합니다. 계정의 그룹 소속과 Docker 설정은 변경하지 않습니다.
+
+빌드 전에 Buildx로 서비스의 `:latest` 이미지에 접근할 수 있는지 확인합니다. 최초 푸시라 태그가 아직 없으면 계속 진행합니다. 인증에 실패하면 현재 사용자로 위의 `gcloud auth` 명령 두 개를 다시 실행하세요. 조회에 성공해도 푸시가 거부된다면 해당 계정의 저장소 쓰기 권한을 확인하세요.
+
 `project`와 `update-deploy-local`은 `PROJECT_ID` 환경 변수, `.PROJECT_ID`, `.image` 순서로 프로젝트를 확인합니다. `.image`를 사용한다면 `asia-northeast3-docker.pkg.dev/YOUR_PROJECT_ID/cloud-run-source-deploy/multiminesweeper:latest`처럼 리전과 서비스가 일치하는 주소를 한 줄로 입력하세요. 이 파일들과 `.env`는 [Docker 빌드 대상](../.dockerignore)에서 제외됩니다.
 
 ### 런타임과 비용

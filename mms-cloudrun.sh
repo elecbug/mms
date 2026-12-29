@@ -42,7 +42,7 @@ MMS_DOMAIN=multiminesweeper.cloud.run    MMS_FIRESTORE_DATABASE=mms-game
 To grant admin access, export MMS_ADMIN_ID with the ID from the Account tab.
 An empty value disables admin access. Omit it to keep the existing setting.
 All three deployment updates keep service settings and warn on duplicate images.
-For update-deploy-local, configure Docker access to REGION-docker.pkg.dev first.
+Run update-deploy-local as the user who configured Docker for REGION-docker.pkg.dev.
 See docs/cloud-run.md for permissions, login options and costs.
 HELP
 }
@@ -186,15 +186,46 @@ warn_if_serving() {
   done <<< "$revisions"
 }
 
-# Buildx records the manifest digest from this push, independent of later tag
-# changes. Keep its progress on stderr and remove metadata on all exit paths.
+# Keep the caller's Docker and gcloud credentials. Plain sudo docker switches
+# to root's configuration and can turn a registry push into an anonymous one.
 build_and_push_local() (
-  local metadata
+  local metadata error user key
+  local -a client=(docker)
+  if ! error="$(docker version --format '{{.Server.Version}}' 2>&1 >/dev/null)"; then
+    if [[ "$error" != *"permission denied"* || "$error" != *"unix:///var/run/docker.sock"* ||
+          -n "${DOCKER_HOST:-}" || "$(docker context show)" != default ||
+          "$(stat -c %G /var/run/docker.sock 2>/dev/null)" != docker ]]; then
+      die "Cannot connect to Docker. $error"
+    fi
+    require sudo
+    user="$(id -un)" || exit 1
+    printf 'Docker socket access denied. Using sudo as %s with the docker group for this build.\n' "$user" >&2
+    client=(sudo -u "$user" -g docker -- env "HOME=$HOME" "PATH=$PATH")
+    for key in DOCKER_CONFIG CLOUDSDK_CONFIG CLOUDSDK_ACTIVE_CONFIG_NAME CLOUDSDK_CORE_ACCOUNT BUILDX_CONFIG BUILDX_BUILDER; do
+      if [[ -n "${!key:-}" ]]; then client+=("$key=${!key}"); fi
+    done
+    client+=(docker)
+    "${client[@]}" version --format '{{.Server.Version}}' >/dev/null ||
+      die "Could not access the Docker socket as $user with the docker group."
+  fi
+
+  # Probe with the same client that will push. A first push can lack a latest tag.
+  if ! error="$("${client[@]}" buildx imagetools inspect "$IMAGE:latest" 2>&1 >/dev/null)"; then
+    case "$error" in
+      *"401 Unauthorized"*|*"403 Forbidden"*|*"anonymous token"*|*"unauthorized"*|*"denied"*)
+        printf '%s\n' "$error" >&2
+        die "Check registry permissions and run gcloud auth configure-docker $REGION-docker.pkg.dev as your login user." ;;
+      *": not found"*|*"manifest unknown"*|*"404 Not Found"*) ;;
+      *) die "Unable to check registry access for $IMAGE. $error" ;;
+    esac
+  fi
+
+  # Deploy the digest from this push even if another build later moves the tag.
   metadata="$(mktemp "${TMPDIR:-/tmp}/mms-build.XXXXXXXX")" || exit 1
   trap 'rm -f -- "$metadata"' EXIT
-  sudo docker buildx build --platform=linux/amd64 --tag="$IMAGE:latest" --push \
+  "${client[@]}" buildx build --platform=linux/amd64 --tag="$IMAGE:latest" --push \
     --metadata-file="$metadata" "$ROOT" >&2 ||
-    die "Local build or push failed. Check Docker and registry access for $REGION-docker.pkg.dev."
+    die "Local build or push failed. Check Docker and Artifact Registry Writer access to $REPOSITORY."
   jq -er '."containerimage.digest"' "$metadata" || die "No image digest returned by Docker Buildx."
 )
 
