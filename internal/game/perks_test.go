@@ -35,7 +35,7 @@ func checkWinPerks(t *testing.T, r *Room, want ...string) {
 		var stats account.Stats
 		_, err := db.Get(ctx, "mms_stats/"+owner, &stats)
 		must(t, err)
-		for _, item := range []string{"ghost", "superghost", "comeback", "scope", "hourglass"} {
+		for _, item := range []string{"ghost", "superghost", "comeback", "scope", "hourglass", "battlefield"} {
 			if _, got := stats.Inventory[item]; got != (owner == "owner-p1" && slices.Contains(want, item)) {
 				t.Errorf("%s ownership for %s = %v, expected winner perks %v", item, owner, got, want)
 			}
@@ -43,9 +43,25 @@ func checkWinPerks(t *testing.T, r *Room, want ...string) {
 	}
 	data, err := json.Marshal([]any{r.snapshot(r.Finished, "p2"), results})
 	must(t, err)
-	for _, field := range []string{"noBoardActions", "allRivalsMined", "lastAtHalf", "perfectFlags", "waitBonus"} {
+	for _, field := range []string{"noBoardActions", "allRivalsMined", "lastAtHalf", "perfectFlags", "waitBonus", "board100x100"} {
 		if bytes.Contains(bytes.ToLower(data), bytes.ToLower([]byte(field))) {
 			t.Errorf("private fact %s escaped into snapshot or history", field)
+		}
+	}
+}
+
+func TestBattlefieldCustomBoard(t *testing.T) {
+	for _, width := range []int{99, 100} {
+		r := table(t, Normal, 2)
+		r.Mode = "quick"
+		// The configurable intermediate preset can also use the maximum size.
+		r.Config.Width, r.Config.Height = width, 100
+		knownBoard(r, 0)
+		must(t, r.act(start, r.Players["p2"], Action{Type: "resign", Round: 1}))
+		if width == 100 {
+			checkWinPerks(t, r, "battlefield")
+		} else {
+			checkWinPerks(t, r)
 		}
 	}
 }
@@ -67,6 +83,7 @@ func TestGhostPerks(t *testing.T) {
 	} {
 		t.Run(tc.action, func(t *testing.T) {
 			r := table(t, Hardcore, 4)
+			r.Mode = "quick"
 			// A column of mines stops the blank chord from clearing the board.
 			knownBoard(r, 0, 3, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 135)
 			r.open(60, "start")
@@ -189,6 +206,7 @@ func TestHalfwayFlood(t *testing.T) {
 
 func TestPerfectFlagsSettlement(t *testing.T) {
 	r := table(t, Normal, 4)
+	r.Mode = "quick"
 	mines := make([]int, 32)
 	for i := range mines {
 		mines[i] = i

@@ -34,6 +34,7 @@ type Match struct {
 	NoBoardActions bool `json:"-"`
 	PerfectFlags   bool `json:"-"`
 	WaitBonus      bool `json:"-"`
+	Board100x100   bool `json:"-"`
 }
 
 // Play is absent for matches saved before move and timing statistics.
@@ -99,6 +100,7 @@ type Stats struct {
 	Inventory       Inventory        `json:"inventory,omitempty"`
 	Wardrobe        Wardrobe         `json:"wardrobe,omitempty"`
 	PendingPerks    map[string]int64 `json:"pendingPerks,omitempty"`
+	QuickBoards     map[string]bool  `json:"quickBoards,omitzero"`  // Server-only. Nil until quick wins by board are migrated.
 	HighestWing     float64          `json:"highestWing,omitempty"` // Server-only. Prevent repeat celebrations after score losses.
 
 	// Only these human match summaries count toward rewards and AI pacing.
@@ -204,9 +206,14 @@ func (s *AIStats) add(m Match) {
 // Older profiles can qualify for new rewards even with up-to-date score
 // summaries. Reads stay read-only. The next stats write saves the grants.
 func (s *Stats) backfill(now int64) {
+	s.backfillQuickBoards()
 	s.backfillScores()
 	s.checkCoinReward(now, 0)
 	s.checkLaserReward(now, false)
+	// Only the Mega preset proves the dimensions of a historical game.
+	if s.Inventory[battlefield.id].GrantedAt == 0 && s.QuickBoards["normal/mega"] {
+		battlefield.grant(s, now, "")
+	}
 	if s.qualifiedForCosmos() {
 		cosmosWings.grant(s, now, "")
 	}
@@ -273,6 +280,7 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	now := time.Now().UnixMilli()
 	stats.backfill(now)
 	stats.HighestWing = 0
+	stats.QuickBoards = nil
 	if stats.AI != nil {
 		// Keep progress toward secret perks out of the profile response.
 		stats.AI.SoloWins = nil

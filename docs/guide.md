@@ -203,7 +203,11 @@ Choose an item in **Perks** or in its usual slot and press **Save** to wear it. 
 
 #### Special perks
 
-All nine special perks are permanent. The administrator can gift any of them. **Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and decorations with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
+All ten special perks are permanent and can be gifted by the administrator. For perks earned by beating other players, only quick matches between people count. You keep perks you already own.
+
+[**Battlefield**](screenshots/battlefield-cat.png) launches missiles and sets off mines behind your cat. Turn on reduced motion to show a still scene.
+
+**Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and decorations with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
 
 | Item | Slot | Before unlocking |
 | --- | --- | --- |
@@ -216,6 +220,7 @@ All nine special perks are permanent. The administrator can gift any of them. **
 | Sniper scope | Face → Glasses | `???` |
 | Master of the cosmos | Decorations | `???` |
 | Hourglass | Paws → Either paw | `???` |
+| Battlefield | Extras → Effects | `???` |
 
 #### Win rewards
 

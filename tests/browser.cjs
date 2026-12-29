@@ -350,7 +350,7 @@ async function customize(p, hat, glasses) {
 
 const specialPerks = {
   dollar:"glasses", detector:"hand", laser:"glasses", comeback:"head", ghost:"fur",
-  superghost:"fur", scope:"glasses", cosmos:"decoration", hourglass:"hand"
+  superghost:"fur", scope:"glasses", cosmos:"decoration", hourglass:"hand", battlefield:"effect"
 };
 
 async function wardrobe(page) {
@@ -403,7 +403,7 @@ async function wardrobe(page) {
   await page.waitForSelector('#cat-preview [data-mark="heart"]');
   assert.equal(await page.locator("#cat-menu [data-tab=wins]").count(),0);
   await tab("perks");
-  assert.equal(await page.locator('.reward-progress li[data-status="locked"] .item-lock').count(),17);
+  assert.equal(await page.locator('.reward-progress li[data-status="locked"] .item-lock').count(),18);
   for (const id of Object.keys(specialPerks)) {
     const perk = page.locator("#cat-"+id);
     assert.equal(await perk.locator("small").textContent(),"???");
@@ -462,6 +462,7 @@ async function wardrobe(page) {
   await choose("effect","snow");
   await lockedPart("neck","medal",/100승/);
   await lockedPart("effect","fireworks",/500승/);
+  await lockedPart("effect","battlefield",/^\?\?\?$/);
   await audit(page,"cat accessories");
   await tab("hands");
   await lockedPart("left","detector",/^\?\?\?$/);
@@ -2217,10 +2218,35 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector("#cat-badge "+colored);
   await a.reload();
   await a.waitForSelector("#cat-badge "+colored);
-  await queue(a,"hardcore",2);
-  await queue(b,"hardcore",2);
+  await queue(a,"normal",2,"mega");
+  await queue(b,"normal",2,"mega");
   await b.waitForSelector("#seats "+colored);
-  await Promise.all([a,b].map(async page=>{await page.click("#leave");await page.waitForSelector("#lobby");await page.context().close()}));
+  await Promise.all([a,b].map(async page=>{
+    await page.click("#ready");
+    await page.waitForSelector("#resign");
+    await defaultBoard(page,100);
+  }));
+  await resign(b);
+  await a.waitForSelector("#result-streak .unlock-condition");
+  assert.match(await a.textContent("#result-streak strong"),/전장/);
+  const earned = await (await a.request.get(base+"/api/profile")).json();
+  assert.ok(earned.inventory.battlefield);
+  assert.equal(earned.quickBoards,undefined);
+  assert.match(earned.perkConditions.battlefield.ko,/빠른 대전/);
+  assert.match(earned.perkConditions.battlefield.en,/100×100/);
+  await a.click("#back");
+  await a.click('#perk-unlocks [data-perk="battlefield"]');
+  await a.waitForSelector("#cat-battlefield:focus");
+  assert.equal(await a.textContent("#cat-battlefield small"),earned.perkConditions.battlefield.ko);
+  await a.click("#cat-battlefield");
+  await a.click("[data-tab=extras]");
+  assert.ok(await a.isChecked('#effect input[value="battlefield"]'));
+  await a.click("#cat-save");
+  await a.waitForSelector('#cat-badge [data-effect="battlefield"]');
+  await a.reload();
+  await a.waitForSelector('#cat-badge [data-effect="battlefield"]');
+  await Promise.all([a,b].map(page=>page.context().close()));
+  console.log("PASS Battlefield unlock, lobby notice and saved effect on a Normal Mega quick win");
   console.log("PASS quick win rewards, 10-win streak, paid coats, moods and shared palettes after reload and in remote seats");
 }
 
@@ -2659,7 +2685,7 @@ async function adminGifts(browser) {
   await admin.click("#shop-buy");
   await admin.waitForSelector('#cat-preview [data-head="orbit"]');
   await admin.click("[data-tab=perks]");
-  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),17);
+  assert.equal(await admin.locator('.reward-progress li[data-status="admin"]').count(),18);
   assert.equal(await admin.locator(".reward-progress progress:visible, .reward-progress .item-lock").count(),0);
   await catDialogFits(admin,"#customizer");
   await audit(admin,"mobile admin perks");

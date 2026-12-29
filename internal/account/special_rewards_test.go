@@ -24,7 +24,7 @@ func TestSpecialRewardsFromMatches(t *testing.T) {
 		want                     Inventory
 	}{
 		{"both", "quick", "normal", "win", 0, 2, 6, true, both},
-		{"private", "create", "normal", "win", 0, 1, 0, true, Inventory{"detector": first}},
+		{"private", "create", "normal", "win", 0, 1, 0, true, nil},
 		{"with AI", "quick", "normal", "win", 1, 2, 3, true, glasses},
 		{"second place", "quick", "normal", "loss", 0, 2, 3, true, glasses},
 		{"draw", "quick", "normal", "draw", 0, 2, 0, true, nil},
@@ -40,7 +40,7 @@ func TestSpecialRewardsFromMatches(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			m := Match{RoomType: tc.room, GameMode: tc.mode, Outcome: tc.result, BotCount: tc.bots,
+			m := Match{RoomType: tc.room, GameMode: tc.mode, Outcome: tc.result, Capacity: 2, BotCount: tc.bots,
 				Play: &Play{MineHits: tc.hits}, MostMineHits: tc.most, CoinsEarned: tc.earned}
 			for _, at := range []int64{1000, 2000} {
 				m.At = at
@@ -70,16 +70,25 @@ func TestRoundPerks(t *testing.T) {
 		want                     []string
 	}{
 		{"comeback", "quick", "normal", "win", 4, 0, Match{LastAtHalf: true, WaitBonus: true, PerfectFlags: true}, []string{"comeback", "hourglass", "scope"}},
-		{"flags", "create", "hardcore", "win", 2, 0, Match{PerfectFlags: true, WaitBonus: true}, []string{"scope"}},
-		{"ghost", "create", "hardcore", "win", 4, 0, Match{AllRivalsMined: true}, []string{"ghost"}},
+		{"mega", "quick", "normal", "win", 2, 0, Match{Level: "mega"}, []string{"battlefield"}},
+		{"private mega", "create", "normal", "win", 4, 0, Match{Level: "mega", LastAtHalf: true, PerfectFlags: true, WaitBonus: true}, nil},
+		{"private ghost", "create", "hardcore", "win", 4, 0, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"mega hardcore", "quick", "hardcore", "win", 4, 0, Match{Level: "mega"}, nil},
+		{"mega AI", "quick", "normal", "win", 4, 1, Match{Level: "mega"}, nil},
+		{"mega practice", "practice", "normal", "win", 1, 0, Match{Level: "mega"}, nil},
+		{"mega draw", "quick", "normal", "draw", 3, 0, Match{Level: "mega"}, nil},
+		{"mega loss", "quick", "normal", "loss", 2, 0, Match{Level: "mega"}, nil},
+		{"giant", "quick", "normal", "win", 4, 0, Match{Level: "giant"}, nil},
+		{"flags", "quick", "hardcore", "win", 2, 0, Match{PerfectFlags: true, WaitBonus: true}, []string{"scope"}},
+		{"ghost", "quick", "hardcore", "win", 4, 0, Match{AllRivalsMined: true}, []string{"ghost"}},
 		{"untouched", "quick", "hardcore", "win", 4, 0, Match{AllRivalsMined: true, NoBoardActions: true}, []string{"ghost", "superghost"}},
 		{"not all mines", "quick", "hardcore", "win", 4, 0, Match{NoBoardActions: true}, nil},
-		{"three seats", "create", "hardcore", "win", 3, 0, Match{LastAtHalf: true, AllRivalsMined: true, NoBoardActions: true}, nil},
-		{"wrong mode", "create", "normal", "win", 4, 0, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
-		{"with bots", "create", "hardcore", "win", 4, 1, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"three seats", "quick", "hardcore", "win", 3, 0, Match{LastAtHalf: true, AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"wrong mode", "quick", "normal", "win", 4, 0, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
+		{"with bots", "quick", "hardcore", "win", 4, 1, Match{AllRivalsMined: true, NoBoardActions: true}, nil},
 		{"practice", "practice", "normal", "win", 1, 0, Match{PerfectFlags: true, WaitBonus: true}, nil},
 		{"loss", "quick", "normal", "loss", 4, 0, Match{LastAtHalf: true, PerfectFlags: true, WaitBonus: true}, nil},
-		{"draw", "create", "normal", "draw", 4, 0, Match{LastAtHalf: true, PerfectFlags: true, WaitBonus: true}, nil},
+		{"draw", "quick", "normal", "draw", 4, 0, Match{LastAtHalf: true, PerfectFlags: true, WaitBonus: true}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const key = "mms_stats/player"
@@ -118,10 +127,54 @@ func TestRoundPerks(t *testing.T) {
 					t.Fatal("missing or repeated notice", id, saved.PendingPerks)
 				}
 			}
+			if _, known := saved.PerkConditions()["battlefield"]; known != (want["battlefield"].GrantedAt != 0) {
+				t.Fatal("incorrect disclosure of Battlefield condition")
+			}
 			for _, match := range saved.Recent {
-				if match.LastAtHalf || match.WaitBonus || match.PerfectFlags || match.AllRivalsMined || match.NoBoardActions {
+				if match.LastAtHalf || match.WaitBonus || match.PerfectFlags || match.AllRivalsMined || match.NoBoardActions || match.Board100x100 {
 					t.Fatal("private perk data in match history", match)
 				}
+			}
+		})
+	}
+}
+
+func TestBattlefieldHistoricalWins(t *testing.T) {
+	mega := Match{RoomType: "quick", GameMode: "normal", Level: "mega", Capacity: 2, Outcome: "win"}
+	private, other, ai, friend := mega, mega, mega, mega
+	private.RoomType, other.Level, ai.BotCount = "create", "normal", 1
+	friend.RoomType, friend.Level = "create", "giant"
+	for _, tc := range []struct {
+		name     string
+		history  []Match
+		recent   []Match
+		eligible bool
+	}{
+		{"private only", []Match{private}, []Match{private}, false},
+		{"ambiguous", []Match{other, private}, nil, false},
+		{"all quick", []Match{mega, other}, nil, true},
+		{"more Mega wins than private wins", []Match{mega, private}, nil, true},
+		{"recent evidence", []Match{mega, friend}, []Match{mega}, true},
+		{"retained only", nil, []Match{mega}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stats := Stats{Recent: tc.recent, AI: &AIStats{}}
+			stats.AI.add(ai)
+			for _, m := range tc.history {
+				stats.addScore(m)
+			}
+			stats.backfill(200)
+			stats.backfill(300)
+			var want Ownership
+			if tc.eligible {
+				want = Ownership{GrantedAt: 200}
+			}
+			if stats.Inventory["battlefield"] != want || len(stats.PendingPerks) != 0 {
+				t.Fatal("unexpected historical reward or notice", stats.Inventory, stats.PendingPerks)
+			}
+			look := Avatar{Effect: "battlefield"}
+			if (look.available(&stats, 300) == look) != tc.eligible {
+				t.Fatal("wrong equipment access")
 			}
 		})
 	}
@@ -135,22 +188,18 @@ func TestCosmosSetupWins(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := "mms_stats/" + player.Session.ID
-	// Mix room types and capacities. More wins on other boards cannot
-	// replace a missing Hardcore Mega win.
+	// Mix capacities. Extra victories cannot replace a missing Hardcore Mega win.
 	history := Stats{Coins: new(10)}
 	for _, mode := range []string{"normal", "hardcore"} {
 		for i, level := range []string{"easy", "normal", "hard", "expert", "giant", "mega"} {
 			m := Match{RoomType: "quick", GameMode: mode, Level: level, Capacity: 2 + i%3, Outcome: "win"}
-			if i%2 != 0 {
-				m.RoomType = "create"
-			}
 			if mode == "hardcore" && level == "mega" {
 				m.Outcome = "loss"
 			}
 			history.addScore(m)
 		}
 	}
-	last := Match{RoomType: "create", GameMode: "hardcore", Level: "mega", Capacity: 3, Outcome: "win", At: 300}
+	last := Match{RoomType: "quick", GameMode: "hardcore", Level: "mega", Capacity: 3, Outcome: "win", At: 300}
 	seed := func() {
 		t.Helper()
 		if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, history, time.Time{}) }); err != nil {
@@ -166,10 +215,15 @@ func TestCosmosSetupWins(t *testing.T) {
 		}
 	}
 	seed()
-	ai, practice, duplicate := last, last, last
-	ai.BotCount, practice.RoomType, duplicate.GameMode = 1, "practice", "normal"
+	ai, practice, private, duplicate := last, last, last, last
+	ai.BotCount, practice.RoomType, private.RoomType, duplicate.GameMode = 1, "practice", "create", "normal"
 	record(ai)
 	record(practice)
+	// Private wins can fill the combined setup summary and all of Recent.
+	// They must neither count nor invalidate older verified quick wins.
+	for range 12 {
+		record(private)
+	}
 	record(duplicate)
 	look := Avatar{Decoration: "cosmos"}
 	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
@@ -182,21 +236,33 @@ func TestCosmosSetupWins(t *testing.T) {
 	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["cosmos"] != (Ownership{GrantedAt: 300}) || saved.PendingPerks["cosmos"] != 300 {
 		t.Fatal("expected permanent grant on final victory", saved.Inventory, err)
 	}
-	// A complete historical BySetup is sufficient before the next match.
+	// A complete historical set is sufficient if all wins were in quick matches.
 	history.addScore(last)
 	seed()
 	profile, err := s.Stats(ctx, player.Session)
 	if err != nil || profile.Inventory["cosmos"].GrantedAt == 0 || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
 		t.Fatal("legacy setup wins did not unlock decoration", profile.Inventory, err)
 	}
-	if len(profile.PendingPerks) != 0 {
-		t.Fatal("backfill announced a historical win", profile.PendingPerks)
+	if len(profile.PendingPerks) != 0 || profile.QuickBoards != nil {
+		t.Fatal("backfill announced a historical win or exposed progress", profile.PendingPerks)
 	}
 	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
 		t.Fatal("cannot equip legacy decoration", err)
 	}
 	if session, err := s.Session(ctx, player.Token); err != nil || session.Avatar != look {
 		t.Fatal("legacy decoration lost on reload", err)
+	}
+	// A private win in an older mixed summary cannot grant Cosmos. A grant
+	// already earned under the previous rules must remain usable.
+	history.addScore(private)
+	seed()
+	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
+		t.Fatal("mixed history silently qualified for Cosmos", err)
+	}
+	history.Inventory = Inventory{"cosmos": {GrantedAt: 123}}
+	seed()
+	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
+		t.Fatal("existing Cosmos ownership revoked", err)
 	}
 }
 
@@ -238,7 +304,7 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	look := Avatar{Glasses: "dollar", Left: "detector", Right: "detector"}
 	laser := Avatar{Glasses: "laser"}
 	ghost := Avatar{Fur: "ghost", Head: "comeback", Glasses: "scope", Decoration: "cosmos", Left: "hourglass", Right: "hourglass"}
-	super := Avatar{Fur: "superghost"}
+	super := Avatar{Fur: "superghost", Effect: "battlefield"}
 	looks := Wardrobe{&look, &laser, &ghost, &super}
 	for _, outfit := range looks {
 		if outfit.available(nil, 1) != (Avatar{}) {
@@ -255,7 +321,7 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 		t.Fatal("admin access became permanent ownership", err, profile.Inventory)
 	}
 	items := []string{"hand:detector", "glasses:dollar", "glasses:laser", "head:comeback", "fur:ghost",
-		"fur:superghost", "glasses:scope", "decoration:cosmos", "hand:hourglass"}
+		"fur:superghost", "glasses:scope", "decoration:cosmos", "hand:hourglass", "effect:battlefield"}
 	for _, item := range items {
 		if err := s.SendGift(ctx, admin.Token, player.Session.ID, item); err != nil {
 			t.Fatal(item, err)
@@ -268,6 +334,13 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	}
 	if err := s.SetOutfit(ctx, player.Token, ghost, looks); err != nil {
 		t.Fatal("could not wear gifted perks", err)
+	}
+	// Later qualification must preserve the gift and its single inbox notice.
+	win := Match{RoomType: "quick", GameMode: "normal", Level: "mega", Capacity: 2, Outcome: "win", At: time.Now().UnixMilli()}
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		return Record(tx, map[string]Match{player.Session.ID: win})
+	}); err != nil {
+		t.Fatal(err)
 	}
 	profile, err := s.Stats(ctx, player.Session)
 	if err != nil || len(profile.Inventory) != len(items) || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {

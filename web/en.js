@@ -715,6 +715,7 @@ export const english = {
   "슈퍼 유령 고양이": "Super ghost cat",
   "저격수의 조준경": "Sniper scope",
   "우주의 지배자": "Master of the cosmos",
+  "전장": "Battlefield",
   "시간의 모래시계": "Hourglass",
   "특전 획득! {item}": "Perk unlocked! {item}",
   "로그인하면 특전 진행도가 기록돼요.": "Sign in to track your progress toward perks.",

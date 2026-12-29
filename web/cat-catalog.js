@@ -74,7 +74,8 @@ export const hand = {
 };
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
-  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포", ...shopEffects
+  "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포",
+  "battlefield":"전장", ...shopEffects
 };
 export const decoration = {
   "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개",
@@ -155,7 +156,8 @@ export const milestones = {
     {id:"superghost",part:"fur",value:"superghost"},
     {id:"scope",part:"glasses",value:"scope"},
     {id:"cosmos",part:"decoration",value:"cosmos"},
-    {id:"hourglass",part:"hand",value:"hourglass"}
+    {id:"hourglass",part:"hand",value:"hourglass"},
+    {id:"battlefield",part:"effect",value:"battlefield"}
   ]
 };
 const rewards = Object.values(milestones).flat();

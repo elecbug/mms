@@ -81,6 +81,7 @@ var superGhostCat = reward{id: "superghost", slot: "fur", value: "superghost"}
 var scopeGlasses = reward{id: "scope", slot: "glasses", value: "scope"}
 var cosmosWings = reward{id: "cosmos", slot: "decoration", value: "cosmos"}
 var hourglass = reward{id: "hourglass", slot: "hand", value: "hourglass"}
+var battlefield = reward{id: "battlefield", slot: "effect", value: "battlefield"}
 
 var rewards = []reward{
 	{id: "quick10", slot: "head", value: "trophy", quickWins: 10},
@@ -97,6 +98,7 @@ var rewards = []reward{
 	scopeGlasses,
 	cosmosWings,
 	hourglass,
+	battlefield,
 }
 
 func rewardFor(slot, value string) (reward, bool) {
@@ -168,31 +170,67 @@ func (s *Stats) checkLaserReward(now int64, newWin bool) {
 	}
 }
 
-// The human setup summaries retain every win, even after the match falls
-// out of Recent. Each mode and board size needs a win at any table size.
-func (s *Stats) qualifiedForCosmos() bool {
-	levels := [...]string{"easy", "normal", "hard", "expert", "giant", "mega"}
-	modes := [...]string{"normal", "hardcore"}
-	if s.Inventory[cosmosWings.id].GrantedAt != 0 || len(s.BySetup) < len(modes)*len(levels) {
-		return false
+var perkLevels = [...]string{"easy", "normal", "hard", "expert", "giant", "mega"}
+var perkModes = [...]string{"normal", "hardcore"}
+
+func (m Match) humanQuickWin() bool {
+	return m.RoomType == "quick" && m.BotCount == 0 && m.Outcome == "win" &&
+		m.Capacity >= 2 && m.Capacity <= 4 && slices.Contains(perkModes[:], m.GameMode)
+}
+
+// Legacy setup summaries mix quick and private games. A setup with more
+// victories than all non-quick wins combined must include a quick win.
+// Otherwise only a retained match can prove the room type.
+func (s *Stats) backfillQuickBoards() {
+	if s.QuickBoards != nil {
+		return
 	}
-	for _, mode := range modes {
-		for _, level := range levels {
-			if s.BySetup[mode+"/2/"+level].Wins == 0 &&
-				s.BySetup[mode+"/3/"+level].Wins == 0 &&
-				s.BySetup[mode+"/4/"+level].Wins == 0 {
-				return false
+	s.QuickBoards = make(map[string]bool)
+	for _, m := range s.Recent {
+		if m.humanQuickWin() && slices.Contains(perkLevels[:], m.Level) {
+			s.QuickBoards[m.GameMode+"/"+m.Level] = true
+		}
+	}
+	quick := s.ByRoomType["quick"].Wins
+	if quick <= 0 || quick > s.Scores.Wins {
+		return
+	}
+	// Ignore incomplete or inconsistent historical totals.
+	for _, groups := range []breakdown{s.ByRoomType, s.BySetup} {
+		total := 0
+		for _, row := range groups {
+			total += row.Wins
+		}
+		if total != s.Scores.Wins {
+			return
+		}
+	}
+	other := s.Scores.Wins - quick
+	for _, mode := range perkModes {
+		for _, level := range perkLevels {
+			wins := s.BySetup[mode+"/2/"+level].Wins + s.BySetup[mode+"/3/"+level].Wins + s.BySetup[mode+"/4/"+level].Wins
+			if wins > other {
+				s.QuickBoards[mode+"/"+level] = true
 			}
 		}
 	}
-	return true
+}
+
+func (s *Stats) qualifiedForCosmos() bool {
+	return s.Inventory[cosmosWings.id].GrantedAt == 0 && len(s.QuickBoards) == len(perkModes)*len(perkLevels)
 }
 
 func (s *Stats) recordWinPerks(m Match) {
-	if !m.isMultiplayer() || m.Outcome != "win" || m.BotCount != 0 {
+	if !m.humanQuickWin() {
 		return
 	}
+	if slices.Contains(perkLevels[:], m.Level) {
+		s.QuickBoards[m.GameMode+"/"+m.Level] = true
+	}
 	if m.GameMode == "normal" {
+		if m.Level == "mega" || m.Board100x100 {
+			battlefield.earn(s, m.At)
+		}
 		if m.MostMineHits && m.Play != nil && m.Play.MineHits > 0 {
 			mineDetector.earn(s, m.At)
 		}

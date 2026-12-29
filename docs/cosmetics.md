@@ -4,7 +4,7 @@
 
 [How to customize your cat](guide.md#cat-customization-and-rewards) · [Preview the trophy](screenshots/trophy.en.jpg)
 
-Signed-in players can permanently unlock nine [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
+Signed-in players can permanently unlock ten [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a quick match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
@@ -27,13 +27,15 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 | `???` | Sniper scope | `scope` | `glasses:scope` |
 | `???` | Master of the cosmos | `cosmos` | `decoration:cosmos` |
 | `???` | Hourglass | `hourglass` | `hand:hourglass` |
+| `???` | Battlefield | `battlefield` | `effect:battlefield` |
 | 100 quick match wins | Victory medal | `wins100` | `neck:medal` |
 | 200 quick match wins | Comet glasses | `wins200` | `glasses:comet` |
 | 500 quick match wins | Fireworks | `wins500` | `effect:fireworks` |
 | 1,000 quick match wins | Golden laurel | `wins1000` | `head:laurel` |
 | 10 consecutive quick match wins | Gold #1 trophy | `quick10` | `head:trophy` |
 
-- The administrator can gift all nine special perks. Both ghost coats work with other equipment. The **Mine detector** and **Hourglass** fit either paw.
+- Special perks for wins against other players now count only human quick matches. Existing grants remain valid. For past board wins, the server uses recent results marked as quick or totals that prove a quick win. It keeps new progress by mode and board even after a match leaves recent history.
+- The administrator can gift all ten special perks. Both ghost coats work with other equipment. The **Mine detector** and **Hourglass** fit either paw.
 - Only completed quick matches between people count toward the four win rewards and the trophy. Private matches, AI matches, practice and abandoned games are excluded.
 - [The stats service](../internal/account/stats.go) checks `Stats.ByRoomType["quick"].Wins` for milestones. Earlier wins count if the match type identifies them as quick matches. Existing accounts see eligible rewards when the profile loads, without playing another match. The next stats write saves those grants.
 - A quick match win increases both the total and the streak. A loss or draw resets only the streak. Importing old scores leaves the streak unchanged. The server records new awards in the same transaction as the match result. Earning a reward again preserves its original grant time and any gift details.

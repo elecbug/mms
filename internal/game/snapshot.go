@@ -105,6 +105,7 @@ func (r *Room) results() map[string]account.Match {
 		m := account.Match{GameMode: r.GameMode, Capacity: r.Capacity, Level: r.Level, RoomType: r.Mode,
 			BotCount: bots, BotLevel: level,
 			LastAtHalf: p.LastAtHalf, NoBoardActions: p.NoBoardActions, WaitBonus: p.WaitBonus,
+			Board100x100: r.Config.Width == 100 && r.Config.Height == 100,
 			PerfectFlags: r.perfectFlags(p),
 			CoinsEarned:  r.matchCoins(id, bots, level),
 			Play:         &account.Play{OpenedSafe: p.OpenedSafe, MineHits: hits[id], DurationMs: max(0, r.Finished.Sub(r.Started).Milliseconds())},

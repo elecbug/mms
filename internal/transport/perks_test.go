@@ -20,7 +20,7 @@ func TestPrivatePerkNotices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	win := account.Match{RoomType: "quick", GameMode: "hardcore", Capacity: 4, Outcome: "win",
+	win := account.Match{RoomType: "quick", GameMode: "hardcore", Level: "mega", Capacity: 4, Outcome: "win",
 		AllRivalsMined: true, NoBoardActions: true, Score: 100_000, At: 123}
 	if err := s.db.Run(t.Context(), func(tx storage.Tx) error {
 		return account.Record(tx, map[string]account.Match{owner.ID: win})
@@ -37,7 +37,7 @@ func TestPrivatePerkNotices(t *testing.T) {
 		if err := json.Unmarshal(data, &profile); err != nil {
 			t.Fatal(err)
 		}
-		if profile.HighestWing != 0 || !maps.Equal(profile.PendingPerks, want) {
+		if profile.HighestWing != 0 || profile.QuickBoards != nil || !maps.Equal(profile.PendingPerks, want) {
 			t.Fatal("wrong lobby notices", profile.PendingPerks)
 		}
 		if cookie != member {

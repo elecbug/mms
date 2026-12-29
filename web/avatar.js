@@ -54,6 +54,7 @@ const itemFrames = {
   "effect:butterflies": [0,0,20,16],
   "effect:meteors": [0,0,20,16],
   "effect:eclipse": [0,0,40,36],
+  "effect:battlefield": [0,0,23,20],
   "hand:phoenix": [0,11,11,18],
   "hand:ramen": [0,11,12,15],
   "hand:boba": [1,10,10,17],
@@ -1308,6 +1309,60 @@ function draw(a, seat, step = 0, crop) {
 
   function effects() {
     const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    if (a.effect === "battlefield") {
+      const battle = {"#":ink,W:white,C:"#8ef5ff",B:"#82a5d4",S:"#49577e",D:"#252744",
+        R:"#ff4050",M:"#ae264b",O:"#ff782e",G:"#ffc332",Y:"#fff58b",A:"#a25255"};
+      function missile(x,y) {
+        stamp(x,y,[
+          ".......####","......#WRR#",".....#WWRR#","....#WWBBM#",
+          ".###WCCBB#.","#RRWWBSB#..",".#RWBSS##..","..#SS#RR#..",
+          ".OY##..R#..","OGY....#...","R.........."
+        ],battle);
+        if (step%2) stamp(x-1,y+9,[".OG","RO.","O.."],battle);
+      }
+      function mine(x,y,armed) {
+        stamp(x,y,[
+          "...B...","B.#S#.B",".#WBS#.","BSBXRSB",".#SDD#.","B.#D#.B","...B..."
+        ],{...battle,X:armed ? white : battle.R});
+      }
+      function burst(x,y) {
+        stamp(x,y,[
+          "....R......",".R..O....R.",".OR.G...O..","..OGYG.OO..","R.OGYYGG..R",
+          "ROGYWWYGGOO",".OGWWWWYO..","..GYWWYGOR.","ROGYYYYGOOR",".ROGGOOO...",
+          "....RO..R.."
+        ],battle);
+      }
+      if (crop) {
+        missile(0,0);
+        mine(2,13,false);
+        burst(12,8);
+        return;
+      }
+      // Alternate the two mines. Frame zero shows a live mine and a blast
+      // together, including when animation is disabled or a sticker is saved.
+      function flank(age,flight) {
+        missile(flight-2,8-2*flight);
+        if (age < 3 || age === 7) {
+          mine(0,28,age === 2);
+          if (age === 2) stamp(2,24,[".G.","GWG",".G."],battle);
+        } else if (age === 3) {
+          stamp(0,27,["...Y...","O.GWG.O",".GWWWG.","YWWWWWY",".GWWWG.","O.GWG.O","...Y..."],battle);
+        } else {
+          const rise = age-4;
+          stamp(0,21-2*rise,[
+            "..BBB...",".BSSSBB.","BSSDDSSB","SSDDDDSS",".DDAADD.",".AADDAA.","...AA..."
+          ],battle);
+          if (age < 6) burst(0,25-rise);
+          else stamp(1,25,[".OO..R.",".R...O.","...G...","O.....R","..OO..."],battle);
+          dot(0,21-rise,battle.G);
+          dot(8,23-2*rise,battle.O);
+          dot(6,18-rise,battle.R);
+        }
+      }
+      flank((step+4)%8,(step+2)%8);
+      mirror(() => flank(step,(step+4)%8));
+      return;
+    }
     if (a.effect === "butterflies") {
       function butterfly(x,y,color,phase) {
         const folded = (step+phase)%4 === 3;
@@ -1583,7 +1638,7 @@ const movingItems = Object.entries({
   fur:["ghost","superghost","opal"], mark:["constellation"], mood:["coin"],
   head:["comeback","sprout","laurel","orbit","dragon"],
   glasses:["scope","dollar","laser","neon"], neck:["medal","prism","compass"],
-  effect:["fireworks","aurora","butterflies","meteors","eclipse"],
+  effect:["fireworks","aurora","butterflies","meteors","eclipse","battlefield"],
   decoration:["cosmos"], left:movingProps, right:movingProps
 });
 

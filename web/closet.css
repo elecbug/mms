@@ -249,6 +249,16 @@
 }
 .reward-progress li:only-child b { align-self: end }
 .reward-progress li:only-child small { align-self: start }
+@container (min-width: 406px) {
+  #special-list { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #special-list .perk-card {
+    grid-template-columns: 62px minmax(0,1fr); grid-template-rows: auto auto auto;
+    grid-template-areas: "cat name" "cat goal" "cat state";
+    justify-items: start; text-align: left; gap: 2px 9px; padding: 8px;
+  }
+  #special-list .perk-art { align-self: center }
+  #special-list small { padding: 0; text-wrap: pretty }
+}
 @container (max-width: 405px) {
   .reward-progress { padding: 7px 8px 9px }
   .reward-progress h3 { font-size: 13px }
