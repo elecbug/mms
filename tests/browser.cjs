@@ -885,6 +885,15 @@ async function audioSettings(browser,base) {
         await p.evaluate(()=>localStorage.setItem("mms:muted","true"));
       }
       const press = selector => mobile ? p.tap(selector) : p.click(selector);
+      const effectCount = () => p.evaluate(()=>window.audioStarts.effects);
+      // UI sounds use one oscillator in all three styles. Count starts so
+      // duplicate events from labels, icons or old click handlers fail too.
+      const checkSound = async (selector,expected = 1,key) => {
+        const before = await effectCount();
+        if (key) await p.press(selector,key);
+        else await press(selector);
+        assert.equal(await effectCount()-before,expected,"sound count for "+selector);
+      };
       const dialog = p.locator("#sound-settings[open]");
       const show = async () => {
         await press("#sound");
@@ -918,6 +927,7 @@ async function audioSettings(browser,base) {
         assert.deepEqual(await p.evaluate(()=>window.audioStarts),{loops:0,effects:0});
         await press("#audio-mute");
       } else assert.match(await dialog.innerText(),/효과음/);
+      assert.equal(await effectCount(),1,"first active button should play once");
       await p.waitForFunction(()=>window.audioStarts.loops>0);
       const defaults = await read();
       assert.equal(defaults.muted,"false");
@@ -939,11 +949,33 @@ async function audioSettings(browser,base) {
       await reload();
       assert.match(await dialog.innerText(),/효과음/);
       assert.deepEqual(await read(),custom,"audio preferences changed on reload");
-      const count = await p.evaluate(()=>window.audioStarts.effects);
-      await press('#sound-settings [data-cue="mine"]');
-      await p.waitForFunction(before=>window.audioStarts.effects>before,count);
+      await checkSound('#sound-settings [data-cue="mine"]',2);
       assert.equal(await p.evaluate(()=>window.audioStarts.loops),0,"effect preview restarted disabled music");
-      await p.press("#effects-toggle","Space");
+      await checkSound("#sound-settings [data-close]");
+      await checkSound("#tip",1,"Enter");
+      await checkSound("#quick");
+      await checkSound("#find");
+      await checkSound('#party input[value="3"]');
+      await checkSound("#settings-back");
+      await checkSound("#match-dialog [data-close]");
+      await checkSound("#customize");
+      await checkSound('#cat-menu [data-tab="head"]');
+      await checkSound('#head input[value="cap"]');
+      await checkSound("#cat-stage");
+      await checkSound("#cat-shop");
+      await checkSound('#shop-filters [data-filter="fur"]');
+      await checkSound('#shop-items button:nth-child(2) canvas');
+      await checkSound("#shop [data-close]");
+      await checkSound("#customizer [data-close]");
+      await show();
+      await p.fill("#effects-volume","0");
+      await checkSound("#sound-settings [data-close]",0);
+      await checkSound("#sound",0);
+      await p.fill("#effects-volume","40");
+      await checkSound("#effects-toggle",0,"Space");
+      await checkSound("#sound-settings [data-close]",0);
+      await checkSound("#tip",0);
+      await checkSound("#sound",0);
       await p.press("#music-toggle","Space");
       await p.waitForFunction(()=>window.audioStarts.loops>0);
       const musicOnly = {...custom,effects:false,music:true};
@@ -966,6 +998,10 @@ async function audioSettings(browser,base) {
       await press("#practice");
       await press("#start");
       await p.waitForSelector(".cell");
+      await checkSound('.cell.open.zero',0);
+      await checkSound('[data-tool="flag"]');
+      await checkSound('.cell:not(.open)',2);
+      await checkSound("#swipe-mode");
       await show();
       assert.match(await p.textContent("#music-status"),mobile ? /옥상 카페/ : /별빛 순찰대/);
       if (!mobile) await p.waitForFunction(()=>window.audioStarts.loops === 2);
@@ -979,7 +1015,7 @@ async function audioSettings(browser,base) {
       await p.context().close();
     }
   }
-  console.log("PASS audio gesture, legacy mute, separate music and effects, preview, preferences and reset");
+  console.log("PASS audio gesture, mute, separate music and effects, button and tile sounds, preview, preferences and reset");
 }
 
 async function checkCountdown(a,b) {

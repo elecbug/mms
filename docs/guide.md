@@ -20,7 +20,7 @@ Use the globe in the top bar to switch between English and [Korean](screenshots/
 
 Select the speaker in the top bar to open [**Sound settings**](screenshots/sound.en.png) in the lobby or during play. Each section has its own switch and volume slider. **Mute all** silences both without changing the sliders.
 
-- Under **Sound effects**, choose **Classic** (the default), **Arcade** or **Bubble**. Use **Open**, **Flag**, **Mine** and **Win** to preview the selected style.
+- Under **Sound effects**, choose **Classic** (the default), **Arcade** or **Bubble**. Use **Open**, **Flag**, **Mine** and **Win** to preview the selected style. Opening or closing a dialog, switching tabs and selecting items also play short sounds. Buttons and game actions share the same style and volume settings.
 - **Music** starts at low volume after your first interaction. The default **Auto switch** option plays **Rooftop Café** in the lobby and waiting rooms, then **Star Patrol** during matches and practice. Select either track to hear it throughout the game. Music pauses when the tab is hidden.
 
 This browser remembers your settings. If you muted the game in an earlier version, it stays muted. **Reset** restores the defaults and unmutes the game.

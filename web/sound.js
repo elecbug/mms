@@ -153,6 +153,37 @@ function unlock(event) {
   apply();
 }
 for (const event of ["pointerdown","keydown","click"]) document.addEventListener(event,unlock,true);
+
+function buttonCue(button) {
+  if (button.matches('details[open] > summary, [aria-expanded="true"], [data-close], [value="cancel"]') ||
+      button.matches('[id$="-back"], [id$="-dismiss"], #back, #leave, #home')) return "close";
+  if (button.matches('summary, [aria-expanded="false"], [aria-haspopup="dialog"]')) return "open";
+  if (button.matches(".primary, #join-any, #switch-any, #chat-send")) return "confirm";
+  if (button.matches('[aria-pressed], [role="switch"], [data-tab], .look-card, .perk-card')) return "select";
+  return "click";
+}
+
+// Capture before a handler closes a dialog, replaces a tab or disables a
+// submit button. One click covers mouse, touch and keyboard activation.
+document.addEventListener("click", event => {
+  if (!event.isTrusted || event.button !== 0 || !(event.target instanceof Element)) return;
+  const button = event.target.closest("button, summary, #home");
+  if (!button || button.closest(':disabled, [aria-disabled="true"], [inert], #board')) return;
+  // The map is a drag surface. Previews, mute/reset and claims play their
+  // own sounds after applying the new settings or receiving a reward.
+  if (button.matches("#map, [data-cue], #audio-mute, #audio-reset, .achievement-card")) return;
+  if (button.id === "home" && !$("lobby").hidden) return;
+  sound(buttonCue(button));
+},true);
+
+// Listen to the value change, so a label and its input don't both play.
+document.addEventListener("change", event => {
+  const field = event.target;
+  if (!event.isTrusted || !field.matches('select, input[type="radio"], input[type="checkbox"]')) return;
+  if (field.closest(':disabled, [aria-disabled="true"], [inert], #effects-toggle, #effect-style')) return;
+  sound("select");
+},true);
+
 document.addEventListener("visibilitychange",() => {
   if (document.hidden) ctx?.suspend().catch(() => {});
   else apply();

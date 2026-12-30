@@ -7,7 +7,6 @@ import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
 import {language, t} from "./i18n.js";
 import {$, el, setting, show, toast} from "./ui.js";
-import {sound} from "./sound.js";
 
 function local(key) {
   try { return JSON.parse(setting(key)); }
@@ -508,7 +507,6 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
   speech.hidden = true;
   clearTimeout(speechTimer);
   $("cat-stage").onclick = () => {
-    sound("click");
     speech.hidden = false;
     speech.textContent = t(pick(["야옹!", "출발하자냥!", "골골골…", "준비 완료!"]));
     clearTimeout(speechTimer);

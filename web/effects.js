@@ -1,10 +1,20 @@
 // Keep each cue short and independent. A flood plays once per action,
 // regardless of how many tiles were uncovered.
 const pitches = {
-  click: [660], reveal: [740], flood: [740, 988, 1175],
+  reveal: [740], flood: [740, 988, 1175],
   flag: [880, 740], question: [587, 880], clear: [493],
   countdown: [1047], start: [440, 660, 880], win: [523, 659, 784, 1047],
   loss: [330, 262, 196], reward: [784, 1175, 1568]
+};
+
+// Start and end frequencies in Hz, then duration in seconds. A single
+// quiet glide leaves room for game cues even during rapid menu changes.
+const controls = {
+  click:   [640,  480, .075],
+  open:    [490,  790, .115],
+  close:   [560,  320, .105],
+  select:  [810,  960, .075],
+  confirm: [650, 1080, .135]
 };
 
 export function playEffect(context, output, style, kind) {
@@ -24,6 +34,14 @@ export function playEffect(context, output, style, kind) {
     osc.connect(gain).connect(output);
     osc.start(start);
     osc.stop(kind === "mine" ? end : end + .01);
+  }
+
+  if (Object.hasOwn(controls, kind)) {
+    const [from,to,duration] = controls[kind];
+    if (bubble) tone("sine", from * .55, to * .86, .052, duration * 1.3, 0, .038);
+    else if (arcade) tone("square", from, to, .018, duration, 0, .012);
+    else tone("triangle", from, to, .055, duration, 0, .026);
+    return;
   }
 
   if (kind === "mine") {

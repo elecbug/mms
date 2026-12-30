@@ -1,7 +1,7 @@
 import {levels, t} from "./i18n.js";
 import "./presence.js";
 import {$, api, confirmAction, el, sessionMarker, setting, show, toast} from "./ui.js";
-import {sound} from "./sound.js";
+import "./sound.js";
 import {config, ensurePlayer, loadSession, requirePrivateLogin} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
 import {lobbySearch, waitingSearch} from "./open-match.js";
@@ -117,7 +117,6 @@ $("join-any").onclick = async () => {
   // Keep the chooser open until a seat is confirmed so retry stays in place.
   const request = {mode:"any"};
   lookup = request;
-  sound("click");
   lobbySearch("searching");
   try {
     await ensurePlayer();
@@ -177,7 +176,6 @@ async function enter(request) {
   if (lookup || connecting || !$("room").hidden) return;
   connecting = true;
   $("lobby").inert = true;
-  sound("click");
   try {
     if (request.mode === "create" || request.mode === "join") {
       if (!await requirePrivateLogin()) return;
