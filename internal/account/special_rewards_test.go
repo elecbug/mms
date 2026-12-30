@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -225,7 +224,7 @@ func TestCosmosSetupWins(t *testing.T) {
 		record(private)
 	}
 	record(duplicate)
-	look := Avatar{Decoration: "cosmos"}
+	look := Avatar{Effect: "cosmos"}
 	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
 		t.Fatal("unverified win completed the set", err)
 	}
@@ -240,17 +239,17 @@ func TestCosmosSetupWins(t *testing.T) {
 	history.addScore(last)
 	seed()
 	profile, err := s.Stats(ctx, player.Session)
-	if err != nil || profile.Inventory["cosmos"].GrantedAt == 0 || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
-		t.Fatal("legacy setup wins did not unlock decoration", profile.Inventory, err)
+	if err != nil || profile.Inventory["cosmos"].GrantedAt == 0 || len(profile.Decorations(false)) != 0 {
+		t.Fatal("legacy setup wins did not unlock just the Cosmos effect", profile.Inventory, err)
 	}
 	if len(profile.PendingPerks) != 0 || profile.QuickBoards != nil {
 		t.Fatal("backfill announced a historical win or exposed progress", profile.PendingPerks)
 	}
 	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
-		t.Fatal("cannot equip legacy decoration", err)
+		t.Fatal("cannot equip Cosmos effect", err)
 	}
 	if session, err := s.Session(ctx, player.Token); err != nil || session.Avatar != look {
-		t.Fatal("legacy decoration lost on reload", err)
+		t.Fatal("Cosmos effect lost on reload", err)
 	}
 	// A private win in an older mixed summary cannot grant Cosmos. A grant
 	// already earned under the previous rules must remain usable.
@@ -263,6 +262,94 @@ func TestCosmosSetupWins(t *testing.T) {
 	seed()
 	if err := s.SetAvatar(ctx, player.Token, look); err != nil {
 		t.Fatal("existing Cosmos ownership revoked", err)
+	}
+}
+
+func TestLegacyCosmosOutfits(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	s := googleService(db)
+	input := Input{Name: "Orbit", Password: "member-password"}
+	player, err := registerTest(ctx, s, input, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := Avatar{Fur: "tabby", Decoration: "cosmos", Effect: "stars"}
+	want := Avatar{Fur: "tabby", Effect: "cosmos"}
+	fallback := Avatar{Fur: "tabby", Effect: "stars"}
+	seed := func(inventory Inventory) {
+		t.Helper()
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			c, err := player.Session.account(tx)
+			if err != nil {
+				return err
+			}
+			c.Avatar = old
+			if err := tx.Put(nameKey(c.Name), c, time.Time{}); err != nil {
+				return err
+			}
+			stats := Stats{Coins: new(10), Inventory: inventory, Wardrobe: Wardrobe{nil, &old}}
+			return tx.Put("mms_stats/"+c.ID, stats, time.Time{})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(expected Avatar) Stats {
+		t.Helper()
+		session, err := s.Session(ctx, player.Token)
+		if err != nil || session.Avatar != expected {
+			t.Fatalf("restored equipped avatar = %+v, want %+v (%v)", session.Avatar, expected, err)
+		}
+		stats, err := s.Stats(ctx, session)
+		if err != nil || len(stats.Wardrobe) != 2 || stats.Wardrobe[0] != nil ||
+			stats.Wardrobe[1] == nil || *stats.Wardrobe[1] != expected {
+			t.Fatal("incorrect restored wardrobe", stats.Wardrobe, err)
+		}
+		return stats
+	}
+	seed(nil)
+	check(fallback)
+	s.options.AdminID = player.Session.ID
+	if profile := check(want); len(profile.Inventory) > 0 {
+		t.Fatal("administrator acquired permanent ownership", profile.Inventory)
+	}
+	s.options.AdminID = ""
+	seed(Inventory{"cosmos": {GrantedAt: 1, ExpiresAt: 2}})
+	check(fallback)
+	seed(Inventory{"cosmos": {GrantedAt: 1, Gift: "decoration:cosmos"}})
+	profile := check(want)
+	if len(profile.Inventory) != 1 || profile.Inventory["cosmos"] != (Ownership{GrantedAt: 1, Gift: "effect:cosmos"}) {
+		t.Fatal("wrong migrated grant", profile.Inventory)
+	}
+	if login, err := s.Authenticate(ctx, "login", input, "", ""); err != nil || login.Session.Avatar != want {
+		t.Fatal("lost old equipment on sign-in", login.Session.Avatar, err)
+	}
+	if err := s.SetOutfit(ctx, player.Token, want, profile.Wardrobe); err != nil {
+		t.Fatal("restored wardrobe could not be saved", err)
+	}
+	check(want)
+}
+
+func TestLegacyCosmosInbox(t *testing.T) {
+	ctx, s := t.Context(), googleService(openTest(t))
+	player, err := registerTest(ctx, s, Input{Name: "Orbit", Password: "member-password"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var box mailbox
+	if err := box.add(InboxEntry{Item: "decoration:cosmos"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put(inboxKey(player.Session.ID), box, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	history, err := s.Inbox(ctx, player.Session)
+	if err != nil || len(history.Entries) != 1 || history.Entries[0].Item != "effect:cosmos" {
+		t.Fatal("legacy gift history", history, err)
+	}
+	if notice, err := s.ClaimNotice(ctx, player.Session); err != nil || notice.Entry == nil || *notice.Entry != history.Entries[0] {
+		t.Fatal("notice does not match history", notice, err)
 	}
 }
 
@@ -303,7 +390,7 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	}
 	look := Avatar{Glasses: "dollar", Left: "detector", Right: "detector"}
 	laser := Avatar{Glasses: "laser"}
-	ghost := Avatar{Fur: "ghost", Head: "comeback", Glasses: "scope", Decoration: "cosmos", Left: "hourglass", Right: "hourglass"}
+	ghost := Avatar{Fur: "ghost", Head: "comeback", Glasses: "scope", Effect: "cosmos", Left: "hourglass", Right: "hourglass"}
 	super := Avatar{Fur: "superghost", Effect: "battlefield"}
 	looks := Wardrobe{&look, &laser, &ghost, &super}
 	for _, outfit := range looks {
@@ -321,13 +408,13 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 		t.Fatal("admin access became permanent ownership", err, profile.Inventory)
 	}
 	items := []string{"hand:detector", "glasses:dollar", "glasses:laser", "head:comeback", "fur:ghost",
-		"fur:superghost", "glasses:scope", "decoration:cosmos", "hand:hourglass", "effect:battlefield"}
+		"fur:superghost", "glasses:scope", "effect:cosmos", "hand:hourglass", "effect:battlefield"}
 	for _, item := range items {
 		if err := s.SendGift(ctx, admin.Token, player.Session.ID, item); err != nil {
 			t.Fatal(item, err)
 		}
 	}
-	for _, item := range append(items, "left:detector", "right:detector", "left:hourglass", "right:hourglass") {
+	for _, item := range append(items, "left:detector", "right:detector", "left:hourglass", "right:hourglass", "decoration:cosmos") {
 		if err := s.SendGift(ctx, admin.Token, player.Session.ID, item); err != ErrGiftOwned {
 			t.Fatal("duplicate gift", item, err)
 		}
@@ -343,7 +430,7 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile, err := s.Stats(ctx, player.Session)
-	if err != nil || len(profile.Inventory) != len(items) || !slices.Equal(profile.Decorations(false), []string{"cosmos"}) {
+	if err != nil || len(profile.Inventory) != len(items) || len(profile.Decorations(false)) != 0 {
 		t.Fatal("missing gifted perks", err, profile.Inventory)
 	}
 	if len(profile.PendingPerks) != 0 {

@@ -4,7 +4,7 @@
 
 [How to customize your cat](guide.md#cat-customization-and-rewards) · [Preview the trophy](screenshots/trophy.en.jpg)
 
-Signed-in players can permanently unlock ten [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a public match streak. Other [decorations](#decorations) depend on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
+Signed-in players can permanently unlock ten [special perks](guide.md#special-perks), four [win rewards](guide.md#win-rewards) and a **Gold #1 trophy** for a public match streak. Access to [wings and the Admin badge](#back-items-and-effects) depends on your total score, administrator role or a gift. Spend [coins](#coins) to unlock coats, face markings, expressions, palettes and animated gear. The server also supports limited-time grants and items that expire after a set period.
 
 ## How players earn and equip rewards
 
@@ -25,7 +25,7 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 | `???` | Ghost cat | `ghost` | `fur:ghost` |
 | `???` | Super ghost cat | `superghost` | `fur:superghost` |
 | `???` | Sniper scope | `scope` | `glasses:scope` |
-| `???` | Master of the cosmos | `cosmos` | `decoration:cosmos` |
+| `???` | Master of the cosmos | `cosmos` | `effect:cosmos` |
 | `???` | Hourglass | `hourglass` | `hand:hourglass` |
 | `???` | Battlefield | `battlefield` | `effect:battlefield` |
 | 100 public match wins | Victory medal | `wins100` | `neck:medal` |
@@ -42,13 +42,15 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 - The server tracks ownership. The client submits [approved appearance IDs](../internal/account/avatar.go) and up to four saved looks. The server checks access when a player equips an item or saves a look. Guests and players signing up can select only free items. Opponents see the equipped look. Saved looks and reward records stay private.
 - After an item expires, its slot reverts to the default the next time the player signs in, the server checks the session, the player enters a new room, or the player loads a saved look. In an existing room, the cat keeps the appearance it had on entry.
 
-## Decorations
+## Back items and effects
 
-**Customize cat → Decorations** adds a separate slot for a badge, a pair of wings or the orbiting planets of **Master of the cosmos**. You can keep all other items equipped. **Extras** still controls neckwear, accessory color, and effects.
+In **Customize cat → Extras**, choose a pair of wings or the Admin badge under **Back**. Choose **Master of the cosmos** under **Effects** to add orbiting planets. You can wear one back item and one effect together.
 
-Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Public and private matches between people count. The server rechecks your total when you equip a decoration, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
+Older `decoration:cosmos` gifts still unlock the planets. If a saved look includes both the unlocked planets and another effect, the planets take the effect slot. You can select the other effect again under **Effects**.
 
-The administrator can send any pair of wings through **Customize cat → Gifts → Decorations**, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](screenshots/decorations.en.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
+Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Public and private matches between people count. The server rechecks your total when you equip wings, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
+
+The administrator can gift any pair of wings, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](screenshots/decorations.en.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
 
 ## Administrator access and gifts
 
@@ -56,7 +58,8 @@ To designate one administrator, have the player open the person icon in the lobb
 
 - To **send a gift**, open **Customize cat → Gifts** and enter another member's nickname or case-sensitive account ID. The optional **Check** button also works for private messages. Only administrators can check recipients. The server verifies the recipient again at delivery.
 - [**Coins**](screenshots/coin-gifts.en.jpg) appears first and is selected by default. Enter a whole number from 1 to 100,000 and confirm the recipient and amount. The balance updates immediately. The [coin gift service](../internal/account/coin_gifts.go) recognizes retries with the same request ID for 24 hours to prevent duplicate credits.
-- Every item except the Admin badge can be a gift, including free items, match rewards, wings and shop items. **Paws** gifts use a shared key such as `hand:fish`. Earlier `left:fish` and `right:fish` gifts count as the same item. Outfits still save each paw separately.
+- In [**Category**](screenshots/gifts.en.jpg), **Fur** groups coats and face markings, **Face** groups moods and glasses, and **Extras** groups neckwear, back items and effects. Pick **Hats**, **Paws** or **Color palette** directly. The preview shows the selected category and item.
+- Every item except the Admin badge can be a gift, including free items, match rewards, wings and shop items. Wing gifts use keys such as `decoration:robot`. **Paws** gifts use a shared key such as `hand:fish`. Earlier `left:fish` and `right:fish` gifts count as the same item. Outfits still save each paw separately.
 - To **wear a gift**, reopen **Customize cat → Gifts**, select the item, then choose **Save**. Receiving a gift leaves the recipient's stats and current outfit unchanged.
 - You cannot send gifts to yourself or guests. The server also rejects items the recipient already owns through a purchase, reward or active gift.
 

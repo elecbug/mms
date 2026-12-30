@@ -17,7 +17,6 @@ var decorations = []decoration{
 	{id: "demon", minTotal: 500_000},
 	{id: "angel", minTotal: 1_000_000},
 	{id: "early"},
-	{id: cosmosWings.value},
 }
 
 // A gift unlocks wings independently of the current human match total.
@@ -25,9 +24,6 @@ var decorations = []decoration{
 func (d decoration) unlocked(s *Stats, now int64) bool {
 	if d.id == "admin" {
 		return false
-	}
-	if r, ok := rewardFor("decoration", d.id); ok {
-		return s.Inventory[r.id].active(now)
 	}
 	if d.minTotal > 0 && s.Scores.TotalScore >= d.minTotal {
 		return true
@@ -79,7 +75,7 @@ var comebackHat = reward{id: "comeback", slot: "head", value: "comeback"}
 var ghostCat = reward{id: "ghost", slot: "fur", value: "ghost"}
 var superGhostCat = reward{id: "superghost", slot: "fur", value: "superghost"}
 var scopeGlasses = reward{id: "scope", slot: "glasses", value: "scope"}
-var cosmosWings = reward{id: "cosmos", slot: "decoration", value: "cosmos"}
+var cosmosEffect = reward{id: "cosmos", slot: "effect", value: "cosmos"}
 var hourglass = reward{id: "hourglass", slot: "hand", value: "hourglass"}
 var battlefield = reward{id: "battlefield", slot: "effect", value: "battlefield"}
 
@@ -96,7 +92,7 @@ var rewards = []reward{
 	ghostCat,
 	superGhostCat,
 	scopeGlasses,
-	cosmosWings,
+	cosmosEffect,
 	hourglass,
 	battlefield,
 }
@@ -217,7 +213,7 @@ func (s *Stats) backfillQuickBoards() {
 }
 
 func (s *Stats) qualifiedForCosmos() bool {
-	return s.Inventory[cosmosWings.id].GrantedAt == 0 && len(s.QuickBoards) == len(perkModes)*len(perkLevels)
+	return s.Inventory[cosmosEffect.id].GrantedAt == 0 && len(s.QuickBoards) == len(perkModes)*len(perkLevels)
 }
 
 func (s *Stats) recordWinPerks(m Match) {
@@ -251,7 +247,7 @@ func (s *Stats) recordWinPerks(m Match) {
 		scopeGlasses.earn(s, m.At)
 	}
 	if s.qualifiedForCosmos() {
-		cosmosWings.earn(s, m.At)
+		cosmosEffect.earn(s, m.At)
 	}
 }
 
@@ -291,8 +287,7 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 		}
 	}
 	for _, r := range rewards {
-		// Decorations were checked above, along with score and gift rules.
-		if r.slot != "decoration" && !stats.Inventory[r.id].active(now) {
+		if !stats.Inventory[r.id].active(now) {
 			remove(r.slot, r.value)
 		}
 	}
@@ -306,11 +301,30 @@ func (a Avatar) available(stats *Stats, now int64) Avatar {
 	return a
 }
 
+// Older outfits could wear Cosmos on the back alongside another effect.
+// Keep that other effect if Cosmos has expired or admin access was removed.
+func (a Avatar) restore(stats *Stats, now int64, admin bool) Avatar {
+	if a.Decoration == cosmosEffect.value {
+		a.Decoration = ""
+		if admin || stats != nil && stats.Inventory[cosmosEffect.id].active(now) {
+			a.Effect = cosmosEffect.value
+		}
+	}
+	if admin {
+		return a
+	}
+	return a.available(stats, now)
+}
+
 // Recheck equipped items on sign-in and room entry. Most outfits are free
 // and need no extra storage read.
 func (s *Service) checkEquipment(c *credential, get func(string, any) (bool, error)) error {
 	now := time.Now().UnixMilli()
-	if s.IsAdmin(c.Identity) || c.Avatar.available(nil, now) == c.Avatar {
+	if s.IsAdmin(c.Identity) {
+		c.Avatar = c.Avatar.restore(nil, now, true)
+		return nil
+	}
+	if c.Avatar.available(nil, now) == c.Avatar {
 		return nil
 	}
 	var profile Stats
@@ -318,6 +332,6 @@ func (s *Service) checkEquipment(c *credential, get func(string, any) (bool, err
 		return err
 	}
 	profile.backfill(now)
-	c.Avatar = c.Avatar.available(&profile, now)
+	c.Avatar = c.Avatar.restore(&profile, now, false)
 	return nil
 }

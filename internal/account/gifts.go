@@ -20,6 +20,15 @@ var (
 	ErrGiftUnavailable = errors.New("지금은 이 아이템을 선물할 수 없어요.")
 )
 
+// Old gift requests and records use the original slot. The ownership ID
+// remains "cosmos", so both spellings share the same grant and expiry.
+func canonicalGift(item string) string {
+	if item == "decoration:cosmos" {
+		return "effect:cosmos"
+	}
+	return item
+}
+
 // Special items use the same inventory key, award window and lifetime as
 // earned rewards. Free items have one keepsake per catalog entry.
 func giftItem(item string) (reward, error) {
@@ -74,7 +83,7 @@ func (s *Service) SendGift(ctx context.Context, token, name, item string) error 
 	if item == "" {
 		return ErrAvatar
 	}
-	return s.deliver(ctx, token, name, InboxEntry{Item: item})
+	return s.deliver(ctx, token, name, InboxEntry{Item: canonicalGift(item)})
 }
 
 func (s *Service) withAdmin(ctx context.Context, token string, action func(storage.Tx, string) error) error {

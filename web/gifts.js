@@ -1,13 +1,31 @@
 import {avatar, liveAvatar} from "./avatar.js";
-import {catalog, itemLabel, paletteColors} from "./cat-catalog.js";
+import {catalog, itemGroups, itemLabel, paletteColors, tabFor} from "./cat-catalog.js";
 import {coinLabel, language, t} from "./i18n.js";
 import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./ui.js";
 
-const categories = {
-  head:"모자 디자인", palette:"색상 팔레트", fur:"털색", mark:"얼굴 무늬", mood:"표정",
-  glasses:"안경", neck:"목 장식", hand:"손", effect:"주변 효과", decoration:"장식"
-};
+function category(part) {
+  if (part === "palette") return t("색상 팔레트");
+  const {title,parts} = itemGroups[tabFor[part]];
+  return parts[part] === title ? t(title) : t(title) + " · " + t(parts[part]);
+}
+
+function giftCategories() {
+  const options = [new Option(t("코인"),"coins")];
+  for (const {title,parts} of Object.values(itemGroups)) {
+    const items = Object.entries(parts).map(([key,name]) => new Option(t(name),key));
+    if (items.length === 1) options.push(items[0]);
+    else {
+      const group = el("optgroup");
+      group.label = t(title);
+      group.append(...items);
+      options.push(group);
+    }
+  }
+  options.push(new Option(category("palette"),"palette"));
+  return options;
+}
+
 const resetLookup = recipientCheck("gift");
 
 // Reuse the request ID if the admin retries a send after losing the response.
@@ -41,7 +59,7 @@ function preview(part, value, draw = avatar) {
   return draw({[part === "hand" ? "left" : part]:value});
 }
 
-const fullLabel = (part,value) => t(categories[part]) + " · " + label(part,value);
+const fullLabel = (part,value) => category(part) + " · " + label(part,value);
 
 export function giftDetails(item) {
   if (typeof item !== "string") return null;
@@ -49,9 +67,10 @@ export function giftDetails(item) {
   if (!code) return null;
   const value = code === "default" ? "" : code;
   // Old inbox messages and keepsakes used separate keys for each slot.
-  const part = ["left","right"].includes(slot) ? "hand" :
+  const part = item === "decoration:cosmos" ? "effect" :
+    ["left","right"].includes(slot) ? "hand" :
     ["hat","frame","accent"].includes(slot) ? "palette" : slot;
-  if (extra !== undefined || !Object.hasOwn(categories,part) || !giftValues(part).includes(value)) return null;
+  if (extra !== undefined || (part !== "palette" && !Object.hasOwn(tabFor,part)) || !giftValues(part).includes(value)) return null;
   return {part,value,label:fullLabel(part,value),preview:preview(part,value)};
 }
 
@@ -70,7 +89,7 @@ function sender() {
       return;
     }
     $("gift-preview").replaceChildren(preview(part.value,item.value,liveAvatar));
-    $("gift-kind").textContent = t(categories[part.value]);
+    $("gift-kind").textContent = category(part.value);
     $("gift-title").textContent = label(part.value,item.value);
   }
   function populate() {
@@ -87,8 +106,7 @@ function sender() {
   recipient.value = "";
   amount.value = amount.defaultValue;
   resetLookup();
-  part.replaceChildren(new Option(t("코인"),"coins"),
-    ...Object.entries(categories).map(([key,title]) => new Option(t(title),key)));
+  part.replaceChildren(...giftCategories());
   part.onchange = populate;
   item.onchange = render;
   amount.oninput = render;
@@ -155,7 +173,7 @@ export function setupGifts(profile, wear) {
       card.dataset.item = item;
       const description = el("span");
       const date = new Date(expiresAt || grantedAt).toLocaleDateString(language);
-      description.append(el("b",label(part,value)),el("small",t(categories[part]) + " · " +
+      description.append(el("b",label(part,value)),el("small",category(part) + " · " +
         (expiresAt ? t("{date} 만료",{date}) : date)));
       card.append(details.preview,description,el("span",t("입어 보기")));
       card.onclick = () => {

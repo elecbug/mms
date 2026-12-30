@@ -118,29 +118,6 @@ function draw(a, seat, step = 0, crop) {
   }
 
   function decoration() {
-    if (a.decoration === "cosmos") {
-      const space = {"#":ink,W:white,Y:"#fff095",G:gold,O:"#ff8444",R:"#ba395e",
-        C:"#9affff",B:"#499bff",V:"#6546c6",P:"#c59bff",L:"#987bffad"};
-      // The two stars trade places after eight frames, keeping the loop seamless.
-      const orbit = [[4,22],[3,16],[5,11],[10,7],[17,4],[24,3],[30,5],[35,9],
-        [37,14],[36,20],[33,26],[28,30],[22,32],[15,32],[9,30],[6,27]];
-      orbit.forEach(([x,y],i) => {
-        const [nx,ny] = orbit[(i+1)%orbit.length];
-        dot(x,y,space.L);
-        dot(Math.round((x+nx)/2),Math.round((y+ny)/2),space.L);
-        if (i%8 === step) stamp(x-1,y-1,[".C.","CWC",".C."],space);
-      });
-      stamp(0,6-sway,[
-        "....###....","..##YYY##..",".#YWYYGGO#.",".#YYGGOO#PP",
-        "#GGGO#PPPW#","#O#PPPW#R#.","PPP##OORR#.","..##RRR##..","....###...."
-      ],space);
-      stamp(31,16+sway,[
-        "...###...",".##CCC##.",".#CWCCB#.","#CBCCBBB#","#BBBBCCV#",
-        "#VBCCBVV#",".#BBVVV#.",".##VVV##.","...###..."
-      ],space);
-      pair(() => stamp(3+sway,1,["..G..",".GYG.","GYWYG",".GYG.","..G.."],space));
-      return;
-    }
     if (a.decoration === "admin") {
       // A gilt shield and laurel. Leave room for the trophy handles.
       const metal = {"#":ink,W:white,Y:"#fff4a5",G:gold,O:"#d87b26",A:"#5f1831"};
@@ -1309,6 +1286,33 @@ function draw(a, seat, step = 0, crop) {
 
   function effects() {
     const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
+    if (a.effect === "cosmos") {
+      const space = {"#":ink,W:white,Y:"#fff095",G:gold,O:"#ff8444",R:"#ba395e",
+        C:"#9affff",B:"#499bff",V:"#6546c6",P:"#c59bff",L:"#987bffad"};
+      // The two stars trade places after eight frames, keeping the loop seamless.
+      const orbit = [[4,22],[3,16],[5,11],[10,7],[17,4],[24,3],[30,5],[35,9],
+        [37,14],[36,20],[33,26],[28,30],[22,32],[15,32],[9,30],[6,27]];
+      orbit.forEach(([x,y],i) => {
+        const [nx,ny] = orbit[(i+1)%orbit.length];
+        dot(x,y,space.L);
+        dot(Math.round((x+nx)/2),Math.round((y+ny)/2),space.L);
+        if (i%8 === step) stamp(x-1,y-1,[".C.","CWC",".C."],space);
+      });
+      // With a back item the open corners leave room for the planets
+      // without covering the badge or hiding them behind the wings.
+      stamp(a.decoration ? 29 : 0,a.decoration ? 1-sway : 6-sway,[
+        "....###....","..##YYY##..",".#YWYYGGO#.",".#YYGGOO#PP",
+        "#GGGO#PPPW#","#O#PPPW#R#.","PPP##OORR#.","..##RRR##..","....###...."
+      ],space);
+      stamp(a.decoration ? 0 : 31,a.decoration ? 26+sway : 16+sway,[
+        "...###...",".##CCC##.",".#CWCCB#.","#CBCCBBB#","#BBBBCCV#",
+        "#VBCCBVV#",".#BBVVV#.",".##VVV##.","...###..."
+      ],space);
+      const star = ["..G..",".GYG.","GYWYG",".GYG.","..G.."];
+      if (a.decoration) stamp(32+sway,29,star,space);
+      else pair(() => stamp(3+sway,1,star,space));
+      return;
+    }
     if (a.effect === "battlefield") {
       const battle = {"#":ink,W:white,C:"#8ef5ff",B:"#82a5d4",S:"#49577e",D:"#252744",
         R:"#ff4050",M:"#ae264b",O:"#ff782e",G:"#ffc332",Y:"#fff58b",A:"#a25255"};
@@ -1638,8 +1642,8 @@ const movingItems = Object.entries({
   fur:["ghost","superghost","opal"], mark:["constellation"], mood:["coin"],
   head:["comeback","sprout","laurel","orbit","dragon"],
   glasses:["scope","dollar","laser","neon"], neck:["medal","prism","compass"],
-  effect:["fireworks","aurora","butterflies","meteors","eclipse","battlefield"],
-  decoration:["cosmos"], left:movingProps, right:movingProps
+  effect:["fireworks","aurora","butterflies","meteors","eclipse","battlefield","cosmos"],
+  left:movingProps, right:movingProps
 });
 
 export function liveAvatar(choice,seat = "p1") {

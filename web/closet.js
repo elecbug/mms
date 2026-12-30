@@ -1,5 +1,5 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
-import {colors, itemLabel, looks, milestones, normalize, owns, paletteColors, palettes, parts, rewardFor, shopItems} from "./cat-catalog.js";
+import {colors, itemGroups, itemLabel, looks, milestones, normalize, owns, paletteColors, palettes, parts, rewardFor, shopItems, tabFor} from "./cat-catalog.js";
 import {setupGifts} from "./gifts.js";
 import {perkCondition} from "./perk-conditions.js";
 import {setupShop} from "./shop.js";
@@ -386,35 +386,34 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     section("wings","누적 점수 날개 보상",total,t("누적 {score}점",{score:number(total)}),points);
   }
 
-  function decorations() {
-    const heading = el("div",undefined,"decoration-heading");
+  function backItems() {
+    const {field,legend} = group(itemGroups.extras.parts.decoration,3,"decoration-grid");
+    field.id = "decoration";
     const total = profile?.scores?.totalScore ?? 0;
-    const info = !member ? t("로그인하면 장식을 획득할 수 있어요.") :
-      profile.admin ? t("관리자 · 모든 장식 사용 가능") :
+    const info = !member ? t("로그인하면 날개를 획득할 수 있어요.") :
+      profile.admin ? t("관리자 · 모두 착용 가능") :
       t("누적 {score}점",{score:total.toLocaleString(language)});
-    const clear = button(t("장식 해제"),"plain",() => wear("decoration",""));
-    clear.textContent = clear.title;
-    heading.append(el("strong",info),clear);
-    refreshers.push(() => clear.disabled = !state.cat.decoration);
-    const grid = el("div",undefined,"decoration-grid");
-    options.append(heading,grid);
+    legend.replaceChildren(el("b",legend.textContent),el("span",info,"decoration-heading"));
     for (const value of Object.keys(parts.decoration)) {
-      if (!value) continue;
       const reward = rewardFor("decoration",value);
       const unlocked = allowed("decoration",value,profile);
       const name = optionName("decoration",value);
-      const hint = reward ? perkCondition(reward,profile) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
-      const card = button(name,"decoration-card",() => wear("decoration",value));
+      const card = button(name,value ? "decoration-card" : "look-card",() => wear("decoration",value));
       card.dataset.decoration = value;
       card.removeAttribute("aria-label");
-      const art = setupReward(card,hint,!unlocked,milestones.special.includes(reward) && owns(profile,reward.id));
-      const id = reward?.id ?? "decoration:"+value;
-      const gifted = owns(profile,id) && profile.inventory[id].gift;
-      const detail = gifted ? t("관리자 선물 · 영구 소장") :
-        reward?.threshold ? t("누적 {score}점",{score:number(reward.threshold)}) : hint;
-      card.append(el("b",name),el("small",detail));
-      if (gifted && milestones.special.includes(reward)) card.append(el("small",hint));
-      grid.append(card);
+      let art;
+      if (value) {
+        const hint = reward ? perkCondition(reward,profile) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
+        art = setupReward(card,hint,!unlocked);
+        const id = "decoration:"+value;
+        const detail = owns(profile,id) && profile.inventory[id].gift ? t("관리자 선물 · 영구 소장") :
+          reward ? t("누적 {score}점",{score:number(reward.threshold)}) : hint;
+        card.append(el("b",name),el("small",detail));
+      } else {
+        art = el("span");
+        card.append(art,el("b",name));
+      }
+      field.append(card);
       refreshers.push(() => {
         card.setAttribute("aria-pressed",String(state.cat.decoration === value));
         art.replaceChildren(avatar({...state.cat,decoration:value,effect:"",left:"",right:""},seat));
@@ -461,13 +460,13 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     switch (tab) {
       case "looks": outfits(); break;
       case "coat":
-        choices("fur","털색",4,"face",a => { a.head = "bare"; a.glasses = a.mark = ""; });
-        choices("mark","얼굴 무늬",4,"face",a => { a.glasses = ""; });
+        choices("fur",itemGroups.coat.parts.fur,4,"face",a => { a.head = "bare"; a.glasses = a.mark = ""; });
+        choices("mark",itemGroups.coat.parts.mark,4,"face",a => { a.glasses = ""; });
         break;
       case "face":
         choices("lens","렌즈 · 눈 색",10);
-        choices("mood","표정",4,"face",a => { a.glasses = ""; });
-        choices("glasses","안경",4,"face");
+        choices("mood",itemGroups.face.parts.mood,4,"face",a => { a.glasses = ""; });
+        choices("glasses",itemGroups.face.parts.glasses,4,"face");
         choices("frame","안경 색",10);
         break;
       case "head":
@@ -475,12 +474,12 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         choices("hat","모자 색",10);
         break;
       case "extras":
-        choices("neck","목 장식",4,"neck");
+        choices("neck",itemGroups.extras.parts.neck,4,"neck");
         choices("accent","장식 색",10);
-        choices("effect","주변 효과",4,"full");
+        backItems();
+        choices("effect",itemGroups.extras.parts.effect,4,"full");
         break;
       case "hands": paws(); break;
-      case "decorations": decorations(); break;
       case "perks": perks(); break;
     }
     render();
@@ -546,14 +545,14 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     const slot = slotFor(part,value);
     change(tryOn(part,value));
     if (part === "hand") hand = slot;
-    tab = {head:"head",hat:"head",left:"hands",right:"hands",neck:"extras",effect:"extras",accent:"extras",
-      decoration:"decorations",mark:"coat",fur:"coat",glasses:"face",frame:"face",mood:"face"}[slot];
+    tab = part === "palette" ? "head" : tabFor[part];
     panel();
     if (message) $("cat-save-info").textContent = message;
     if (!dialog.open) show("customizer");
     tabs.find(node => node.dataset.tab === tab)?.focus({preventScroll:true});
     // Shop items are often the last option, below the fold on phones.
-    const selected = options.querySelector("input[name=" + slot + "]:checked")?.parentElement;
+    const selected = slot === "decoration" ? options.querySelector('#decoration [aria-pressed="true"]') :
+      options.querySelector("input[name=" + slot + "]:checked")?.parentElement;
     selected?.scrollIntoView({block:"nearest"});
   }
   setupGifts(profile,wearItem);

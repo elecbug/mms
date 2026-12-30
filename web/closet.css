@@ -89,7 +89,7 @@
   min-width: 0; min-height: 0;
 }
 #cat-menu {
-  display: grid; grid-template-rows: repeat(8,minmax(0,1fr)); gap: 4px;
+  display: grid; grid-auto-rows: minmax(0,1fr); gap: 4px;
   background: #10132c; border-radius: 13px; padding: 6px;
 }
 #cat-menu button {
@@ -168,11 +168,8 @@
   box-shadow: 0 4px 14px #06071777; font-size: 12px; font-weight: 700; text-align: center; text-wrap: balance;
   word-break: keep-all; overflow-wrap: anywhere;
 }
-.decoration-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 1px 6px; font-size: 14px; color: var(--mint) }
-.decoration-heading button { min-height: 33px; color: #d8dcff; font-size: 13px; flex: none; padding: 0 5px }
-.decoration-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
 .decoration-card {
-  --glow: #275273; display: flex; flex-direction: column; gap: 2px; position: relative;
+  --glow: #275273; display: flex; flex-direction: column; gap: 2px; position: relative; min-width: 0;
   background: radial-gradient(ellipse at top,var(--glow),#151833 80%);
   border: 2px solid #393d68; border-radius: 12px; padding: 7px 3px 10px;
 }
@@ -180,15 +177,14 @@
 .decoration-card[data-decoration=angel] { --glow: #554e88 }
 .decoration-card[data-decoration=admin] { --glow: #714e37 }
 .decoration-card[data-decoration=early] { --glow: #205c63 }
-.decoration-card[data-decoration=cosmos] { --glow: #573395 }
 .decoration-card[data-decoration=early]:not([aria-disabled]) small { color: var(--mint) }
 .decoration-card:hover { border-color: #888ed0 }
 .decoration-card[aria-pressed=true] { border-color: var(--gold); color: var(--gold) }
 .decoration-card[aria-pressed=true]::after { content: "✓"; position: absolute; right: 10px; top: 6px }
-.decoration-card .avatar { width: clamp(64px,10svh,86px) }
-.decoration-card b { font-size: 14px }
+.decoration-grid .avatar { width: clamp(64px,9svh,76px) }
+.decoration-grid b { font-size: 14px; text-wrap: balance }
 .decoration-card small { font-size: 12px; font-weight: 500; color: #c9cde8; word-break: keep-all; text-wrap: balance }
-.decoration-note { font-size: 12px; color: #c9cde8 }
+.decoration-note { margin-top: 8px; font-size: 12px; color: #c9cde8 }
 .reward-progress {
   --accent: var(--blue);
   margin-top: 9px; padding: 7px 11px 8px; background: #242747;
@@ -344,11 +340,9 @@
   #head .avatar { height: 41px }
   .outfits .avatar { height: clamp(43px,7.3svh,68px) }
   .studio-footer small { font-size: 12px }
-  .decoration-heading { font-size: 12px; margin: 4px 0 }
-  .decoration-grid { gap: 6px }
   .decoration-card { padding: 5px 2px 7px }
-  .decoration-card[data-decoration] .avatar { width: clamp(56px,8svh,70px) }
-  .decoration-card b { font-size: 13px }
+  .decoration-grid .avatar { width: clamp(56px,8svh,70px) }
+  .decoration-grid b { font-size: 13px }
   .decoration-card small { font-size: 11px }
   .slot .look-card { height: 74px }
   .slot .look-card .avatar { width: 51px }
@@ -381,7 +375,10 @@
   .studio-footer { padding-block: 10px 15px }
   .studio { padding-block: 12px }
   .decoration-card { row-gap: 0; padding-block: 5px }
-  .decoration-card[data-decoration] .avatar { width: 58px }
+  .decoration-grid .avatar { width: 58px }
+}
+@media (max-width: 889px), (max-height: 600px) {
+  #cat-menu [data-tab=extras] { grid-column: span 2 }
 }
 @media (max-height: 600px) and (min-width: 540px) {
   #customizer { --inset: 12px; width: min(970px,calc(100% - 14px)); max-height: calc(100svh - 10px) }
@@ -406,7 +403,7 @@
   .studio-footer small { font-size: 12px }
 }
 
-#gifts { width: min(446px,calc(100% - 28px)) }
+#gifts { width: min(500px,calc(100% - 28px)) }
 .gift-feature {
   display: flex; gap: 16px; align-items: center; margin-top: 16px; border-radius: 14px;
   border: 1px solid #66537f; background: linear-gradient(115deg,#46356b,#2b2c54); overflow: hidden;
@@ -416,7 +413,7 @@
 #gift-preview img { display: block; width: 66%; margin: 13% auto; filter: drop-shadow(0 4px 6px #1b134c99) }
 #gift-kind { color: #d1c6ef; font-size: 13px }
 #gift-title { display: block; color: var(--gold); font: 700 18px/1.5 var(--pixel); margin-right: 6px }
-.gift-picker { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+.gift-picker { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 12px }
 .gift-picker select, #gift-amount {
   width: 100%; height: 46px; font: inherit; color: inherit; padding: 0 8px;
   border: 1px solid #525985; background: #10132c; border-radius: 10px;
@@ -433,7 +430,7 @@
 #gift-list .avatar { width: 64px }
 #gift-list small { display: block; margin-top: 4px; color: #c5c9ea; font-size: 12px; font-weight: 500 }
 #gift-list span:last-child { margin-left: auto; flex: none; color: var(--mint); font-size: 13px }
-@media (max-width: 430px) {
+@media (max-width: 500px) {
   #gift-title { font-size: 16px }
   .gift-picker { grid-template-columns: 1fr; gap: 0 }
   #gift-form label { margin-top: 10px; margin-bottom: 4px }

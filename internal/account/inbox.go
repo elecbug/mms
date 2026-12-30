@@ -177,6 +177,9 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 		if _, err := tx.Get(key, &b); err != nil {
 			return err
 		}
+		for i := range b.Entries {
+			b.Entries[i].Item = canonicalGift(b.Entries[i].Item)
+		}
 		cursor, revision := b.LastAnnouncement, b.Revision
 		if err := b.collectAnnouncements(tx); err != nil {
 			return err

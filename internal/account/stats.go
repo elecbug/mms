@@ -206,6 +206,10 @@ func (s *AIStats) add(m Match) {
 // Older profiles can qualify for new rewards even with up-to-date score
 // summaries. Reads stay read-only. The next stats write saves the grants.
 func (s *Stats) backfill(now int64) {
+	if owned := s.Inventory[cosmosEffect.id]; owned.Gift != "" {
+		owned.Gift = canonicalGift(owned.Gift)
+		s.Inventory[cosmosEffect.id] = owned
+	}
 	s.backfillQuickBoards()
 	s.backfillScores()
 	s.checkCoinReward(now, 0)
@@ -215,7 +219,7 @@ func (s *Stats) backfill(now int64) {
 		battlefield.grant(s, now, "")
 	}
 	if s.qualifiedForCosmos() {
-		cosmosWings.grant(s, now, "")
+		cosmosEffect.grant(s, now, "")
 	}
 	for _, r := range rewards {
 		// A profile read must never renew an expired grant.
@@ -285,15 +289,15 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 		// Keep progress toward secret perks out of the profile response.
 		stats.AI.SoloWins = nil
 	}
-	if s.IsAdmin(session.Identity) {
+	admin := s.IsAdmin(session.Identity)
+	if admin {
 		// Unlimited access follows the current role. Keep the member balance
 		// intact in storage if the administrator changes.
 		stats.Coins = new(-1)
-		return stats, nil
 	}
 	for _, look := range stats.Wardrobe {
 		if look != nil {
-			*look = look.available(&stats, now)
+			*look = look.restore(&stats, now, admin)
 		}
 	}
 	return stats, nil

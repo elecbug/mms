@@ -26,7 +26,7 @@ func (s *Stats) PerkConditions() map[string]map[string]string {
 		"Win a Hardcore public match without opening or marking a tile when all three human rivals hit mines.")
 	add(scopeGlasses, "사람끼리 공개 대전에서 깃발 30개 이상을 하나도 틀리지 않고 꽂은 채 승리",
 		"Win a public match against people with at least 30 flags and none misplaced.")
-	add(cosmosWings, "사람끼리 공개 대전에서 일반과 하드코어 두 모드로 각각 보드 6종 모두 승리",
+	add(cosmosEffect, "사람끼리 공개 대전에서 일반과 하드코어 두 모드로 각각 보드 6종 모두 승리",
 		"Win public matches against people on all six boards in both Normal and Hardcore.")
 	add(hourglass, "사람끼리 일반 모드 공개 대전에서 30초 이상 쌓인 시간 보너스를 받고 승리",
 		"Win a Normal public match against people after collecting a time bonus built up for at least 30 seconds.")

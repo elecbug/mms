@@ -201,9 +201,8 @@ Select the cat in the lobby to open [Customize cat](screenshots/customize.en.jpg
 | [Fur](screenshots/coats.en.jpg) | Pair face markings with one of 12 free coats, 13 shop coats or two special ghost coats. |
 | Face | Set your eye color under **Lenses**, then choose an expression, glasses and frame color independently. **Natural** uses the coat's original eye color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
-| Extras | Choose neckwear such as a scarf, bell, or camera. Pick an accessory color and add effects such as stars or music notes. |
+| [Extras](cosmetics.md#back-items-and-effects) | Choose neckwear and an accessory color. Add wings or a badge under **Back** and orbiting planets, stars or music notes under **Effects**. |
 | [Paws](screenshots/props.en.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
-| [Decorations](cosmetics.md#decorations) | Add a badge, a pair of wings or orbiting planets to your outfit. |
 | [Perks](#perks) | Track your progress and equip special items and match rewards. |
 
 Use the preview controls to switch seats **1P–4P**, try **Shuffle**, or compare changes with **Undo** and **Redo**. Press **Save** to apply the outfit and keep your saved looks. When you create an account as a guest, your looks from this browser carry over. Opponents see only the equipped outfit. Your seat determines the color of the tiles you claim.
@@ -251,7 +250,9 @@ All ten special perks are permanent and can be gifted by the administrator. For 
 
 [**Battlefield**](screenshots/battlefield-cat.png) launches missiles and sets off mines behind your cat. Turn on reduced motion to show a still scene.
 
-**Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and decorations with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
+**Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and wings with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
+
+[**Master of the cosmos**](screenshots/decorations.en.jpg) sends planets into orbit around your cat. You can wear it with [wings or a badge](#wings-and-badge). Choosing another effect, such as Battlefield or Fireworks, replaces the planets.
 
 | Item | Slot | Before unlocking |
 | --- | --- | --- |
@@ -262,7 +263,7 @@ All ten special perks are permanent and can be gifted by the administrator. For 
 | Ghost cat | Fur | `???` |
 | Super ghost cat | Fur | `???` |
 | Sniper scope | Face → Glasses | `???` |
-| Master of the cosmos | Decorations | `???` |
+| Master of the cosmos | Extras → Effects | `???` |
 | Hourglass | Paws → Either paw | `???` |
 | Battlefield | Extras → Effects | `???` |
 
@@ -287,17 +288,16 @@ Sign in and **win 10 public matches in a row** to keep the [Gold #1 trophy](scre
 - Losing or drawing a public match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
 - Earlier versions did not record match type. Streaks count completed public matches from the update onward. Developers can [configure rewards and availability periods](cosmetics.md).
 
-#### Decorations
+#### Wings and badge
 
-Open [Customize cat → Decorations](screenshots/decorations.en.jpg), select one decoration, and press **Save**. Check your progress toward the next pair of wings in [Perks](#perks). Public and private matches between people count toward your total score.
+Open [Customize cat → Extras → Back](screenshots/decorations.en.jpg), choose a pair of wings or the Admin badge, and press **Save**. Check your progress toward the next pair of wings in [Perks](#perks). Public and private matches between people count toward your total score.
 
-| Decoration | Requirement |
+| Back item | Requirement |
 | --- | --- |
 | Robot wings | 100,000 total points or an admin gift |
 | Demon wings | 500,000 total points or an admin gift |
 | Angel wings | 1,000,000 total points or an admin gift |
 | Early adopter wings | Permanent gift from the administrator |
-| Master of the cosmos | `???` or an admin gift |
 | Admin badge | Your account ID matches `MMS_ADMIN_ID` |
 
 If a negative score takes your total below a threshold, you can wear those wings again once you reach it. Gifted wings are yours permanently, regardless of score.
@@ -309,7 +309,8 @@ Open the person icon in the lobby and copy your game **Account ID** from **Accou
 In [Customize cat → Gifts](screenshots/gifts.en.jpg), enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending.
 
 - [**Coins**](screenshots/coin-gifts.en.jpg) is the first category and the default selection. Send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
-- **Items** include all wings, shop items and rewards. Only the Admin badge is excluded. A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
+- **Category** groups items by customization tab. Under **Extras**, select **Back** for wings or **Effects** for Master of the cosmos. Choose the item and check the preview before sending. You can gift every item except the Admin badge.
+- A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
 - **Color palette** groups all nine free colors and 11 shop colors. Earlier hat, frame and accessory color gifts appear here too.
 
 Both [gift types](cosmetics.md#administrator-access-and-gifts) appear in the recipient's inbox and leave their outfit and match stats unchanged.

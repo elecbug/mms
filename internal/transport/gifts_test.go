@@ -146,4 +146,22 @@ func TestAdminGifts(t *testing.T) {
 			t.Fatalf("missing permanent gift %s: %+v", key, item)
 		}
 	}
+	// Older clients can still send the same gift. Only the effect slot is
+	// accepted for new outfits, and back items stay independently wearable.
+	const combined = `{"avatar":{"decoration":"robot","effect":"cosmos"},"wardrobe":[{"decoration":"early","effect":"cosmos"}]}`
+	request(t, server, avatar, combined, member, 403)
+	request(t, server, avatar, `{"avatar":{"effect":"cosmos"}}`, guest, 403)
+	request(t, server, avatar, `{"avatar":{"decoration":"cosmos"}}`, admin, 400)
+	request(t, server, gift, `{"name":"Bob","item":"decoration:cosmos"}`, admin, 200)
+	request(t, server, gift, `{"name":"Bob","item":"effect:cosmos"}`, admin, 409)
+	request(t, server, avatar, combined, member, 200)
+	p := get(server, member)
+	if p.Inventory["cosmos"].Gift != "effect:cosmos" || len(p.Wardrobe) != 1 ||
+		p.Wardrobe[0] == nil || *p.Wardrobe[0] != (account.Avatar{Decoration: "early", Effect: "cosmos"}) {
+		t.Fatal("wrong Cosmos grant or outfit", p.Inventory, p.Wardrobe)
+	}
+	session, err := s.accounts.Session(t.Context(), member.Value)
+	if err != nil || session.Avatar != (account.Avatar{Decoration: "robot", Effect: "cosmos"}) {
+		t.Fatal("Cosmos displaced back item", session.Avatar, err)
+	}
 }

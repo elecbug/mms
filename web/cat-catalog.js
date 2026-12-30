@@ -75,11 +75,10 @@ export const hand = {
 export const effect = {
   "":"없음", "stars":"별빛", "hearts":"두근두근", "bubbles":"비눗방울",
   "music":"음표", "lightning":"찌릿찌릿", "snow":"눈송이", "leaves":"나뭇잎", "fireworks":"축포",
-  "battlefield":"전장", ...shopEffects
+  "battlefield":"전장", "cosmos":"우주의 지배자", ...shopEffects
 };
 export const decoration = {
-  "":"장식 없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개",
-  cosmos:"우주의 지배자"
+  "":"없음", robot:"로봇 날개", demon:"악마 날개", angel:"천사 날개", admin:"관리자 배지", early:"얼리어답터 날개"
 };
 export const colors = {
   "":["자동","","",""],
@@ -109,6 +108,18 @@ export const parts = {fur, mark, head, hat:colors, mood, lens:colors, glasses, f
 
 // A shop listing or gift may represent more than one equipped slot.
 export const catalog = {...parts, hand, palette:colors};
+
+// Gift categories follow the same tabs that open when trying on an item.
+export const itemGroups = {
+  coat:{title:"털색", parts:{fur:"털색", mark:"얼굴 무늬"}},
+  face:{title:"얼굴", parts:{mood:"표정", glasses:"안경"}},
+  head:{title:"모자", parts:{head:"모자"}},
+  extras:{title:"액세서리", parts:{neck:"목 장식", decoration:"등", effect:"주변 효과"}},
+  hands:{title:"소품", parts:{hand:"소품"}}
+};
+export const tabFor = Object.fromEntries(Object.entries(itemGroups).flatMap(
+  ([tab,group]) => Object.keys(group.parts).map(part => [part,tab])
+));
 
 export function itemLabel(part,value) {
   if (part === "lens" && !value) return "원래 눈 색";
@@ -155,7 +166,7 @@ export const milestones = {
     {id:"ghost",part:"fur",value:"ghost"},
     {id:"superghost",part:"fur",value:"superghost"},
     {id:"scope",part:"glasses",value:"scope"},
-    {id:"cosmos",part:"decoration",value:"cosmos"},
+    {id:"cosmos",part:"effect",value:"cosmos"},
     {id:"hourglass",part:"hand",value:"hourglass"},
     {id:"battlefield",part:"effect",value:"battlefield"}
   ]
@@ -172,6 +183,8 @@ export function normalize(choice) {
     const value = choice?.[key];
     result[key] = typeof value === "string" && Object.hasOwn(options, value) ? value : "";
   }
+  // A cached player or room may still have Cosmos in the old back slot.
+  if (choice?.decoration === "cosmos") result.effect = "cosmos";
   return result;
 }
 
