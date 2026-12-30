@@ -114,7 +114,8 @@ export const itemGroups = {
   coat:{title:"털색", parts:{fur:"털색", mark:"얼굴 무늬"}},
   face:{title:"얼굴", parts:{mood:"표정", glasses:"안경"}},
   head:{title:"모자", parts:{head:"모자"}},
-  extras:{title:"액세서리", parts:{neck:"목 장식", decoration:"등", effect:"주변 효과"}},
+  extras:{title:"액세서리", parts:{neck:"목 장식", decoration:"등"}},
+  effects:{title:"주변 효과", parts:{effect:"주변 효과"}},
   hands:{title:"소품", parts:{hand:"소품"}}
 };
 export const tabFor = Object.fromEntries(Object.entries(itemGroups).flatMap(

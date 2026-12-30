@@ -201,7 +201,8 @@ Select the cat in the lobby to open [Customize cat](screenshots/customize.en.jpg
 | [Fur](screenshots/coats.en.jpg) | Pair face markings with one of 12 free coats, 13 shop coats or two special ghost coats. |
 | Face | Set your eye color under **Lenses**, then choose an expression, glasses and frame color independently. **Natural** uses the coat's original eye color. |
 | Hats | Choose from 10 standard styles, including a miner's helmet, beanie, and crown. Pick a color or use Auto to match your seat. |
-| [Extras](cosmetics.md#back-items-and-effects) | Choose neckwear and an accessory color. Add wings or a badge under **Back** and orbiting planets, stars or music notes under **Effects**. |
+| [Extras](cosmetics.md#back-items-and-effects) | Choose neckwear and an accessory color. Add wings or a badge under **Back**. |
+| [Effects](screenshots/effects.en.jpg) | Choose one effect, such as orbiting planets, starlight or music notes. You can keep your wings or badge on. |
 | [Paws](screenshots/props.en.jpg) | Give each paw a separate item, such as a pickaxe, flag, or fish. Use Swap paws to switch sides. |
 | [Perks](#perks) | Track your progress and equip special items and match rewards. |
 
@@ -252,7 +253,7 @@ All ten special perks are permanent and can be gifted by the administrator. For 
 
 **Ghost cat** and **Super ghost cat** are coats, so you can still wear hats, glasses and wings with them. The **Terminator glasses** cover half the cat’s face with a metal mask and a single red laser eye.
 
-[**Master of the cosmos**](screenshots/decorations.en.jpg) sends planets into orbit around your cat. You can wear it with [wings or a badge](#wings-and-badge). Choosing another effect, such as Battlefield or Fireworks, replaces the planets.
+[**Master of the cosmos**](screenshots/effects.en.jpg) sends planets into orbit around your cat. You can wear it with [wings or a badge](#wings-and-badge). Choosing another effect, such as Battlefield or Fireworks, replaces the planets.
 
 | Item | Slot | Before unlocking |
 | --- | --- | --- |
@@ -263,9 +264,9 @@ All ten special perks are permanent and can be gifted by the administrator. For 
 | Ghost cat | Fur | `???` |
 | Super ghost cat | Fur | `???` |
 | Sniper scope | Face → Glasses | `???` |
-| Master of the cosmos | Extras → Effects | `???` |
+| Master of the cosmos | Effects | `???` |
 | Hourglass | Paws → Either paw | `???` |
-| Battlefield | Extras → Effects | `???` |
+| Battlefield | Effects | `???` |
 
 #### Win rewards
 
@@ -275,7 +276,7 @@ Sign in and win public matches against other people. Wins in Normal and Hardcore
 | ---: | --- | --- |
 | 100 | Victory medal | Extras → Neckwear |
 | 200 | Comet glasses | Face → Glasses |
-| 500 | Fireworks | Extras → Effects |
+| 500 | Fireworks | Effects |
 | 1,000 | Golden laurel | Hats → Headwear |
 
 Each reward is permanent and uses a different slot. Once you unlock two or more, choose **Equip all** in **Perks** to wear them together. [See all four rewards in motion](screenshots/win-rewards.gif).
@@ -309,7 +310,7 @@ Open the person icon in the lobby and copy your game **Account ID** from **Accou
 In [Customize cat → Gifts](screenshots/gifts.en.jpg), enter another member's nickname or case-sensitive account ID. Select **Check** to verify the recipient before sending.
 
 - [**Coins**](screenshots/coin-gifts.en.jpg) is the first category and the default selection. Send 1 to 100,000 coins at a time. Confirm the amount and recipient to credit their balance immediately.
-- **Category** groups items by customization tab. Under **Extras**, select **Back** for wings or **Effects** for Master of the cosmos. Choose the item and check the preview before sending. You can gift every item except the Admin badge.
+- **Category** follows the customization tabs. Choose **Extras → Back** for wings. For Master of the cosmos, choose **Effects** directly. Select the item and check the preview before sending. You can gift every item except the Admin badge.
 - A single **Paws** gift works in either paw, including gifts previously sent for one side. Recipients can reopen **Customize cat → Gifts** to try on a gift and select **Save** to wear it.
 - **Color palette** groups all nine free colors and 11 shop colors. Earlier hat, frame and accessory color gifts appear here too.
 

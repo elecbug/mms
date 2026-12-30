@@ -438,6 +438,9 @@ async function wardrobe(page) {
   assert.ok(await page.isVisible("#cat-speech"));
   await page.click('.outfits button:nth-of-type(2)');
   await tab("extras");
+  assert.equal(await page.locator("#cat-menu [data-tab=extras] + [data-tab=effects] + [data-tab=hands]").count(),1);
+  assert.equal(await page.textContent("#cat-menu [data-tab=effects]"),"주변 효과");
+  assert.equal(await page.locator("#cat-options #effect").count(),0);
   assert.ok(await page.locator("#cat-options").getByText("등",{exact:true}).isVisible());
   assert.equal(await page.locator('.decoration-card[aria-disabled="true"] .item-lock').count(),5);
   assert.equal(await page.locator(".decoration-card[data-decoration=cosmos]").count(),0);
@@ -477,12 +480,16 @@ async function wardrobe(page) {
   await tab("extras");
   await choose("neck","scarf");
   await choose("accent","coral");
-  await choose("effect","snow");
   await lockedPart("neck","medal",/100승/);
+  await audit(page,"cat accessories");
+  await tab("effects");
+  assert.equal(await page.locator("#cat-options :is(#neck,#accent,#decoration)").count(),0);
+  await choose("effect","snow");
+  await page.waitForSelector('#cat-preview [data-neck="scarf"][data-accent="coral"][data-effect="snow"]');
   await lockedPart("effect","fireworks",/500승/);
   await lockedPart("effect","cosmos",/^\?\?\?$/);
   await lockedPart("effect","battlefield",/^\?\?\?$/);
-  await audit(page,"cat accessories");
+  await audit(page,"cat effects");
   await tab("hands");
   await lockedPart("left","detector",/^\?\?\?$/);
   await lockedPart("left","hourglass",/^\?\?\?$/);
@@ -2179,6 +2186,7 @@ async function quickReward(browser, base, secondBase) {
   assert.ok(await a.isChecked('#glasses input[value="comet"]'));
   await a.click("[data-tab=extras]");
   assert.ok(await a.isChecked('#neck input[value="medal"]'));
+  await a.click("[data-tab=effects]");
   assert.ok(await a.isChecked('#effect input[value="fireworks"]'));
   await a.keyboard.press("Escape");
   const code = await queue(a,"normal",2);
@@ -2344,7 +2352,7 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector("#cat-battlefield:focus");
   assert.equal(await a.textContent("#cat-battlefield small"),earned.perkConditions.battlefield.ko);
   await a.click("#cat-battlefield");
-  await a.click("[data-tab=extras]");
+  await a.click("[data-tab=effects]");
   assert.ok(await a.isChecked('#effect input[value="battlefield"]'));
   await a.click("#cat-save");
   await a.waitForSelector('#cat-badge [data-effect="battlefield"]');
@@ -2422,7 +2430,7 @@ async function adminMail(admin, member, name, memberID) {
   await member.waitForSelector('#inbox-list li[data-item="decoration:early"]');
   assert.equal(await member.locator("#inbox-list li").count(),giftBatch.length+1);
   assert.equal(await member.textContent('#inbox-list li[data-item="effect:cosmos"] .mail-body'),
-    "액세서리 · 주변 효과 · 우주의 지배자");
+    "주변 효과 · 우주의 지배자");
   assert.match(await member.textContent("#inbox-list"),/얼리어답터 날개/);
   assert.ok((await member.textContent("#inbox-list")).includes(offline));
   assert.ok(await member.isHidden("#message-compose"));
@@ -2815,6 +2823,10 @@ async function adminGifts(browser) {
   await admin.check('#head input[value="trophy"]');
   await admin.click("[data-tab=extras]");
   await admin.click(".decoration-card[data-decoration=admin]");
+  await admin.click("#cat-menu [data-tab=effects]");
+  assert.equal(await admin.textContent("#cat-menu [data-tab=effects]"),"Effects");
+  await catDialogFits(admin,"#customizer");
+  await audit(admin,"mobile admin effects");
   const badge = '[data-head="trophy"][data-decoration="admin"][data-glasses="laser"]';
   for (const effect of ["cosmos","snow","cosmos"]) {
     await admin.check('#effect input[value="'+effect+'"]');
@@ -2833,15 +2845,17 @@ async function adminGifts(browser) {
   assert.equal(await admin.locator("#gift-part option").first().getAttribute("value"),"coins");
   const groups = await admin.locator("#gift-part optgroup").evaluateAll(items =>
     Object.fromEntries(items.map(group=>[group.label,Array.from(group.children,option=>option.value)])));
-  assert.deepEqual(groups,{Fur:["fur","mark"],Face:["mood","glasses"],Extras:["neck","decoration","effect"]});
+  assert.deepEqual(groups,{Fur:["fur","mark"],Face:["mood","glasses"],Extras:["neck","decoration"]});
   const singles = await admin.locator("#gift-part > option").evaluateAll(items =>
     Object.fromEntries(items.map(option=>[option.value,option.label])));
-  assert.deepEqual(singles,{coins:"Coins",head:"Hats",hand:"Paws",palette:"Color palette"});
-  for (const [part,label] of [["neck","Neckwear"],["decoration","Back"],["effect","Effects"]]) {
+  assert.deepEqual(singles,{coins:"Coins",head:"Hats",effect:"Effects",hand:"Paws",palette:"Color palette"});
+  for (const [part,label] of [["neck","Neckwear"],["decoration","Back"]]) {
     await admin.selectOption("#gift-part",part);
     assert.equal(await admin.textContent("#gift-part option:checked"),label);
     assert.equal(await admin.textContent("#gift-kind"),"Extras · "+label);
   }
+  await admin.selectOption("#gift-part","effect");
+  assert.equal(await admin.textContent("#gift-kind"),"Effects");
   for (const [value,part] of Object.entries(specialPerks)) {
     await admin.selectOption("#gift-part",part);
     await admin.selectOption("#gift-item",value);
@@ -2916,7 +2930,7 @@ async function adminGifts(browser) {
   assert.ok(await member.isHidden("#gift-form"));
   assert.equal(await member.locator("#gift-list button").count(),giftBatch.length);
   assert.match(await member.textContent('#gift-list [data-item="decoration:early"] small'),/^액세서리 · 등 · /);
-  assert.match(await member.textContent('#gift-list [data-item="effect:cosmos"] small'),/^액세서리 · 주변 효과 · /);
+  assert.match(await member.textContent('#gift-list [data-item="effect:cosmos"] small'),/^주변 효과 · /);
   await fits(member);
   await audit(member,"received cat gifts");
   await member.click('#gift-list [data-item="head:trophy"]');
@@ -2924,6 +2938,7 @@ async function adminGifts(browser) {
   await member.click('#gift-list [data-item="hand:fish"]');
   await member.click("#cat-gifts");
   await member.click('#gift-list [data-item="effect:cosmos"]');
+  assert.equal(await member.getAttribute("#cat-menu [data-tab=effects]","aria-pressed"),"true");
   assert.ok(await member.isChecked('#effect input[value="cosmos"]'));
   await member.click("#cat-gifts");
   await member.click('#gift-list [data-item="decoration:early"]');
@@ -2959,6 +2974,10 @@ async function unlockShopItem(member,item,price,remaining) {
   await member.waitForSelector("#shop",{state:"hidden"});
   assert.equal(await member.textContent("#coin-balance"),String(remaining));
   assert.match(await member.textContent("#cat-save-info"),/해금 완료/);
+  if (item.startsWith("effect:")) {
+    assert.equal(await member.getAttribute("#cat-menu [data-tab=effects]","aria-pressed"),"true");
+    assert.ok(await member.isChecked('#effect input[value="'+item.split(":")[1]+'"]'));
+  }
 }
 
 async function coinShop(admin,member,name,memberID) {

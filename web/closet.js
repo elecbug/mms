@@ -477,8 +477,8 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         choices("neck",itemGroups.extras.parts.neck,4,"neck");
         choices("accent","장식 색",10);
         backItems();
-        choices("effect",itemGroups.extras.parts.effect,4,"full");
         break;
+      case "effects": choices("effect",itemGroups.effects.parts.effect,4,"full"); break;
       case "hands": paws(); break;
       case "perks": perks(); break;
     }
