@@ -83,9 +83,13 @@
 #shop-rewards[open] summary i:last-child { transform: rotate(-90deg) }
 #shop-rewards summary:focus-visible { outline: 2px solid var(--gold); border-radius: 6px }
 #shop-rewards p { font-size: inherit; margin: 0 0 12px }
-#shop-rewards table { width: 100%; margin-bottom: 10px; border-spacing: 0; background: #11132c; border-radius: 10px }
-#shop-rewards th, #shop-rewards td { padding: 4px; text-align: center }
-#shop-rewards thead th { border-bottom: 1px solid var(--edge); color: white }
+#shop-rewards table {
+  width: 100%; margin-bottom: 10px; border-spacing: 0; background: #11132c; border-radius: 10px;
+  font-variant-numeric: tabular-nums; line-height: 1.4;
+}
+#shop-rewards th, #shop-rewards td { padding: 2px 4px; text-align: center }
+#shop-rewards thead th { padding-block: 5px; border-bottom: 1px solid var(--edge); color: white }
+#shop-ai-rewards tr:nth-child(odd) { background: #1c2040 }
 #shop-rewards td { color: var(--gold); font-weight: 700 }
 @media (max-width: 735px) {
   #shop { width: min(440px,calc(100% - 16px)) }
@@ -152,6 +156,9 @@
   #shop .studio-footer { flex-direction: row; text-align: left; padding-block: 4px 8px }
   #shop-buy { width: auto; min-width: 178px }
   #shop-rewards summary { padding-block: 5px }
+  #shop-rewards p { margin-bottom: 6px; line-height: 1.4 }
+  #shop-rewards table { margin-bottom: 6px; line-height: 1.25 }
+  #shop-rewards th, #shop-rewards td { padding-block: 1px }
 }
 @media (min-width: 540px) and (max-height: 345px) {
   #shop .studio-title { padding-block: 1px }

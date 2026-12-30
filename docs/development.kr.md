@@ -40,7 +40,9 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 대기 중 `ready` 요청에는 현재 `settingsVersion`을 포함합니다. `hostId`인 플레이어는 `settings` 요청에 같은 버전과 `roster`, 새 `settings` 객체(`gameMode`, `capacity`, `level`)를 보냅니다. 서버는 카운트다운 동안 `phase`를 `waiting`으로 유지하고 `countdownMsLeft`로 남은 시간을 알립니다. 대전이 끝나면 `returnWaiting`에 결과 화면의 `roomId`, `phase`, `round`를 함께 전송합니다.
 
-[AI와 시작](guide.kr.md#ai와-시작)을 선택하면 각 참가자는 `startAI` 요청에 최신 `roomId`, `phase`, `round`, `roster`와 빈자리 수(`botCount`), 합의한 난이도(`botLevel`)를 보냅니다. `botLevel`은 자동 선택(1–5단계)이면 `0`, 직접 선택하면 `1`부터 `10`까지의 정수입니다. 세션 응답의 `botLevels`에는 1단계부터 순서대로 밀리초 단위의 기본 행동 간격(`paceMs`)과 백분율로 표시한 실수 확률(`mistake`)이 들어 있습니다.
+[AI와 시작](guide.kr.md#ai와-시작)을 선택하면 각 참가자는 `startAI` 요청에 최신 `roomId`, `phase`, `round`, `roster`와 빈자리 수(`botCount`), 합의한 난이도(`botLevel`)를 보냅니다. `botLevel`은 자동 선택(1–5단계)이면 `0`, 직접 선택하면 `1`부터 `10`까지의 정수입니다.
+
+세션 응답의 `botLevels`에는 1단계부터 순서대로 기본 행동 간격(`paceMs`, 밀리초), 실수 확률(`mistake`, 백분율), 1위 보상(`firstCoins`), 4인전 2위 보상(`secondCoins`)이 들어 있습니다. 상점의 [대전 코인](guide.kr.md#대전-코인) 안내와 서버의 대전 정산은 같은 단계별 보상표를 사용합니다.
 
 초대 링크에는 `?room=`과 방 코드만 들어갑니다. 기존 플레이어의 자리로 돌아가려면 본인의 세션이 필요합니다. 1,024칸 이상인 보드는 처음 연결하거나 새 판을 시작할 때 전체 공개 상태를 보내고, 경기 중에는 `delta: true`로 바뀐 칸과 표시만 보냅니다. 브라우저는 큰 보드에서 화면 주변의 칸만 렌더링하고, 내게 보이는 정보로 미니맵을 그립니다.
 

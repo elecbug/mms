@@ -465,11 +465,18 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 }
 
 func TestLaserWinEligibility(t *testing.T) {
-	win := Match{RoomType: "quick", GameMode: "normal", Outcome: "win", Capacity: 4, BotCount: 3, BotLevel: 5}
+	win := Match{RoomType: "quick", GameMode: "normal", Outcome: "win", Capacity: 4, BotCount: 3, BotLevel: 6}
+	for level := 1; level <= 10; level++ {
+		m := win
+		m.BotLevel = level
+		if m.isSoloWin() != (level >= 6) {
+			t.Fatalf("incorrect solo eligibility at level %d", level)
+		}
+	}
 	for name, change := range map[string]func(*Match){
 		"loss":             func(m *Match) { m.Outcome = "loss" },
 		"draw":             func(m *Match) { m.Outcome = "draw" },
-		"level four":       func(m *Match) { m.BotLevel = 4 },
+		"unknown level":    func(m *Match) { m.BotLevel = 0 },
 		"second human":     func(m *Match) { m.BotCount = 2 },
 		"unknown capacity": func(m *Match) { m.Capacity = 0 },
 		"unknown mode":     func(m *Match) { m.GameMode = "" },
@@ -479,6 +486,56 @@ func TestLaserWinEligibility(t *testing.T) {
 		change(&m)
 		if m.isSoloWin() {
 			t.Errorf("counted %s as a solo win", name)
+		}
+	}
+}
+
+func TestLaserKeepsLevelFiveProgressAndClaims(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	claimed := Achievement{EarnedAt: 20, ClaimedAt: 30, Coins: 5}
+	owned := Ownership{GrantedAt: 30}
+	// Use the original stored key. The five wins have already left recent history.
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		if err := tx.Put("mms_stats/partial", map[string]any{
+			"coins": 21, "ai": map[string]int{"soloWins": 5}, "achievements": map[string]Achievement{},
+		}, time.Time{}); err != nil {
+			return err
+		}
+		return tx.Put("mms_stats/claimed", Stats{
+			Coins: new(21), AI: &AIStats{SoloWins: new(10)},
+			Achievements: map[string]Achievement{"laser": claimed}, Inventory: Inventory{"laser": owned},
+		}, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for level := 5; level <= 10; level++ {
+		m := Match{RoomType: "quick", GameMode: "normal", Outcome: "win", Capacity: 4,
+			BotCount: 3, BotLevel: level, At: int64(100 + level)}
+		if err := db.Run(ctx, func(tx storage.Tx) error {
+			return Record(tx, map[string]Match{"partial": m, "claimed": m})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var partial, existing Stats
+		if _, err := db.Get(ctx, "mms_stats/partial", &partial); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Get(ctx, "mms_stats/claimed", &existing); err != nil {
+			t.Fatal(err)
+		}
+		if partial.AI.SoloWins == nil || *partial.AI.SoloWins != level {
+			t.Fatalf("after level %d, want %d cumulative wins, got %+v", level, level, partial.AI)
+		}
+		var want Achievement
+		if level == 10 {
+			want = Achievement{EarnedAt: m.At, Coins: 5}
+		}
+		if partial.Achievements["laser"] != want || partial.PendingPerks["laser"] != want.EarnedAt {
+			t.Fatalf("after level %d, unexpected award: %+v", level, partial.Achievements)
+		}
+		if existing.Achievements["laser"] != claimed || existing.Inventory["laser"] != owned ||
+			existing.PendingPerks["laser"] != 0 || *existing.Coins != 21 {
+			t.Fatalf("previous claim changed after level %d: %+v", level, existing)
 		}
 	}
 }
@@ -518,13 +575,14 @@ func TestLaserWinsSurviveHistoryRotation(t *testing.T) {
 	}
 	// A non-qualifying game evicts an old win immediately. Subsequent
 	// losses test that this is a cumulative achievement across both modes.
+	win.BotLevel = 6
 	for i := range 18 {
 		m := win
 		m.At = int64(11 + i)
 		if i%2 == 0 {
 			m.Outcome = "loss"
 		} else if i%4 == 1 {
-			m.RoomType, m.GameMode = "create", "hardcore"
+			m.RoomType, m.GameMode, m.BotLevel = "create", "hardcore", 10
 		}
 		if err := db.Run(ctx, func(tx storage.Tx) error {
 			return Record(tx, map[string]Match{player.Session.ID: m})

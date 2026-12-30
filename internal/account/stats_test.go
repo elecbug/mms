@@ -109,8 +109,8 @@ func TestAIStatsAcrossTenLevels(t *testing.T) {
 			t.Fatalf("wrong level %d entry: %+v, %+v", level, m, row)
 		}
 	}
-	if ai.soloWins() != 1 || saved.Achievements["laser"].EarnedAt != 0 {
-		t.Fatal("only the level 5 win should count toward the laser glasses")
+	if ai.soloWins() != 5 || saved.Achievements["laser"].EarnedAt != 0 {
+		t.Fatal("only wins at levels 6 and above should count toward the laser glasses")
 	}
 }
 

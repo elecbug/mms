@@ -8,6 +8,19 @@ $("shop-rewards").ontoggle = function() {
   if (this.open) this.scrollIntoView({block:"nearest"});
 };
 
+export function renderAIRewards(levels = []) {
+  $("shop-ai-rewards").replaceChildren(...levels.map(({firstCoins,secondCoins},i) => {
+    // Older servers omit coin amounts and cap the payout at level 5.
+    const first = firstCoins ?? Math.min(i+1,5);
+    const second = secondCoins ?? Math.max(1,Math.floor(first/2));
+    const row = el("tr");
+    const label = el("th","AI Lv."+(i+1));
+    label.scope = "row";
+    row.append(label, el("td","+"+first), el("td","+"+second));
+    return row;
+  }));
+}
+
 const categories = {gear:"장비", fur:"털색", mark:"무늬", mood:"표정", palette:"팔레트"};
 
 function listing({item,price}) {

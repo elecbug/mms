@@ -40,7 +40,9 @@ The web client echoes the `X-MMS-Session` response header from the session endpo
 
 Include the current `settingsVersion` with `ready`. The player identified by `hostId` can send a `settings` action with the same version, the current `roster` and a new `settings` object containing `gameMode`, `capacity` and `level`. The server keeps the room in `waiting` during the countdown and reports the time remaining in `countdownMsLeft`. Send `returnWaiting` with the final `roomId`, `phase` and `round` to reopen a finished match.
 
-To [play with AI](guide.md#play-with-ai), each participant sends `startAI` with the latest `roomId`, `phase`, `round`, `roster`, the number of open seats as `botCount` and the agreed `botLevel`. Use `0` for Auto (levels 1–5) or `1` through `10` for a specific level. The session response lists the base move interval in milliseconds (`paceMs`) and the chance of a random mistake as a percentage (`mistake`) in `botLevels`, starting at level 1.
+To [play with AI](guide.md#play-with-ai), each participant sends `startAI` with the latest `roomId`, `phase`, `round`, `roster`, the number of open seats as `botCount` and the agreed `botLevel`. Use `0` for Auto (levels 1–5) or `1` through `10` for a specific level.
+
+The session response lists `botLevels` starting at level 1. Each entry gives the base move interval in milliseconds (`paceMs`), the chance of a random mistake as a percentage (`mistake`), the first-place award (`firstCoins`) and the second-place award for four-player matches (`secondCoins`). The shop and the server use the same table to display and award [match coins](guide.md#match-coins).
 
 When no room is available, the server sends an `error` with `reason` set to `no_open_room`. A search from the lobby returns `code` set to `room` and closes the search connection. A search from a waiting room returns `code` set to `rule` and keeps the current connection open.
 

@@ -16,8 +16,8 @@ func (s *Stats) PerkConditions() map[string]map[string]string {
 		"Hold at least 1,000 coins.")
 	add(mineDetector, "사람끼리 일반 모드 공개 대전에서 지뢰를 가장 많이 밟고 승리 (공동 1위 제외)",
 		"Win a Normal public match against people with more mine hits than anyone else.")
-	add(laserGlasses, "레벨 5 AI 세 명을 상대로 혼자 10번 우승",
-		"Win 10 matches solo against three level 5 bots.")
+	add(laserGlasses, "6단계 이상 AI 세 명을 상대로 혼자 누적 10승",
+		"Win 10 matches solo against three AI players at level 6 or higher.")
 	add(comebackHat, "사람끼리 4인 공개 대전에서 안전한 칸이 절반 열렸을 때 단독 꼴찌였다가 역전승",
 		"Beat three players in a public match after trailing all of them when half the safe tiles were open.")
 	add(ghostCat, "사람끼리 하드코어 4인 공개 대전에서 상대 세 명이 모두 지뢰로 탈락해 승리",

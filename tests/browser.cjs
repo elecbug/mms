@@ -3114,7 +3114,7 @@ async function adminGifts(browser) {
   assert.equal(await admin.textContent("#shop-rewards summary"),"How to earn coins");
   assert.deepEqual(await admin.locator("#shop-rewards tbody tr").evaluateAll(rows=>
     rows.map(row=>Array.from(row.querySelectorAll("td"),cell=>Number(cell.textContent)))),
-    [[6,3],[1,1],[2,1],[3,1],[4,2],[5,2]]);
+    [[6,3],[1,1],[2,1],[3,1],[4,2],[5,2],[6,3],[7,3],[8,4],[9,4],[10,5]]);
   await catDialogFits(admin,"#shop");
   await audit(admin,"coin rewards on a narrow screen");
   await admin.click("#shop-rewards summary");

@@ -389,7 +389,7 @@ func TestSoloBotPerkSettlement(t *testing.T) {
 		id, err := r.join(at, account.Identity{ID: owner}, "human", false)
 		must(t, err)
 		request := botRequest(r)
-		request.BotLevel = 5
+		request.BotLevel = 6 + (round-1)%5
 		if fill, err := r.confirmBots(r.Players[id], request); err != nil || !fill {
 			t.Fatal("could not start solo match", err)
 		}

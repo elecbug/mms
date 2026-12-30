@@ -79,7 +79,9 @@ The server saves each grant and its [inbox notification](guide.md#inbox) in one 
 
 Members can see their balance at the top of **Customize cat** and the **Coin shop**. The server grants 10 coins at signup or when it first initializes an older account with no `coins` field. Existing balances, including zero and previous 100-coin grants, stay unchanged. The administrator's profile returns `-1` for unlimited coins (∞). Changing administrators restores the previous administrator's personal balance.
 
-Members earn [match coins](guide.md#match-coins) for first place in a public or private match and for second place in a four-player match. With AI, the amount depends on the actual difficulty. The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
+Members earn [match coins](guide.md#match-coins) for first place in a public or private match and for second place in a four-player match. Against AI, first place earns one coin per difficulty level, up to 10 coins. Second place earns half that amount, rounded down, with a minimum of one coin.
+
+The [stats service](../internal/account/stats.go) credits the balance once in the same transaction that records the result. Reconnecting cannot duplicate the award. Earlier matches receive no retroactive credit.
 
 Open the [**Coin shop**](screenshots/shop.en.jpg) with the shopping bag in the lobby or **Shop** at the top of **Customize cat**. Guests can preview items. Close the shop to return to the lobby or resume editing your outfit.
 

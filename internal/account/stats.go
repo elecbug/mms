@@ -172,19 +172,23 @@ func (m Match) isMultiplayer() bool {
 	return (m.GameMode == "normal" || m.GameMode == "hardcore") && (m.RoomType == "quick" || m.RoomType == "create")
 }
 
-func (m Match) isSoloWin() bool {
-	return m.isMultiplayer() && m.Outcome == "win" && m.Capacity == 4 && m.BotCount == 3 && m.BotLevel == 5
+func (m Match) beatThreeBots() bool {
+	return m.isMultiplayer() && m.Outcome == "win" && m.Capacity == 4 && m.BotCount == 3
 }
 
-// Older summaries by level include games with multiple human players.
-// Recover only the qualifying matches still present before trimming history.
+func (m Match) isSoloWin() bool {
+	return m.BotLevel >= 6 && m.beatThreeBots()
+}
+
+// Keep all progress earned under the level 5 rule. Only profiles predating
+// the counter need to recover those wins from their remaining match history.
 func (s *AIStats) soloWins() int {
 	if s.SoloWins != nil {
 		return *s.SoloWins
 	}
 	wins := 0
 	for _, m := range s.Recent {
-		if m.isSoloWin() {
+		if m.BotLevel == 5 && m.beatThreeBots() {
 			wins++
 		}
 	}

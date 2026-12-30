@@ -141,7 +141,7 @@ func TestAICoinPlacements(t *testing.T) {
 	startRound := func(r *Room) {
 		t.Helper()
 		vote := botRequest(r)
-		vote.BotLevel = 4
+		vote.BotLevel = 10
 		for _, l := range links {
 			must(t, l.Act(ctx, vote))
 		}
@@ -163,7 +163,7 @@ func TestAICoinPlacements(t *testing.T) {
 	}))
 	must(t, host.Act(ctx, cellAction(r, "reveal", 1)))
 	r = load()
-	awards := map[*Link]int{host: 4, links[1]: 2}
+	awards := map[*Link]int{host: 10, links[1]: 5}
 	for l, want := range awards {
 		stats, err := service.Stats(ctx, l.session)
 		must(t, err)

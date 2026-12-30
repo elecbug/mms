@@ -219,7 +219,12 @@ Sign in and finish in the top half of a public or private match in Normal or Har
 | AI level 2 | 2 coins | 1 coin |
 | AI level 3 | 3 coins | 1 coin |
 | AI level 4 | 4 coins | 2 coins |
-| AI levels 5–10 | 5 coins | 2 coins |
+| AI level 5 | 5 coins | 2 coins |
+| AI level 6 | 6 coins | 3 coins |
+| AI level 7 | 7 coins | 3 coins |
+| AI level 8 | 8 coins | 4 coins |
+| AI level 9 | 9 coins | 4 coins |
+| AI level 10 | 10 coins | 5 coins |
 
 - Guests and AI players count toward placement. Only members earn coins. If any AI players join, the level shown on the scoreboard determines the award, even when you choose **Auto**.
 - When the board clears, the remaining players rank by score. If a mine hit leaves one survivor in a four-player Hardcore match, the player who hit it places second.

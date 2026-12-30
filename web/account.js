@@ -1,4 +1,5 @@
 import {customize, displayAvatar, guestAvatar, guestWardrobe} from "./closet.js";
+import {renderAIRewards} from "./shop.js";
 import {renderStats} from "./stats.js";
 import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast} from "./ui.js";
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
@@ -74,6 +75,7 @@ export async function loadSession() {
   const next = await api("auth/session");
   if (request < applied) return;
   applied = request;
+  renderAIRewards(next.botLevels);
   updateUser(next.user, next);
 }
 window.addEventListener("mms-access-changed", () => loadSession().catch(() => {}));

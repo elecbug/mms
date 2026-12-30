@@ -62,14 +62,24 @@ func (r *Room) confirmBots(p *seat, a Action) (bool, error) {
 
 const defaultBotLevel = 2
 
-// BotLevels is also used by the level picker. Mistake is the percentage
-// chance of overlooking a deduction, not a guaranteed mine hit.
+// The level picker and shop use the same rules as match settlement.
+// Mistake is the percentage chance of overlooking a deduction.
 var BotLevels = [...]struct {
-	PaceMs  int `json:"paceMs"`
-	Mistake int `json:"mistake"`
+	PaceMs      int `json:"paceMs"`
+	Mistake     int `json:"mistake"`
+	FirstCoins  int `json:"firstCoins"`
+	SecondCoins int `json:"secondCoins"`
 }{
-	{6200, 18}, {5000, 12}, {4100, 8}, {3200, 4}, {2400, 2},
-	{1800, 1}, {1300, 0}, {900, 0}, {550, 0}, {280, 0},
+	{6200, 18, 1, 1},
+	{5000, 12, 2, 1},
+	{4100, 8, 3, 1},
+	{3200, 4, 4, 2},
+	{2400, 2, 5, 2},
+	{1800, 1, 6, 3},
+	{1300, 0, 7, 3},
+	{900, 0, 8, 4},
+	{550, 0, 9, 4},
+	{280, 0, 10, 5},
 }
 
 func botPace(level int) time.Duration {
