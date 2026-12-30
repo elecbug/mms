@@ -3,7 +3,8 @@ import {pendingClaim, rewards} from "./cat-catalog.js";
 import {perkCondition, perkName} from "./perk-conditions.js";
 import {coinLabel, language, t} from "./i18n.js";
 import {icon} from "./icons.js";
-import {$, api, el, picture, sessionMarker, show, sound} from "./ui.js";
+import {$, api, el, picture, sessionMarker, show} from "./ui.js";
+import {sound} from "./sound.js";
 
 const menu = $("achievements"), count = $("achievement-count");
 const dialog = $("achievement-dialog"), list = $("achievement-list"), status = $("achievement-status");
@@ -123,7 +124,7 @@ async function claim(reward) {
     done.classList.add("just-claimed");
     done.tabIndex = -1;
     done.focus({preventScroll:true});
-    sound("win");
+    sound("reward");
   } catch (err) {
     if (current(state)) status.textContent = err.message;
   } finally {

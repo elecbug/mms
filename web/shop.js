@@ -1,7 +1,8 @@
 import {avatar, itemSprite} from "./avatar.js";
 import {itemLabel, owns, paletteColors, palettes, shopItems} from "./cat-catalog.js";
 import {language, t} from "./i18n.js";
-import {$, api, confirmAction, el, picture, show, sound} from "./ui.js";
+import {$, api, confirmAction, el, picture, show} from "./ui.js";
+import {sound} from "./sound.js";
 
 $("shop-rewards").ontoggle = function() {
   if (this.open) this.scrollIntoView({block:"nearest"});
@@ -158,7 +159,7 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
       if (shop.open) {
         shop.close();
         wear(part,value,t("{item} 해금 완료! 저장을 눌러 착용하세요.",{item:name}));
-        sound("win");
+        sound("reward");
       }
     } catch (err) {
       if (!active()) return;

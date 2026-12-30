@@ -18,6 +18,12 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 - [`internal/transport`](../internal/transport)가 HTTP와 WebSocket 요청을 처리합니다. `GET /livez`는 프로세스, `GET /healthz`는 저장소 연결까지 확인합니다.
 - [`web`](../web)은 별도 프런트엔드 빌드가 필요 없는 HTML, CSS, JavaScript와 이미지입니다. [Galmuri11 일반체와 굵은체](https://github.com/quiple/galmuri)는 [SIL Open Font License](../web/assets/LICENSE.txt)를 따릅니다.
 
+### 브라우저 오디오
+
+[`web/sound.js`](../web/sound.js)는 [사운드 설정](guide.kr.md#사운드-설정)과 재생을 관리합니다. 세부 설정은 `localStorage`의 `mms:audio`에 저장하고 전체 음소거는 기존 `mms:muted` 키를 그대로 사용합니다. 사용자가 처음 조작하면 소리를 재생할 수 있습니다. 문서가 숨겨지면 오디오 컨텍스트를 일시 정지합니다.
+
+[`web/effects.js`](../web/effects.js)는 칸을 열거나 깃발을 꽂는 등의 동작에 맞춰 짧은 효과음을 재생합니다. [`web/music.js`](../web/music.js)는 게임용으로 작곡한 두 곡을 처음 재생할 때 각각 `OfflineAudioContext`로 반복 재생용 버퍼를 만듭니다. 두 모듈 모두 Web Audio API의 오실레이터로 브라우저에서 소리를 합성합니다. 외부 녹음이나 샘플 파일은 필요하지 않습니다.
+
 ## WebSocket 메시지
 
 브라우저는 게스트 또는 회원 세션 쿠키로 `/ws`에 연결합니다. 두 세션 모두 공개 대전과 혼자 연습(`practice`)을 이용할 수 있습니다. **공개 대전 → 상대 찾기**는 기존 `quick` 모드를 사용합니다. 아래 요청은 초대형 보드에서 일반 4인전 상대를 찾습니다.

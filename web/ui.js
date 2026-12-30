@@ -1,5 +1,4 @@
 import {t} from "./i18n.js";
-import {icon} from "./icons.js";
 
 export const $ = id => document.getElementById(id);
 const clientRoot = new URL("./",import.meta.url);
@@ -64,59 +63,6 @@ export function confirmAction(title, text, label) {
   show("confirm");
   return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), {once: true}));
 }
-
-let audio;
-let muted = setting("muted") === "true";
-function updateSound() {
-  icon($("sound").firstElementChild, muted ? "mute" : "volume");
-  $("sound").setAttribute("aria-pressed", String(!muted));
-  $("sound-label").textContent = t(muted ? "효과음 켜기" : "효과음 끄기");
-}
-export function sound(kind) {
-  if (muted || !window.AudioContext) return;
-  const melodies = {countdown: [1047], start: [440, 660, 880], win: [523, 659, 784, 1047], loss: [330, 262, 196], click: [660], flag: [880, 740]};
-  try {
-    audio ||= new AudioContext();
-    if (audio.state === "suspended") audio.resume().catch(() => {});
-    if (kind === "mine") {
-      // A short bass impact with a quieter ringing overtone.
-      const now = audio.currentTime;
-      for (const [from,to,volume,duration] of [[190,42,.19,.32],[930,830,.045,.72]]) {
-        const osc = audio.createOscillator(), gain = audio.createGain();
-        osc.frequency.setValueAtTime(from,now);
-        osc.frequency.exponentialRampToValueAtTime(to,now+duration);
-        gain.gain.setValueAtTime(volume,now);
-        gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
-        osc.connect(gain).connect(audio.destination);
-        osc.start(now);
-        osc.stop(now+duration);
-      }
-      return;
-    }
-    const chime = kind === "countdown";
-    const duration = chime ? .42 : .14;
-    melodies[kind].forEach((hz, index) => {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      const start = audio.currentTime + index * .088;
-      osc.type = chime ? "sine" : "triangle";
-      osc.frequency.value = hz;
-      gain.gain.setValueAtTime(.09, start);
-      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-      osc.connect(gain).connect(audio.destination);
-      osc.start(start);
-      osc.stop(start + duration + .01);
-    });
-  } catch { /* Audio is optional. */ }
-}
-$("sound").onclick = () => {
-  muted = !muted;
-  setting("muted", String(muted));
-  updateSound();
-  sound("click");
-};
-window.addEventListener("mms-language", updateSound);
-updateSound();
 
 // Cookies are shared between tabs. Never put a credential in browser
 // storage or send one over the channel. The server checks the opaque

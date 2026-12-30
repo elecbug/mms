@@ -2,7 +2,8 @@ import {avatar, liveAvatar} from "./avatar.js";
 import {catalog, itemGroups, itemLabel, paletteColors, tabFor} from "./cat-catalog.js";
 import {coinLabel, language, t} from "./i18n.js";
 import {recipientCheck} from "./recipient.js";
-import {$, api, confirmAction, el, picture, sessionMarker, show, sound} from "./ui.js";
+import {$, api, confirmAction, el, picture, sessionMarker, show} from "./ui.js";
+import {sound} from "./sound.js";
 
 function category(part) {
   if (part === "palette") return t("색상 팔레트");
@@ -135,7 +136,7 @@ function sender() {
         "{name} 님에게 ‘{item}’ 선물을 보냈어요.",details);
       recipient.value = "";
       resetLookup();
-      sound("win");
+      sound("reward");
     } catch (err) {
       if (marker !== sessionMarker) return;
       if (err.code === "gift_recipient") resetLookup();

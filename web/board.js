@@ -1,5 +1,6 @@
 import {language, t} from "./i18n.js";
-import {$, el, picture, setting, sound, toast} from "./ui.js";
+import {$, el, picture, setting, toast} from "./ui.js";
+import {sound} from "./sound.js";
 import {icon} from "./icons.js";
 import {avatar, playerAvatar} from "./avatar.js";
 
@@ -195,7 +196,7 @@ function activate(i, mode) {
     if (cell) return;
     const state = mode === "cycle" ? ({flag: "question", question: ""})[mark] ?? "flag" : mark === mode ? "" : mode;
     send("mark", {...pos, state});
-    sound("flag");
+    sound(state || "clear");
     return;
   }
   if (cell && (cell.value > 0 || mode === "chord")) {

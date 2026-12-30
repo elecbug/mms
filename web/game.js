@@ -4,7 +4,8 @@ import {perkCondition, perkName} from "./perk-conditions.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
-import {$, api, confirmAction, el, imageURL, show, sound, toast} from "./ui.js";
+import {$, api, confirmAction, el, imageURL, show, toast} from "./ui.js";
+import {matchMusic, sound} from "./sound.js";
 import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
 
@@ -17,6 +18,7 @@ const eliminated = {mine:"지뢰", resign:"기권", disconnect:"연결 종료"};
 const outcomes = {win:"승리", loss:"패배", draw:"무승부", abandoned:"중단"};
 
 export function resetBoard(sender) {
+  matchMusic(false);
   cancelAIPrompt();
   $("room-settings-dialog").close();
   waitingRoom = null;
@@ -351,6 +353,7 @@ export function render(state, id) {
   if (aiPrompt && (!waiting || aiPrompt.roomId !== game.roomId || aiPrompt.round !== game.round ||
       aiPrompt.roster !== game.roster || aiPrompt.players.length !== game.players.length || proposedLevel(aiPrompt) !== proposedLevel(game) ||
       game.players.some(p => !p.connected))) cancelAIPrompt();
+  matchMusic(!waiting);
   const spectating = !ended && !!me.eliminated;
   text("room-title", t(practice ? "{mode} 연습" : "{mode} {capacity}인전", {mode:t(rules[game.gameMode]), capacity:game.capacity}));
   $("room").dataset.rules = game.gameMode;
@@ -390,7 +393,9 @@ export function render(state, id) {
       renderResult();
       if (previous?.phase === "playing") sound(me.outcome === "win" ? "win" : "loss");
     } else if (fresh) sound("start");
-    else if (!game.stunMsLeft && game.revealedSafe > previous.revealedSafe) sound("click");
+    else if (!game.stunMsLeft && game.revealedSafe > previous.revealedSafe) {
+      sound(game.revealedSafe - previous.revealedSafe > 1 ? "flood" : "reveal");
+    }
   }
   renderCatReactions(waitingRoom || game, playerId, waiting);
   updateTime();

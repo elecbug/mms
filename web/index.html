@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/shop.css">
   <link rel="stylesheet" href="/inbox.css">
   <link rel="stylesheet" href="/moderation.css">
+  <link rel="stylesheet" href="/sound.css">
   <link rel="modulepreload" href="/i18n.js">
   <script type="module" src="/app.js"></script>
 </head>
@@ -37,8 +38,8 @@
         <button id="achievements" aria-label="업적" aria-haspopup="dialog" hidden>
           <i data-icon="medal"></i><span class="nav-label">업적</span> <b id="achievement-count" aria-hidden="true" hidden></b>
         </button>
-        <button id="sound" aria-label="효과음" aria-pressed="true">
-          <i data-icon="volume"></i><span class="nav-label" id="sound-label"></span>
+        <button id="sound" aria-labelledby="sound-label" aria-haspopup="dialog">
+          <i data-icon="volume"></i><span class="nav-label" id="sound-label">사운드 설정</span>
         </button>
         <button id="language" aria-labelledby="language-tip" aria-haspopup="dialog">
           <i data-icon="globe"></i><span class="nav-label" id="language-tip">언어 설정 <b id="language-label">KO</b></span>
@@ -515,6 +516,56 @@
       </table>
       <p>4인전에서 두 명이 공동 1위면 각각 2위 보상을 받아요. 동점으로 보상 인원을 넘기면 해당 순위는 보상이 없어요.</p>
     </details>
+  </dialog>
+
+  <dialog id="sound-settings" aria-labelledby="audio-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="audio-title">사운드 설정</h2>
+    <section class="audio-panel" aria-labelledby="effects-title">
+      <label class="audio-switch">
+        <i data-icon="volume"></i><span id="effects-title">효과음</span>
+        <input type="checkbox" role="switch" id="effects-toggle" checked>
+      </label>
+      <div class="audio-level">
+        <input type="range" min="0" max="100" id="effects-volume" aria-label="효과음 음량">
+        <output for="effects-volume" id="effects-level"></output>
+      </div>
+      <label class="audio-picker">음색
+        <select id="effect-style">
+          <option value="classic">클래식</option>
+          <option value="arcade">아케이드</option>
+          <option value="bubble">버블</option>
+        </select>
+      </label>
+      <div id="effect-preview" role="group" aria-label="효과음 미리 듣기">
+        <button data-cue="reveal"><i data-icon="grid"></i>열기</button>
+        <button data-cue="flag"><i data-icon="flag"></i>깃발</button>
+        <button data-cue="mine"><i data-icon="mine"></i>지뢰</button>
+        <button data-cue="win"><i data-icon="trophy"></i>승리</button>
+      </div>
+    </section>
+    <section class="audio-panel music" aria-labelledby="music-title">
+      <label class="audio-switch">
+        <i data-icon="music"></i><span id="music-title">배경음악</span>
+        <input type="checkbox" role="switch" id="music-toggle" checked>
+      </label>
+      <div class="audio-level">
+        <input type="range" min="0" max="100" id="music-volume" aria-label="배경음악 음량">
+        <output for="music-volume" id="music-level"></output>
+      </div>
+      <label class="audio-picker">곡 선택
+        <select id="music-track">
+          <option value="auto">자동 전환</option>
+          <option value="terrace">옥상 카페</option>
+          <option value="orbit">별빛 순찰대</option>
+        </select>
+      </label>
+      <p id="music-status" role="status"></p>
+    </section>
+    <div class="audio-actions">
+      <button id="audio-mute" aria-pressed="false"><i data-icon="mute"></i>전체 음소거</button>
+      <button id="audio-reset" class="plain"><i data-icon="refresh"></i>기본값 복원</button>
+    </div>
   </dialog>
 
   <dialog id="languages" aria-labelledby="language-title">

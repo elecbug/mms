@@ -18,6 +18,12 @@ Docker Compose binds to `127.0.0.1:8080` by default and stores data in the `mms-
 - [`internal/transport`](../internal/transport) handles HTTP and WebSocket requests. `GET /livez` checks the process. `GET /healthz` also checks storage connectivity.
 - [`web`](../web) contains HTML, CSS, JavaScript, and images. No separate frontend build is required. [Galmuri11 Regular and Bold](https://github.com/quiple/galmuri) use the [SIL Open Font License](../web/assets/LICENSE.txt).
 
+### Browser audio
+
+[`web/sound.js`](../web/sound.js) manages [sound settings](guide.md#sound-settings) and playback. It stores preferences in `localStorage` under `mms:audio` and keeps the existing `mms:muted` key for the master mute. The first user interaction enables playback. The audio context pauses when the document is hidden.
+
+[`web/effects.js`](../web/effects.js) plays short cues for actions such as opening a tile or placing a flag. [`web/music.js`](../web/music.js) renders two original looping tracks on demand with `OfflineAudioContext`. Both modules use Web Audio API oscillators to synthesize sound in the browser. Playback requires no external recordings or samples.
+
 ## WebSocket messages
 
 The browser connects to `/ws` using a guest or member session cookie. Both can play public matches and solo practice (`practice`). **Public match → Find opponents** uses the existing `quick` mode. This request queues for a four-player Normal match on a Mega board.

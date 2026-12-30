@@ -1,6 +1,7 @@
 import {levels, t} from "./i18n.js";
 import "./presence.js";
-import {$, api, confirmAction, el, sessionMarker, setting, show, sound, toast} from "./ui.js";
+import {$, api, confirmAction, el, sessionMarker, setting, show, toast} from "./ui.js";
+import {sound} from "./sound.js";
 import {config, ensurePlayer, loadSession, requirePrivateLogin} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
 import {lobbySearch, waitingSearch} from "./open-match.js";

@@ -6,7 +6,8 @@ import {perkCondition, perkName} from "./perk-conditions.js";
 import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
 import {language, t} from "./i18n.js";
-import {$, el, setting, show, sound, toast} from "./ui.js";
+import {$, el, setting, show, toast} from "./ui.js";
+import {sound} from "./sound.js";
 
 function local(key) {
   try { return JSON.parse(setting(key)); }

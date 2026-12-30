@@ -2,7 +2,7 @@
 
 [README](../README.md) · **English** · [한국어](guide.kr.md)
 
-[Find a match](#finding-a-match) · [Controls](#boards-and-controls) · [Rules and scoring](#game-rules) · [Customize your cat](#cat-customization-and-rewards) · [Achievements](#achievements) · [Stats](#my-stats) · [Accounts](#accounts-and-data)
+[Find a match](#finding-a-match) · [Controls](#boards-and-controls) · [Sound](#sound-settings) · [Rules and scoring](#game-rules) · [Customize your cat](#cat-customization-and-rewards) · [Achievements](#achievements) · [Stats](#my-stats) · [Accounts](#accounts-and-data)
 
 ## Lobby
 
@@ -15,6 +15,15 @@ Select the **?** icon at the bottom right of the lobby to open **How to play**.
 The **online** count on the lobby banner estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
 
 Use the globe in the top bar to switch between English and [Korean](screenshots/lobby.jpg). The game follows your browser's language preferences and falls back to English if neither language is listed. Members save their preferences to their account. Guests save them in the current browser.
+
+### Sound settings
+
+Select the speaker in the top bar to open [**Sound settings**](screenshots/sound.en.png) in the lobby or during play. Each section has its own switch and volume slider. **Mute all** silences both without changing the sliders.
+
+- Under **Sound effects**, choose **Classic** (the default), **Arcade** or **Bubble**. Use **Open**, **Flag**, **Mine** and **Win** to preview the selected style.
+- **Music** starts at low volume after your first interaction. The default **Auto switch** option plays **Rooftop Café** in the lobby and waiting rooms, then **Star Patrol** during matches and practice. Select either track to hear it throughout the game. Music pauses when the tab is hidden.
+
+This browser remembers your settings. If you muted the game in an earlier version, it stays muted. **Reset** restores the defaults and unmutes the game.
 
 ## Finding a match
 

@@ -800,20 +800,149 @@ async function changeSettings(p, mode, count, level) {
   await p.waitForSelector('#room[data-rules="'+mode+'"] #seats[data-count="'+count+'"]');
 }
 
+async function audioSettings(browser,base) {
+  for (const mobile of [false,true]) {
+    const p = await open(browser,base,mobile,mobile ? "en-US" : "ko-KR");
+    try {
+      // Instrument the real audio nodes only in these isolated contexts.
+      // Install before reload to catch output before the first gesture.
+      await p.addInitScript(()=>{
+        window.audioStarts = {loops:0,effects:0};
+        for (const type of [OscillatorNode,AudioBufferSourceNode]) {
+          const start = type.prototype.start;
+          type.prototype.start = function(...args) {
+            const result = start.apply(this,args);
+            if (this.context instanceof OfflineAudioContext) return result;
+            if (this.loop) window.audioStarts.loops++;
+            else window.audioStarts.effects++;
+            return result;
+          };
+        }
+      });
+      if (mobile) {
+        await p.setViewportSize({width:320,height:568});
+        await p.evaluate(()=>localStorage.setItem("mms:muted","true"));
+      }
+      const press = selector => mobile ? p.tap(selector) : p.click(selector);
+      const dialog = p.locator("#sound-settings[open]");
+      const show = async () => {
+        await press("#sound");
+        await dialog.waitFor();
+        await fits(p);
+        assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"audio settings overflow");
+      };
+      const close = async () => {
+        await press("#sound-settings [data-close]");
+        await dialog.waitFor({state:"hidden"});
+      };
+      const reload = async () => {
+        await p.reload();
+        await p.waitForSelector("#online");
+        assert.deepEqual(await p.evaluate(()=>window.audioStarts),{loops:0,effects:0},"audio before user gesture");
+        await show();
+      };
+      const read = () => p.evaluate(()=>{
+        const byID = id => document.getElementById(id);
+        return {
+          muted:byID("audio-mute").getAttribute("aria-pressed"),
+          effects:byID("effects-toggle").checked, music:byID("music-toggle").checked,
+          effectsVolume:byID("effects-volume").valueAsNumber, musicVolume:byID("music-volume").valueAsNumber,
+          style:byID("effect-style").value, track:byID("music-track").value
+        };
+      });
+      await reload();
+      if (mobile) {
+        assert.doesNotMatch(await dialog.innerText(),/[가-힣]|undefined/);
+        assert.equal((await read()).muted,"true","legacy mute was lost");
+        assert.deepEqual(await p.evaluate(()=>window.audioStarts),{loops:0,effects:0});
+        await press("#audio-mute");
+      } else assert.match(await dialog.innerText(),/효과음/);
+      await p.waitForFunction(()=>window.audioStarts.loops>0);
+      const defaults = await read();
+      assert.equal(defaults.muted,"false");
+      assert.ok(defaults.effects && defaults.music && defaults.effectsVolume>0 &&
+        defaults.musicVolume>0 && defaults.musicVolume<=50);
+      assert.equal(defaults.style,"classic");
+      assert.equal(defaults.track,"auto");
+      await audit(p,mobile ? "English mobile audio settings" : "desktop audio settings");
+      const custom = {...defaults,effectsVolume:40,musicVolume:80,style:mobile ? "arcade" : "bubble",
+        track:mobile ? "terrace" : "orbit",music:false};
+      await p.fill("#effects-volume","40");
+      await p.fill("#music-volume","80");
+      await p.selectOption("#effect-style",custom.style);
+      await p.selectOption("#music-track",custom.track);
+      await p.press("#music-toggle","Space");
+      assert.deepEqual(await read(),custom);
+      await close();
+      if (mobile) await language(p,"ko");
+      await reload();
+      assert.match(await dialog.innerText(),/효과음/);
+      assert.deepEqual(await read(),custom,"audio preferences changed on reload");
+      const count = await p.evaluate(()=>window.audioStarts.effects);
+      await press('#sound-settings [data-cue="mine"]');
+      await p.waitForFunction(before=>window.audioStarts.effects>before,count);
+      assert.equal(await p.evaluate(()=>window.audioStarts.loops),0,"effect preview restarted disabled music");
+      await p.press("#effects-toggle","Space");
+      await p.press("#music-toggle","Space");
+      await p.waitForFunction(()=>window.audioStarts.loops>0);
+      const musicOnly = {...custom,effects:false,music:true};
+      assert.deepEqual(await read(),musicOnly);
+      await press("#audio-mute");
+      await close();
+      await reload();
+      assert.deepEqual(await read(),{...musicOnly,muted:"true"});
+      assert.deepEqual(await p.evaluate(()=>window.audioStarts),{loops:0,effects:0});
+      await press("#audio-reset");
+      assert.deepEqual(await read(),defaults);
+      await p.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      await reload();
+      assert.deepEqual(await read(),defaults,"reset was not saved");
+      await p.waitForFunction(()=>window.audioStarts.loops === 1);
+      assert.match(await p.textContent("#music-status"),/옥상 카페/);
+      if (mobile) await p.selectOption("#music-track","terrace");
+      await close();
+      await press("#practice");
+      await press("#start");
+      await p.waitForSelector(".cell");
+      await show();
+      assert.match(await p.textContent("#music-status"),mobile ? /옥상 카페/ : /별빛 순찰대/);
+      if (!mobile) await p.waitForFunction(()=>window.audioStarts.loops === 2);
+      await close();
+      await press("#leave");
+      await press("#confirm-submit");
+      await p.waitForSelector("#lobby");
+      if (!mobile) await p.waitForFunction(()=>window.audioStarts.loops === 3);
+      assert.equal(await p.evaluate(()=>window.audioStarts.loops),mobile ? 1 : 3,"unexpected music restart");
+    } finally {
+      await p.context().close();
+    }
+  }
+  console.log("PASS audio gesture, legacy mute, separate music and effects, preview, preferences and reset");
+}
+
 async function checkCountdown(a,b) {
-  await b.click("#sound");
-  assert.equal(await b.getAttribute("#sound","aria-pressed"),"false");
+  async function setMute(muted) {
+    await b.tap("#sound");
+    await b.waitForSelector("#sound-settings[open]");
+    assert.equal(await b.getAttribute("#audio-mute","aria-pressed"),String(!muted));
+    await b.tap("#audio-mute");
+    assert.equal(await b.getAttribute("#audio-mute","aria-pressed"),String(muted));
+    await b.tap("#sound-settings [data-close]");
+    await b.waitForSelector("#sound-settings",{state:"hidden"});
+  }
+  await setMute(true);
   // Record the UI transitions in each tab so a busy test runner cannot
   // miss an entire second between Playwright calls.
   const watching = await Promise.all([a,b].map(p=>p.evaluateHandle(()=>{
     const countdown = document.getElementById("countdown");
     const number = document.getElementById("countdown-number");
     const digits = [], chimes = [];
-    // Observe real Web Audio starts only while the countdown is visible,
-    // excluding the separate sound that plays when the board opens.
-    const source = AudioScheduledSourceNode.prototype, start = source.start;
+    // Classic chimes use one oscillator per digit. Ignore background loops
+    // and the separate sound that plays when the board opens.
+    const source = OscillatorNode.prototype, start = source.start;
     source.start = function(...args) {
-      if (countdown.getClientRects().length) chimes.push(number.textContent.trim());
+      if (!(this.context instanceof OfflineAudioContext) && countdown.getClientRects().length) chimes.push(number.textContent.trim());
       return start.apply(this,args);
     };
     const observer = new MutationObserver(()=>{
@@ -840,7 +969,7 @@ async function checkCountdown(a,b) {
     assert.deepEqual(digits,["3","2","1"]);
     assert.deepEqual(chimes,p===a ? digits : []);
   }));
-  await b.click("#sound");
+  await setMute(false);
 }
 
 // Small fields must fit both axes at 100%. Expert fills the width, and
@@ -3727,6 +3856,7 @@ async function main() {
     await signupPolicies(browser);
     await withoutGoogle(browser);
     await restrictionExpiry(browser,base);
+    await audioSettings(browser,base);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");
     if (accessibility) console.log("PASS accessibility on",audited.size,"views");

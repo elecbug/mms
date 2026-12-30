@@ -1,0 +1,53 @@
+#sound-settings { width: min(430px,calc(100% - 20px)); padding: 22px; max-height: 95svh }
+#sound-settings .close { top: 21px; right: 16px }
+.audio-panel {
+  --accent: var(--mint);
+  margin-top: 15px; padding: 11px 16px 15px; border: 1px solid #42466e; border-radius: 16px;
+  background: linear-gradient(112deg,#20384d,#232649 68%);
+}
+.audio-panel.music { --accent: var(--gold); background: linear-gradient(112deg,#392f4a,#232649 68%) }
+.audio-panel label, .audio-level, #effect-preview, .audio-actions { display: flex; align-items: center; gap: 9px }
+.audio-panel label { min-height: 40px; margin: 0; cursor: pointer }
+.audio-panel .audio-switch { font-size: 17px; color: var(--accent) }
+.audio-panel input[type=checkbox] {
+  appearance: none; cursor: pointer; margin: 0 0 0 auto; padding: 3px;
+  width: 44px; height: 26px; background: #10132c; border: 1px solid #8387aa; border-radius: 15px;
+}
+.audio-switch input::after {
+  display: block; content: ""; width: 18px; height: 18px; background: #b0b6db; border-radius: 50%;
+}
+.audio-panel input:checked { background: var(--accent); border-color: var(--accent) }
+.audio-switch input:checked::after { background: #161a33; margin-left: auto }
+.audio-level input[type=range] {
+  height: 38px; margin: 0; padding: 0; border: none; background: none;
+  cursor: pointer; flex: 1; accent-color: var(--accent);
+}
+.audio-level output { min-width: 46px; text-align: right; font-size: 14px; font-weight: 700; color: var(--accent) }
+.audio-panel .audio-picker { justify-content: space-between; margin-top: 4px }
+.audio-picker select {
+  border: 1px solid #545883; border-radius: 9px; padding: 5px 10px;
+  background: #161937; min-height: 39px; cursor: pointer; width: 62%; min-width: 0;
+}
+.audio-picker select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+#effect-preview { gap: 6px; margin-top: 12px }
+#effect-preview button {
+  flex: 1; min-height: 42px; font-size: 13px; gap: 6px;
+  border: 1px solid #4b577f; border-radius: 9px; background: #2d355c;
+}
+#effect-preview i { color: var(--mint) }
+#effect-preview button:not(:disabled):is(:hover,:focus-visible) { border-color: var(--mint); background: #214550 }
+#music-status { margin: 10px 0 0; font-size: 13px; color: #d0d3eb; line-height: 1.5 }
+#music-status::before { content: "♪"; margin-right: 7px; color: var(--gold) }
+.audio-actions { justify-content: space-between; margin-top: 16px; font-size: 14px }
+.audio-actions button { min-height: 44px; padding: 5px 12px; border-radius: 11px }
+#audio-mute { border: 1px solid #555982; background: #292c51 }
+#audio-mute[aria-pressed=true] { color: #ffb5be; border-color: #f387a3; background: #44243e }
+#audio-reset { color: #c6cbea }
+@media (max-width: 410px), (max-height: 630px) {
+  #sound-settings { padding: 14px }
+  #sound-settings .close { top: 12px; right: 10px }
+  .audio-panel { margin-top: 9px; padding: 7px 11px 11px }
+  .audio-actions { margin-top: 10px }
+  #effect-preview button { flex-direction: column; padding: 6px 0; gap: 3px; font-size: 12px }
+  .audio-actions button { padding-inline: 8px; gap: 6px; font-size: 13px }
+}
