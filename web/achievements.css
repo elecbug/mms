@@ -1,21 +1,4 @@
-@media (max-width: 855px) and (min-width: 736px) {
-  .nav:has(#achievements:not([hidden])) .logo { font-size: 17px; gap: 6px; line-height: 1.12 }
-  .nav:has(#achievements:not([hidden])) .logo em { display: block }
-}
-@media (max-width: 735px) {
-  .nav:has(#achievements:not([hidden])) nav { gap: 3px }
-}
-@media (max-width: 595px) {
-  .nav:has(#achievements:not([hidden])) .logo span { display: none }
-}
-@media (max-width: 530px) {
-  .nav:has(#achievements:not([hidden])) nav { gap: 2px; --key: clamp(36px,(100vw - 88px) / 9,44px) }
-}
 @media (max-width: 411px) {
-  .nav:has(#achievements:not([hidden])) { width: calc(100% - 16px); justify-content: center }
-  .nav:has(#achievements:not([hidden])) .logo { display: none }
-  .nav:has(#achievements:not([hidden])) nav { gap: 1px; --key: min(42px,(100vw - 24px) / 9) }
-  .nav:has(#achievements:not([hidden])) nav button { min-height: 36px }
   #achievements .nav-label { left: -12px }
   #achievements .nav-label::before { left: calc(var(--key) / 2 + 8px) }
 }

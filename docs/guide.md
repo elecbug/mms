@@ -10,6 +10,8 @@ The [lobby](screenshots/lobby.en.jpg) offers **Public match**, **Private match**
 
 Hover over a top bar icon or press **Tab** to see its name. Choose the cat to change your look, the shopping bag to open the [Coin shop](#coin-shop), the trophy to see your stats, or the person to sign in or manage your account. After signing in, open [Achievements](#achievements) to claim rewards.
 
+Select the **?** icon at the bottom right of the lobby to open **How to play**.
+
 The **online** count on the lobby banner estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
 
 Use the globe in the top bar to switch between English and [Korean](screenshots/lobby.jpg). The game follows your browser's language preferences and falls back to English if neither language is listed. Members save their preferences to their account. Guests save them in the current browser.

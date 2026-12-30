@@ -172,12 +172,16 @@ async function lobbyFits(p) {
   assert.deepEqual(await choices.evaluateAll(nodes=>nodes.map(button=>button.id)),["quick","private","practice"]);
   assert.ok((await choices.allTextContents()).every((text,i)=>text.includes(labels[i])));
   assert.ok(await choices.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth <= el.clientWidth+1)));
+  assert.ok(await p.locator("footer #help").evaluate(button=>{
+    const help = button.getBoundingClientRect(), footer = button.parentElement.getBoundingClientRect();
+    return help.width >= 44 && help.height >= 44 && Math.abs(help.right-footer.right) < 1 &&
+      help.left >= document.getElementById("privacy").getBoundingClientRect().right;
+  }),"lobby help overlaps the footer or is too small");
   assert.ok(await p.locator(".top nav button:visible").evaluateAll(buttons=>{
     let edge = document.getElementById("home").getBoundingClientRect().right;
-    const minTarget = buttons.length === 9 ? Math.min(36,(innerWidth-24)/9) : 36;
     for (const button of buttons) {
       const box = button.getBoundingClientRect();
-      if (box.left < edge || box.width + .02 < minTarget || box.height < 36) return false;
+      if (box.left < edge || box.width < 36 || box.height < 36) return false;
       edge = box.right;
     }
     return buttons.at(-1).id === "account" && edge <= innerWidth-7;
@@ -569,6 +573,10 @@ async function preferences(browser, base, a, b) {
   assert.equal(await english.textContent("#help .nav-label"),"How to play");
   await english.getByRole("button",{name:"Sign in",exact:true}).waitFor();
   await audit(english,"English mobile lobby");
+  await english.tap("#help");
+  await english.waitForSelector("#guide[open]");
+  assert.equal(await english.textContent("#guide-title"),"How to play");
+  await english.tap("#guide [data-close]");
   await english.tap("#open-shop");
   await english.waitForSelector("#shop-preview canvas");
   assert.ok(await english.isDisabled("#shop-buy"));
@@ -1067,6 +1075,7 @@ async function practice(p) {
   await p.setViewportSize(original);
   await defaultBoard(p,8);
   await audit(p,"practice");
+  assert.ok(await p.isHidden("#help"));
   assert.ok(await p.isHidden("#chat") && await p.isHidden("#chat-jump"));
   assert.equal(await p.locator(".cell").count(),64);
   assert.ok(await p.isHidden("#pool-panel"));

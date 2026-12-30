@@ -237,6 +237,7 @@
   .logo span { display: none }
 }
 @media (max-width: 359px) {
+  footer .repo i { display: none }
   .nav:has(#open-shop:not([hidden])) { justify-content: center }
   .nav:has(#open-shop:not([hidden])) .logo { display: none }
   .nav:has(#open-shop:not([hidden])) nav { gap: 1px }

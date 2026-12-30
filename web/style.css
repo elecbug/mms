@@ -74,13 +74,13 @@ small { font-size: 14px; color: var(--muted) }
 .logo em { margin-right: .08em }
 .logo img { width: 42px; height: 42px; transform: rotate(-8deg) }
 nav { --key: 44px; gap: 8px; color: #d4d8f4; font-size: 17px }
-nav button {
+nav button, #help {
   position: relative;
   width: var(--key); height: var(--key);
   border: 1px solid #383d64; border-radius: 12px;
   background: #202346; box-shadow: inset 0 -2px #151831;
 }
-nav button:is(:focus-visible,:hover) {
+nav button:is(:focus-visible,:hover), #help:is(:focus-visible,:hover) {
   background: #333760; color: var(--gold); border-color: #858ab8;
 }
 .divider { width: 1px; height: 24px; background: var(--edge); margin-inline: 6px }
@@ -104,9 +104,9 @@ nav button:is(:focus-visible,:hover) {
 #account-caption:empty { display: none }
 #account-tip { right: -1px }
 #account-tip::before { left: auto; right: calc(var(--key) / 2 - 4px) }
-nav button:focus-visible .nav-label { display: block }
+button:focus-visible .nav-label { display: block }
 @media (hover: hover) {
-  nav:not(:has(:focus-visible)) button:hover .nav-label { display: block }
+  nav:not(:has(:focus-visible)) button:hover .nav-label, #help:hover .nav-label { display: block }
 }
 .plain:not(:disabled):hover { color: var(--gold) }
 .icon-button { width: 40px; height: 40px; border-radius: 10px }
@@ -204,10 +204,16 @@ main { flex: 1 }
 .tip i, .nickname i:last-child { font-size: 12px; opacity: .8 }
 .nickname { border: 1px solid var(--edge); background: #1e214380; padding-inline: 13px; border-radius: 12px }
 .nickname span { max-width: 15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-footer { gap: 20px; font-size: 12px; color: #a7abcd; padding: 18px 0 24px; border-top: 1px solid #2c2d4a }
+footer { gap: 20px; font-size: 12px; color: #a7abcd; padding: 12px 0 18px; border-top: 1px solid #2c2d4a }
 footer .repo { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; min-height: 32px; font-weight: 500 }
 footer .repo:hover { color: var(--gold); text-decoration: underline; text-underline-offset: 3px }
 footer button { font-weight: 500; min-height: 28px }
+#help {
+  --key: 44px; flex: none; border-radius: 50%; color: #d4d8f4;
+  font-size: 20px; font-weight: 700;
+}
+#help-label { top: auto; bottom: calc(100% + 9px); right: -1px }
+#help-label::before { top: auto; bottom: -4px; left: auto; right: calc(var(--key) / 2 - 4px) }
 body:has(dialog[open]) { overflow: hidden }
 dialog {
   color: inherit;
