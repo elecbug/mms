@@ -28,8 +28,8 @@ func (s *Stats) PerkConditions() map[string]map[string]string {
 		"Win a public match against people with at least 30 flags and none misplaced.")
 	add(cosmosEffect, "사람끼리 공개 대전에서 일반과 하드코어 두 모드로 각각 보드 6종 모두 승리",
 		"Win public matches against people on all six boards in both Normal and Hardcore.")
-	add(hourglass, "사람끼리 일반 모드 공개 대전에서 30초 이상 쌓인 시간 보너스를 받고 승리",
-		"Win a Normal public match against people after collecting a time bonus built up for at least 30 seconds.")
+	add(hourglass, "사람끼리 일반 모드 공개 대전에서 30초 이상 아무도 안전한 칸을 열지 않은 뒤 대기 보너스를 받고 승리",
+		"Win a Normal public match against people after collecting the bonus following at least 30 seconds without a safe move.")
 	add(battlefield, "100×100 보드에서 사람끼리 일반 모드 공개 대전 승리",
 		"Win a Normal public match against people on a 100×100 board.")
 	return text

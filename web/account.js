@@ -26,7 +26,10 @@ function updateLabels() {
   $("normal-guide").textContent = t("일반에서는 지뢰를 밟으면 {minePenalty}점이 깎이고 {stunSeconds}초간 칸을 열거나 표시할 수 없어요. 상대는 계속 플레이해요. 밟은 지뢰는 내 화면에만 보이며 깃발처럼 계산해요. 점수는 음수가 될 수 있어요.", config);
   $("stun-hit").textContent = t("지뢰 폭발 · −{minePenalty}점", config);
   $("stun-bar").max = config.stunSeconds * 1000;
-  $("score-rule").textContent = t("아무도 안전한 칸을 열지 않는 동안 초당 {scoreRate}점씩 쌓여요. 다음에 안전한 칸을 열면 보너스와 칸당 {cellBonus}점을 받아요. 연속으로 열면 보너스에 최대 1.5배가 적용돼요.", config);
+  $("score-rule").textContent = config.normalScoring ?
+    t("일반 대전에서는 안전하게 열 때마다 기본 {actionPoints}점에 콤보 배율이 적용돼요. 새로 열린 칸마다 {cellBonus}점을 더해요. 대기 보너스는 초당 {scoreRate}점씩 최대 {scoreLimit}점까지 쌓여요.",config.normalScoring) :
+    t("아무도 안전한 칸을 열지 않는 동안 초당 {scoreRate}점씩 쌓여요. 다음에 안전한 칸을 열면 보너스와 칸당 {cellBonus}점을 받아요. 연속으로 열면 보너스에 최대 1.5배가 적용돼요.",config);
+  $("hardcore-score-rule").textContent = config.normalScoring ? t("하드코어에서는 대기 보너스가 초당 {scoreRate}점씩 쌓이고 여기에 콤보 배율이 적용돼요. 새로 열린 칸마다 {cellBonus}점을 더해요.",config) : "";
   $("idle-rule").textContent = t("하드코어에서는 {idleSeconds}초 동안 아무도 안전한 칸을 열지 않으면 한 칸이 자동으로 열리고 보너스와 콤보가 초기화돼요. 두 모드 모두 연결이 끊긴 후 {graceSeconds}초 안에 돌아오지 않으면 탈락할 수 있어요.", config);
 }
 window.addEventListener("mms-language", updateLabels);

@@ -376,6 +376,9 @@ export function render(state, id) {
     $("pool-panel").hidden = practice || ended || spectating;
     $("idle-label").hidden = $("idle").hidden = !game.idleMs;
     $("bonus-info").hidden = !!game.idleMs;
+    $("pool-limit").hidden = !game.scoreLimit;
+    if (game.scoreLimit) text("pool-limit", "/ " + game.scoreLimit);
+    else text("bonus-info",t("다음 안전한 칸을 열면 획득해요."));
     $("practice-panel").hidden = !practice || ended;
     text("practice-info", (game.gameMode === "normal" ? t("지뢰를 밟으면 잠시 행동이 막힌 뒤 연습을 계속할 수 있어요.") : t("지뢰를 밟으면 연습이 끝나요.")) + t(" 전적에 반영되지 않아요."));
     $("spectator").hidden = !spectating;
@@ -440,8 +443,17 @@ function updateTime() {
   if (!playing || !game.scoreRate || me.eliminated) return;
   const amount = game.scorePool + game.scoreRate * (game.idleMs ? Math.min(game.idleMsLeft,delta) : delta)/1000;
   const factor = 1 + Math.min(5,me.combo) * .1;
-  text("pool", (amount*factor).toFixed(1));
-  text("multiplier", "×" + factor.toFixed(1));
+  if (game.scoreLimit) {
+    // Normal caps the shared pot and multiplies only the move's base.
+    const bonus = Math.min(game.scoreLimit,amount);
+    const oneTile = game.actionPoints * factor + game.cellBonus + bonus;
+    text("pool",bonus.toFixed(1));
+    text("multiplier",t("콤보 ×{factor}",{factor:factor.toFixed(1)}));
+    text("bonus-info",t("지금 한 칸 열면 +{score}점",{score:(Math.round(oneTile*10)/10).toFixed(1)}));
+  } else {
+    text("pool", (amount*factor).toFixed(1));
+    text("multiplier", "×" + factor.toFixed(1));
+  }
   if (game.idleMs) {
     const left = Math.max(0, game.idleMsLeft - delta);
     $("idle").value = left/game.idleMs;

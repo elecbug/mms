@@ -46,6 +46,7 @@ type Room struct {
 	Started         time.Time
 	Finished        time.Time
 	LastAction      time.Time
+	ActionScoring   bool `json:",omitempty"`
 	Result          *Result
 	// A lone disconnected survivor must return before their own grace
 	// expires to claim the win. This is never a public result.
@@ -236,6 +237,9 @@ func (r *Room) start(now time.Time) {
 	// Practice rematches skip the waiting room.
 	r.Config = r.Config.portrait()
 	r.Round++
+	// Keep the original rules when resuming a round saved before this
+	// change. Pick the current rules at the start of every new round.
+	r.ActionScoring = r.GameMode == Normal && r.Mode != "practice"
 	r.CountdownUntil, r.ReturnedBy = time.Time{}, ""
 	r.WaitingSince = time.Time{}
 	r.Phase, r.Result, r.Events = PhasePlaying, nil, nil
@@ -420,13 +424,7 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		if opened == 0 {
 			return rule("더 펼칠 수 있는 빈칸이 없어요.")
 		}
-		base := float64(opened) * r.Config.CellBonus
-		gain := math.Round(10*(r.pool(now)*comboMultiplier(p.Combo)+base)) / 10
-		// A rounded score alone can't distinguish a slightly shorter wait.
-		if r.GameMode == Normal && now.Sub(r.LastAction) >= 30*time.Second && gain > math.Round(10*base)/10 {
-			p.WaitBonus = true
-		}
-		p.Score = math.Round(10*(p.Score+gain)) / 10
+		gain := r.awardOpen(now, p, opened)
 		p.Combo++
 		for _, peer := range r.Players {
 			if peer != p {
@@ -464,17 +462,6 @@ func (r *Room) hitMine(now time.Time, p *seat, i int) {
 		return
 	}
 	r.eliminate(now, p, "mine", p.Name+" 님이 지뢰를 밟았어요.")
-}
-
-func (r *Room) pool(now time.Time) float64 {
-	if r.Phase != PhasePlaying || r.Config.ScoreRate == 0 {
-		return 0
-	}
-	elapsed := max(0, now.Sub(r.LastAction))
-	if r.Config.IdleAfter > 0 {
-		elapsed = min(elapsed, r.Config.IdleAfter)
-	}
-	return elapsed.Seconds() * r.Config.ScoreRate
 }
 
 func (r *Room) eliminate(now time.Time, p *seat, reason, message string) {

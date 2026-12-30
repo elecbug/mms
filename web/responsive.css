@@ -1,5 +1,7 @@
 @media (min-width: 801px) and (min-height: 601px) {
   #arena:has(.scores[data-count="4"]) .field { --board-height: max(320px,100svh - 431px) }
+  #pool:has(+ #pool-limit:not([hidden])) { font-size: 29px }
+  #pool-limit:not([hidden]) ~ #multiplier { padding-inline: 6px; font-size: 13px }
 }
 /* On short laptops reclaim the gaps above a fitted board so the last row
    and tile controls stay on screen even below the four-player scoreboard. */
@@ -404,6 +406,8 @@ html:lang(en) .manage-links { gap: 2px 14px; font-size: 13px }
   .room-head:has(#invite:not([hidden])) #leave, #room:has(#arena:not([hidden])) #leave { width: 32px; flex: none; font-size: 0 }
   #leave i { font-size: 15px }
   .match-side #pool-panel { gap: 4px; padding: 6px 8px }
+  html:lang(en) #room[data-rules="normal"] .pool-title i { display: none }
+  #room[data-rules="normal"] .pool { justify-content: flex-end; grid-column: 2/-1 }
   .pool-title, .timer-label, .pool, #multiplier { font-size: 11px; gap: 3px }
   #multiplier { padding: 2px 3px; margin-left: 0 }
   .pool b { font-size: 15px }

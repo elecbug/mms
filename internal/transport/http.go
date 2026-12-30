@@ -443,7 +443,8 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, map[string]any{
 		"user": user, "signupMode": s.options.Account.SignupMode, "googleClientId": s.options.Account.GoogleClientID,
 		"levels": levels, "idleSeconds": cfg.IdleAfter.Seconds(), "graceSeconds": cfg.DisconnectGrace.Seconds(),
-		"scoreRate": cfg.ScoreRate, "cellBonus": cfg.CellBonus, "minePenalty": game.MinePenalty,
+		"normalScoring": cfg.NormalScoring(),
+		"scoreRate":     cfg.ScoreRate, "cellBonus": cfg.CellBonus, "minePenalty": game.MinePenalty,
 		"stunSeconds": game.MineStun.Seconds(), "botLevels": game.BotLevels, "shop": account.ShopItems(),
 	})
 }

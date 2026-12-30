@@ -360,7 +360,9 @@ body:has(#arena:not([hidden])) .toast { top: max(9px,env(safe-area-inset-top)); 
 .pool-title i { color: var(--gold) }
 .pool { color: var(--gold); margin: 6px 0; gap: 6px; line-height: 1.5; flex-wrap: wrap }
 .pool b { font-size: 33px }
-#multiplier { margin-left: auto; background: #423951; border-radius: 8px; padding: 4px 9px; font-weight: 700; font-size: 14px }
+#pool-limit { color: #d3d6ee; white-space: nowrap; font-size: .95em }
+#pool-limit:not([hidden]) ~ #multiplier { background: #203f49; color: var(--mint) }
+#multiplier { white-space: nowrap; margin-left: auto; background: #423951; border-radius: 8px; padding: 4px 9px; font-weight: 700; font-size: 14px }
 progress { appearance: none; width: 100%; display: block; border: none; border-radius: 4px; overflow: hidden; background: #12142a; height: 8px }
 progress::-webkit-progress-bar { background: #12142a }
 progress::-webkit-progress-value { background: var(--mint); transition: width .1s linear }

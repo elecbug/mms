@@ -119,11 +119,11 @@ func TestBotStalemateByMode(t *testing.T) {
 		}
 		before := r.Seq
 		r.advance(due.Add(-time.Nanosecond))
-		if r.Seq != before || r.RevealedSafe != 1 || r.pool(due) < 80 {
+		if r.Seq != before || r.RevealedSafe != 1 || r.pool(due) != 4 {
 			t.Fatal("moved before collecting the bonus")
 		}
 		r.advance(due)
-		if bot.Score < 80 || bot.BotFocus != 6 || r.pool(due) != 0 {
+		if bot.OpenedSafe != 1 || bot.Score != 10+1+4 || bot.BotFocus != 6 || r.pool(due) != 0 {
 			t.Fatal("did not collect the bonus via ordinary scoring", bot.Score)
 		}
 

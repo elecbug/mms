@@ -11,7 +11,7 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	c := r.Config
 	s := Snapshot{Settings: r.Settings, RoomID: r.ID, Roster: r.Roster, Mode: r.Mode, Seq: r.Seq, Phase: r.Phase, Round: r.Round,
 		Width: c.Width, Height: c.Height, MineCount: c.MineCount, SafeTotal: r.safeTotal(),
-		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRate: c.ScoreRate,
+		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRules: r.scoring(),
 		IdleMs: c.IdleAfter.Milliseconds(), Result: r.Result,
 		Revealed: make([]PublicCell, 0, r.RevealedSafe), Marks: []PublicMark{}, Events: []Event{}}
 	if r.Phase == PhaseWaiting {

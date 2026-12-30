@@ -64,8 +64,13 @@ To enable local registration, [create a Google web client](cloud-run.md#google-s
 | `MMS_GOOGLE_CLIENT_ID` | unset | Required for registration, Google sign-in, linking, switching Google accounts, password setup and recovery |
 | `MMS_ADMIN_ID` | unset | One case-sensitive game account ID for gifts, private messages and announcements. An empty value disables admin access. |
 | `BOARD_WIDTH`, `BOARD_HEIGHT`, `MINE_COUNT` | `12`, `12`, `25` | Intermediate board. Each side must be 4–100 tiles long, with at least one mine and 10 safe tiles. The longer side runs vertically. |
-| `SCORE_RATE`, `CELL_BONUS` | `10`, `1` | Points per second (positive) and per tile (zero or greater). Each is capped at 10,000. |
+| `SCORE_RATE` | `10` | Base points per safe move in Normal matches and points per second in Hardcore. Must be positive, up to 10,000. |
+| `CELL_BONUS` | `1` | Points per newly opened safe tile in every mode, from 0 to 10,000. |
 | `IDLE_AFTER`, `DISCONNECT_GRACE` | `8`, `30` | Hardcore auto-reveal delay (1–3,600 seconds) and reconnection grace period (1–600 seconds) |
+
+[Normal matches](guide.md#match-scoring) add 5% of `SCORE_RATE` per second to the shared time bonus for up to 8 seconds. Only the base points per move scale with the combo. Solo practice awards only `CELL_BONUS` per safe tile.
+
+The server selects the [scoring rules](../internal/game/scoring.go) at the start of each round. Resuming a saved round preserves its original rules. The 30-second `WaitBonus` check uses the full time between safe moves, even after the bonus stops growing.
 
 ## Development and testing
 

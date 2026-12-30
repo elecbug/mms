@@ -208,6 +208,7 @@ type ChatMessage struct {
 
 type Snapshot struct {
 	Settings
+	ScoreRules
 	SettingsVersion uint64        `json:"settingsVersion"`
 	HostID          string        `json:"hostId,omitempty"`
 	ReturnedBy      string        `json:"returnedBy,omitempty"`
@@ -230,7 +231,6 @@ type Snapshot struct {
 	RevealedSafe    int           `json:"revealedSafe"`
 	SafeTotal       int           `json:"safeTotal"`
 	ScorePool       float64       `json:"scorePool"`
-	ScoreRate       float64       `json:"scoreRate"`
 	IdleMsLeft      int64         `json:"idleMsLeft"`
 	StunMsLeft      int64         `json:"stunMsLeft,omitempty"`
 	IdleMs          int64         `json:"idleMs"`

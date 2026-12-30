@@ -83,6 +83,9 @@ func TestNormalMinesAndBonus(t *testing.T) {
 		t.Fatal("second player's independent hit failed")
 	}
 	recovered := t0.Add(2 * time.Second)
+	if r.pool(recovered) != 3 {
+		t.Fatal("a mine reset the shared bonus before it reached the cap")
+	}
 	for _, kind := range []string{"mark", "reveal", "chord"} {
 		if err := r.act(recovered, alice, cellAction(r, kind, 0)); err == nil || err == ErrStunned {
 			t.Fatalf("accepted %s on a blocked mine", kind)
@@ -95,18 +98,18 @@ func TestNormalMinesAndBonus(t *testing.T) {
 	}
 	t1 := start.Add(12 * time.Second)
 	r.advance(t1)
-	if r.pool(t1) != 120 || r.RevealedSafe != 1 {
-		t.Fatalf("normal bonus lost during idle: %.1f", r.pool(t1))
+	if r.pool(t1) != 4 || r.RevealedSafe != 1 {
+		t.Fatalf("normal bonus should stay capped during idle: %.1f", r.pool(t1))
 	}
 	// The known mine counts as a flag in a chord. Leave a flagged safe
 	// square to make another action possible.
 	alice.Marks[80] = MarkFlag
 	must(t, r.act(t1, alice, cellAction(r, "chord", 1)))
-	if alice.Score != -MinePenalty+120+float64(alice.OpenedSafe) || r.pool(t1) != 0 || r.Phase != PhasePlaying {
+	if alice.Score != -MinePenalty+10+4+float64(alice.OpenedSafe) || r.pool(t1) != 0 || r.Phase != PhasePlaying {
 		t.Fatalf("incorrect shared bonus: %+v", alice)
 	}
 	must(t, r.act(t1.Add(time.Second), bob, cellAction(r, "reveal", 80)))
-	if bob.Score != -MinePenalty+11 || bob.Combo != 1 || r.Result.WinnerID != "p1" {
+	if bob.Score != -MinePenalty+11.5 || bob.Combo != 1 || r.Result.WinnerID != "p1" {
 		t.Fatalf("second bonus or winner: %+v %+v", bob, r.Result)
 	}
 	results := r.results()
@@ -244,7 +247,7 @@ func TestNormalMineStun(t *testing.T) {
 		}
 	}
 	if r.Seq != seq || r.snapshot(last, id).StunMsLeft != 1 || p.Score != -MinePenalty ||
-		len(p.Marks) != 1 || r.RevealedSafe != 1 || r.pool(end) != 20 {
+		len(p.Marks) != 1 || r.RevealedSafe != 1 || r.pool(end) != 1 {
 		t.Fatal("blocked actions changed the board, penalty, bonus or stun")
 	}
 	if r.snapshot(end, id).StunMsLeft != 0 {
@@ -253,8 +256,10 @@ func TestNormalMineStun(t *testing.T) {
 	for _, a := range []Action{flag, reveal, chord} {
 		must(t, r.act(end, p, a))
 	}
-	if p.Score != -MinePenalty+20+float64(p.OpenedSafe) {
-		t.Fatal("time bonus did not accrue through the stun")
+	// The first open collects the one point accrued during the two-second
+	// stun. The next open at the same instant still gets its combo.
+	if p.Score != -MinePenalty+10+1+11+float64(p.OpenedSafe) {
+		t.Fatal("wrong action, combo or time bonus after the stun")
 	}
 }
 
@@ -302,7 +307,7 @@ func TestBlankDoubleClick(t *testing.T) {
 	move := cellAction(r, "chord", center)
 	must(t, r.act(start.Add(time.Second), p, move))
 	if r.Board[center].OpenedBy != "auto" || r.Board[35].OpenedBy != "" || r.Board[37].OpenedBy != p.ID ||
-		p.OpenedSafe != r.safeTotal()-10 || p.Score != float64(p.OpenedSafe)+10 {
+		p.OpenedSafe != r.safeTotal()-10 || p.Score != float64(p.OpenedSafe)+10.5 {
 		t.Fatalf("blank expansion altered prior cells, flag scope or points: %+v", p)
 	}
 	seq, score := r.Seq, p.Score
@@ -311,7 +316,8 @@ func TestBlankDoubleClick(t *testing.T) {
 	}
 	delete(p.Marks, 35)
 	must(t, r.act(start.Add(3*time.Second), p, move))
-	if r.Result == nil || r.Result.WinnerID != "p1" || p.Score != score+23 {
+	// One tile, the 11-point combo action and two seconds of shared bonus.
+	if r.Result == nil || r.Result.WinnerID != "p1" || p.Score != score+13 {
 		t.Fatal("failed to expand through existing empty region")
 	}
 }
@@ -466,7 +472,7 @@ func TestCompleteMegaRound(t *testing.T) {
 		}
 	}
 	t.Logf("%d starting cells, %d moves, %d safe cells, %.1f points", initial, moves, total, points)
-	expected := float64(moves)*cfg.ScoreRate + float64(total-initial)*cfg.CellBonus
+	expected := float64(moves)*(cfg.ScoreRate+cfg.ScoreRate/20) + float64(total-initial)*cfg.CellBonus
 	if total != 8000 || points != expected {
 		t.Fatalf("incorrect credited cells or expected score %.1f", expected)
 	}

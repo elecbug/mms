@@ -576,6 +576,8 @@ async function preferences(browser, base, a, b) {
   await english.tap("#help");
   await english.waitForSelector("#guide[open]");
   assert.equal(await english.textContent("#guide-title"),"How to play");
+  assert.match(await english.textContent("#score-rule"),/10 base points.*0\.5 per second, up to 4 points/);
+  assert.match(await english.textContent("#hardcore-score-rule"),/10 points per second/);
   await english.tap("#guide [data-close]");
   await english.tap("#open-shop");
   await english.waitForSelector("#shop-preview canvas");
@@ -1081,6 +1083,10 @@ async function play(a,b,secondBase) {
   await a.fill("#chat-input","");
   for (const page of [a,b]){
     await page.waitForSelector("#arena .cell.start");
+    assert.ok(await page.isVisible("#pool-limit"));
+    assert.match(await page.textContent("#pool"),/^(?:[0-3]\.\d|4\.0)$/);
+    assert.match(await page.textContent("#pool-limit"),/^\s*\/\s*4\s*$/);
+    assert.equal(await page.textContent("#multiplier"),"콤보 ×1.0");
     assert.ok(await page.isHidden("#customize"));
     assert.ok(await page.isHidden("#open-shop"));
     assert.equal(await page.locator(".cell").count(),144);
@@ -1116,6 +1122,7 @@ async function play(a,b,secondBase) {
   assert.equal(await b.locator("#chat-log .p1 bdi:last-child").first().textContent(),"준비 완료");
   assert.ok(await b.isVisible(".cell.question"));
   assert.match(await b.textContent("#room-title"),/Normal/);
+  assert.equal(await b.textContent("#multiplier"),"Combo ×1.0");
   await b.tap('[data-tool="reveal"]');
   await b.tap(".cell.zero.start[data-i='78']");
   await b.tap(".cell.zero.start[data-i='78']");
@@ -1133,6 +1140,13 @@ async function play(a,b,secondBase) {
   const original = b.viewportSize();
   await b.setViewportSize({width:320,height:568});
   await defaultBoard(b,12);
+  assert.ok(await b.locator("#pool-panel").evaluate(panel=>{
+    const row = panel.querySelector(".pool");
+    const limit = panel.querySelector("#pool-limit").getBoundingClientRect();
+    const combo = panel.querySelector("#multiplier").getBoundingClientRect();
+    return panel.scrollWidth <= panel.clientWidth+1 && row.scrollWidth <= row.clientWidth+1 &&
+      limit.width > 0 && combo.width > 0 && (limit.right <= combo.left || limit.bottom <= combo.top);
+  }),"Normal bonus and multiplier overlap on a short phone");
   await b.tap("#zoom");
   await b.waitForSelector("#board-nav");
   assert.ok(await b.evaluate(()=>{
@@ -1208,6 +1222,7 @@ async function practice(p) {
   assert.ok(await p.isHidden("#chat") && await p.isHidden("#chat-jump"));
   assert.equal(await p.locator(".cell").count(),64);
   assert.ok(await p.isHidden("#pool-panel"));
+  assert.ok(await p.isVisible("#practice-panel") && await p.isHidden("#pool-limit"));
   const target = await p.locator(".cell:not(.open)").first().getAttribute("data-i");
   await p.click(".cell[data-i='"+target+"']");
   await p.waitForSelector(".cell.open[data-i='"+target+"']");
@@ -1500,6 +1515,7 @@ async function swipeControls(browser, base) {
   assert.ok(await p.isHidden("#client-update"));
   assert.equal(await p.evaluate(()=>localStorage.getItem("mms:swipe")),"false");
   await boardSteps(p);
+  await normalBonusCap(p);
   await p.context().close();
   console.log("PASS saved swipe setting, immediate and held wheels, touch and mouse actions, cancellation, panning and keyboard controls");
 }
@@ -1534,6 +1550,52 @@ async function boardSteps(p) {
     sprites:[["5050","p1","tortie","none"],["5053","p2","robot-cat","none"]]});
   await p.waitForSelector(".board-step",{state:"detached"});
   console.log("PASS virtual board spectator, chord and robot steps, no replay after automatic reveals or opponent hits");
+}
+
+// The isolated board tab has no live socket. Advance only the renderer's
+// elapsed time from an in-progress snapshot, including a nonzero combo.
+async function normalBonusCap(p) {
+  const samples = await p.evaluate(async ()=>{
+    const {render,setConnection} = await import(new URL("./game.js",document.querySelector('script[src$="/app.js"]').src));
+    const player = {id:"p1",name:"Cat",avatar:{},connected:true,score:10,combo:3,openedSafe:1};
+    const now = performance.now();
+    let elapsed = 0;
+    performance.now = () => now+elapsed;
+    try {
+      render({roomId:"BONUS",round:1,seq:1,mode:"quick",gameMode:"normal",phase:"playing",capacity:2,
+        width:8,height:8,level:"easy",mineCount:10,safeTotal:54,revealedSafe:1,events:[],marks:[],
+        revealed:[{x:4,y:4,value:1,openedBy:"p1"}],players:[player,{...player,id:"p2",name:"Dog"}],
+        scoreRate:.5,scoreLimit:4,scorePool:1.5,elapsedMs:3000,idleMs:0,actionPoints:10,cellBonus:1},"p1");
+      return [0,2000,5000,18000].map(ms=>{
+        elapsed = ms;
+        setConnection("연결됨",true);
+        return [document.getElementById("pool").textContent,document.getElementById("bonus-info").textContent];
+      });
+    } finally {
+      delete performance.now;
+    }
+  });
+  assert.deepEqual(samples,[
+    ["1.5","One safe tile +15.5 pts"],
+    ["2.5","One safe tile +16.5 pts"],
+    ["4.0","One safe tile +18.0 pts"],
+    ["4.0","One safe tile +18.0 pts"]
+  ]);
+  assert.equal(await p.textContent("#multiplier"),"Combo ×1.3");
+  // Changing the last digit must not wrap the combo and shift the board.
+  for (const [width,height] of [[320,568],[660,370],[850,680]]) {
+    await p.setViewportSize({width,height});
+    assert.ok(await p.locator("#pool-panel").evaluate(panel=>{
+      const pool = panel.querySelector("#pool");
+      const heights = new Set();
+      for (let i=0;i<=40;i++) {
+        pool.textContent = (i/10).toFixed(1);
+        heights.add(panel.offsetHeight);
+      }
+      return heights.size === 1 && panel.offsetHeight > 0;
+    }),"Time bonus layout changed at width "+width);
+  }
+  console.log("PASS Normal raw bonus, separate combo and eight-second cap");
 }
 
 async function accountSync(p, browser, secondBase) {
@@ -2162,6 +2224,8 @@ async function multi(browser,a,b,base,secondBase) {
     await p.waitForSelector("#players .p4");
     await p.waitForSelector(".cell.zero.start[data-i='5050']");
     assert.ok(await p.isVisible("#idle"));
+    assert.ok(await p.isHidden("#pool-limit"));
+    assert.equal(await p.textContent("#multiplier"),"×1.0");
     assert.ok(await p.isVisible("#map-panel"));
     await defaultBoard(p,100);
     assert.equal(await p.locator("#board-nav button:visible:enabled").count(),4);

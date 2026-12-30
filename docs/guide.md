@@ -77,7 +77,7 @@ AI players only choose tiles **next to an open tile, including diagonally**. The
 
 When the AI cannot prove a tile safe, its next move depends on the mode.
 
-- In **Normal**, it lets the time bonus grow for at least eight seconds after the last safe tile opened, then tries a low-risk tile along the edge. If someone opens a safe tile first, the AI reassesses the new clues.
+- In **Normal**, it waits at least eight seconds after the last safe move before guessing a low-risk tile along the edge. If someone opens a safe tile first, the AI reassesses the new clues.
 - In **Hardcore**, it waits for an automatic safe reveal or another player to open a tile.
 - **Mistakes** happen independently at the rates above in both modes. Even with a safe move available, the AI may try an uncertain tile along the edge and hit a mine. If every tile on the edge is a known mine, it waits for new information.
 
@@ -180,11 +180,21 @@ At the end of the round, the board reveals all mines without identifying which o
 - In **Normal**, hitting a mine costs 30 points, resets your combo, and [stuns you for 2 seconds](screenshots/stun.en.jpg). Your score can go below zero. The mine stays visible and blocked on your board only.
   - The stun also applies in Normal practice and when a misplaced flag causes you to hit a mine while opening neighbors. Until the countdown ends, you can't open tiles, change marks, or open neighbors. Only you see the impact and countdown. Other players can keep playing, and the hit leaves the time bonus intact.
 - **Hardcore** eliminates you immediately if you hit a mine. You can spectate for the rest of the round. After eight seconds without a safe tile opening, the server reveals a safe tile and resets the time bonus and all combos.
-- **Time bonus** grows by 10 points per second while nobody opens a safe tile. In Normal, it can grow indefinitely. Changing marks or hitting a mine leaves it intact. The next player to open a safe tile earns `time bonus × combo multiplier + newly opened tiles × tile bonus`, then the time bonus resets. Your multiplier starts at 1× and increases by 0.1 per consecutive success up to 1.5×. Another player's successful move breaks your combo.
 - **The last player standing wins.** If all safe tiles open first, the remaining player with the highest score wins. Only players tied for first record a draw. Resigning or remaining disconnected beyond the grace period (30 seconds by default) eliminates you. The same tab reconnects automatically.
 - **If everyone loses connection**, each player's grace period runs separately. If only one player still has time to reconnect, they must return before their own deadline to win. If all remaining players time out, the match is abandoned and doesn't count toward stats.
-- **Solo practice** disables automatic reveals, time bonuses, and match records.
+- **Solo practice** awards 1 point per safe tile. Automatic reveals, time bonuses and match records are disabled.
 - **Leaving the page** triggers a confirmation prompt when you close or reload the tab. Cancel to keep playing and stay connected. [Browsers may skip the prompt](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event) before your first interaction or on some mobile devices.
+
+### Match scoring
+
+The same rules apply with or without AI. A successful **Open** or **Neighbors** action counts as one move, even if it opens several tiles. Each newly opened tile adds **1 point**. The next player to open a safe tile collects the shared time bonus and resets it to zero. Changing marks or hitting a mine leaves the bonus intact.
+
+| Mode | Points per move at default settings | Time bonus |
+| --- | --- | --- |
+| Normal | `10 × combo + new tiles + time bonus` | 0.5 points per second, capped at 4 after 8 seconds |
+| Hardcore | `time bonus × combo + new tiles` | 10 points per second until the next safe move or automatic reveal |
+
+Your combo starts at 1× and rises by 0.1 after each consecutive safe move, up to 1.5×. Another player's safe move breaks your combo. In Normal, only the 10 points per move get multiplied. Opening one tile at 1× with the full bonus earns **15 points**. Opening one immediately at 1.5× earns **16 points**.
 
 ### Match coins
 
@@ -367,7 +377,7 @@ Deletion stops delivery and removes the announcement from member inboxes, alerts
 
 Compare scores by mode, player count, board, match type, or result. **Setup** groups matches with the same mode, player count, and board. **Result** shows each outcome's share of matches with recorded scores.
 
-[Recent matches](screenshots/recent.en.jpg) charts your last 10 scores and their average. Select a bar to see the opponents, result, score, and how that match ended. Negative scores appear below the baseline.
+[Recent matches](screenshots/recent.en.jpg) charts your last 10 scores and their average. Select a bar to see the opponents, result, score, and how that match ended. Negative scores appear below the baseline. Past matches keep their original scores when the scoring rules change.
 
 Older accounts keep their lifetime results and best score. Score summaries start with up to 10 retained matches and accumulate each new score. Missing board and match type data appear as **Unrecorded**. The screen shows how many games each average covers when the counts differ.
 
