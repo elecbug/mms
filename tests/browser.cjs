@@ -530,9 +530,13 @@ async function wardrobe(page) {
 }
 
 async function checkCatIdle(page, selector, expected) {
-  const states = await page.locator(selector).evaluateAll(cats => cats.map(cat =>
-    cat.getAnimations({subtree:true}).some(animation => animation.animationName === "cat-idle")));
-  assert.ok(states.length && states.every(state => state === expected), selector+" idle animation expected "+expected);
+  // Read the live canvases in one frame. Fast AI turns replace the cards,
+  // and a mine reaction temporarily takes the place of the idle animation.
+  await page.waitForFunction(({selector,expected})=>{
+    const cats = [...document.querySelectorAll(selector)];
+    return cats.length && cats.every(cat=>cat.getAnimations({subtree:true})
+      .some(animation=>animation.animationName === "cat-idle") === expected);
+  },{selector,expected});
 }
 
 async function accessoryMotion(page) {
@@ -1633,7 +1637,7 @@ async function accountSync(p, browser, secondBase) {
   await remote.setViewportSize({width:320,height:740});
   await remote.tap("#stats-ai");
   assert.equal(await remote.locator("#history li").count(),1);
-  assert.equal(await remote.textContent("#history .match-ai"),"2 AI players · Lv.3");
+  assert.equal(await remote.textContent("#history .match-ai"),"2 AI players · Lv.10");
   await fits(remote);
   await audit(remote,"English mobile AI history");
   await remote.tap('[aria-controls="overview"]');
@@ -1812,7 +1816,7 @@ async function aiHistory(p) {
   await p.keyboard.press("Escape");
 
   await queue(p,"normal",3,"hard");
-  await acceptAI(p,3);
+  await acceptAI(p,10);
   await p.waitForSelector("#resign");
   await resign(p);
   await p.waitForSelector("#result-title.loss");
@@ -1823,12 +1827,12 @@ async function aiHistory(p) {
   const {ai,...human} = await profile();
   assert.deepEqual(human,before,"AI result changed human scores, streak, rewards or recent matches");
   assert.equal(ai.scores.games,1);
-  assert.equal(ai.byBotLevel["3"].losses,1);
+  assert.equal(ai.byBotLevel["10"].losses,1);
   assert.equal(ai.byRoomType.quick.games,1);
   assert.equal(ai.bySetup["normal/3/hard"].games,1);
   assert.equal(ai.recent.length,1);
   assert.equal(ai.recent[0].botCount,2);
-  assert.equal(ai.recent[0].botLevel,3);
+  assert.equal(ai.recent[0].botLevel,10);
   assert.equal(ai.recent[0].reason,"resign");
   await p.click("#record");
   await p.click("#stats-ai");
@@ -1837,12 +1841,12 @@ async function aiHistory(p) {
   assert.equal(await p.textContent("#total-games"),"1");
   assert.deepEqual(await p.locator("#summary b").allTextContents(),["0","1","0","0%"]);
   assert.equal(await p.getAttribute('[data-group="byBotLevel"]',"aria-pressed"),"true");
-  assert.equal(await p.textContent('#score-rows [data-category="3"] small'),"1경기");
+  assert.equal(await p.textContent('#score-rows [data-category="10"] small'),"1경기");
   assert.equal(await p.locator("#overview .reward-progress").count(),0);
   assert.ok(await p.isHidden("#quick-streak"));
   await audit(p,"AI stats by difficulty");
   await p.click('[aria-controls="recent"]');
-  assert.equal(await p.textContent("#history .match-ai"),"AI 2명 · Lv.3");
+  assert.equal(await p.textContent("#history .match-ai"),"AI 2명 · Lv.10");
   assert.equal(await p.locator("#score-trend button").count(),1);
   await p.click("#stats-human");
   assert.equal(await p.getAttribute("#stats-human","aria-pressed"),"true");
@@ -1866,8 +1870,15 @@ async function aiMatches(a,b) {
   await queue(b,"normal",2,"hard");
   await b.click("#start-ai");
   await b.waitForSelector("#confirm");
-  assert.deepEqual(await b.locator("#ai-level option").evaluateAll(opts=>opts.map(o=>o.value)),["0","1","2","3","4","5"]);
+  assert.deepEqual(await b.locator("#ai-level option").evaluateAll(opts=>opts.map(o=>o.value)),Array.from({length:11},(_,n)=>String(n)));
   assert.equal(await b.inputValue("#ai-level"),"0");
+  for (const [n,seconds,chance] of [[6,1.8,1],[7,1.3,0],[8,.9,0],[9,.55,0],[10,.28,0]]) {
+    await b.selectOption("#ai-level",String(n));
+    const description = await b.textContent("#ai-help");
+    assert.ok(description.includes(seconds+"초") && description.includes(chance+"%"),description);
+  }
+  assert.match(await b.textContent("#ai-help"),/추측/);
+  assert.equal(await b.textContent('#ai-level option[value="10"]'),"10단계 · 극한");
   await audit(b,"AI match confirmation");
   await b.keyboard.press("Escape");
   await b.waitForSelector("#confirm",{state:"hidden"});
@@ -1940,11 +1951,11 @@ async function aiMatches(a,b) {
   assert.ok(await b.isVisible("#waiting"),"ordinary ready counted as AI consent");
   await a.click("#ready");
   await b.waitForSelector("#seats .bot-ready",{state:"hidden"});
-  await acceptAI(a,3);
+  await acceptAI(a,10);
   await b.waitForSelector("#seats .bot-ready");
-  await acceptAI(b,3,true);
+  await acceptAI(b,10,true);
   for (const p of [a,b]) {
-    await checkRobots(p,2,3);
+    await checkRobots(p,2,10);
     await defaultBoard(p,16);
     await fits(p);
   }
@@ -1956,7 +1967,7 @@ async function aiMatches(a,b) {
   assert.ok(controls.y+controls.height <= 601,"four-player board pushed the controls off screen");
   await a.setViewportSize(desktop);
   await b.reload();
-  await checkRobots(b,2,3);
+  await checkRobots(b,2,10);
   for (const p of [a,b]) {
     await p.click("#leave");
     await p.click("#confirm-submit");

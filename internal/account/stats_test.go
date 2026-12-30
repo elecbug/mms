@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -77,6 +78,39 @@ func TestAIStatsSeparateFromPlayerResults(t *testing.T) {
 	}
 	if found, err := db.Get(ctx, "mms_stats/deleted", &Stats{}); err != nil || found {
 		t.Fatal("recording recreated a deleted profile", err)
+	}
+}
+
+func TestAIStatsAcrossTenLevels(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	const key = "mms_stats/player"
+	if err := db.Run(ctx, func(tx storage.Tx) error { return tx.Put(key, Stats{}, time.Time{}) }); err != nil {
+		t.Fatal(err)
+	}
+	for level := 1; level <= 10; level++ {
+		m := Match{RoomType: "quick", GameMode: "normal", Level: "normal", Capacity: 4, BotCount: 3,
+			BotLevel: level, Outcome: "win", At: int64(level), Score: float64(level * 100)}
+		if err := db.Run(ctx, func(tx storage.Tx) error { return Record(tx, map[string]Match{"player": m}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var saved Stats
+	if _, err := db.Get(ctx, key, &saved); err != nil {
+		t.Fatal(err)
+	}
+	ai := saved.AI
+	if ai == nil || ai.Scores.Wins != 10 || len(ai.ByBotLevel) != 10 || len(ai.Recent) != 10 {
+		t.Fatalf("incomplete AI history: %+v", ai)
+	}
+	for i, m := range ai.Recent {
+		level := 10 - i
+		row := ai.ByBotLevel[strconv.Itoa(level)]
+		if m.BotLevel != level || row.Wins != 1 || row.TotalScore != float64(level*100) {
+			t.Fatalf("wrong level %d entry: %+v, %+v", level, m, row)
+		}
+	}
+	if ai.soloWins() != 1 || saved.Achievements["laser"].EarnedAt != 0 {
+		t.Fatal("only the level 5 win should count toward the laser glasses")
 	}
 }
 

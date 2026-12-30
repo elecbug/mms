@@ -124,6 +124,42 @@ func TestBotReasoningLevels(t *testing.T) {
 	if r.botTargetAvailable(p, 0) || r.botTargetAvailable(p, 4) {
 		t.Fatal("level 5 retained a mine proven by overlapping clues")
 	}
+	// High levels should also get faster on moves that need extra thought.
+	for level, ms := range []int{180, 130, 90, 55, 28} {
+		check(level+6, []int{3, 7}, time.Duration(ms)*time.Millisecond)
+	}
+}
+
+func TestBotProvesSafeTileByContradiction(t *testing.T) {
+	r := table(t, Hardcore, 2)
+	r.Config.Width, r.Config.Height = 4, 4
+	p := r.Players["p2"]
+	// All layouts have the same visible clues. If 7 were mined, the one
+	// at 3 would clear 2 and 6. The three at 1 would need both 4 and 5
+	// mined, contradicting the one at 8.
+	for _, mines := range [][]int{{0, 2, 4}, {0, 5, 6}, {0, 2, 5}, {0, 4, 6}} {
+		knownBoard(r, mines...)
+		for _, i := range []int{1, 3, 8} {
+			r.open(i, "start")
+		}
+		p.BotLevel = 7
+		if len(r.botChoices(p)) != 0 {
+			t.Fatal("a pairwise comparison alone cannot prove this move")
+		}
+		view, _ := r.botView(p)
+		before := slices.Clone(view)
+		if r.botMineContradicts(view, 7, 1) || !r.botMineContradicts(view, 7, 8) ||
+			r.botMineContradicts(view, 0, 32) || !slices.Equal(view, before) {
+			t.Fatal("trial leaked pencil marks or exceeded the chain limit")
+		}
+		for level := 8; level <= 10; level++ {
+			p.BotLevel = level
+			choices, delay, intent := r.botCandidates(p, false)
+			if !slices.Equal(choices, []int{7}) || intent != botDeduction || delay != botPace(level)/10 {
+				t.Fatalf("level %d, mines %v: got %v %s after %v", level, mines, choices, intent, delay)
+			}
+		}
+	}
 }
 
 func TestBotMistakesAndFocus(t *testing.T) {
@@ -142,7 +178,7 @@ func TestBotMistakesAndFocus(t *testing.T) {
 		t.Fatal("kept an opened tile or a mine proven by the new clue")
 	}
 	p.BotFocus = 10 + 1
-	for level, rate := range []int{0, 18, 12, 8, 4, 2} {
+	for level, rate := range []int{0, 18, 12, 8, 4, 2, 1, 0, 0, 0, 0} {
 		p.BotLevel = level
 		for roll := range 100 {
 			if botMistake(level, roll) != (roll < rate) {
@@ -187,7 +223,7 @@ func TestBotOnlyPlaysTheVisibleEdge(t *testing.T) {
 		r.Config.Width, r.Config.Height = 4, 4
 		bot := r.Players["p2"]
 		bot.Bot = true
-		for level := 1; level <= 5; level++ {
+		for level := 1; level <= len(BotLevels); level++ {
 			bot.BotLevel = level
 			for _, mistake := range []bool{false, true} {
 				knownBoard(r, 1, 4, 5)
@@ -229,7 +265,7 @@ func TestBotMegaBoard(t *testing.T) {
 	r.Config = cfg
 	r.generateBoard()
 	p := r.Players["p4"]
-	p.BotLevel = 5
+	p.BotLevel = 10
 	for n := 1; n <= 16 && r.Phase == PhasePlaying; n++ {
 		view, _ := r.botView(p)
 		for i, tile := range view {

@@ -153,11 +153,78 @@ func (r *Room) deduceBotTiles(view []botTile, level int) time.Duration {
 			// Even a slip should not select a square now known to be mined.
 			r.markBotMines(view)
 		}
-		// Allow one comparison pass at level 4 and a second at level 5.
+		// Each level from 4 up allows one more comparison pass.
 		if safe || pass >= level-3 || !r.compareBotClues(view, level) {
-			return time.Duration(pass) * 700 * time.Millisecond
+			if level <= 5 {
+				return time.Duration(pass) * 700 * time.Millisecond
+			}
+			if !safe && level >= 8 && r.proveBotMove(view, level) {
+				pass++
+			}
+			// Bound thinking time so a longer deduction chain doesn't
+			// make the fastest bots slower than the lower levels.
+			return botPace(level) * time.Duration(min(pass, 5)) / 10
 		}
 	}
+}
+
+// At a stalemate, try a mine hypothesis on the visible edge. Only a
+// contradiction proves the tile safe. Bound both the number of hypotheses
+// and the length of a chain, even on a 100x100 board.
+func (r *Room) proveBotMove(view []botTile, level int) bool {
+	limit := 8 << (level - 8) // 8, 16 or 32 tiles per chain
+	probes := 128
+	for i, tile := range view {
+		if !tile.frontier || tile.clue != botUnknown {
+			continue
+		}
+		if r.botMineContradicts(view, i, limit) {
+			view[i].clue = botSafe
+			return true
+		}
+		probes--
+		if probes == 0 {
+			break
+		}
+	}
+	return false
+}
+
+func (r *Room) botMineContradicts(view []botTile, i, limit int) bool {
+	// Each hypothetical assignment goes on the work queue exactly once.
+	// Undo every assignment before considering another candidate.
+	var chain [32]int
+	pending := chain[:1]
+	pending[0], view[i].clue = i, botMine
+	contradiction := false
+	for next := 0; next < len(pending) && !contradiction; next++ {
+		r.neighbors(pending[next], func(j int) {
+			if view[j].clue < 0 {
+				return
+			}
+			c := r.botClue(view, j)
+			if c.left < 0 || c.left > c.n {
+				contradiction = true
+				return
+			}
+			if c.n == 0 || len(pending)+c.n > limit {
+				return
+			}
+			switch c.left {
+			case 0:
+				c.mark(view, botSafe)
+			case c.n:
+				c.mark(view, botMine)
+			default:
+				return
+			}
+			pending = append(pending, c.tiles[:c.n]...)
+		})
+	}
+	for _, j := range pending {
+		view[j].clue = botUnknown
+	}
+	return contradiction
 }
 
 func (r *Room) botView(p *seat) ([]botTile, time.Duration) {

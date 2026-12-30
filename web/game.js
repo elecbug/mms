@@ -1,7 +1,7 @@
 import {playerAvatar} from "./avatar.js";
 import {rewards as perkCatalog} from "./cat-catalog.js";
 import {perkCondition, perkName} from "./perk-conditions.js";
-import {language, levels, matchCoins, t} from "./i18n.js";
+import {botLevelNames, language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
 import {$, api, confirmAction, el, imageURL, show, toast} from "./ui.js";
@@ -89,18 +89,24 @@ function proposedLevel(room) {
 
 function chooseLevel(proposal) {
   const select = $("ai-level");
-  const names = ["입문","초급","중급","고급","전문가"];
+  const difficulties = config?.botLevels || [];
   select.replaceChildren(new Option(t("자동 · 참가자 평균 점수"),"0"));
-  for (const [i,name] of names.entries()) {
-    select.add(new Option(t("{n}단계 · {name}",{n:i+1,name:t(name)}),String(i+1)));
+  for (let n = 1; n <= difficulties.length; n++) {
+    const name = botLevelNames[n];
+    select.add(new Option(name ? t("{n}단계 · {name}",{n,name:t(name)}) : t("AI {n}단계",{n}),String(n)));
   }
   select.value = String(proposal ?? 0);
   select.disabled = proposal !== null;
   function describe() {
-    const level = config?.botLevels?.[Number(select.value)-1];
-    $("ai-help").textContent = level ? t("기본 간격 {seconds}초 · 실수 확률 {chance}% · 어려운 수는 더 오래 생각해요.",{
-      seconds:level.paceMs/1000,chance:level.mistake
-    }) : t("사람끼리 대전한 평균 점수에 맞춰요. 모두 기록이 없으면 2단계로 시작해요.");
+    const level = difficulties[Number(select.value)-1];
+    if (!level) {
+      $("ai-help").textContent = t("사람끼리 대전한 평균 점수에 따라 1~5단계 중에서 골라요. 모두 기록이 없으면 2단계로 시작해요.");
+      return;
+    }
+    const help = level.mistake === 0 && game.gameMode === "normal" ?
+      "기본 간격 {seconds}초 · 실수 확률 {chance}% · 추측으로 열 때는 지뢰를 밟을 수 있어요." :
+      "기본 간격 {seconds}초 · 실수 확률 {chance}% · 어려운 수는 더 오래 생각해요.";
+    $("ai-help").textContent = t(help,{seconds:level.paceMs/1000,chance:level.mistake});
   }
   select.onchange = describe;
   describe();

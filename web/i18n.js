@@ -1,6 +1,10 @@
 import {english} from "./en.js";
 
 export const levels = {easy:"초급", normal:"중급", hard:"고급", expert:"전문가", giant:"대형", mega:"초대형"};
+export const botLevelNames = {
+  1:"입문", 2:"초급", 3:"중급", 4:"고급", 5:"전문가",
+  6:"고수", 7:"달인", 8:"챔피언", 9:"전설", 10:"극한"
+};
 
 export function browserLanguage() {
   for (const tag of [...(navigator.languages || []), navigator.language]) {

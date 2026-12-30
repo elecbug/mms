@@ -59,11 +59,11 @@ After a match, choose **Back to room** to prepare for another round with the sam
 
 ### Play with AI
 
-In a public or private waiting room, select **Play with AI** and choose **Auto** or a level from 1 to 5. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
+In a public or private waiting room, select **Play with AI** and choose **Auto** or a level from **1 to 10**. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
 
 Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
 
-**Auto** uses each participant's average score in matches between people, giving each player equal weight. It skips players without these scores and uses level 2 if nobody has a score history. Check **Lv.** beside each AI name on the scoreboard.
+**Auto** chooses from **levels 1–5** using each participant's average score in matches between people, giving each player equal weight. It skips players without these scores and uses level 2 if nobody has a score history. For a faster opponent, [select one of **levels 6–10** manually](screenshots/ai-difficulty.en.png). Check **Lv.** beside each AI name on the scoreboard.
 
 | AI level | Group average for Auto | Base time per move | Mistake chance |
 | --- | --- | ---: | ---: |
@@ -72,14 +72,26 @@ Each AI player is a robot cat whose lights match its seat color. Only AI can use
 | 3 · Intermediate | 1,000 to under 2,000 | 4.1 s | 8% |
 | 4 · Advanced | 2,000 to under 5,000 | 3.2 s | 4% |
 | 5 · Expert | 5,000 or more | 2.4 s | 2% |
+| 6 · Ace | Manual only | 1.8 s | 1% |
+| 7 · Master | Manual only | 1.3 s | 0% |
+| 8 · Champion | Manual only | 0.9 s | 0% |
+| 9 · Legend | Manual only | 0.55 s | 0% |
+| 10 · Extreme | Manual only | 0.28 s | 0% |
 
-AI players only choose tiles **next to an open tile, including diagonally**. They use visible clues and their own mine hits to identify safe tiles and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Level 5 also compares groups that overlap only partly.
+AI players only choose tiles **next to an open tile, including diagonally**. They use visible clues and their own mine hits to identify safe tiles and prefer to keep working near their last move. Level 4 compares groups of covered tiles when one group contains another. Levels 5 and up also compare groups that overlap only partly.
+
+**Level 6** can make up to three passes through the clues. Each level adds one pass, up to seven at **level 10**. These deductions can add up to half the base interval to a move.
+
+**Levels 8–10** have one more way to find safe tiles. When comparisons alone fall short, the AI can assume a covered tile contains a mine and work through a few more clues. If that assumption contradicts the visible numbers, the tile is safe. Even level 10 has no access to hidden mine locations.
+
+**Mistake chance** is the chance of overlooking a deduction and trying an uncertain tile. Levels 7–10 never make these random mistakes. They can still hit a mine when guessing in Normal.
 
 When the AI cannot prove a tile safe, its next move depends on the mode.
 
 - In **Normal**, it waits at least eight seconds after the last safe move before guessing a low-risk tile along the edge. If someone opens a safe tile first, the AI reassesses the new clues.
 - In **Hardcore**, it waits for an automatic safe reveal or another player to open a tile.
-- **Mistakes** happen independently at the rates above in both modes. Even with a safe move available, the AI may try an uncertain tile along the edge and hit a mine. If every tile on the edge is a known mine, it waits for new information.
+
+Levels 1–6 can make a random mistake in either mode, even during a stalemate. If every tile along the edge is a known mine, AI players at all levels wait for new information.
 
 Members can find these matches under [My stats → With AI](screenshots/ai-stats.en.png). When only AI players remain, their current scores decide the result. Cancelling the countdown or returning to the waiting room after a match frees the AI seats. Wait for other players or select **Play with AI** to choose the difficulty again.
 
@@ -207,7 +219,7 @@ Sign in and finish in the top half of a public or private match in Normal or Har
 | AI level 2 | 2 coins | 1 coin |
 | AI level 3 | 3 coins | 1 coin |
 | AI level 4 | 4 coins | 2 coins |
-| AI level 5 | 5 coins | 2 coins |
+| AI levels 5–10 | 5 coins | 2 coins |
 
 - Guests and AI players count toward placement. Only members earn coins. If any AI players join, the level shown on the scoreboard determines the award, even when you choose **Auto**.
 - When the board clears, the remaining players rank by score. If a mine hit leaves one survivor in a four-player Hardcore match, the player who hit it places second.

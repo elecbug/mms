@@ -38,7 +38,7 @@ func TestMatchCoinsByScore(t *testing.T) {
 }
 
 func TestMatchCoinsWithAIAndGuests(t *testing.T) {
-	for i, second := range []int{1, 1, 1, 2, 2} {
+	for i, second := range []int{1, 1, 1, 2, 2, 2, 2, 2, 2, 2} {
 		level := i + 1
 		r := table(t, Hardcore, 4)
 		p := r.Players
@@ -47,7 +47,7 @@ func TestMatchCoinsWithAIAndGuests(t *testing.T) {
 		p["p4"].Guest = true
 		r.finishByScore(start, "score", "")
 		results := r.results()
-		if len(results) != 2 || results["owner-p1"].CoinsEarned != level || results["owner-p2"].CoinsEarned != second {
+		if len(results) != 2 || results["owner-p1"].CoinsEarned != min(level, 5) || results["owner-p2"].CoinsEarned != second {
 			t.Errorf("level %d, including an eliminated bot: %+v", level, results)
 		}
 	}

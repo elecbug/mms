@@ -69,6 +69,7 @@ var BotLevels = [...]struct {
 	Mistake int `json:"mistake"`
 }{
 	{6200, 18}, {5000, 12}, {4100, 8}, {3200, 4}, {2400, 2},
+	{1800, 1}, {1300, 0}, {900, 0}, {550, 0}, {280, 0},
 }
 
 func botPace(level int) time.Duration {
@@ -76,6 +77,7 @@ func botPace(level int) time.Duration {
 }
 
 func autoBotLevel(average float64) int {
+	// Faster challenge levels are opt-in, even for high-scoring players.
 	for i, score := range [...]float64{250, 1000, 2000, 5000} {
 		if average < score {
 			return i + 1
@@ -148,7 +150,7 @@ func (r *Room) scheduleBots(now time.Time) {
 	}
 }
 
-const botBonusWait = 8 * time.Second
+const botBonusWait = normalBonusWindow
 
 // Choose from the visible board first, then allow time to think before
 // clicking. Persist the choice so polling or reconnecting never rerolls it.

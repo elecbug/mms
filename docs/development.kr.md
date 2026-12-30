@@ -40,6 +40,8 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 대기 중 `ready` 요청에는 현재 `settingsVersion`을 포함합니다. `hostId`인 플레이어는 `settings` 요청에 같은 버전과 `roster`, 새 `settings` 객체(`gameMode`, `capacity`, `level`)를 보냅니다. 서버는 카운트다운 동안 `phase`를 `waiting`으로 유지하고 `countdownMsLeft`로 남은 시간을 알립니다. 대전이 끝나면 `returnWaiting`에 결과 화면의 `roomId`, `phase`, `round`를 함께 전송합니다.
 
+[AI와 시작](guide.kr.md#ai와-시작)을 선택하면 각 참가자는 `startAI` 요청에 최신 `roomId`, `phase`, `round`, `roster`와 빈자리 수(`botCount`), 합의한 난이도(`botLevel`)를 보냅니다. `botLevel`은 자동 선택(1–5단계)이면 `0`, 직접 선택하면 `1`부터 `10`까지의 정수입니다. 세션 응답의 `botLevels`에는 1단계부터 순서대로 밀리초 단위의 기본 행동 간격(`paceMs`)과 백분율로 표시한 실수 확률(`mistake`)이 들어 있습니다.
+
 초대 링크에는 `?room=`과 방 코드만 들어갑니다. 기존 플레이어의 자리로 돌아가려면 본인의 세션이 필요합니다. 1,024칸 이상인 보드는 처음 연결하거나 새 판을 시작할 때 전체 공개 상태를 보내고, 경기 중에는 `delta: true`로 바뀐 칸과 표시만 보냅니다. 브라우저는 큰 보드에서 화면 주변의 칸만 렌더링하고, 내게 보이는 정보로 미니맵을 그립니다.
 
 안전한 칸을 열거나 주변 열기에 성공하면 `players[].lastOpen`에 처음 누른 칸의 `index`와 갱신 순번 `seq`가 기록됩니다. `index`는 맨 왼쪽 위를 0으로 두고 행마다 왼쪽에서 오른쪽으로 셉니다. [보드 렌더러](../web/board.js)는 새로 들어온 동작에 대해 플레이어별로 고양이 한 마리를 표시합니다. 지뢰를 밟으면 `lastOpen`은 바뀌지 않습니다. 해당 칸에 `value: -1`과 본인의 `openedBy` ID가 들어 있는 `revealed` 데이터는 지뢰를 밟은 사람에게만 전송됩니다.

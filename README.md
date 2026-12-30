@@ -11,7 +11,7 @@ Play Minesweeper in real time with **2â€“4 players** on a shared board, from 8 Ã
 
 ## Your first match
 
-1. In the [lobby](docs/screenshots/lobby.en.jpg), guests can choose [**Public match**](docs/guide.md#public-match) or **Solo practice**. Sign in to create or join a [**Private match**](docs/guide.md#private-match). If everyone agrees, [AI cats](docs/guide.md#play-with-ai) can fill empty seats.
+1. In the [lobby](docs/screenshots/lobby.en.jpg), guests can choose [**Public match**](docs/guide.md#public-match) or **Solo practice**. Sign in to create or join a [**Private match**](docs/guide.md#private-match). If everyone agrees, fill empty seats with [AI cats at one of 10 difficulty levels](docs/guide.md#play-with-ai).
 2. Start from the open center. Each number counts mines in the eight surrounding tiles. Click or tap to open a tile. Right-click to mark a mine, or enable [Swipe](docs/guide.md#boards-and-controls) and swipe up.
 3. Open safe tiles to score. Win by being the last player standing or by having the highest score among the remaining players when the board clears.
 

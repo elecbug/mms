@@ -2,6 +2,14 @@
   #arena:has(.scores[data-count="4"]) .field { --board-height: max(320px,100svh - 431px) }
   #pool:has(+ #pool-limit:not([hidden])) { font-size: 29px }
   #pool-limit:not([hidden]) ~ #multiplier { padding-inline: 6px; font-size: 13px }
+  /* A long score must leave room for the whole AI name and level. */
+  .score.bot > div { container-type: inline-size }
+  @container (max-width: 85px) {
+    .score.bot .player-name { font-size: clamp(10px,17cqw,14px); padding-inline: 2px }
+    .score.bot .bot-level { margin-left: 2px; padding-left: 2px }
+  }
+  .scores[data-count="3"] .score.bot .avatar { grid-area: 1/1 }
+  .scores[data-count="3"] .score.bot .player-name { grid-area: 1/1/2/-1; margin-left: 36px; font-size: 13px }
 }
 /* On short laptops reclaim the gaps above a fitted board so the last row
    and tile controls stay on screen even below the four-player scoreboard. */
@@ -116,12 +124,13 @@
   .score-counts i { font-size: 9px }
   .score-counts span { margin-left: 3px; color: var(--player) }
   @container (max-width: 340px) {
-    .multi #players .bot .player-name { font-size: 10px; padding-inline: 2px }
-    .multi .bot-level { margin-left: 2px; padding-left: 2px }
+    #players .bot .player-name { font-size: 10px; padding-inline: 2px }
+    .bot-level { margin-left: 2px; padding-left: 2px }
     .multi .score-counts { font-size: 10px }
     .multi .score-counts span { margin-left: 0 }
   }
   @container (max-width: 300px) {
+    .multi #players .bot .player-name { padding-inline: 1px }
     .multi .score-counts i { display: none }
     .multi #players .score:has(.me) .avatar { margin-right: 10px }
   }

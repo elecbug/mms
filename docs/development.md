@@ -40,6 +40,8 @@ The web client echoes the `X-MMS-Session` response header from the session endpo
 
 Include the current `settingsVersion` with `ready`. The player identified by `hostId` can send a `settings` action with the same version, the current `roster` and a new `settings` object containing `gameMode`, `capacity` and `level`. The server keeps the room in `waiting` during the countdown and reports the time remaining in `countdownMsLeft`. Send `returnWaiting` with the final `roomId`, `phase` and `round` to reopen a finished match.
 
+To [play with AI](guide.md#play-with-ai), each participant sends `startAI` with the latest `roomId`, `phase`, `round`, `roster`, the number of open seats as `botCount` and the agreed `botLevel`. Use `0` for Auto (levels 1–5) or `1` through `10` for a specific level. The session response lists the base move interval in milliseconds (`paceMs`) and the chance of a random mistake as a percentage (`mistake`) in `botLevels`, starting at level 1.
+
 When no room is available, the server sends an `error` with `reason` set to `no_open_room`. A search from the lobby returns `code` set to `room` and closes the search connection. A search from a waiting room returns `code` set to `rule` and keeps the current connection open.
 
 Invite links contain only `?room=` and the room code. Reclaiming a seat requires the original player's session. For boards with 1,024 tiles or more, the server sends the full visible state on connection and at the start of each round. During play, messages with `delta: true` carry only changes to tiles and marks. The browser renders tiles near the viewport and builds the map from the information visible to that player.

@@ -56,18 +56,18 @@ func TestBotDifficultyConsent(t *testing.T) {
 	r.Capacity = 3
 	a, b := r.Players["p1"], r.Players["p2"]
 	req := botRequest(r)
-	for _, level := range []int{-1, 6} {
+	for _, level := range []int{-1, 11} {
 		req.BotLevel = level
 		if _, err := r.confirmBots(a, req); err != ErrRequest || a.BotReady {
 			t.Fatal("accepted invalid AI level", level)
 		}
 	}
-	req.BotLevel = 5
-	if fill, err := r.confirmBots(a, req); err != nil || fill || a.BotLevel != 5 {
+	req.BotLevel = 10
+	if fill, err := r.confirmBots(a, req); err != nil || fill || a.BotLevel != 10 {
 		t.Fatal("missing proposal", err)
 	}
 	for _, p := range []*seat{a, b} {
-		if fill, err := r.confirmBots(p, botRequest(r)); err == nil || fill || b.BotReady || a.BotLevel != 5 {
+		if fill, err := r.confirmBots(p, botRequest(r)); err == nil || fill || b.BotReady || a.BotLevel != 10 {
 			t.Fatal("silently changed a pending vote to automatic")
 		}
 	}
@@ -89,9 +89,40 @@ func TestBotDifficultyConsent(t *testing.T) {
 }
 
 func TestAutomaticBotLevels(t *testing.T) {
+	if autoBotLevel(100000) != 5 {
+		t.Fatal("challenge levels must be selected explicitly")
+	}
 	for i, floor := range []float64{-100, 250, 1000, 2000, 5000} {
 		if autoBotLevel(floor) != i+1 || i > 0 && (autoBotLevel(floor-0.1) != i || botPace(i) <= botPace(i+1)) {
 			t.Fatal("wrong level or pace at", floor)
+		}
+	}
+}
+
+func TestChallengeBotPace(t *testing.T) {
+	if len(BotLevels) != 10 {
+		t.Fatal("expected ten selectable AI levels")
+	}
+	for i, ms := range []int{1800, 1300, 900, 550, 280} {
+		level := i + 6
+		r := table(t, Normal, 2)
+		knownBoard(r, 0, 143)
+		r.open(1, "start")
+		bot := r.Players["p2"]
+		bot.Marks[0] = markHit
+		bot.Bot, bot.BotLevel, r.BotInterval = true, level, botPace(level)
+		r.scheduleBots(start)
+		due := start.Add(time.Duration(ms) * time.Millisecond)
+		if !bot.NextMove.Equal(due) || bot.BotIntent != botDeduction || r.deadlineFor("p1") != due {
+			t.Fatalf("level %d scheduled %s for %v", level, bot.BotIntent, bot.NextMove.Sub(start))
+		}
+		r.advance(due.Add(-time.Nanosecond))
+		if bot.SafeClicks != 0 {
+			t.Fatal("bot moved before the deadline")
+		}
+		r.advance(due)
+		if bot.SafeClicks != 1 || bot.Score <= 0 {
+			t.Fatal("bot did not make a scored move at the deadline")
 		}
 	}
 }
@@ -110,7 +141,7 @@ func stalledBot(t *testing.T, mode string, level int) (*Room, *seat) {
 }
 
 func TestBotStalemateByMode(t *testing.T) {
-	for level := 1; level <= 5; level++ {
+	for level := 1; level <= len(BotLevels); level++ {
 		r, bot := stalledBot(t, Normal, level)
 		due := bot.NextMove
 		if bot.BotIntent != botGuess || bot.BotTarget != 6 ||
@@ -265,14 +296,14 @@ func TestBotTurnAndRematch(t *testing.T) {
 		}
 		backToWaiting(t, r, due)
 		req := botRequest(r)
-		req.BotLevel = 5
+		req.BotLevel = 10
 		if fill, err := r.confirmBots(human, req); err != nil || !fill {
 			t.Fatal("could not choose new bots in the waiting room", err)
 		}
 		must(t, r.startWithBots(nil, due))
 		next := due.Add(3 * time.Second)
 		r.advance(next)
-		if r.Round != 2 || r.Phase != PhasePlaying || r.Players["p2"].BotLevel != 5 || !r.deadlineFor(human.ID).After(next) {
+		if r.Round != 2 || r.Phase != PhasePlaying || r.Players["p2"].BotLevel != 10 || !r.deadlineFor(human.ID).After(next) {
 			t.Fatal("bots blocked a rematch")
 		}
 		must(t, r.act(next, human, Action{Type: "resign", Round: 2}))

@@ -1,5 +1,5 @@
 import {liveAvatar} from "./avatar.js";
-import {language, levels, matchCoins, t} from "./i18n.js";
+import {botLevelNames, language, levels, matchCoins, t} from "./i18n.js";
 import {$, el, picture} from "./ui.js";
 
 const modes = {normal:"일반", hardcore:"하드코어"};
@@ -67,7 +67,7 @@ function comparison(stats, button) {
   const data = stats[group] || {};
   const labels = categories[group];
   // Show only played setups, with the most-played first.
-  const keys = group === "byBotLevel" ? ["1","2","3","4","5"] : group === "bySetup"
+  const keys = group === "byBotLevel" ? Object.keys(botLevelNames) : group === "bySetup"
     ? Object.keys(data).filter(key => key !== "unknown").sort((a, b) => data[b].games - data[a].games || a.localeCompare(b))
     : Object.keys(labels);
   const byResult = group === "byOutcome";

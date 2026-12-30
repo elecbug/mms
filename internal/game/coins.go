@@ -13,7 +13,9 @@ func (r *Room) matchCoins(id string, bots, level int) int {
 		if level < 1 || level > len(BotLevels) {
 			return 0
 		}
-		first, second = level, max(1, level/2)
+		// Even the optional challenge levels pay less than human matches.
+		first = min(level, 5)
+		second = max(1, first/2)
 	}
 
 	p := r.Players[id]
