@@ -117,27 +117,25 @@ function draw(a, seat, step = 0, crop) {
     box(x+1,y+1,w-2,h-2,fill);
   }
 
-  function decoration() {
-    if (a.decoration === "admin") {
-      // A gilt shield and laurel. Leave room for the trophy handles.
+  // The corners belong to effects. Keep the shield and wing glints below
+  // them and outside the widest hat, even when those slots are empty.
+  function decoration(kind) {
+    if (kind === "admin") {
       const metal = {"#":ink,W:white,Y:"#fff4a5",G:gold,O:"#d87b26",A:"#5f1831"};
-      stamp(0,0,a.head === "trophy" || a.head === "laurel" || a.head === "orbit" || a.head === "comeback" ? [
-        ".#####.", "#WWWWW#", "#GYAYG#", "#GAYAG#", "#GAAAG#",
-        "#GAGAG#", "#GAGAG#", ".#OGO#.", "..###.."
-      ] : [
-        ".#######.", "#WWWWWWY#", "#YYYAYYG#", "#YYAYAYG#", "#GAYYYAG#", "#GAAAAAG#",
-        "#GAGGGAG#", "#OAGGGAO#", ".#OGGGO#.", "..#OGO#..", "...###..."
+      stamp(0,5,[
+        "WWWWY", "GYAYG", "GAYAG", "GAAAG", "GAGAG", "OAGAO",
+        ".OGO.", "..O.."
       ],metal);
       pair(() => stamp(0,12,[
         "....##", "...#Y#", "..#YG#", "..#GO#", "##.##", "#Y##..##",
         "#GY#.#Y#", ".#GO#YG#", "..#O#GO#", "##.#G##", "#Y###O##", "#GYYO#G##",
         ".#GGGO#GG##", "..####OGGO#", "......####"
       ],metal));
-      if (!a.effect) stamp(34,3,["..G..","..Y..","GYWYG","..Y..","..G.."],metal);
+      stamp(35,6,["..G..","..Y..","GYWYG","..Y..","..G.."],metal);
       return;
     }
     // The wing tips sweep up the sides of the face. Handheld props go in front.
-    if (a.decoration === "robot") {
+    if (kind === "robot") {
       pair(() => stamp(0,5,[
         ".##",          "#WW#",         "#BWH#",        "#BCH#",
         "#BCHD#",       ".#BCBD#",      ".#BCHBD#",     "##DBCBD#",
@@ -146,7 +144,7 @@ function draw(a, seat, step = 0, crop) {
         ".#BBCH#OO#D#", ".#DDBB#OW#BD#", "..##DD####BH#", ".#CH##BCHBCD#",
         ".#HB#.#DBBD#", "..##...###"
       ],{"#":ink,W:white,H:"#bffaff",C:"#30f9ff",B:"#3e9bff",D:"#3748ae",O:"#ff9a49"}));
-    } else if (a.decoration === "demon") {
+    } else if (kind === "demon") {
       pair(() => stamp(0,5,[
         ".....##",        "....#H#",       "...#HH#",       "..#HRV##",
         ".#PPVVVP##",     "#PVVVVVVP##",   "#VVRRPVVRR#",   "#VRSRPRVRS#",
@@ -155,7 +153,7 @@ function draw(a, seat, step = 0, crop) {
         "....#V#VRSV#",   "....##.#VRSV#", "........#VRSV#", ".........#VVR#",
         "..........#VV#",  "...........##"
       ],{"#":ink,H:"#ffde8b",R:"#ff5266",S:"#a52452",V:"#6f3794",P:"#e582fb"}));
-    } else if (a.decoration === "angel") {
+    } else if (kind === "angel") {
       pair(() => stamp(0,5,[
         ".##",          "#WW#",          "#WWW#",         "#WWW#",
         "#BWWW#",       ".#WWW#",        ".#BWWW#",       "###BWWW#",
@@ -164,7 +162,7 @@ function draw(a, seat, step = 0, crop) {
         "..##BGGYGG#",  ".#WWGWWGBB#",   ".#BWWWBBWB#",   "..#BBBWBBW#",
         "...###WWBB#",  ".....#BBBB#",   "......####"
       ],{"#":ink,W:white,B:"#b8ddff",S:"#8296d8",G:gold,Y:"#fff3a0"}));
-    } else if (a.decoration === "early") {
+    } else if (kind === "early") {
       // Crystal feathers with gold filigree and a glint on each wingtip.
       const crystal = {"#":ink,W:white,Y:"#fff8ae",G:gold,O:"#cb7429",
         M:"#81ffe1",T:"#10cfba",B:"#2c85ce",V:"#7043bf",L:"#c59eff"};
@@ -177,10 +175,8 @@ function draw(a, seat, step = 0, crop) {
           "..#TTBGYGOB#",  "...#BBBGOBT#",  "..##GVV#BTM#",  ".#YL#G#VTMM#",
           ".#LVVGVBTTG#",  ".#V#VBBBGG#",   "..#.#GGO##",    ".....##"
         ],crystal);
-        if (!a.effect) {
-          if (step === 2 || step === 3) dot(1,5,white);
-          else stamp(0,4,[".Y.","YWY",".Y."],crystal);
-        }
+        if (step === 2 || step === 3) dot(1,6,white);
+        else stamp(0,5,[".Y.","YWY",".Y."],crystal);
       });
     }
   }
@@ -192,10 +188,10 @@ function draw(a, seat, step = 0, crop) {
     const mist = {"#":royal ? "#392071" : "#374690da",F:fur,S:shade,B:stripe,W:muzzle,
       C:royal ? "#70fff4" : "#e1fffa",M:royal ? "#50cafbbe" : "#76f1ff94",
       V:royal ? "#a173ff91" : "#8093e685",G:gold,Y:"#ffffbe"};
-    if (royal && !a.decoration) {
+    if (royal) {
       // Two little spirits hover out of phase with one another.
       function wisp(dy) {
-        stamp(1,4+dy,[
+        stamp(0,12+dy,[
           "....V..","...VM..","..VMC.V",".VMCMCM","VMCWCCM","MCW#W#C",
           "MCWWWWC",".MCCCMM","..VMVM.","...V..."
         ],mist);
@@ -721,16 +717,10 @@ function draw(a, seat, step = 0, crop) {
   function expression() {
     // Only tint the eyes. A coat can reuse its natural eye color for markings.
     const [,iris,edge,shine] = colors[a.lens];
-    // Thin eyelids need more contrast than the pupils on light coats.
+    // Keep light lenses visible on pale coats without resizing the eyes.
     const eye = a.lens === "ice" ? edge : iris || naturalEye;
     function openEye() {
-      if (iris) {
-        stamp(13,16,[".##.","#WI#","#I##",".SL."],
-          {"#":ink,W:white,I:iris,S:edge,L:shine});
-        return;
-      }
-      box(14,17,2,3,eye);
-      dot(14,17,white);
+      stamp(14,17,["WI","#I","#S"],{"#":ink,W:white,I:eye,S:edge || naturalEye});
     }
     switch (a.mood) {
       case "smile":
@@ -752,8 +742,7 @@ function draw(a, seat, step = 0, crop) {
       case "shock":
         pair(() => {
           tile(12,16,5,5,white);
-          if (iris) box(13,17,3,2,iris);
-          box(14,17,1,2,ink);
+          box(14,17,1,2,eye);
         });
         break;
       case "grin":
@@ -1284,9 +1273,10 @@ function draw(a, seat, step = 0, crop) {
     dot(x+4,26,pad);
   }
 
-  function effects() {
+  function effects(kind) {
+    if (!kind) return;
     const palette = {G:gold,W:white,P:"#ff88af",V:"#caa0ff",B:"#74e4ff",L:"#92ec87"};
-    if (a.effect === "cosmos") {
+    if (kind === "cosmos") {
       const space = {"#":ink,W:white,Y:"#fff095",G:gold,O:"#ff8444",R:"#ba395e",
         C:"#9affff",B:"#499bff",V:"#6546c6",P:"#c59bff",L:"#987bffad"};
       // The two stars trade places after eight frames, keeping the loop seamless.
@@ -1298,22 +1288,20 @@ function draw(a, seat, step = 0, crop) {
         dot(Math.round((x+nx)/2),Math.round((y+ny)/2),space.L);
         if (i%8 === step) stamp(x-1,y-1,[".C.","CWC",".C."],space);
       });
-      // With a back item the open corners leave room for the planets
-      // without covering the badge or hiding them behind the wings.
-      stamp(a.decoration ? 29 : 0,a.decoration ? 1-sway : 6-sway,[
-        "....###....","..##YYY##..",".#YWYYGGO#.",".#YYGGOO#PP",
-        "#GGGO#PPPW#","#O#PPPW#R#.","PPP##OORR#.","..##RRR##..","....###...."
+      // Keep the planets on the same diagonal throughout the orbit.
+      stamp(32,0,[
+        "...YYY..","..YWYGO.",".YGGOPPP",".OPPPWR.","PP.RRR.."
       ],space);
-      stamp(a.decoration ? 0 : 31,a.decoration ? 26+sway : 16+sway,[
+      stamp(0,26+sway,[
         "...###...",".##CCC##.",".#CWCCB#.","#CBCCBBB#","#BBBBCCV#",
         "#VBCCBVV#",".#BBVVV#.",".##VVV##.","...###..."
       ],space);
       const star = ["..G..",".GYG.","GYWYG",".GYG.","..G.."];
-      if (a.decoration) stamp(32+sway,29,star,space);
-      else pair(() => stamp(3+sway,1,star,space));
+      stamp(0,0,star,space);
+      stamp(32+sway,29,star,space);
       return;
     }
-    if (a.effect === "battlefield") {
+    if (kind === "battlefield") {
       const battle = {"#":ink,W:white,C:"#8ef5ff",B:"#82a5d4",S:"#49577e",D:"#252744",
         R:"#ff4050",M:"#ae264b",O:"#ff782e",G:"#ffc332",Y:"#fff58b",A:"#a25255"};
       function missile(x,y) {
@@ -1367,7 +1355,7 @@ function draw(a, seat, step = 0, crop) {
       mirror(() => flank(step,(step+4)%8));
       return;
     }
-    if (a.effect === "butterflies") {
+    if (kind === "butterflies") {
       function butterfly(x,y,color,phase) {
         const folded = (step+phase)%4 === 3;
         stamp(x,y,folded ? [
@@ -1382,7 +1370,7 @@ function draw(a, seat, step = 0, crop) {
       if (!crop) butterfly(32,29+sway,palette.L,3);
       return;
     }
-    if (a.effect === "meteors") {
+    if (kind === "meteors") {
       function meteor(x,y,phase,color) {
         const age = (step+phase)%8;
         x -= Math.floor(age/2);
@@ -1401,7 +1389,7 @@ function draw(a, seat, step = 0, crop) {
       }
       return;
     }
-    if (a.effect === "eclipse") {
+    if (kind === "eclipse") {
       // Parallel scan lines keep the sun's rim a single pixel wide. The
       // prominences move around the edge while the moon stays in place.
       const corona = ["#fff4ac","#ffad32","#ff5926","#f4345166"];
@@ -1428,13 +1416,13 @@ function draw(a, seat, step = 0, crop) {
       stamp(29-sway,26+sway,["..G..","..W..","GWWWG","..W..","..G.."],palette);
       return;
     }
-    if (a.effect === "aurora") {
+    if (kind === "aurora") {
       const wave = [0,1,2,1,0,-1,-2,-1];
       const curtain = ["#acfff2","#33f5ba","#2ae0dd","#45b2fc","#797dfa","#9867f3","#aa73e8a0","#ba87e960"];
       function glow(phase) {
         const age = (step+phase)%8;
         for (let x=0; x<(crop ? sprite.width : 12); x++) {
-          const edge = (a.decoration ? 6 : 11) + wave[(Math.floor(x/2)+age)%8];
+          const edge = (crop ? 11 : 6) + wave[(Math.floor(x/2)+age)%8];
           const height = 5 + wave[(x+age)%8];
           for (let y=0; y<=height && y<=edge; y++) dot(x,edge-y,curtain[y]);
         }
@@ -1457,8 +1445,8 @@ function draw(a, seat, step = 0, crop) {
       if (!crop) mirror(() => glow(3));
       return;
     }
-    if (a.effect === "fireworks") {
-      // Stagger two bursts. Leave the badge and the center of the face clear.
+    if (kind === "fireworks") {
+      // Stagger the bursts on a fixed clock.
       function burst(x, y, color, phase) {
         const age = (step + phase) % 8;
         const r = [3,4,4,4,1,1,2,2][age];
@@ -1476,8 +1464,8 @@ function draw(a, seat, step = 0, crop) {
           box(x,y-1,1,3,white);
         }
       }
-      if (a.decoration !== "admin") burst(4,4,"#ff829d",0);
-      burst(35,4,"#64f5ff",a.decoration === "admin" ? 0 : 2);
+      burst(4,4,"#ff829d",0);
+      burst(35,4,"#64f5ff",2);
       pair(() => stamp(1,30+sway,["..P..","B.G..",".G.G.","..G.B","..P.."],palette));
       return;
     }
@@ -1490,26 +1478,13 @@ function draw(a, seat, step = 0, crop) {
       snow:["W.B.W",".WBW.","BBWBB",".WBW.","W.B.W"],
       leaves:["..LLL",".LLGL","LLGLL","LGLL.","LL..."]
     };
-    if (!a.effect) return;
-    if (a.decoration) {
-      // Keep the selected effect visible above wing tips and away from the badge.
-      if (a.decoration !== "admin") stamp(0,0,shapes[a.effect],palette);
-      stamp(35,0,shapes[a.effect],palette);
-      pair(() => stamp(0,30,shapes[a.effect],palette));
-      return;
+    for (const x of [0,35]) {
+      stamp(x,0,shapes[kind],palette);
+      stamp(x,30,shapes[kind],palette);
     }
-    stamp(2,4,shapes[a.effect],palette);
-    stamp(33,2,shapes[a.effect],palette);
-    pair(() => {
-      const color = a.effect === "hearts" ? cheek : spark;
-      box(6,1,1,3,color);
-      box(5,2,3,1,color);
-      box(3,31,1,3,color);
-      box(2,32,3,1,color);
-    });
   }
 
-  effects();
+  effects(a.effect);
   if (crop) {
     headwear();
     glasses();
@@ -1517,7 +1492,7 @@ function draw(a, seat, step = 0, crop) {
     prop(a.left);
     return sprite;
   }
-  if (a.decoration) decoration();
+  if (a.decoration) decoration(a.decoration);
   if (spirit) spiritCat();
   else {
     body();
@@ -1531,11 +1506,12 @@ function draw(a, seat, step = 0, crop) {
   expression();
   markings();
   glasses();
-  neckwear();
   prop(a.left);
   mirror(() => prop(a.right));
   paw(a.left);
   mirror(() => paw(a.right));
+  // Empty paws rest closer to the chest. Keep the collar visible in either pose.
+  neckwear();
   return sprite;
 }
 
@@ -1643,13 +1619,12 @@ const movingItems = Object.entries({
   head:["comeback","sprout","laurel","orbit","dragon"],
   glasses:["scope","dollar","laser","neon"], neck:["medal","prism","compass"],
   effect:["fireworks","aurora","butterflies","meteors","eclipse","battlefield","cosmos"],
-  left:movingProps, right:movingProps
+  decoration:["early"], left:movingProps, right:movingProps
 });
 
 export function liveAvatar(choice,seat = "p1") {
   const a = normalize(choice);
-  const moving = movingItems.some(([slot,values]) => values.includes(a[slot])) ||
-    (a.decoration === "early" && !a.effect);
+  const moving = movingItems.some(([slot,values]) => values.includes(a[slot]));
   const cat = copySprite(catSprite(a,seat,moving ? currentStep() : 0),"full");
   Object.assign(cat.dataset,a);
   if (moving) {

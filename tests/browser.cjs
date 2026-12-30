@@ -539,6 +539,60 @@ async function checkCatIdle(page, selector, expected) {
   },{selector,expected});
 }
 
+async function outfitLayers(page) {
+  await page.evaluate(async () => {
+    const entry = document.querySelector('script[src$="/app.js"]').src;
+    const {avatar,liveAvatar} = await import(new URL("./avatar.js",entry));
+    const {parts} = await import(new URL("./cat-catalog.js",entry));
+    const pixels = choice => {
+      const cat = avatar({head:"bare",...choice});
+      const image = cat.getContext("2d").getImageData(0,0,cat.width,cat.height);
+      return new Uint32Array(image.data.buffer);
+    };
+    const base = pixels({});
+    // Compare actual frame-zero pixels. An opaque foreground may cover a
+    // background detail but must never change the rest of that layer.
+    function checkLayers(back,front) {
+      const bg = pixels(back), fg = pixels(front), combined = pixels({...back,...front});
+      const bad = combined.findIndex((p,i) => p !== (fg[i] === base[i] ? bg[i] : fg[i]));
+      if (bad >= 0) throw Error("Unexpected pixel "+bad+" for "+JSON.stringify({back,front}));
+    }
+    const ghost = pixels({fur:"superghost"});
+    for (const decoration of Object.keys(parts.decoration).filter(Boolean)) {
+      for (const effect of Object.keys(parts.effect)) checkLayers({effect},{decoration});
+      for (const head of Object.keys(parts.head)) checkLayers({decoration},{head});
+      // The spirits have opaque eyes and translucent trails over the wings.
+      const dressed = pixels({fur:"superghost",decoration});
+      if (ghost.some((p,i) => !base[i] && (p >>> 24) === 255 && p !== dressed[i])) {
+        throw Error("Missing spirit detail with "+decoration);
+      }
+    }
+    if (!liveAvatar({decoration:"early",effect:"snow"}).dataset.motion) {
+      throw Error("A static effect stopped the wing animation");
+    }
+    for (const prop of Object.keys(parts.left).filter(Boolean)) {
+      const hands = {left:prop,right:prop}, held = pixels(hands);
+      for (const neck of Object.keys(parts.neck).filter(Boolean)) {
+        const empty = pixels({neck}), full = pixels({...hands,neck});
+        if (full.some((p,i) => p !== empty[i] && (p !== held[i] || empty[i] !== base[i]))) {
+          throw Error("Paw pose changed neckwear "+JSON.stringify({prop,neck}));
+        }
+      }
+    }
+    // Sample the cheek and catchlight from the unmodified 40px sprite.
+    const fur = base[14*40+16], highlight = base[17*40+14];
+    for (const mood of ["","wink","shock"]) {
+      const natural = pixels({mood});
+      for (const lens of Object.keys(parts.lens)) {
+        if (pixels({mood,lens}).some((p,i) => p !== natural[i] && (natural[i] === fur || natural[i] === highlight))) {
+          throw Error("Lens changed the eye shape "+JSON.stringify({mood,lens}));
+        }
+      }
+    }
+  });
+  console.log("PASS independent hat, back, effect, spirit, neckwear and lens artwork");
+}
+
 async function accessoryMotion(page) {
   await page.clock.install();
   await page.reload();
@@ -689,6 +743,7 @@ async function preferences(browser, base, a, b) {
   await english.reload();
   await english.waitForSelector('html[lang="ko"]');
   await language(english,"auto","en");
+  await outfitLayers(english);
   await accessoryMotion(english);
   await english.context().close();
   assert.equal(await a.getAttribute("html","lang"),"ko");
