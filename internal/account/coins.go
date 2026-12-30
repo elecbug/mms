@@ -13,9 +13,9 @@ const startingCoins = 10
 // Keep every balance exactly representable by both Go and the browser.
 const maxCoinBalance = min(int64(math.MaxInt), 1<<53-1)
 
-// A full wallet should never stop a match from settling. Apply only the
-// portion that fits, preserving both empty and legacy balances.
-func (s *Stats) creditMatchCoins(amount int) int {
+// A full wallet should never block a game settlement or cosmetic claim.
+// Return the amount actually credited for the player's receipt.
+func (s *Stats) creditCoins(amount int) int {
 	if amount <= 0 {
 		return 0
 	}
@@ -50,8 +50,6 @@ func (s *Service) SpendCoins(tx storage.Tx, session Session, price int, grant fu
 			if *stats.Coins < price {
 				return ErrInsufficientCoins
 			}
-			// Older balances may already qualify before the first purchase.
-			stats.checkCoinReward(time.Now().UnixMilli(), 0)
 			*stats.Coins -= price
 		}
 		if grant != nil {
@@ -62,8 +60,7 @@ func (s *Service) SpendCoins(tx storage.Tx, session Session, price int, grant fu
 	return err
 }
 
-// A nil change only initializes a legacy profile. Re-read inside the
-// transaction to preserve concurrent purchases and games.
+// Migrate before changing an old balance, even on the first purchase or gift.
 func updateCoins(tx storage.Tx, key string, change func(*Stats) error) (Stats, error) {
 	var stats Stats
 	if found, err := tx.Get(key, &stats); err != nil {
@@ -73,9 +70,10 @@ func updateCoins(tx storage.Tx, key string, change func(*Stats) error) (Stats, e
 	}
 	if stats.Coins == nil {
 		stats.Coins = new(startingCoins)
-	} else if change == nil {
+	} else if change == nil && stats.Achievements != nil {
 		return stats, nil
 	}
+	stats.backfill(time.Now().UnixMilli())
 	if change != nil {
 		if err := change(&stats); err != nil {
 			return Stats{}, err

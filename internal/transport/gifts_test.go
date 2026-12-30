@@ -132,9 +132,9 @@ func TestAdminGifts(t *testing.T) {
 		wear := `{"avatar":{"decoration":"` + wing + `"}}`
 		request(t, server, avatar, wear, member, 403)
 		if wing == "robot" {
-			// A temporary score unlock must not prevent a permanent gift.
+			// An unclaimed score achievement must not prevent a gift.
 			adjustScore(100000)
-			request(t, server, avatar, wear, member, 200)
+			request(t, server, avatar, wear, member, 403)
 		}
 		request(t, server, gift, body, admin, 200)
 		if wing == "robot" {

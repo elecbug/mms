@@ -18,22 +18,11 @@ func (s *Stats) queuePerk(id string, at int64) {
 	s.PendingPerks[id] = at
 }
 
-// Score wings can lock again. Count a legacy player's starting tier as
-// already seen, and never celebrate a tier twice if their score fluctuates.
-func (s *Stats) recordWings(before float64, at int64) {
-	previous := max(before, s.HighestWing)
+// Both earning and claiming a tier survive a later drop in score.
+func (s *Stats) recordWings(at int64) {
 	for _, d := range decorations {
-		if d.minTotal <= 0 {
-			continue
-		}
-		id := "decoration:" + d.id
-		if max(before, s.Scores.TotalScore) >= d.minTotal {
-			s.HighestWing = max(s.HighestWing, d.minTotal)
-		}
-		if s.Scores.TotalScore < d.minTotal {
-			delete(s.PendingPerks, id)
-		} else if previous < d.minTotal && s.Inventory[id].Gift == "" {
-			s.queuePerk(id, at)
+		if d.minTotal > 0 && s.Scores.TotalScore >= d.minTotal {
+			s.earn("decoration:"+d.id, at)
 		}
 	}
 }
@@ -52,6 +41,11 @@ func (s *Service) AcknowledgePerks(ctx context.Context, session Session, shown m
 			return err
 		} else if !found {
 			return ErrSession
+		}
+		// An older client can acknowledge a pre-upgrade popup before the
+		// first profile read. Keep that historical evidence during migration.
+		if stats.Achievements == nil {
+			stats.backfill(time.Now().UnixMilli())
 		}
 		before := len(stats.PendingPerks)
 		for id, at := range stats.PendingPerks {

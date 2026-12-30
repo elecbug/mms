@@ -37,21 +37,21 @@ func TestPrivatePerkNotices(t *testing.T) {
 		if err := json.Unmarshal(data, &profile); err != nil {
 			t.Fatal(err)
 		}
-		if profile.HighestWing != 0 || profile.QuickBoards != nil || !maps.Equal(profile.PendingPerks, want) {
+		if profile.HighestWing != 0 || profile.QuickBoards != nil || !maps.Equal(profile.PendingPerks, want) || profile.Achievements == nil {
 			t.Fatal("wrong lobby notices", profile.PendingPerks)
 		}
 		if cookie != member {
-			if len(profile.PerkConditions) != 0 {
+			if len(profile.PerkConditions) != 0 || len(profile.Achievements) != 0 {
 				t.Fatal("unearned conditions leaked")
 			}
 			return
 		}
-		if len(profile.PerkConditions) != 2 {
+		if len(profile.PerkConditions) != 2 || len(profile.Achievements) != 3 || len(profile.Inventory) != 0 || *profile.Coins != 10 {
 			t.Fatal("missing or unearned conditions", profile.PerkConditions)
 		}
 		for _, id := range []string{"ghost", "superghost"} {
-			if profile.Inventory[id].GrantedAt != win.At || profile.PerkConditions[id]["ko"] == "" || profile.PerkConditions[id]["en"] == "" {
-				t.Fatal("missing ownership or condition", id)
+			if profile.Achievements[id] != (account.Achievement{EarnedAt: win.At, Coins: 5}) || profile.PerkConditions[id]["ko"] == "" || profile.PerkConditions[id]["en"] == "" {
+				t.Fatal("missing achievement or condition", id)
 			}
 		}
 	}
@@ -72,4 +72,43 @@ func TestPrivatePerkNotices(t *testing.T) {
 	}
 	request(t, server, ack, `{"pendingPerks":{"superghost":123,"decoration:robot":123}}`, member, 200)
 	check(member, nil)
+
+	const claim = "/api/perks/claim"
+	const body = `{"id":"ghost"}`
+	request(t, server, claim, body, nil, 401)
+	request(t, server, claim, body, guest, 401)
+	request(t, server, claim, body, other, 403)
+	for _, invalid := range []string{`{}`, `{"id":"decoration:admin"}`, `{"id":"decoration:early"}`, `{"id":"head:orbit"}`,
+		`{"id":"ghost","coins":1000}`, `{"id":"ghost","accountId":"other"}`, `{"id":"ghost","earnedAt":1}`} {
+		request(t, server, claim, invalid, member, 400)
+	}
+	check(member, nil)
+	const avatar = "/api/auth/avatar"
+	request(t, server, avatar, `{"avatar":{"fur":"ghost"}}`, member, 403)
+	request(t, server, avatar, `{"avatar":{"decoration":"robot"}}`, member, 403)
+	var claimedAt int64
+	for range 2 {
+		data, _ := request(t, server, claim, body, member, 200)
+		var profile struct {
+			account.Stats
+			AccountID      string
+			Shop           []account.ShopItem
+			PerkConditions map[string]map[string]string
+		}
+		if err := json.Unmarshal(data, &profile); err != nil {
+			t.Fatal(err)
+		}
+		a := profile.Achievements["ghost"]
+		if profile.AccountID != owner.ID || len(profile.Shop) == 0 || len(profile.PerkConditions) != 2 ||
+			a.EarnedAt != win.At || a.Coins != 5 || a.ClaimedAt == 0 || claimedAt != 0 && a.ClaimedAt != claimedAt ||
+			profile.Inventory["ghost"].GrantedAt != a.ClaimedAt || len(profile.Inventory) != 1 || *profile.Coins != 15 {
+			t.Fatal("claim response must be a fresh profile and safe to retry", profile)
+		}
+		claimedAt = a.ClaimedAt
+	}
+	request(t, server, avatar, `{"avatar":{"fur":"ghost"}}`, member, 200)
+	request(t, server, avatar, `{"avatar":{"fur":"superghost"}}`, member, 403)
+	request(t, server, claim, `{"id":"decoration:robot"}`, member, 200)
+	request(t, server, avatar, `{"avatar":{"fur":"ghost","decoration":"robot"}}`, member, 200)
+	check(other, nil)
 }

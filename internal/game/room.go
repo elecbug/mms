@@ -217,6 +217,7 @@ func (r *Room) resetPlayers() {
 			p.LastResult = nil
 		}
 		p.Combo, p.Score, p.SafeClicks, p.OpenedSafe, p.Ready = 0, 0, 0, 0, false
+		p.LastOpen = nil
 		p.NoBoardActions, p.LastAtHalf, p.WaitBonus = r.Phase == PhasePlaying, false, false
 		p.Eliminated = ""
 		p.BotReady = false
@@ -434,6 +435,9 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 		}
 		p.OpenedSafe += opened
 		p.SafeClicks++
+		// Publish only successful opens. Mine hits (including wrong chords)
+		// have already returned and stay in the affected seat's private marks.
+		p.LastOpen = &SafeOpen{Seq: r.Seq + 1, Index: i}
 		r.checkHalfway(opened)
 		r.LastAction = now
 		event := r.log(now, a.Type, p.ID, fmt.Sprintf("%s · %d칸  +%.1f", p.Name, opened, gain))

@@ -174,9 +174,10 @@ async function lobbyFits(p) {
   assert.ok(await choices.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth <= el.clientWidth+1)));
   assert.ok(await p.locator(".top nav button:visible").evaluateAll(buttons=>{
     let edge = document.getElementById("home").getBoundingClientRect().right;
+    const minTarget = buttons.length === 9 ? Math.min(36,(innerWidth-24)/9) : 36;
     for (const button of buttons) {
       const box = button.getBoundingClientRect();
-      if (box.left < edge || box.width < 36 || box.height < 36) return false;
+      if (box.left < edge || box.width + .02 < minTarget || box.height < 36) return false;
       edge = box.right;
     }
     return buttons.at(-1).id === "account" && edge <= innerWidth-7;
@@ -1360,8 +1361,41 @@ async function swipeControls(browser, base) {
   await p.waitForSelector("#online");
   assert.ok(await p.isHidden("#client-update"));
   assert.equal(await p.evaluate(()=>localStorage.getItem("mms:swipe")),"false");
+  await boardSteps(p);
   await p.context().close();
   console.log("PASS saved swipe setting, immediate and held wheels, touch and mouse actions, cancellation, panning and keyboard controls");
+}
+
+// Reproduce coalesced snapshots on a spectator's virtual board without
+// depending on the random starting frontier or the speed of either player.
+async function boardSteps(p) {
+  const result = await p.evaluate(async () => {
+    const {paintBoard} = await import(new URL("./board.js",document.querySelector('script[src$="/app.js"]').src));
+    document.getElementById("lobby").hidden = true;
+    document.getElementById("room").hidden = document.getElementById("arena").hidden = false;
+    const human = {id:"p1",avatar:{fur:"tortie",glasses:"shades"}}, bot = {id:"p2",bot:true};
+    const state = {width:100,height:100,level:"mega",roomId:"TEST",round:1,seq:1,marks:[],mineCount:1000,safeTotal:9000,
+      revealed:[{x:50,y:50,value:0,openedBy:"start"}],revealedSafe:1,players:[human,bot]};
+    const paint = changes => paintBoard({...state,...changes},false,null,"p3");
+    paint({});
+    const count = () => document.querySelectorAll(".board-step").length;
+    const initial = count();
+    const players = [{...human,lastOpen:{seq:3,index:5050}},{...bot,lastOpen:{seq:5,index:5053}}];
+    const cells = [51,52,53].map(x=>({x,y:50,value:1,openedBy:x===53 ? "p2" : "p1"}));
+    paint({players,seq:6,delta:true,revealed:cells,revealedSafe:4});
+    const nodes = [...document.querySelectorAll(".board-step")];
+    const sprites = nodes.map(n=>[n.dataset.i,n.dataset.seat,n.querySelector("canvas").dataset.character ||
+      n.querySelector("canvas").dataset.fur,getComputedStyle(n).pointerEvents]);
+    const visible = nodes.every(n=>n.querySelector("canvas").getAnimations().some(a=>a.animationName==="step-hop"));
+    paint({players,seq:7,revealed:[...state.revealed,...cells,{x:54,y:50,value:1,openedBy:"auto"}],revealedSafe:5});
+    const preserved = count() === 2 && nodes.every(n=>n.isConnected);
+    paint({players:[players[0],{...players[1],mineHits:1}],seq:8,delta:true,revealed:[],revealedSafe:5});
+    return {initial,sprites,visible,preserved,afterHit:[...document.querySelectorAll(".board-step")].map(n=>n.dataset.seat)};
+  });
+  assert.deepEqual(result,{initial:0,visible:true,preserved:true,afterHit:["p1"],
+    sprites:[["5050","p1","tortie","none"],["5053","p2","robot-cat","none"]]});
+  await p.waitForSelector(".board-step",{state:"detached"});
+  console.log("PASS virtual board spectator, chord and robot steps, no replay after automatic reveals or opponent hits");
 }
 
 async function accountSync(p, browser, secondBase) {
@@ -1876,6 +1910,18 @@ async function joinAny(a,b,c) {
 }
 
 async function privateStun(player, other) {
+  // Observe insertion, not timing. A slow browser may finish the short
+  // animation before the other player's socket delivers its update.
+  for (const page of [player,other]) await page.evaluate(()=>{
+    const mineSteps = [];
+    const observer = new MutationObserver(changes=>{
+      for (const change of changes) for (const n of change.addedNodes) {
+        if (n.matches(".board-step.injured") && n.querySelector("canvas.avatar")) mineSteps.push(n.dataset.i);
+      }
+    });
+    observer.observe(document.querySelector(".board-steps"),{childList:true});
+    window.mineSteps = () => { observer.disconnect(); return mineSteps; };
+  });
   // Choose a closed neighbor of a number, preferring a guaranteed mine.
   // Only use the public board, never a server-side mine map.
   while (await player.isHidden("#stun")) {
@@ -1901,6 +1947,8 @@ async function privateStun(player, other) {
   }
   const hit = await player.locator(".cell.mine").getAttribute("data-i");
   await other.waitForSelector("#players .score.p1 .avatar.cat-hit");
+  assert.deepEqual(await player.evaluate(()=>window.mineSteps()),[hit]);
+  assert.deepEqual(await other.evaluate(()=>window.mineSteps()),[]);
   assert.equal(await other.locator("#players .cat-hit").count(),1);
   assert.equal(await player.locator("#players .cat-hit").count(),0);
   assert.match(await player.textContent("#stun-time"),/^[12]\.\d/);
@@ -2076,6 +2124,12 @@ async function legacyLinks(browser, base, secondBase) {
     await page.click("#auth-submit");
     await page.waitForSelector("#auth",{state:"hidden"});
     assert.equal(await page.textContent("#account-label"),name);
+    await page.click("#achievements");
+    await page.waitForSelector("#achievement-empty");
+    assert.ok(await page.isHidden("#achievement-count"));
+    assert.equal(await page.locator("#achievement-list li").count(),0);
+    await audit(page,page === b ? "empty mobile achievements" : "empty achievements");
+    await page.keyboard.press("Escape");
     await page.click("#account");
     await page.waitForSelector("#profile-actions");
     const accountId = await page.inputValue("#account-id");
@@ -2157,6 +2211,21 @@ async function legacyLinks(browser, base, secondBase) {
   console.log("PASS Google linking after password login, legacy totals, reward cards and history");
 }
 
+async function claimAchievement(page,id,balance) {
+  const selector = '#achievement-list [data-achievement="'+id+'"]';
+  const pending = page.locator(selector+'[data-status="pending"] button');
+  await pending.waitFor();
+  const [response] = await Promise.all([page.waitForResponse("**/api/perks/claim"),pending.click()]);
+  assert.equal(response.status(),200);
+  const profile = await response.json();
+  assert.equal(profile.coins,balance);
+  assert.equal(profile.achievements[id].coins,5);
+  assert.ok(profile.achievements[id].claimedAt && profile.inventory[id]);
+  await page.waitForSelector(selector+'[data-status="claimed"]');
+  assert.equal(await page.locator(selector+" button").count(),0);
+  assert.equal(await page.textContent("#achievement-wallet b"),String(balance));
+}
+
 async function quickReward(browser, base, secondBase) {
   const a = await open(browser,base,false);
   const b = await open(browser,secondBase,true);
@@ -2165,6 +2234,15 @@ async function quickReward(browser, base, secondBase) {
   await a.fill("#password","legacy-cat-secret");
   await a.click("#auth-submit");
   await a.waitForSelector("#auth",{state:"hidden"});
+  assert.ok(await b.isHidden("#achievements"));
+  await a.click("#achievements");
+  await a.waitForSelector('#achievement-list [data-achievement="wins500"]');
+  assert.equal(await a.locator('#achievement-list [data-status="claimed"]').count(),3);
+  assert.equal(await a.locator("#achievement-list button").count(),0);
+  assert.equal(await a.textContent("#achievement-wallet b"),"10");
+  assert.ok(await a.isHidden("#achievement-count"));
+  await audit(a,"legacy achievements");
+  await a.keyboard.press("Escape");
   await openPerks(a);
   assert.deepEqual(await a.locator("#wins-meter").evaluate(el=>[el.value,el.max]),[990,1000]);
   assert.deepEqual(await a.locator("#wins-list li").evaluateAll(items=>items.map(item=>item.dataset.status)),
@@ -2208,11 +2286,12 @@ async function quickReward(browser, base, secondBase) {
     assert.ok(await b.isHidden("#result-coins"),"guest received a reward");
     assert.equal(info.quickStreak,n===11 ? 0 : n);
     assert.equal(info.bestQuickStreak,Math.min(10,n));
-    assert.equal(!!info.inventory?.quick10,n>=10);
+    assert.equal(!!info.achievements.quick10,n>=10);
     assert.equal(info.byRoomType.quick.wins,990+Math.min(10,n));
     assert.equal(info.wins,info.byRoomType.quick.wins+100);
-    assert.equal(!!info.inventory?.wins1000,n>=10);
-    assert.ok(info.inventory.detector);
+    assert.equal(!!info.achievements.wins1000,n>=10);
+    assert.ok(info.achievements.detector.earnedAt);
+    assert.ok(!info.inventory.detector && !info.inventory.quick10 && !info.inventory.wins1000);
     assert.equal((await a.textContent("#result-streak")).includes("폭발물 탐지기"),n===1);
     if (n===1) {
       assert.deepEqual(Object.keys(info.perkConditions),["detector"]);
@@ -2235,23 +2314,47 @@ async function quickReward(browser, base, secondBase) {
   }
   const profile = await (await a.request.get(base+"/api/profile")).json();
   assert.equal(profile.pendingPerks,undefined);
+  assert.equal(await a.textContent("#achievement-count"),"3");
   const condition = profile.perkConditions.detector;
   const card = '#perk-unlocks [data-perk="detector"]';
   assert.equal(await a.textContent(card+" .unlock-condition"),condition.ko);
   await audit(a,"lobby unlocks from multiple rounds");
+  await a.hover("#achievements");
+  await audit(a,"achievement tooltip and badge");
   await a.setViewportSize({width:320,height:640});
   await language(a,"en");
   await lobbyFits(a);
   assert.equal(await a.textContent(card+" .unlock-condition"),condition.en);
   await audit(a,"mobile lobby unlocks");
   await a.click(card);
-  await a.waitForSelector("#cat-detector:focus");
-  assert.equal(await a.textContent("#cat-detector small"),condition.en);
-  assert.equal(await a.textContent("#cat-laser small"),"???");
-  await catDialogFits(a,"#customizer");
+  await a.waitForSelector('[data-achievement="detector"] button:focus');
+  assert.equal(await a.locator("#achievement-list li").count(),6);
+  assert.equal(await a.locator('[data-achievement="laser"]').count(),0);
+  assert.ok((await a.textContent("#achievement-list")).includes(condition.en));
+  assert.doesNotMatch(await a.textContent("#achievement-dialog"),/[가-힣]|undefined/);
+  await catDialogFits(a,"#achievement-dialog");
+  await audit(a,"mobile achievement claims");
   await a.keyboard.press("Escape");
   await a.click("#perk-dismiss");
   await a.waitForSelector("#perk-notice",{state:"hidden"});
+  await a.reload();
+  await a.waitForSelector("#achievement-count:visible");
+  assert.equal(await a.textContent("#achievement-count"),"3");
+  assert.ok(await a.isHidden("#perk-notice"));
+  await openPerks(a);
+  assert.equal(await a.textContent("#cat-detector small"),condition.en);
+  assert.equal(await a.textContent("#cat-laser small"),"???");
+  assert.ok(await a.isVisible('#special-list li[data-status="pending"] #cat-detector'));
+  await a.click("[data-tab=head]");
+  assert.ok(await a.isDisabled("#cat-trophy"));
+  await a.keyboard.press("Escape");
+  await a.click("#achievements");
+  await claimAchievement(a,"detector",75);
+  assert.equal(await a.textContent("#achievement-count"),"2");
+  await claimAchievement(a,"quick10",80);
+  await claimAchievement(a,"wins1000",85);
+  assert.ok(await a.isHidden("#achievement-count"));
+  await a.keyboard.press("Escape");
   await language(a,"ko");
   await a.setViewportSize({width:1366,height:768});
   await a.click("#record");
@@ -2274,7 +2377,7 @@ async function quickReward(browser, base, secondBase) {
   await a.click("[data-tab=perks]");
   await a.click("#cat-detector");
   await a.waitForSelector('#cat-preview [data-left=""][data-right=""]');
-  assert.equal(await a.textContent("#coin-balance:visible"),"70");
+  assert.equal(await a.textContent("#coin-balance:visible"),"85");
   for (const n of [100,200,500,1000]) await a.click("#cat-wins"+n);
   const full = set+'[data-head="laurel"]';
   await a.waitForSelector("#cat-preview "+full);
@@ -2310,7 +2413,7 @@ async function quickReward(browser, base, secondBase) {
   // Spend match rewards while keeping the equipped trophy, glasses and medal.
   await a.click("#customize");
   for (const [part,item,price,balance] of [
-    ["fur","koi",30,40], ["mood","smug",15,25], ["palette","sunset",20,5]
+    ["fur","koi",30,55], ["mood","smug",15,40], ["palette","sunset",20,20]
   ]) {
     await a.click("#cat-shop");
     await a.click('#shop-filters [data-filter="'+part+'"]');
@@ -2343,13 +2446,15 @@ async function quickReward(browser, base, secondBase) {
   await a.waitForSelector("#result-streak .unlock-condition");
   assert.match(await a.textContent("#result-streak strong"),/전장/);
   const earned = await (await a.request.get(base+"/api/profile")).json();
-  assert.ok(earned.inventory.battlefield);
+  assert.ok(earned.achievements.battlefield && !earned.inventory.battlefield);
   assert.equal(earned.quickBoards,undefined);
   assert.match(earned.perkConditions.battlefield.ko,/공개 대전/);
   assert.match(earned.perkConditions.battlefield.en,/100×100/);
   await a.click("#back");
   await a.click('#perk-unlocks [data-perk="battlefield"]');
-  await a.waitForSelector("#cat-battlefield:focus");
+  await claimAchievement(a,"battlefield",earned.coins+5);
+  await a.click("#achievement-perks");
+  await a.waitForSelector("#cat-battlefield");
   assert.equal(await a.textContent("#cat-battlefield small"),earned.perkConditions.battlefield.ko);
   await a.click("#cat-battlefield");
   await a.click("[data-tab=effects]");
@@ -3129,30 +3234,36 @@ async function coinShop(admin,member,name,memberID) {
   await unlockShopItem(member,"mark:cherry",10,990);
   await member.click("[data-tab=perks]");
   assert.match(await member.textContent("#cat-dollar small"),/1,000/);
-  await member.click("#cat-dollar");
-  await member.click("[data-tab=face]");
-  assert.ok(await member.isChecked('#glasses [value="dollar"]'));
   const receipt = member.waitForResponse("**/api/perks/ack");
   await member.click("#cat-save");
-  await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
   await member.waitForSelector('#perk-unlocks [data-perk="dollar"]');
   assert.equal(await member.locator("#perk-unlocks button").count(),1);
   assert.match(await member.textContent("#perk-unlocks .unlock-condition"),/1,000/);
   assert.ok((await receipt).ok());
+  await openPerks(member);
+  await member.click("#cat-dollar");
+  await claimAchievement(member,"dollar",995);
+  assert.equal(await member.locator("#achievement-list li").count(),1,"gifts alone counted as achievements");
+  await member.keyboard.press("Escape");
+  await member.click("#cat-dollar");
+  await member.click("[data-tab=face]");
+  assert.ok(await member.isChecked('#glasses [value="dollar"]'));
+  await member.click("#cat-save");
+  await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
   await member.reload();
   await member.waitForSelector('#cat-badge [data-glasses="dollar"]');
   assert.ok(await member.isHidden("#perk-notice"));
   await member.click("#open-shop");
-  await unlockShopItem(member,"effect:eclipse",400,590);
+  await unlockShopItem(member,"effect:eclipse",400,595);
   await member.click("#cat-shop");
-  await unlockShopItem(member,"glasses:neon",125,465);
+  await unlockShopItem(member,"glasses:neon",125,470);
   await member.click("#cat-save");
   const equipped = '#cat-badge [data-effect="eclipse"][data-glasses="neon"]';
   await member.waitForSelector(equipped);
   await member.reload();
   await member.waitForSelector(equipped);
   await member.click("#open-shop");
-  assert.equal(await member.textContent("#shop[open] #shop-balance:visible"),"465");
+  assert.equal(await member.textContent("#shop[open] #shop-balance:visible"),"470");
   await choose("effect:eclipse");
   assert.equal(await member.textContent("#shop-buy"),"입어 보기");
   await member.keyboard.press("Escape");

@@ -60,7 +60,7 @@ function updateUser(user, settings = config) {
   useLanguage(isMember() ? user.language : guestLanguage);
   setupInbox(user?.permanent ? null : isMember(),restrictionMarker(user));
   updateRestrictions(user);
-  setupPerkNotices(isMember() && !user.permanent && inLobby(), id => dressUp("perks",id));
+  setupPerkNotices(isMember() && !user.permanent && inLobby(), () => dressUp("perks"));
   updateLabels();
 }
 // A lobby alert and a room disconnect can refresh the same session together.
@@ -402,7 +402,7 @@ $("logout").onclick = async () => {
   } catch (err) { $("profile-name").textContent = err.message; }
 };
 let loadingOutfit = false;
-async function dressUp(initial, rewardId) {
+async function dressUp(initial) {
   if (loadingOutfit) return;
   loadingOutfit = true;
   try {
@@ -415,11 +415,6 @@ async function dressUp(initial, rewardId) {
       await api("auth/avatar", {avatar, wardrobe:isMember() ? wardrobe : undefined});
       config.user.avatar = avatar;
     }, initial, profile?.shop || config.shop);
-    if (rewardId) {
-      const card = $("cat-"+rewardId);
-      card?.scrollIntoView({block:"center"});
-      card?.focus({preventScroll:true});
-    }
   } catch (err) { toast(err.message); }
   finally { loadingOutfit = false; }
 }

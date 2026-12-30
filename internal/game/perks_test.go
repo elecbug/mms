@@ -36,8 +36,9 @@ func checkWinPerks(t *testing.T, r *Room, want ...string) {
 		_, err := db.Get(ctx, "mms_stats/"+owner, &stats)
 		must(t, err)
 		for _, item := range []string{"ghost", "superghost", "comeback", "scope", "hourglass", "battlefield"} {
-			if _, got := stats.Inventory[item]; got != (owner == "owner-p1" && slices.Contains(want, item)) {
-				t.Errorf("%s ownership for %s = %v, expected winner perks %v", item, owner, got, want)
+			a := stats.Achievements[item]
+			if (a.EarnedAt > 0) != (owner == "owner-p1" && slices.Contains(want, item)) || a.ClaimedAt != 0 || stats.Inventory[item].GrantedAt != 0 {
+				t.Errorf("%s achievement for %s = %+v, expected winner perks %v", item, owner, a, want)
 			}
 		}
 	}

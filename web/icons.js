@@ -1,5 +1,6 @@
 // Compact line icons for controls. The pixel illustrations live in assets/.
 const paths = {
+  medal: "M7 11 2 2h6l4 7 4-7h6l-5 9M12 9a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13ZM12 13v5m-2-3.5 4 2m0-2-4 2",
   bag: "M4 7h16l1 14H3L4 7ZM8 10V6a4 4 0 1 1 8 0v4",
   hanger: "M9 6a3 3 0 1 1 4 3c-1 .4-1 1-1 2L2 17v2h20v-2l-10-6",
   paw: "M6 17c0-2 4-6 6-6s6 4 6 6c0 4-4 2-6 2s-6 2-6-2ZM3 9a1.5 2 0 1 0 .1 0M9 4a1.5 2.25 0 1 0 .1 0M15 4a1.5 2.25 0 1 0 .1 0M21 9a1.5 2 0 1 0 .1 0",

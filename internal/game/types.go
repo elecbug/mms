@@ -119,6 +119,13 @@ type PublicMark struct {
 	State string `json:"state"`
 }
 
+// SafeOpen records the pressed tile, not every tile in a flood. The room
+// sequence distinguishes repeated chords even across coalesced updates.
+type SafeOpen struct {
+	Seq   uint64 `json:"seq"`
+	Index int    `json:"index"`
+}
+
 type Player struct {
 	Avatar      account.Avatar `json:"avatar"`
 	ID          string         `json:"id"`
@@ -136,6 +143,7 @@ type Player struct {
 	Outcome     string         `json:"outcome,omitempty"`
 	OpenedSafe  int            `json:"openedSafe"`
 	SafeClicks  int            `json:"safeClicks"`
+	LastOpen    *SafeOpen      `json:"lastOpen,omitempty"`
 	GraceMsLeft int64          `json:"graceMsLeft,omitempty"`
 }
 

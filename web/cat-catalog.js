@@ -172,7 +172,11 @@ export const milestones = {
     {id:"battlefield",part:"effect",value:"battlefield"}
   ]
 };
-const rewards = Object.values(milestones).flat();
+export const rewards = Object.values(milestones).flat();
+export function pendingClaim(profile, id) {
+  const earned = profile?.achievements?.[id];
+  return !!earned && !earned.claimedAt;
+}
 export function rewardFor(part,value) {
   if (part === "left" || part === "right") part = "hand";
   return rewards.find(reward => reward.part === part && reward.value === value);

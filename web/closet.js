@@ -1,7 +1,8 @@
 import {avatar, downloadCat, liveAvatar} from "./avatar.js";
-import {colors, itemGroups, itemLabel, looks, milestones, normalize, owns, paletteColors, palettes, parts, rewardFor, shopItems, tabFor} from "./cat-catalog.js";
+import {colors, itemGroups, itemLabel, looks, milestones, normalize, owns, paletteColors, palettes, parts, pendingClaim, rewardFor, shopItems, tabFor} from "./cat-catalog.js";
+import {openAchievements} from "./achievements.js";
 import {setupGifts} from "./gifts.js";
-import {perkCondition} from "./perk-conditions.js";
+import {perkCondition, perkName} from "./perk-conditions.js";
 import {setupShop} from "./shop.js";
 import {icon} from "./icons.js";
 import {language, t} from "./i18n.js";
@@ -28,11 +29,9 @@ function allowed(part, value, profile) {
   const reward = rewardFor(part,value);
   return !reward || owns(profile,reward.id);
 }
-function rewardStatus(profile, {id,part,value,threshold}) {
-  if (!allowed(part,value,profile)) return "locked";
+function rewardStatus(profile, {id,part,value}) {
+  if (!allowed(part,value,profile)) return pendingClaim(profile,id) ? "pending" : "locked";
   if (owns(profile,id)) return profile.inventory[id].gift ? "gift" : "available";
-  // The server includes all wings for admins, even below the score threshold.
-  if (part === "decoration" && threshold && profile.scores?.totalScore >= threshold) return "available";
   return profile.admin ? "admin" : "available";
 }
 function wearable(choice, profile) {
@@ -62,11 +61,11 @@ function button(label, cls, click) {
 
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const optionName = (part, value) => t(itemLabel(part,value));
-const perkName = ({id,part,value}) => id === "quick10" ? t("금빛 #1 트로피") : optionName(part,value);
 const pick = values => values[Math.floor(Math.random()*values.length)];
 const number = n => n.toLocaleString(language,{maximumFractionDigits:1});
 const rewardStates = {
-  locked:["잠김"], available:["착용 가능","check"], gift:["관리자 선물","gift"], admin:["관리자 권한","shield"]
+  locked:["잠김"], pending:["업적 보기","medal"], available:["착용 가능","check"],
+  gift:["관리자 선물","gift"], admin:["관리자 권한","shield"]
 };
 
 function randomLook(profile) {
@@ -216,7 +215,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         refreshers.push(() => radio.checked = state.cat[part] === value);
       }
       if (value === "trophy") (label.querySelector("input") || label).id = "cat-trophy";
-      const content = reward ? setupReward(label,perkCondition(reward,profile),locked) : el("span");
+      const content = reward ? setupReward(label,wearHint(reward),locked) : el("span");
       if (!reward) label.append(content);
       if (palette) {
         if (Object.hasOwn(palettes,value)) {
@@ -284,6 +283,11 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     return {header,heading,list};
   }
 
+  function wearHint(reward) {
+    return pendingClaim(profile,reward.id) && !allowed(reward.part,reward.value,profile) ?
+      t("달성 완료! 업적에서 보상을 받으세요.") : perkCondition(reward,profile);
+  }
+
   function perkCard(reward, status, goal) {
     const {id,part,value} = reward;
     const item = el("li");
@@ -294,6 +298,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     const wearing = () => slots.filter(slot => state.cat[slot] === value);
     const name = perkName(reward);
     const card = button(name,"perk-card",() => {
+      if (status === "pending") return openAchievements(id);
       const equipped = wearing();
       if (!equipped.length) return wear(slotFor(part,value),value);
       const next = {...state.cat};
@@ -303,7 +308,9 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     card.id = "cat-"+id;
     card.removeAttribute("aria-label");
     const condition = perkCondition(reward,profile);
-    const art = setupReward(card,condition,status === "locked",goal == null && owns(profile,id));
+    const revealed = owns(profile,id) || !!profile?.achievements?.[id];
+    const art = setupReward(card,condition,status === "locked",goal == null && revealed);
+    if (status === "pending") card.setAttribute("aria-haspopup","dialog");
     const [label,symbol] = rewardStates[status];
     const badge = el("span",undefined,"perk-state");
     const statusText = document.createTextNode(t(label));
@@ -315,7 +322,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       const {fur,mark,mood,lens,frame,accent,hat} = state.cat;
       art.replaceChildren(avatar({fur,mark,mood,lens,frame,accent,hat,head:"bare",[slots[0]]:value},seat));
       const equipped = wearing().length > 0;
-      card.setAttribute("aria-pressed",String(equipped));
+      if (status !== "pending") card.setAttribute("aria-pressed",String(equipped));
       if (status === "available") statusText.data = t(equipped ? "착용 중" : label);
     });
     return item;
@@ -340,11 +347,12 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       list.before(details,meter);
 
       const available = [];
-      let next, gifts = 0;
+      let next, gifts = 0, pending = 0;
       for (const reward of milestones[key]) {
         const status = rewardStatus(profile,reward);
-        if (status !== "locked") available.push(reward);
-        else next ??= reward;
+        if (status === "locked") next ??= reward;
+        else if (status === "pending") pending++;
+        else available.push(reward);
         if (status === "gift") gifts++;
         const goal = key === "streak" ? t("{n}연승",{n:reward.threshold}) : amount(reward.threshold);
         list.append(perkCard(reward,status,goal));
@@ -355,6 +363,8 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
         meter.max = next.threshold;
         meter.value = Math.max(0,current);
         target.textContent = t("{name}까지 {amount} 남음",{name:perkName(next),amount:amount(next.threshold-current)});
+      } else if (pending) {
+        target.textContent = t("미수령 보상 {n}개",{n:pending});
       } else {
         target.textContent = gifts ? t("모두 착용 가능 · 선물 {n}개",{n:gifts}) : t("모두 착용 가능");
       }
@@ -375,7 +385,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     const hidden = [];
     for (const reward of milestones.special) {
       const card = perkCard(reward,rewardStatus(profile,reward));
-      if (owns(profile,reward.id)) {
+      if (owns(profile,reward.id) || profile?.achievements?.[reward.id]) {
         card.classList.add("revealed");
         list.append(card);
       } else hidden.push(card);
@@ -403,7 +413,7 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
       card.removeAttribute("aria-label");
       let art;
       if (value) {
-        const hint = reward ? perkCondition(reward,profile) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
+        const hint = reward ? wearHint(reward) : t(value === "early" ? "관리자 지급 전용" : "관리자 전용");
         art = setupReward(card,hint,!unlocked);
         const id = "decoration:"+value;
         const detail = owns(profile,id) && profile.inventory[id].gift ? t("관리자 선물 · 영구 소장") :
@@ -561,10 +571,11 @@ export function customize(user, profile, save, initial = "looks", offers = []) {
     preview:(part,value) => liveAvatar(tryOn(part,value),seat),
     refreshInventory(fresh) {
       if (equal(profile.inventory,fresh.inventory) && equal(profile.decorations,fresh.decorations) &&
-          equal(profile.perkConditions,fresh.perkConditions)) return;
+          equal(profile.perkConditions,fresh.perkConditions) && equal(profile.achievements,fresh.achievements)) return;
       profile.inventory = fresh.inventory;
       profile.decorations = fresh.decorations;
       profile.perkConditions = fresh.perkConditions;
+      profile.achievements = fresh.achievements;
       setupGifts(profile,wearItem);
       if (dialog.open) panel();
     }

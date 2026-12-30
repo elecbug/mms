@@ -38,6 +38,8 @@ When no room is available, the server sends an `error` with `reason` set to `no_
 
 Invite links contain only `?room=` and the room code. Reclaiming a seat requires the original player's session. For boards with 1,024 tiles or more, the server sends the full visible state on connection and at the start of each round. During play, messages with `delta: true` carry only changes to tiles and marks. The browser renders tiles near the viewport and builds the map from the information visible to that player.
 
+On a successful reveal or neighbor opening, `players[].lastOpen` identifies the pressed tile by its zero-based row-major `index` and the update’s `seq`. The [board renderer](../web/board.js) plays one step per player for new moves. A mine hit leaves `lastOpen` unchanged. Only the affected player’s `revealed` data identifies the hit tile with `value: -1` and their own `openedBy` ID.
+
 ## Local configuration
 
 You can run the game without an `.env` file. [`.env.example`](../.env.example) shows the local addresses and optional account settings. Add only the overrides you need from the table below. When running Go directly, existing environment variables take precedence over `.env`. The [Cloud Run helper](cloud-run.md#updates-and-operations) reads its settings from the shell and project files.

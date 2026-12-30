@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/controls.css">
   <link rel="stylesheet" href="/closet.css">
   <link rel="stylesheet" href="/perk-notice.css">
+  <link rel="stylesheet" href="/achievements.css">
   <link rel="stylesheet" href="/shop.css">
   <link rel="stylesheet" href="/inbox.css">
   <link rel="stylesheet" href="/moderation.css">
@@ -32,6 +33,9 @@
       <nav aria-label="게임 메뉴">
         <button id="record" aria-labelledby="record-label" aria-haspopup="dialog">
           <i data-icon="trophy"></i><span class="nav-label" id="record-label">내 전적</span>
+        </button>
+        <button id="achievements" aria-label="업적" aria-haspopup="dialog" hidden>
+          <i data-icon="medal"></i><span class="nav-label">업적</span> <b id="achievement-count" aria-hidden="true" hidden></b>
         </button>
         <button id="help" aria-labelledby="help-label" aria-haspopup="dialog">
           <i data-icon="help"></i><span class="nav-label" id="help-label">게임 방법</span>
@@ -67,8 +71,8 @@
       <button id="client-update" hidden><i data-icon="refresh"></i>새 버전이 있어요. 눌러서 새로고침</button>
       <section id="perk-notice" aria-labelledby="perk-notice-title" hidden>
         <header>
-          <h2 id="perk-notice-title"><i data-icon="trophy"></i>새 특전 획득!</h2>
-          <button id="perk-dismiss" aria-label="특전 알림 닫기"><i data-icon="close"></i></button>
+          <h2 id="perk-notice-title"><i data-icon="medal"></i>새 업적 달성!</h2>
+          <button id="perk-dismiss" aria-label="업적 알림 닫기"><i data-icon="close"></i></button>
         </header>
         <div id="perk-unlocks" aria-live="polite"></div>
       </section>
@@ -358,6 +362,23 @@
     </button>
     <button class="plain" id="mail-dismiss" aria-label="닫기"><i data-icon="close"></i></button>
   </div>
+
+  <dialog id="achievement-dialog" aria-labelledby="achievement-title">
+    <header>
+      <h2 id="achievement-title" tabindex="-1" autofocus><i data-icon="medal"></i>업적</h2>
+      <span id="achievement-progress"></span>
+      <span id="achievement-wallet" hidden><img src="/assets/coin.svg" width="18" height="18" alt="보유 코인"><b></b></span>
+      <button class="plain close" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    </header>
+    <p id="achievement-status" role="status"></p>
+    <div id="achievement-empty" hidden>
+      <i data-icon="medal"></i>
+      <strong>아직 달성한 업적이 없어요.</strong>
+      <p>첫 업적을 달성하면 이곳에서 특전과 코인을 받을 수 있어요.</p>
+    </div>
+    <ul id="achievement-list" aria-label="달성한 업적" tabindex="0" hidden></ul>
+    <button class="plain" id="achievement-perks"><i data-icon="hanger"></i>특전 보기<i data-icon="right"></i></button>
+  </dialog>
 
   <dialog id="gifts" aria-labelledby="gifts-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
@@ -824,13 +845,15 @@
     <h3>대전 코인 보상</h3>
     <p>회원으로 공개 대전이나 비공개 대전에서 상위 50% 안에 들면 코인을 받아요. 2·3인전은 1위, 4인전은 2위까지예요. AI와 게스트도 순위에 포함돼요. 기권하거나 연결 시간 초과로 탈락하면 코인을 받지 못해요.</p>
     <p>사람끼리 대전하면 1위는 6코인, 4인전 2위는 3코인을 받아요. AI 대전은 난이도에 따라 보상이 달라져요. ‘고양이 꾸미기 → 상점 → 코인 모으는 법’에서 단계별 보상을 확인하세요.</p>
+    <h3>업적 보상</h3>
+    <p>로비의 메달 아이콘에 아직 받지 않은 보상 수가 표시돼요. 업적 목록에서 달성한 항목을 누르면 특전과 5코인을 한 번씩 받아요. 업데이트 전에 얻은 특전은 수령 완료로 표시돼요.</p>
     <h3>공개 대전 연승 특전</h3>
     <p>회원으로 공개 대전에서 10연승하면 머리에 쓰는 금빛 #1 트로피를 받아요. 일반과 하드코어를 합산하고, 패배나 무승부는 연승을 끊어요. AI 대전, 비공개 대전, 연습은 영향을 주지 않아요. 한 번 얻은 트로피는 계속 사용할 수 있어요.</p>
     <h3>승리와 누적 점수 특전</h3>
     <p>회원으로 사람끼리 플레이한 공개 대전에서 100승에 승리 메달, 200승에 혜성 안경, 500승에 축포, 1,000승에 황금 월계관을 받아요. ‘고양이 꾸미기 → 특전’에서 네 가지를 함께 착용할 수 있어요.</p>
     <p>사람끼리 한 대전의 누적 점수가 10만 점이면 로봇 날개, 50만 점이면 악마 날개, 100만 점이면 천사 날개를 착용할 수 있어요. 잠긴 아이템에 마우스를 올리거나 터치하면 조건을 볼 수 있어요.</p>
     <h3>특수 특전</h3>
-    <p>비밀 특전을 얻으면 ???로 숨겨진 조건이 공개돼요. 로비에서 새 특전을 누르거나 ‘고양이 꾸미기 → 특전’에서 다시 확인하세요.</p>
+    <p>비밀 업적을 달성하면 ???로 숨겨진 조건이 공개돼요. ‘업적’과 ‘고양이 꾸미기 → 특전’에서 다시 확인하세요.</p>
     <h3>칸을 여는 방법</h3>
     <p>클릭이나 터치로 칸을 열어요. 이미 열린 빈칸을 더블클릭하거나 두 번 탭하면 연결된 영역이 펼쳐져요. 내 깃발이 확장을 막고 있다면 먼저 지워 주세요.</p>
     <p>우클릭하면 깃발, 물음표, 지우기 순으로 바뀌어요. 표시는 나만 볼 수 있어요.</p>

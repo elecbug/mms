@@ -19,18 +19,15 @@ var decorations = []decoration{
 	{id: "early"},
 }
 
-// A gift unlocks wings independently of the current human match total.
+// A gift unlocks wings independently of any achievement.
 // The early adopter wings have no score threshold and require a gift.
 func (d decoration) unlocked(s *Stats, now int64) bool {
 	if d.id == "admin" {
 		return false
 	}
-	if d.minTotal > 0 && s.Scores.TotalScore >= d.minTotal {
-		return true
-	}
 	key := "decoration:" + d.id
 	item := s.Inventory[key]
-	return item.Gift == key && item.active(now)
+	return item.active(now) && (item.Gift == key || d.minTotal > 0 && s.Achievements[key].ClaimedAt > 0)
 }
 
 // Decorations reports access without changing inventory.
@@ -132,37 +129,20 @@ func (r reward) reachedQuickWins(s *Stats) bool {
 	return r.totalQuickWins > 0 && s.ByRoomType["quick"].Wins >= r.totalQuickWins
 }
 
-// Announce only new achievements. Backfills, gifts and purchases also call
-// grant, but do not trigger a lobby celebration.
+// The eligibility window applies to earning the achievement, not claiming it.
 func (r reward) earn(s *Stats, at int64) {
-	if r.grant(s, at, "") == nil {
-		s.queuePerk(r.id, at)
+	if at >= r.startsAt && (r.endsAt == 0 || at < r.endsAt) {
+		s.earn(r.id, at)
 	}
 }
 
-// Spending coins after the first qualifying balance keeps the glasses.
+const coinGoal = 1000
+const laserGoal = 10
+
+// Spending coins after reaching the goal cannot undo an achievement.
 func (s *Stats) checkCoinReward(now int64, received int) {
-	const goal = 1000
-	if s.Coins == nil || *s.Coins < goal || s.Inventory[coinGlasses.id].GrantedAt != 0 {
-		return
-	}
-	if *s.Coins-received < goal {
+	if s.Coins != nil && *s.Coins >= coinGoal && *s.Coins-received < coinGoal {
 		coinGlasses.earn(s, now)
-	} else {
-		coinGlasses.grant(s, now, "")
-	}
-}
-
-func (s *Stats) checkLaserReward(now int64, newWin bool) {
-	const goal = 10
-	if s.AI == nil || s.Inventory[laserGlasses.id].GrantedAt != 0 {
-		return
-	}
-	wins := s.AI.soloWins()
-	if newWin && wins == goal {
-		laserGlasses.earn(s, now)
-	} else if wins >= goal {
-		laserGlasses.grant(s, now, "")
 	}
 }
 
@@ -213,7 +193,7 @@ func (s *Stats) backfillQuickBoards() {
 }
 
 func (s *Stats) qualifiedForCosmos() bool {
-	return s.Inventory[cosmosEffect.id].GrantedAt == 0 && len(s.QuickBoards) == len(perkModes)*len(perkLevels)
+	return len(s.QuickBoards) == len(perkModes)*len(perkLevels)
 }
 
 func (s *Stats) recordWinPerks(m Match) {
@@ -252,7 +232,7 @@ func (s *Stats) recordWinPerks(m Match) {
 }
 
 // addScore already counted this match toward cumulative wins. Only a
-// newly settled quick match may change the streak or grant its trophy.
+// newly settled quick match may change the streak or earn its trophy.
 func (s *Stats) recordStreak(m Match) {
 	if m.RoomType != "quick" {
 		return

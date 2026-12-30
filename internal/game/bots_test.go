@@ -373,8 +373,8 @@ func TestSoloBotPerkSettlement(t *testing.T) {
 		var stats account.Stats
 		_, err = db.Get(ctx, "mms_stats/"+owner, &stats)
 		must(t, err)
-		if _, granted := stats.Inventory["laser"]; granted != (round == 10) {
-			t.Fatalf("unexpected laser glasses ownership after round %d", round)
+		if a := stats.Achievements["laser"]; (a.EarnedAt > 0) != (round == 10) || a.ClaimedAt != 0 || stats.Inventory["laser"].GrantedAt != 0 {
+			t.Fatalf("unexpected laser achievement after round %d: %+v", round, a)
 		}
 		if stats.AI == nil || stats.AI.Scores.Wins != round || stats.Wins != 0 || stats.QuickStreak != 0 {
 			t.Fatal("solo match did not stay in the AI history")

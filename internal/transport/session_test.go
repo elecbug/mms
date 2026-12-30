@@ -59,6 +59,7 @@ func TestTabsChangingSession(t *testing.T) {
 	for _, stale := range []string{old, "none"} {
 		call("/api/profile", "", member, stale, 409)
 		call("/api/perks/ack", `{"pendingPerks":{"ghost":100}}`, member, stale, 409)
+		call("/api/perks/claim", `{"id":"ghost"}`, member, stale, 409)
 		call("/api/auth/avatar", `{"avatar":{"hat":"rose"}}`, member, stale, 409)
 		call("/api/auth/logout", "{}", member, stale, 409)
 		call("/api/auth/guest", "{}", member, stale, 409)

@@ -1,4 +1,4 @@
-#mail-unread {
+#mail-unread, #achievement-count {
   position: absolute; right: -4px; top: -4px; min-width: 17px; padding: 1px 4px;
   color: #28182b; background: var(--gold); border-radius: 12px;
   font: 700 11px/15px var(--pixel); box-shadow: 0 0 0 2px var(--page);

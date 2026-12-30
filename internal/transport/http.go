@@ -52,6 +52,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("GET /api/auth/session", s.session)
 	s.mux.HandleFunc("GET /api/profile", s.profile)
 	s.mux.HandleFunc("POST /api/perks/ack", s.ackPerks)
+	s.mux.HandleFunc("POST /api/perks/claim", s.claimPerk)
 	s.mux.HandleFunc("POST /api/shop/buy", s.buyItem)
 	s.mux.HandleFunc("POST /api/auth/gift-coins", s.giftCoins)
 	s.mux.HandleFunc("GET /api/chat/blocks", s.chatBlocks)
@@ -230,6 +231,10 @@ func apiError(w http.ResponseWriter, err error) {
 		code = "avatar"
 	case account.ErrLocked:
 		code, status = "locked", http.StatusForbidden
+	case account.ErrAchievement:
+		code = "achievement"
+	case account.ErrAchievementLocked:
+		code, status = "achievement_locked", http.StatusForbidden
 	case account.ErrAdmin:
 		code, status = "admin_required", http.StatusForbidden
 	case account.ErrSuspended:
@@ -309,6 +314,30 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
+	s.sendProfile(ctx, w, session)
+}
+
+func (s *Server) claimPerk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if !s.jsonRequest(w, r, &in) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	session, err := s.member(ctx, r)
+	if err == nil {
+		err = s.accounts.ClaimPerk(ctx, session, in.ID)
+	}
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	s.sendProfile(ctx, w, session)
+}
+
+func (s *Server) sendProfile(ctx context.Context, w http.ResponseWriter, session account.Session) {
 	stats, err := s.accounts.Stats(ctx, session)
 	if err != nil {
 		apiError(w, err)

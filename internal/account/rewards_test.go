@@ -79,15 +79,25 @@ func TestQuickStreakAndWardrobe(t *testing.T) {
 	}
 	play("quick", "win")
 	awarded := at.UnixMilli()
-	if got := get(); got.QuickStreak != 10 || got.Inventory["quick10"] != (Ownership{GrantedAt: awarded}) {
-		t.Fatal("award not granted", got)
+	if got := get(); got.QuickStreak != 10 || got.Achievements["quick10"] != (Achievement{EarnedAt: awarded, Coins: 5}) || len(got.Inventory) != 0 {
+		t.Fatal("achievement not earned", got)
+	}
+	if err := s.SetAvatar(ctx, user.Token, trophy); err != ErrLocked {
+		t.Fatal("equipped before claiming", err)
+	}
+	if err := s.ClaimPerk(ctx, user.Session, "quick10"); err != nil {
+		t.Fatal(err)
+	}
+	claimed := get().Achievements["quick10"].ClaimedAt
+	if claimed == 0 {
+		t.Fatal("claim missing")
 	}
 	if err := s.SetOutfit(ctx, user.Token, trophy, Wardrobe{&look, nil, nil, &trophy}); err != nil {
 		t.Fatal(err)
 	}
 	play("quick", "win")
 	play("quick", "loss")
-	if got := get(); got.QuickStreak != 0 || got.BestQuickStreak != 11 || got.Inventory["quick10"].GrantedAt != awarded ||
+	if got := get(); got.QuickStreak != 0 || got.BestQuickStreak != 11 || got.Inventory["quick10"].GrantedAt != claimed ||
 		len(got.Wardrobe) != 4 || *got.Wardrobe[3] != trophy {
 		t.Fatal("permanent prize or high streak lost", got)
 	}
@@ -158,15 +168,15 @@ func TestCumulativeQuickWinRewards(t *testing.T) {
 			}
 			after := play("quick", "win", 3000)
 			if after.ByRoomType["quick"].Wins != tc.wins || after.QuickStreak != 1 ||
-				len(after.Inventory) != i+1 || after.Inventory[tc.id] != (Ownership{GrantedAt: 3000}) {
-				t.Fatal("missing award on winning match", after.Inventory)
+				len(after.Inventory) != i || after.Achievements[tc.id] != (Achievement{EarnedAt: 3000, Coins: 5}) {
+				t.Fatal("unexpected achievement on winning match", after.Achievements)
 			}
-			if err := (Wardrobe{&tc.look}).check(tc.look, &after, false); err != nil {
-				t.Fatal("could not equip or save earned reward", err)
+			if err := (Wardrobe{&tc.look}).check(tc.look, &after, false); err != ErrLocked {
+				t.Fatal("equipped an unclaimed reward", err)
 			}
 			play("quick", "win", 4000)
-			if got := play("quick", "loss", 5000); got.Inventory[tc.id] != after.Inventory[tc.id] {
-				t.Fatal("later results changed permanent ownership", got.Inventory)
+			if got := play("quick", "loss", 5000); got.Achievements[tc.id] != after.Achievements[tc.id] || got.Inventory[tc.id].GrantedAt != 0 {
+				t.Fatal("later results changed unclaimed achievement", got.Achievements)
 			}
 		})
 	}
@@ -244,7 +254,8 @@ func TestLegacyWinRewardsAndGifts(t *testing.T) {
 	}
 	after, err := s.Stats(ctx, user.Session)
 	if err != nil || after.Wins != 1000 || after.Inventory["wins1000"].Gift != "head:laurel" ||
-		after.Inventory["quick10"].GrantedAt == 0 || len(after.Wardrobe) != 1 || *after.Wardrobe[0] != look {
+		after.Achievements["quick10"].EarnedAt == 0 || after.Achievements["wins1000"].EarnedAt == 0 ||
+		after.Inventory["quick10"].GrantedAt != 0 || len(after.Wardrobe) != 1 || *after.Wardrobe[0] != look {
 		t.Fatal("lost gift, streak prize or saved look at 1,000 wins", after.Inventory, err)
 	}
 	if login, err := s.Authenticate(ctx, "login", in, "", ""); err != nil || login.Session.Avatar != look {

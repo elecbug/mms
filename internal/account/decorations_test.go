@@ -24,6 +24,7 @@ func TestDecorationThresholds(t *testing.T) {
 			Scores: ScoreSummary{Games: 10_000, TotalScore: tc.total, AverageScore: tc.total / 10_000},
 			AI:     &AIStats{Scores: ScoreSummary{TotalScore: 1_000_000}},
 		}
+		stats.backfill(time.Now().UnixMilli())
 		if got := stats.Decorations(false); got == nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("total %v grants %v, want %v", tc.total, got, tc.want)
 		}
@@ -85,28 +86,28 @@ func TestDecorationTotalChanges(t *testing.T) {
 	if err := s.SetOutfit(ctx, user.Token, look, Wardrobe{&look, {Decoration: "robot"}}); err != nil {
 		t.Fatal(err)
 	}
-	// A small drop below 500,000 removes only the demon wings.
+	// Migrated wings remain permanently available after a score drop.
 	if err := db.Run(ctx, func(tx storage.Tx) error {
 		return Record(tx, map[string]Match{user.Session.ID: {Score: -0.1, Outcome: "loss"}})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	basic := Avatar{Fur: "tabby"}
 	session, err := s.Session(ctx, login.Token)
-	if err != nil || session.Avatar != basic {
-		t.Fatal("stale decoration on reconnect", session.Avatar, err)
+	if err != nil || session.Avatar != look {
+		t.Fatal("lost decoration on reconnect", session.Avatar, err)
 	}
 	stats, err := s.Stats(ctx, session)
 	if err != nil || stats.Scores.TotalScore != 499_999.9 || len(stats.Wardrobe) != 2 ||
-		*stats.Wardrobe[0] != basic || stats.Wardrobe[1].Decoration != "robot" || len(stats.Inventory) != 0 {
+		*stats.Wardrobe[0] != look || stats.Wardrobe[1].Decoration != "robot" || len(stats.Inventory) != 2 ||
+		stats.Achievements["decoration:demon"].ClaimedAt == 0 || stats.Achievements["decoration:demon"].Coins != 0 {
 		t.Fatal("incorrect saved outfits after score change", stats, err)
 	}
-	if err := s.SetAvatar(ctx, user.Token, look); err != ErrLocked {
-		t.Fatal("equipped after losing access", err)
+	if err := s.SetAvatar(ctx, user.Token, look); err != nil {
+		t.Fatal("lost migrated wings", err)
 	}
 	login, err = s.Authenticate(ctx, "login", in, "", "")
-	if err != nil || login.Session.Avatar != basic {
-		t.Fatal("stale decoration on login", err)
+	if err != nil || login.Session.Avatar != look {
+		t.Fatal("lost decoration on login", err)
 	}
 }
 
@@ -130,13 +131,13 @@ func TestScorePerkNotices(t *testing.T) {
 		}
 		return saved.PendingPerks
 	}
-	if got := play(1_000_000, 2); len(got) != 2 || got["decoration:robot"] != 2 || got["decoration:angel"] != 2 {
-		t.Fatal("only newly earned wings should be announced", got)
+	if got := play(1_000_000, 2); len(got) != 3 || got["decoration:robot"] != 2 || got["decoration:demon"] != 2 || got["decoration:angel"] != 2 {
+		t.Fatal("each score achievement should be announced, including gifted wings", got)
 	}
-	if got := play(-0.1, 3); len(got) != 1 || got["decoration:robot"] != 2 {
-		t.Fatal("retained notice for a locked wing", got)
+	if got := play(-0.1, 3); len(got) != 3 || got["decoration:angel"] != 2 {
+		t.Fatal("lost a permanent achievement notice", got)
 	}
-	if got := play(0.1, 4); len(got) != 1 || got["decoration:robot"] != 2 {
+	if got := play(0.1, 4); len(got) != 3 || got["decoration:angel"] != 2 {
 		t.Fatal("repeated notice for the same tier", got)
 	}
 }

@@ -8,7 +8,7 @@ func (s *Stats) PerkConditions() map[string]map[string]string {
 	now := time.Now().UnixMilli()
 	text := make(map[string]map[string]string)
 	add := func(r reward, ko, en string) {
-		if s.Inventory[r.id].active(now) {
+		if s.Achievements[r.id].EarnedAt > 0 || s.Inventory[r.id].active(now) {
 			text[r.id] = map[string]string{"ko": ko, "en": en}
 		}
 	}

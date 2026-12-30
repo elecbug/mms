@@ -13,14 +13,14 @@ import (
 
 func TestSpecialRewardsFromMatches(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
-	first := Ownership{GrantedAt: 1000}
-	both := Inventory{"dollar": first, "detector": first}
-	glasses := Inventory{"dollar": first}
+	first := Achievement{EarnedAt: 1000, Coins: 5}
+	both := map[string]Achievement{"dollar": first, "detector": first}
+	glasses := map[string]Achievement{"dollar": first}
 	for _, tc := range []struct {
 		name, room, mode, result string
 		bots, hits, earned       int
 		most                     bool
-		want                     Inventory
+		want                     map[string]Achievement
 	}{
 		{"both", "quick", "normal", "win", 0, 2, 6, true, both},
 		{"private", "create", "normal", "win", 0, 1, 0, true, nil},
@@ -52,8 +52,8 @@ func TestSpecialRewardsFromMatches(t *testing.T) {
 				if found, err := db.Get(ctx, key, &saved); err != nil || !found {
 					t.Fatal("missing results", err)
 				}
-				if !maps.Equal(saved.Inventory, tc.want) {
-					t.Fatalf("at %d: inventory = %+v, want %+v", at, saved.Inventory, tc.want)
+				if !maps.Equal(saved.Achievements, tc.want) || len(saved.Inventory) != 0 {
+					t.Fatalf("at %d: achievements = %+v, want %+v", at, saved.Achievements, tc.want)
 				}
 			}
 		})
@@ -111,22 +111,22 @@ func TestRoundPerks(t *testing.T) {
 			if found, err := db.Get(ctx, key, &saved); err != nil || !found {
 				t.Fatal("missing results", err)
 			}
-			want := Inventory{}
+			want := map[string]Achievement{}
 			for _, item := range tc.want {
-				want[item] = Ownership{GrantedAt: 100}
+				want[item] = Achievement{EarnedAt: 100, Coins: 5}
 			}
-			if !maps.Equal(saved.Inventory, want) {
-				t.Fatalf("permanent grants = %+v, want %+v", saved.Inventory, want)
+			if !maps.Equal(saved.Achievements, want) || len(saved.Inventory) != 0 {
+				t.Fatalf("achievements = %+v, want %+v", saved.Achievements, want)
 			}
 			if len(saved.PendingPerks) != len(want) {
 				t.Fatal("wrong number of notices", saved.PendingPerks)
 			}
 			for id, perk := range want {
-				if saved.PendingPerks[id] != perk.GrantedAt {
+				if saved.PendingPerks[id] != perk.EarnedAt {
 					t.Fatal("missing or repeated notice", id, saved.PendingPerks)
 				}
 			}
-			if _, known := saved.PerkConditions()["battlefield"]; known != (want["battlefield"].GrantedAt != 0) {
+			if _, known := saved.PerkConditions()["battlefield"]; known != (want["battlefield"].EarnedAt != 0) {
 				t.Fatal("incorrect disclosure of Battlefield condition")
 			}
 			for _, match := range saved.Recent {
@@ -232,8 +232,12 @@ func TestCosmosSetupWins(t *testing.T) {
 	last.At = 400
 	record(last)
 	var saved Stats
-	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Inventory["cosmos"] != (Ownership{GrantedAt: 300}) || saved.PendingPerks["cosmos"] != 300 {
-		t.Fatal("expected permanent grant on final victory", saved.Inventory, err)
+	if _, err := db.Get(ctx, key, &saved); err != nil || saved.Achievements["cosmos"] != (Achievement{EarnedAt: 300, Coins: 5}) ||
+		saved.PendingPerks["cosmos"] != 300 || saved.Inventory["cosmos"].GrantedAt != 0 {
+		t.Fatal("expected unclaimed achievement on final victory", saved.Achievements, err)
+	}
+	if err := s.SetAvatar(ctx, player.Token, look); err != ErrLocked {
+		t.Fatal("backfill bypassed claim", err)
 	}
 	// A complete historical set is sufficient if all wins were in quick matches.
 	history.addScore(last)
@@ -370,8 +374,8 @@ func TestLegacyCoinGlassesSurviveSpending(t *testing.T) {
 	if err != nil || profile.Inventory["dollar"].GrantedAt == 0 {
 		t.Fatal("existing balance did not unlock glasses", err, profile.Inventory)
 	}
-	// Reading a legacy profile does not persist grants. The first purchase
-	// must preserve the glasses even when it drops the balance below 1,000.
+	// The first purchase must preserve the glasses even when the balance
+	// drops below 1,000.
 	receipt, err := s.BuyItem(ctx, player.Session, "head:orbit", nil)
 	if err != nil || receipt.Coins != 960 || receipt.Inventory["dollar"].GrantedAt == 0 {
 		t.Fatal("purchase lost glasses", err, receipt)
@@ -422,7 +426,12 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	if err := s.SetOutfit(ctx, player.Token, ghost, looks); err != nil {
 		t.Fatal("could not wear gifted perks", err)
 	}
-	// Later qualification must preserve the gift and its single inbox notice.
+	// Later qualification independently earns an achievement and preserves
+	// the gift. Gifted items alone do not earn any achievements.
+	before, err := s.Stats(ctx, player.Session)
+	if err != nil || len(before.Achievements) != 0 || len(before.PendingPerks) != 0 || len(before.PerkConditions()) != len(items) {
+		t.Fatal("gifts changed achievement progress or hid conditions", before.Achievements, err)
+	}
 	win := Match{RoomType: "quick", GameMode: "normal", Level: "mega", Capacity: 2, Outcome: "win", At: time.Now().UnixMilli()}
 	if err := s.db.Run(ctx, func(tx storage.Tx) error {
 		return Record(tx, map[string]Match{player.Session.ID: win})
@@ -433,8 +442,15 @@ func TestSpecialGiftsAndWardrobe(t *testing.T) {
 	if err != nil || len(profile.Inventory) != len(items) || len(profile.Decorations(false)) != 0 {
 		t.Fatal("missing gifted perks", err, profile.Inventory)
 	}
-	if len(profile.PendingPerks) != 0 {
-		t.Fatal("item gifts already have inbox notices", profile.PendingPerks)
+	if len(profile.PendingPerks) != 1 || profile.PendingPerks["battlefield"] != win.At {
+		t.Fatal("missing achievement for a gifted item", profile.PendingPerks)
+	}
+	if err := s.ClaimPerk(ctx, player.Session, "battlefield"); err != nil {
+		t.Fatal(err)
+	}
+	profile, err = s.Stats(ctx, player.Session)
+	if err != nil || *profile.Coins != *before.Coins+5 || !maps.Equal(profile.Inventory, before.Inventory) {
+		t.Fatal("claim replaced a gift or lost its coin reward", err, profile.Inventory)
 	}
 	conditions := profile.PerkConditions()
 	for _, item := range items {
@@ -519,11 +535,11 @@ func TestLaserWinsSurviveHistoryRotation(t *testing.T) {
 		if _, err := db.Get(ctx, key, &saved); err != nil || saved.AI.SoloWins == nil || *saved.AI.SoloWins != 2+(i+1)/2 {
 			t.Fatalf("match %d changed the counter incorrectly: %+v, %v", i, saved.AI, err)
 		}
-		var want Ownership
+		var want Achievement
 		if i >= 15 {
-			want.GrantedAt = 26
+			want = Achievement{EarnedAt: 26, Coins: 5}
 		}
-		if got := saved.Inventory["laser"]; got != want || saved.PendingPerks["laser"] != want.GrantedAt {
+		if got := saved.Achievements["laser"]; got != want || saved.PendingPerks["laser"] != want.EarnedAt || saved.Inventory["laser"].GrantedAt != 0 {
 			t.Fatalf("match %d: laser = %+v, want %+v", i, got, want)
 		}
 	}
@@ -534,6 +550,12 @@ func TestLaserWinsSurviveHistoryRotation(t *testing.T) {
 	raw, err := json.Marshal(profile)
 	if err != nil || bytes.Contains(raw, []byte("soloWins")) {
 		t.Fatal("private counter in profile", err)
+	}
+	if err := s.SetAvatar(ctx, player.Token, laser); err != ErrLocked {
+		t.Fatal("earned glasses available before claiming", err)
+	}
+	if err := s.ClaimPerk(ctx, player.Session, "laser"); err != nil {
+		t.Fatal(err)
 	}
 	if err := s.SetAvatar(ctx, player.Token, laser); err != nil {
 		t.Fatal("cannot equip earned glasses", err)

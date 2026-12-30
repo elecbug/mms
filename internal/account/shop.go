@@ -137,7 +137,6 @@ func (s *Service) BuyItem(ctx context.Context, session Session, item string, exp
 	err := s.db.Run(ctx, func(tx storage.Tx) error {
 		return s.SpendCoins(tx, session, price, func(stats *Stats) error {
 			now := time.Now().UnixMilli()
-			stats.backfill(now)
 			if err := (reward{id: item}).grant(stats, now, ""); err != nil {
 				if err == ErrGiftOwned {
 					return ErrShopOwned

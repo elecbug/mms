@@ -156,8 +156,10 @@ func TestLegacyCoinsInitializeOnce(t *testing.T) {
 	}
 	var saved Stats
 	legacy.Coins = new(startingCoins)
+	legacy.Achievements = map[string]Achievement{"wins100": {EarnedAt: 9, ClaimedAt: 9}}
+	legacy.QuickBoards = map[string]bool{}
 	if _, err := db.Get(ctx, key, &saved); err != nil || !reflect.DeepEqual(saved, legacy) {
-		t.Fatal("migration must persist coins and preserve all other fields", err, saved)
+		t.Fatal("migration must preserve existing grants and balance", err, saved)
 	}
 	// Exactly one of two simultaneous full-balance purchases can succeed.
 	results := make(chan error, 2)

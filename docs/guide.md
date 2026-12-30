@@ -2,13 +2,13 @@
 
 [README](../README.md) · **English** · [한국어](guide.kr.md)
 
-[Find a match](#finding-a-match) · [Controls](#boards-and-controls) · [Rules and scoring](#game-rules) · [Customize your cat](#cat-customization-and-rewards) · [Stats](#my-stats) · [Accounts](#accounts-and-data)
+[Find a match](#finding-a-match) · [Controls](#boards-and-controls) · [Rules and scoring](#game-rules) · [Customize your cat](#cat-customization-and-rewards) · [Achievements](#achievements) · [Stats](#my-stats) · [Accounts](#accounts-and-data)
 
 ## Lobby
 
 The [lobby](screenshots/lobby.en.jpg) offers **Public match**, **Private match** and **Solo practice**. Guests can play public matches and practice. Everyone in a private room must sign in.
 
-Hover over a top bar icon or press **Tab** to see its name. Choose the cat to change your look, the shopping bag to open the [Coin shop](#coin-shop), the trophy to see your stats, or the person to sign in or manage your account.
+Hover over a top bar icon or press **Tab** to see its name. Choose the cat to change your look, the shopping bag to open the [Coin shop](#coin-shop), the trophy to see your stats, or the person to sign in or manage your account. After signing in, open [Achievements](#achievements) to claim rewards.
 
 The **online** count on the lobby banner estimates how many browsers have viewed the game in the last 90 seconds. It includes guests and players already in a match. Multiple tabs in one browser count once, so there may be fewer opponents waiting.
 
@@ -162,7 +162,9 @@ When the board extends beyond the screen, the arrows above it show how many rows
 
 Compare the [desktop view](screenshots/match.en.jpg) and [another player's phone](screenshots/match-mobile.en.jpg) in the same four-player match. Everyone sees the open safe tiles and scores. Your flags and question marks stay private.
 
-In both modes, when an opponent hits a mine, their cat flinches on the scoreboard. Only the player who hit the mine sees its location during play. At the end of the round, the board reveals all mines without identifying which ones your opponents hit.
+When someone opens a safe tile, everyone sees [their cat step onto it](screenshots/cat-step.png). Opening several neighbors at once shows the cat on the tile they pressed. If you hit a mine, only you see [your injured cat on that tile](screenshots/cat-impact.png). Other players see your cat flinch on the scoreboard. Enable **Reduce motion** on your device to hide the step animation.
+
+At the end of the round, the board reveals all mines without identifying which ones your opponents hit.
 
 - In **Normal**, hitting a mine costs 30 points, resets your combo, and [stuns you for 2 seconds](screenshots/stun.en.jpg). Your score can go below zero. The mine stays visible and blocked on your board only.
   - The stun also applies in Normal practice and when a misplaced flag causes you to hit a mine while opening neighbors. Until the countdown ends, you can't open tiles, change marks, or open neighbors. Only you see the impact and countdown. Other players can keep playing, and the hit leaves the time bonus intact.
@@ -237,13 +239,19 @@ One palette unlocks a color for hats, eyes, glasses frames and accessories. Chan
 
 Confirm a purchase or select **Try on** for an item you own. The item appears in **Customize cat**. Press **Save** to wear it in matches. [Purchases are permanent](cosmetics.md#coins), even if you close the editor without saving.
 
+### Achievements
+
+Sign in and select the medal in the lobby to open [**Achievements**](screenshots/achievements.en.png). The badge counts unclaimed rewards. The list shows only achievements you’ve earned, with unclaimed rewards first. Select **Claim** or tap the row [on mobile](screenshots/achievements-mobile.en.png) to receive **5 coins and the matching item** once.
+
+The [lobby notification](screenshots/perk-unlock.en.png) groups new achievements from consecutive rounds. Select a card to open **Achievements**. Closing the notice with **×** leaves your rewards available. Choose **View perks** to check progress or equip a claimed item.
+
+Achievements earned before this feature appear as claimed and pay no extra coins. Receiving a gift or having administrator access doesn’t earn an achievement. If you qualify later, you can still claim the coins for an item you already own.
+
 ### Perks
 
-Open [Customize cat → Perks](screenshots/perks.en.png) to browse special perks and check your current and best public match streaks, total public match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item. Gifts count as unlocked.
+Open [Customize cat → Perks](screenshots/perks.en.png) to browse the full catalog, including locked items. Check your current and best public match streaks, public match wins and total score against other players. The streak, win and score groups show how many wins or points you need for the next item.
 
-When you earn a perk in a match, the results show the item and how you earned it. If you play several rounds in a row, the [lobby notification](screenshots/perk-unlock.en.png) shows all your new perks together when you return. Select a card to open that perk in **Customize cat**, or press **×** to dismiss the notice.
-
-Choose an item in **Perks** or in its usual slot and press **Save** to wear it. Hover over an item, focus it with **Tab**, or tap it to check the requirement. Special perks show `???` until you earn them or receive them as gifts. You can then revisit the requirement in either place.
+Choose an item you own in **Perks** or in its usual slot and press **Save** to wear it. To check a requirement, hover over an item, focus it with **Tab**, or tap it. Special perks show `???` until you meet the requirement or receive the item as a gift. Once you earn a secret achievement, you can read its requirement in **Achievements** even before claiming it.
 
 #### Special perks
 
@@ -283,7 +291,7 @@ Each reward is permanent and uses a different slot. Once you unlock two or more,
 
 #### Public match streak
 
-Sign in and **win 10 public matches in a row** to keep the [Gold #1 trophy](screenshots/trophy.en.jpg) permanently. The trophy and Golden laurel share the **Hats** slot, so you can wear one at a time.
+Sign in and **win 10 public matches in a row**, then claim the [Gold #1 trophy](screenshots/trophy.en.jpg) in **Achievements**. The trophy and Golden laurel share the **Hats** slot, so you can wear one at a time.
 
 - The streak spans Normal and Hardcore, all player counts, and all boards. Both **Join an open room** and **Find opponents** count, as do rematches in the same public room.
 - Losing or drawing a public match resets the current streak. Your best streak and earned rewards stay with you. AI matches, private matches, practice, and abandoned rounds have no effect.
@@ -301,7 +309,7 @@ Open [Customize cat → Extras → Back](screenshots/decorations.en.jpg), choose
 | Early adopter wings | Permanent gift from the administrator |
 | Admin badge | Your account ID matches `MMS_ADMIN_ID` |
 
-If a negative score takes your total below a threshold, you can wear those wings again once you reach it. Gifted wings are yours permanently, regardless of score.
+Claim score-based wings in **Achievements**. Once claimed, the wings are yours permanently even if your score drops below the threshold. Gifted wings are permanent too.
 
 ### Admin access and gifts
 

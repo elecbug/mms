@@ -197,8 +197,8 @@ func TestMineDetectorSettlement(t *testing.T) {
 		var stats account.Stats
 		_, err := db.Get(ctx, "mms_stats/"+r.Players[id].Owner, &stats)
 		must(t, err)
-		if _, granted := stats.Inventory["detector"]; granted != (id == "p1") {
-			t.Fatalf("unexpected detector ownership for %s: %+v", id, stats.Inventory)
+		if a := stats.Achievements["detector"]; (a.EarnedAt > 0) != (id == "p1") || a.ClaimedAt != 0 || stats.Inventory["detector"].GrantedAt != 0 {
+			t.Fatalf("unexpected detector achievement for %s: %+v", id, a)
 		}
 	}
 }

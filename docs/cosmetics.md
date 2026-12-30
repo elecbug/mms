@@ -8,11 +8,11 @@ Signed-in players can permanently unlock ten [special perks](guide.md#special-pe
 
 ## How players earn and equip rewards
 
-Open [Customize cat → Perks](guide.md#perks) to browse special perks, public match rewards and score-based wings. Choose an item here or in its usual slot and press **Save**. Hover over an item, focus it with **Tab**, or tap it to check the requirement.
+For newly earned items, select a row in [**Lobby → Achievements**](guide.md#achievements) to claim **5 coins and the item**. The list shows only goals you’ve met. [**Customize cat → Perks**](guide.md#perks) shows the full catalog and your progress. Once you own an item, choose it there or in its usual slot and press **Save**.
 
-Special perks show `???` until you earn them or receive them as gifts. Once you own one, its requirement appears on its **Perks** card and in the hint for its equipment slot. Administrators can preview every item, but only see requirements for special perks they own.
+Special requirements show `???` until you meet the goal or receive the item as a gift. Once revealed, you can revisit them in **Perks** and the hint for the item’s slot. Administrator access alone leaves the requirements hidden.
 
-Match results show how you earned each new perk. The server saves new unlock notices for your account until the lobby displays them, even if you play another round or sign in later. Select a lobby card to open the perk or press **×** to dismiss the notice. Items sent by an administrator use the gift alert and inbox.
+A [lobby card](screenshots/perk-unlock.en.png) opens **Achievements**. Closing a card leaves the reward available. Gifts use a separate alert and inbox. Receiving a gift gives you the item immediately. You can still earn the achievement and claim its coins by meeting the requirement yourself.
 
 The four win rewards occupy separate slots. The Golden laurel and the Gold #1 trophy both use the headwear slot, so choose one of those two.
 
@@ -37,10 +37,16 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 - Special perks for beating other players require a public match with no AI. Existing grants remain valid. Past board wins count when recent results or totals confirm a public match win. The server keeps new progress by mode and board even after a match leaves recent history.
 - The administrator can gift all ten special perks. Both ghost coats work with other equipment. The **Mine detector** and **Hourglass** fit either paw.
 - Only completed public matches between people count toward the four win rewards and the trophy. Private matches, AI matches, practice and abandoned games are excluded.
-- [The stats service](../internal/account/stats.go) checks `Stats.ByRoomType["quick"].Wins` for milestones. Earlier wins count if the match type identifies them as public matches. Existing accounts see eligible rewards when the profile loads, without playing another match. The next stats write saves those grants.
-- A public match win increases both the total and the streak. A loss or draw resets only the streak. Importing old scores leaves the streak unchanged. The server records new awards in the same transaction as the match result. Earning a reward again preserves its original grant time and any gift details.
+- [The stats service](../internal/account/stats.go) checks `Stats.ByRoomType["quick"].Wins` for milestones. Earlier wins count if the match type identifies them as public matches.
+- A public match win increases both the total and the streak. A loss or draw resets only the streak. Importing old scores leaves the streak unchanged.
 - The server tracks ownership. The client submits [approved appearance IDs](../internal/account/avatar.go) and up to four saved looks. The server checks access when a player equips an item or saves a look. Guests and players signing up can select only free items. Opponents see the equipped look. Saved looks and reward records stay private.
 - After an item expires, its slot reverts to the default the next time the player signs in, the server checks the session, the player enters a new room, or the player loads a saved look. In an existing room, the cat keeps the appearance it had on entry.
+
+### How claims are stored
+
+The [achievement service](../internal/account/achievements.go) records progress in `Stats.Achievements`. The keys are the reward IDs above and `decoration:robot`, `decoration:demon` and `decoration:angel` for score-based wings. `earnedAt` records when the player qualified. A missing `claimedAt` marks an outstanding reward. Acknowledging a lobby notice leaves these fields unchanged.
+
+The client sends a reward ID such as `{"id":"wins100"}` to `POST /api/perks/claim`. `ClaimPerk` verifies the signed-in member’s achievement and updates `claimedAt`, the coin balance and `Stats.Inventory` in one transaction. The response contains the updated profile. Retrying cannot credit a second reward. The server marks previously earned rewards on older profiles as claimed with zero bonus coins. Gifts and administrator access alone create no achievements.
 
 ## Back items and effects
 
@@ -48,9 +54,9 @@ Choose a pair of wings or the Admin badge in **Customize cat → Extras → Back
 
 Older `decoration:cosmos` gifts still unlock the planets. If a saved look includes both the unlocked planets and another effect, the planets take the effect slot. You can select the other effect again under **Effects**.
 
-Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Public and private matches between people count. The server rechecks your total when you equip wings, sign in or load a saved look. Falling below a threshold temporarily disables the corresponding wings.
+Check **Total score** in [My stats → Players only](guide.md#my-stats). Robot wings require **100,000** points, Demon wings **500,000**, and Angel wings **1,000,000**. Public and private matches between people count. Claim the wings in **Achievements** to keep them permanently, even if your score later falls below the threshold.
 
-The administrator can gift any pair of wings, even if the recipient already qualifies by score. A gift permanently unlocks the wings regardless of score. [Early adopter wings](screenshots/decorations.en.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
+The administrator can gift any pair of wings, including wings the recipient has earned but hasn’t claimed yet. A gift permanently unlocks the wings regardless of score. [Early adopter wings](screenshots/decorations.en.jpg) are available to members only as a gift. The Admin badge is exclusive to the account matching `MMS_ADMIN_ID` and cannot be gifted.
 
 ## Administrator access and gifts
 
@@ -128,15 +134,15 @@ The [shop service](../internal/account/shop.go) sets prices and checks the price
 ## Add an item
 
 1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key and a positive price on the [server](../internal/account/shop.go). Add the item to the corresponding group in the cat catalog. The client builds `shopItems` from those groups. Add a crop to `itemFrames` for gear and register animated items in `movingItems` or `movingProps`.
-2. For a reward, add an entry to `rewards` with a unique grant ID, the appearance `value`, the target `slot` as a string (such as `"head"`), and the award criteria. Set `totalQuickWins` for total public match wins or `quickWins` for consecutive public match wins. For other criteria, have the server verify eligibility and call `grant` in the same transaction.
-3. Set the award window and the item's lifetime independently. The server checks the timestamps in Unix milliseconds. To give players seven full days of use even if they earn an item just before the event ends, set `lifetime` to `7 * 24 * time.Hour`.
+2. For an achievement, add an entry to `rewards` with a unique ID, appearance `value`, target `slot` (such as `"head"`) and criteria. Set `totalQuickWins` for total public match wins or `quickWins` for consecutive public match wins. For other criteria, verify eligibility on the server and call `reward.earn` in the same transaction. Claims grant permanent items.
+3. Use `startsAt` and `endsAt` to limit when an achievement can be earned. A player can claim it after that window closes. For limited-time gifts, set the item’s `lifetime` independently. For example, `7 * 24 * time.Hour` gives the recipient seven full days from delivery.
 
    | Setting | Behavior |
    | --- | --- |
-   | `startsAt` | The server can grant the item starting at this time. Zero removes the start restriction. |
-   | `endsAt` | The server stops granting the item at this time. Zero removes the end restriction. |
-   | `lifetime` | A Go duration measured from the time of the grant. Zero grants permanent ownership. |
+   | `startsAt` | First eligible Unix timestamp in milliseconds. Zero removes the start restriction. |
+   | `endsAt` | First ineligible Unix timestamp in milliseconds. Zero removes the end restriction. |
+   | `lifetime` | A Go duration measured from gift delivery. Zero grants permanent ownership. |
    | `grantedAt`, `expiresAt` | The account's grant and expiration timestamps. Players cannot equip expired items. |
 
-4. In the cat catalog, add total public match win thresholds and IDs to `winRewards` and special perks to `milestones.special`. Add English and Korean descriptions of special requirements to `Stats.PerkConditions` on the server. Send them only to owners. In [Customize cat](../web/closet.js), show ownership and any remaining time. Display `???` for special perks until unlocked. Make sure featured looks, random selection, and saved guest looks cannot equip an unearned item.
+4. In the cat catalog, add public match win thresholds and IDs to `winRewards` and special perks to `milestones.special`. Add English and Korean descriptions to `Stats.PerkConditions` on the server. Reveal a special requirement only to players who met it or own the item. Show `???` to everyone else. Check that featured looks, random selection and saved guest looks respect ownership.
 5. Add [server tests](../internal/account/rewards_test.go) for eligibility before and after the grant, duplicate grants, time boundaries, saved looks, and reconnection. Run `make browser-test` to verify existing public match wins, the 1,000th win, the 10-win streak, saved outfits, and how they appear to an opponent.

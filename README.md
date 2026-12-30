@@ -20,7 +20,7 @@ Play Minesweeper in real time with **2â€“4 players** on a shared board, from 8 Ã
 | Normal | You lose 30 points and get stunned for 2 seconds. | The bonus keeps growing. |
 | Hardcore | You're out for the round. | After 8 seconds a safe tile opens and the bonus resets. |
 
-[Sign in](docs/guide.md#accounts-and-data) to save your stats and outfits. New players can choose **Create account** at the bottom of the sign-in window and register with Google. Earn [match coins](docs/guide.md#match-coins), preview gear in the [Coin shop](docs/guide.md#coin-shop) and unlock [perks](docs/guide.md#perks) for your cat.
+[Sign in](docs/guide.md#accounts-and-data) to save your stats and outfits. New players can choose **Create account** at the bottom of the sign-in window and register with Google. Earn [match coins](docs/guide.md#match-coins), claim cat items and 5 coins per new [achievement](docs/guide.md#achievements), and preview gear in the [Coin shop](docs/guide.md#coin-shop).
 
 ## Quick start
 

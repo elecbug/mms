@@ -1,6 +1,7 @@
 import {language, t} from "./i18n.js";
 import {$, el, picture, setting, sound, toast} from "./ui.js";
 import {icon} from "./icons.js";
+import {avatar, playerAvatar} from "./avatar.js";
 
 const board = $("board"), view = $("viewport");
 const stun = $("stun");
@@ -17,6 +18,53 @@ let columns, scale, pinch;
 let tool = "reveal", lastTap, frame, pan, lastView;
 let stunUntil = 0, stunTimer;
 const index = c => c.y * game.width + c.x;
+
+// Steps live in board coordinates, independent of the mounted buttons. They
+// never delay the authoritative tile, input, keyboard focus or minimap update.
+const steps = el("div",undefined,"board-steps");
+steps.setAttribute("aria-hidden","true");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+reducedMotion.addEventListener("change", () => steps.replaceChildren());
+steps.onanimationend = event => {
+  if (event.animationName === "step-fade") event.target.remove();
+};
+
+function showSteps(state, viewer) {
+  if (reducedMotion.matches || document.hidden || state.seq <= game.seq) return;
+  for (const player of state.players) {
+    const previous = game.players.find(p => p.id === player.id);
+    const hit = (player.mineHits || 0) > (previous?.mineHits || 0);
+    const move = player.lastOpen;
+    if (!hit && !(move?.seq > game.seq && move.seq <= state.seq)) continue;
+    // One cat per player, even on fast taps or a batch of moves. Never
+    // infer a mine's position from the game-ending mine map or public log.
+    steps.querySelector(`[data-seat="${player.id}"]`)?.remove();
+    let i;
+    if (hit) {
+      if (player.id !== viewer) continue;
+      const mine = state.revealed.find(c => c.value === -1 && c.openedBy === viewer && !opened.has(index(c)));
+      if (!mine) continue;
+      i = index(mine);
+    } else i = move.index;
+
+    const step = el("div",undefined,"board-step");
+    step.dataset.seat = player.id;
+    step.dataset.i = i;
+    step.style.setProperty("--x",i % state.width);
+    step.style.setProperty("--y",Math.floor(i / state.width));
+    step.style.setProperty("--accent",colors[player.id]);
+    // Bounce into the field when there is no room above the first row.
+    if (i < state.width) step.style.setProperty("--lift", "1");
+    step.classList.toggle("press",!opened.has(i));
+    step.classList.toggle("injured",hit);
+    // Static artwork keeps the landing independent of the idle animation.
+    const sprite = player.bot ? playerAvatar(player) : avatar(player.avatar,player.id);
+    sprite.classList.remove("live");
+    sprite.style.removeProperty("animation-delay");
+    step.append(sprite, el("span"));
+    steps.append(step);
+  }
+}
 
 // Only the affected viewer receives a countdown. Do not depend on a new
 // match event to restore input, or restart the effect on a score update.
@@ -664,6 +712,7 @@ export function resetGrid() {
   active = large = false;
   navigation.hidden = true;
   buttons.clear();
+  steps.replaceChildren();
   board.replaceChildren();
   opened.clear();
   marks.clear();
@@ -671,10 +720,11 @@ export function resetGrid() {
   lastView = null;
 }
 
-export function paintBoard(state, canPlay, action) {
+export function paintBoard(state, canPlay, action, viewer) {
   const fresh = !game || game.round !== state.round || game.roomId !== state.roomId;
   if (active && !canPlay) stopPan();
   if (game !== state) syncStun(canPlay && state.stunMsLeft, fresh);
+  if (!fresh && game !== state) showSteps(state,viewer);
   const incremental = state.delta && state !== game;
   game = state;
   send = action;
@@ -692,7 +742,8 @@ export function paintBoard(state, canPlay, action) {
   board.setAttribute("aria-label", t("지뢰찾기 보드 {width}열 {height}행", {width,height}));
   if (fresh) {
     buttons.clear();
-    board.replaceChildren();
+    steps.replaceChildren();
+    board.replaceChildren(steps);
     large = Math.max(width,height) > 16;
     virtual = width * height >= 1024 || Math.max(width,height) > 30;
     board.classList.remove("overview");

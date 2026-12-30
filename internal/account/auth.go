@@ -267,7 +267,9 @@ func (s *Service) register(tx storage.Tx, c *credential, g googleChallenge, in I
 		return err
 	}
 	c.ChangedAt = time.Now().UTC()
-	return tx.Put("mms_stats/"+c.ID, Stats{Coins: new(startingCoins), Wardrobe: in.Wardrobe}, time.Time{})
+	return tx.Put("mms_stats/"+c.ID, Stats{
+		Coins: new(startingCoins), Wardrobe: in.Wardrobe, Achievements: make(map[string]Achievement),
+	}, time.Time{})
 }
 
 // A Google-only member can choose a public login ID once. Move the name

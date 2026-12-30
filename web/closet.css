@@ -237,6 +237,8 @@
   grid-area: state; display: inline-flex; align-items: center; gap: 4px; color: var(--mint); font-size: 11px;
 }
 [data-status=locked] .perk-state { color: var(--muted) }
+[data-status=pending] .perk-card { border-color: #c59a56 }
+[data-status=pending] .perk-state { color: var(--gold) }
 [data-status=gift] .perk-state { color: var(--gold) }
 [data-status=admin] .perk-state { color: var(--blue) }
 .reward-progress li:only-child .perk-card {

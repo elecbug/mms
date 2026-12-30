@@ -188,6 +188,13 @@ export function setupShop(profile, offers, {wear,preview,refreshInventory}) {
     const events = new AbortController();
     const dispose = () => { if (!active()) events.abort(); };
     window.addEventListener("mms-gifts-changed",refresh,{signal:events.signal});
+    window.addEventListener("mms-achievement-claimed",({detail}) => {
+      if (!active()) return;
+      revision++;
+      profile.coins = detail.coins;
+      refreshInventory(detail);
+      balance();
+    },{signal:events.signal});
     for (const dialog of [shop,editor]) dialog.addEventListener("close",dispose,{signal:events.signal});
   }
   return catalog.length ? enter : null;

@@ -1,0 +1,113 @@
+#achievements { color: var(--gold) }
+@media (max-width: 855px) and (min-width: 736px) {
+  .nav:has(#achievements:not([hidden])) .logo { font-size: 17px; gap: 6px; line-height: 1.12 }
+  .nav:has(#achievements:not([hidden])) .logo em { display: block }
+}
+@media (max-width: 735px) {
+  .nav:has(#achievements:not([hidden])) nav { gap: 3px }
+}
+@media (max-width: 595px) {
+  .nav:has(#achievements:not([hidden])) .logo span { display: none }
+}
+@media (max-width: 530px) {
+  .nav:has(#achievements:not([hidden])) nav { gap: 2px; --key: clamp(36px,(100vw - 88px) / 9,44px) }
+}
+@media (max-width: 411px) {
+  .nav:has(#achievements:not([hidden])) { width: calc(100% - 16px); justify-content: center }
+  .nav:has(#achievements:not([hidden])) .logo { display: none }
+  .nav:has(#achievements:not([hidden])) nav { gap: 1px; --key: min(42px,(100vw - 24px) / 9) }
+  .nav:has(#achievements:not([hidden])) nav button { min-height: 36px }
+  #achievements .nav-label { left: -12px }
+  #achievements .nav-label::before { left: calc(var(--key) / 2 + 8px) }
+}
+#achievement-dialog {
+  width: min(620px,calc(100% - 24px)); max-width: none; max-height: min(730px,94svh);
+  padding: 0; border: 1px solid #545888; overflow: hidden;
+}
+#achievement-dialog[open] { display: flex; flex-direction: column }
+#achievement-dialog header, #achievement-title, #achievement-wallet, .achievement-action, .achievement-info small,
+.achievement-info small span, #achievement-perks { display: flex; align-items: center }
+#achievement-dialog header {
+  gap: 12px; background: linear-gradient(115deg,#35305e,#242847);
+  border-bottom: 1px solid #454877; padding: 14px 16px 14px 23px;
+}
+#achievement-title { padding: 0; gap: 9px; font-size: 22px; outline: none }
+#achievement-title i { font-size: 19px; color: var(--gold) }
+#achievement-progress { font-size: 14px; color: #d6d2ff; font-weight: 700; white-space: nowrap }
+#achievement-wallet {
+  margin-left: auto; padding: 5px 10px; gap: 7px; font-size: 14px; min-width: 0;
+  background: #151633; border: 1px solid #544e76; border-radius: 10px; color: var(--gold);
+}
+#achievement-wallet b { overflow: hidden; text-overflow: ellipsis }
+#achievement-dialog .close { position: static; flex: none }
+#achievement-wallet[hidden] + .close { margin-left: auto }
+#achievement-status { color: var(--mint); margin: 0; padding: 14px 22px; font-size: 14px; font-weight: 700 }
+#achievement-status:empty { display: none }
+#achievement-empty {
+  display: grid; justify-items: center; padding: 34px 20px; gap: 8px;
+  background: radial-gradient(ellipse at top,#2b2c57,transparent 75%); text-align: center;
+}
+#achievement-empty i { color: var(--gold); font-size: 38px; margin-bottom: 8px }
+#achievement-empty p { margin: 0; text-wrap: balance; font-size: 14px }
+#achievement-perks {
+  width: 100%; flex: none; min-height: 52px; border-top: 1px solid var(--edge);
+  color: #e2deff; background: #252748; font-size: 14px;
+}
+#achievement-perks i:last-child { font-size: 11px }
+#achievement-list {
+  list-style: none; margin: 0; padding: 3px 18px 18px; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: #696ea3 transparent; overscroll-behavior: contain;
+}
+#achievement-list:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px }
+#achievement-list li { border-radius: 13px }
+#achievement-list li + li { margin-top: 9px }
+.achievement-card {
+  display: grid; grid-template-columns: 76px minmax(0,1fr) auto; align-items: center; gap: 14px;
+  width: 100%; text-align: left; border-radius: inherit; padding: 13px 15px 13px 11px;
+  border: 1px solid #424771; background: #222548; line-height: 1.5;
+}
+button.achievement-card {
+  background: linear-gradient(115deg,#493052,#29264d 70%); border-color: #a98761;
+}
+button.achievement-card:is(:hover,:focus-visible) { border-color: var(--gold); outline: 2px solid var(--gold); outline-offset: 0 }
+.achievement-art {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 11px;
+  background: radial-gradient(ellipse at 50% 60%,#514888,#161931);
+}
+.achievement-art .avatar { width: 92% }
+.achievement-info { display: grid; gap: 4px; font-size: 13px; color: #d2d6f4; font-weight: 400 }
+.achievement-info strong { font-size: 16px; color: white }
+.achievement-info small { gap: 5px 10px; flex-wrap: wrap; font-size: 12px; color: #bbc0e5 }
+.achievement-info small span { gap: 4px; color: var(--gold); font-weight: 700 }
+.achievement-info img { width: 15px; height: 15px }
+.achievement-action {
+  gap: 5px; justify-content: center; padding: 9px; color: var(--mint);
+  border-radius: 9px; font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+button .achievement-action { color: #241c32; background: var(--gold); box-shadow: 0 3px #c58c33 }
+#achievement-list[aria-busy] button .achievement-action { opacity: .75 }
+@media (prefers-reduced-motion:no-preference) {
+  .just-claimed .achievement-card { animation: reward-received .65s ease-out }
+  @keyframes reward-received { from { background-color: #225452; border-color: var(--mint) } }
+}
+@media (max-width: 510px) {
+  #achievement-dialog { width: calc(100% - 14px); border-radius: 16px }
+  #achievement-dialog header { gap: 7px; padding: 10px 8px 10px 13px }
+  #achievement-title { gap: 5px; font-size: 17px }
+  #achievement-title i { font-size: 16px }
+  #achievement-wallet, #achievement-progress { font-size: 12px }
+  #achievement-wallet { padding: 4px 7px; gap: 4px }
+  #achievement-status { padding: 12px 14px; font-size: 13px }
+  #achievement-list { padding: 3px 10px 12px }
+  .achievement-card { grid-template-columns: 58px minmax(0,1fr); gap: 6px 10px; padding: 10px }
+  .achievement-art { align-self: start }
+  .achievement-info strong { font-size: 15px }
+  .achievement-action { grid-column: 2; justify-self: start; padding: 6px 10px; font-size: 12px }
+  button .achievement-action { margin-bottom: 3px }
+  #achievement-perks { min-height: 44px }
+}
+@media (max-width: 370px) {
+  #achievement-title i { display: none }
+  #achievement-title { font-size: 15px }
+  .achievement-card { grid-template-columns: 48px minmax(0,1fr) }
+}

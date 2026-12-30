@@ -212,8 +212,7 @@ func grantGift(tx storage.Tx, id string, r reward, item string, now int64) error
 			}
 		}
 	}
-	// Wings earned by score can be lost. Only an inventory grant counts
-	// as permanent ownership when checking for duplicate gifts.
+	// An unclaimed achievement does not prevent a gift of the same item.
 	if err := r.grant(&stats, now, item); err != nil {
 		return err
 	}

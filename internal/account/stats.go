@@ -94,14 +94,15 @@ func (b *breakdown) add(key string, m Match) {
 }
 
 type Stats struct {
-	Coins           *int             `json:"coins,omitempty"` // Absent on legacy profiles. Zero is a spent balance.
-	QuickStreak     int              `json:"quickStreak"`
-	BestQuickStreak int              `json:"bestQuickStreak"`
-	Inventory       Inventory        `json:"inventory,omitempty"`
-	Wardrobe        Wardrobe         `json:"wardrobe,omitempty"`
-	PendingPerks    map[string]int64 `json:"pendingPerks,omitempty"`
-	QuickBoards     map[string]bool  `json:"quickBoards,omitzero"`  // Server-only. Nil until quick wins by board are migrated.
-	HighestWing     float64          `json:"highestWing,omitempty"` // Server-only. Prevent repeat celebrations after score losses.
+	Coins           *int                   `json:"coins,omitempty"` // Absent on legacy profiles. Zero is a spent balance.
+	QuickStreak     int                    `json:"quickStreak"`
+	BestQuickStreak int                    `json:"bestQuickStreak"`
+	Inventory       Inventory              `json:"inventory,omitempty"`
+	Wardrobe        Wardrobe               `json:"wardrobe,omitempty"`
+	Achievements    map[string]Achievement `json:"achievements,omitzero"`
+	PendingPerks    map[string]int64       `json:"pendingPerks,omitempty"`
+	QuickBoards     map[string]bool        `json:"quickBoards,omitzero"`  // Server-only. Nil until quick wins by board are migrated.
+	HighestWing     float64                `json:"highestWing,omitempty"` // Legacy score tier, used only during migration.
 
 	// Only these human match summaries count toward rewards and AI pacing.
 	Scores     ScoreSummary `json:"scores"`
@@ -203,8 +204,7 @@ func (s *AIStats) add(m Match) {
 	s.Recent = recentWith(s.Recent, m)
 }
 
-// Older profiles can qualify for new rewards even with up-to-date score
-// summaries. Reads stay read-only. The next stats write saves the grants.
+// Restore historical summaries before checking legacy achievement evidence.
 func (s *Stats) backfill(now int64) {
 	if owned := s.Inventory[cosmosEffect.id]; owned.Gift != "" {
 		owned.Gift = canonicalGift(owned.Gift)
@@ -212,20 +212,8 @@ func (s *Stats) backfill(now int64) {
 	}
 	s.backfillQuickBoards()
 	s.backfillScores()
-	s.checkCoinReward(now, 0)
-	s.checkLaserReward(now, false)
-	// Only the Mega preset proves the dimensions of a historical game.
-	if s.Inventory[battlefield.id].GrantedAt == 0 && s.QuickBoards["normal/mega"] {
-		battlefield.grant(s, now, "")
-	}
-	if s.qualifiedForCosmos() {
-		cosmosEffect.grant(s, now, "")
-	}
-	for _, r := range rewards {
-		// A profile read must never renew an expired grant.
-		if r.reachedQuickWins(s) && s.Inventory[r.id].GrantedAt == 0 {
-			r.grant(s, now, "")
-		}
+	if s.Achievements == nil {
+		s.migrateAchievements(now)
 	}
 }
 
@@ -271,8 +259,9 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	} else if !found {
 		return Stats{}, ErrSession
 	}
-	if stats.Coins == nil {
-		// Only the first profile read on an older account needs a transaction.
+	if stats.Coins == nil || stats.Achievements == nil {
+		// Save migrated grants and their original timestamps once. Re-read in
+		// the transaction so concurrent claims and games cannot be overwritten.
 		if err := s.db.Run(ctx, func(tx storage.Tx) error {
 			var err error
 			stats, err = updateCoins(tx, key, nil)
@@ -318,7 +307,12 @@ func Record(tx storage.Tx, results map[string]Match) error {
 			delete(results, id)
 			continue
 		}
-		match.CoinsEarned = stats.creditMatchCoins(match.CoinsEarned)
+		// An AI match without a coin or solo win cannot change achievements.
+		// Leave old human summaries untouched in that case.
+		if match.BotCount == 0 || match.CoinsEarned > 0 || match.isSoloWin() {
+			stats.backfill(time.Now().UnixMilli())
+		}
+		match.CoinsEarned = stats.creditCoins(match.CoinsEarned)
 		if match.CoinsEarned > 0 {
 			stats.checkCoinReward(match.At, match.CoinsEarned)
 		}
@@ -328,14 +322,14 @@ func Record(tx storage.Tx, results map[string]Match) error {
 				stats.AI = &AIStats{}
 			}
 			stats.AI.add(match)
-			stats.checkLaserReward(match.At, match.isSoloWin())
+			if match.isSoloWin() && stats.AI.soloWins() >= laserGoal {
+				laserGlasses.earn(&stats, match.At)
+			}
 			updates[key] = stats
 			continue
 		}
-		stats.backfill(time.Now().UnixMilli())
-		before := stats.Scores.TotalScore
 		stats.addScore(match)
-		stats.recordWings(before, match.At)
+		stats.recordWings(match.At)
 		stats.recordStreak(match)
 		stats.recordWinPerks(match)
 		// A first normal-mode score can be negative.

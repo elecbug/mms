@@ -1,6 +1,6 @@
 import {playerAvatar} from "./avatar.js";
-import {itemLabel, milestones, owns, winRewards} from "./cat-catalog.js";
-import {perkCondition} from "./perk-conditions.js";
+import {rewards as perkCatalog} from "./cat-catalog.js";
+import {perkCondition, perkName} from "./perk-conditions.js";
 import {language, levels, matchCoins, t} from "./i18n.js";
 import {config} from "./account.js";
 import {icon} from "./icons.js";
@@ -269,17 +269,10 @@ async function readRewards() {
     const profile = await api("profile");
     if (game?.roomId !== roomId || game.round !== round || game.phase !== "ended") return;
     const endedAt = game.events.find(e => e.type === "end")?.atUnixMs;
-    const earned = id => owns(profile,id) && !profile.inventory[id].gift &&
-      profile.inventory[id].grantedAt === endedAt;
     rewards = {
       quick, current:profile.quickStreak, best:profile.bestQuickStreak,
-      trophy:won && earned("quick10"),
-      win:won && winRewards.find(r => r.wins === profile.byRoomType?.quick?.wins && earned(r.id)),
-      unlocked:[
-        ...milestones.special.filter(r => earned(r.id)),
-        ...milestones.wings.filter(r => endedAt && profile.pendingPerks?.[r.id] === endedAt)
-      ],
-      inventory:profile.inventory, perkConditions:profile.perkConditions
+      unlocked:perkCatalog.filter(r => endedAt && profile.achievements?.[r.id]?.earnedAt === endedAt),
+      perkConditions:profile.perkConditions
     };
     renderRewards();
   } catch { /* The result remains available if the profile cannot be loaded. */ }
@@ -289,21 +282,15 @@ function renderRewards() {
   const messages = [];
   if (game.players.some(p => p.bot)) messages.push(aiStatsNotice());
   if (rewards?.quick) {
-    messages.push(rewards.trophy
-      ? t("10연승! 금빛 #1 트로피를 획득했어요. 고양이 꾸미기에서 착용하세요.")
-      : t("공개 대전 · 현재 {current}연승 · 최고 {best}연승",rewards));
-    if (rewards.win) {
-      const {wins,part,value} = rewards.win;
-      messages.push(t("누적 {n}승 달성! {item} 획득",{n:wins.toLocaleString(language),item:t(itemLabel(part,value))}));
-    }
+    messages.push(t("공개 대전 · 현재 {current}연승 · 최고 {best}연승",rewards));
   }
   const summary = $("result-streak");
   summary.replaceChildren(messages.join("\n"));
   for (const reward of rewards?.unlocked || []) {
-    const item = t(itemLabel(reward.part,reward.value));
-    summary.append(el("strong",t("특전 획득! {item}",{item})),
+    summary.append(el("strong",t("업적 달성! {item}",{item:perkName(reward)})),
       el("span",perkCondition(reward,rewards),"unlock-condition"));
   }
+  if (rewards?.unlocked.length) summary.append(el("span",t("로비의 업적에서 보상을 받으세요.")));
   summary.hidden = !summary.textContent;
 }
 
@@ -396,7 +383,7 @@ export function render(state, id) {
     $("arena").classList.toggle("multi", game.capacity > 2);
     $("resign").hidden = ended || spectating;
     $("events").replaceChildren(...game.events.slice().reverse().map(ev => el("li", eventMessage(ev), ev.type === "hit" ? "loss" : ev.playerId || ev.type)));
-    paintBoard(game,!ended && !spectating,action);
+    paintBoard(game,!ended && !spectating,action,playerId);
     if (previous?.phase === "waiting" && document.activeElement !== $("chat-input")) window.scrollTo(0,0);
     if (ended) {
       if (fresh || previous?.phase !== "ended") readRewards();
