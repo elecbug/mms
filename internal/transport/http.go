@@ -120,7 +120,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/ws" || r.URL.Path == "/healthz" {
 		h.Set("Cache-Control", "no-store")
 	}
-	if r.URL.Path == "/api/auth/session" || r.URL.Path == "/api/presence" {
+	if r.URL.Path == "/api/auth/session" || r.URL.Path == "/api/presence" ||
+		r.URL.Path == "/api/notifications" && r.Header.Get("X-MMS-Presence") == "1" {
 		h.Set("X-MMS-Client-Version", web.Client.Version)
 	}
 	s.mux.ServeHTTP(w, r)

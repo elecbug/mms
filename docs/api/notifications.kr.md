@@ -2,11 +2,13 @@
 
 [API 목차](README.kr.md) · [English](notifications.md) · **한국어** · [전달 규칙](inbox.kr.md) · [이전 버전의 스트림](streams.kr.md)
 
-현재 브라우저는 페이지가 보이는 동안 알림을 확인합니다. 요청마다 **JSON 객체 하나**를 반환하고 처리를 끝냅니다. 다른 작업이 없다면 다음 요청까지 Cloud Run 인스턴스가 유휴 상태에 들어갈 수 있습니다. 대전과 연습은 별도의 [게임 WebSocket](websocket.kr.md)을 유지합니다. [동접자 수 갱신](http.kr.md#post-apipresence)도 독립적으로 동작합니다.
+현재 브라우저는 페이지가 보이는 동안 알림을 확인합니다. 요청마다 **JSON 객체 하나**를 반환하고 처리를 끝냅니다. 다른 작업이 없다면 다음 요청까지 Cloud Run 인스턴스가 유휴 상태에 들어갈 수 있습니다. 대전과 연습은 별도의 [게임 WebSocket](websocket.kr.md)을 유지합니다. [동접자 수 갱신](http.kr.md#post-apipresence)을 예약된 알림 조회와 합칠 수 있습니다.
 
 ## POST /api/notifications
 
 [세션 조회](http.kr.md#get-apiauthsession)부터 시작합니다. 응답으로 받은 `X-MMS-Session` 값을 그대로 보냅니다. 쿠키가 없는 방문자라면 `none`입니다. 동일 출처로 JSON POST를 보내고 쿠키는 브라우저가 처리하게 둡니다. 서버는 쿠키를 확인해 수신자를 결정합니다. 클라이언트가 계정 ID, 게스트 구분 값이나 메시지 번호를 지정해서 다른 사용자의 알림을 선택할 수 없습니다.
+
+동접 갱신 시점에 `X-MMS-Presence: 1`을 보내면 한 번에 처리할 수 있습니다. 집계 성공 시 익명 접속 쿠키를 갱신하고 `X-MMS-Online`에 양의 십진수로 인원수를 담습니다. 이 요청에는 `X-MMS-Client-Version`도 응답합니다. 인원수가 빠졌으면 JSON을 그대로 처리하고 동접자 전용 API를 사용하세요. 헤더를 무시하는 구버전 서버에도 같은 방법을 씁니다. 갱신 시점 사이에는 이 헤더를 생략합니다.
 
 | 현재 세션 | `view` | 정상 응답 |
 | --- | --- | --- |

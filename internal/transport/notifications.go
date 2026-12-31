@@ -67,7 +67,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 	session := snapshot.Session
 	changed := in.View != view || in.Restrictions != restrictionMarker(session)
 	if changed || view == "locked" {
-		jsonResponse(w, http.StatusOK, map[string]bool{"accessChanged": changed})
+		s.notificationResponse(w, r.WithContext(ctx), map[string]bool{"accessChanged": changed})
 		return
 	}
 
@@ -105,7 +105,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply.Cursor = key.issue(audience, next, time.Now())
-	jsonResponse(w, http.StatusOK, reply)
+	s.notificationResponse(w, r.WithContext(ctx), reply)
 }
 
 // All instances use the same random key. No record is written per tab or

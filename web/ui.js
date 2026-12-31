@@ -83,7 +83,7 @@ try {
   sessionChanges.onmessage = invalidateSession;
 } catch { /* Request markers still work where channels are unavailable. */ }
 
-export async function api(path, data, {keepalive = false, signal} = {}) {
+export async function api(path, data, {keepalive = false, signal, onPresence} = {}) {
   const options = {signal: AbortSignal.timeout(15000), keepalive};
   if (signal && AbortSignal.any) options.signal = AbortSignal.any([options.signal,signal]);
   const current = revision, session = path === "auth/session", tracked = path !== "presence";
@@ -91,6 +91,7 @@ export async function api(path, data, {keepalive = false, signal} = {}) {
   if (data !== undefined) Object.assign(options, {
     method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data)
   });
+  if (onPresence) (options.headers ??= {})["X-MMS-Presence"] = "1";
   if (tracked && !session) {
     if (sessionMarker === null) throw changed();
     if (sessionMarker) (options.headers ??= {})["X-MMS-Session"] = sessionMarker;
@@ -126,5 +127,6 @@ export async function api(path, data, {keepalive = false, signal} = {}) {
   // resumes a suspended tab. The update button lives only in the lobby.
   const version = response.headers.get("X-MMS-Client-Version");
   if (version) $("client-update").hidden = clientRoot.pathname === "/static/"+version+"/";
+  onPresence?.(response.headers.get("X-MMS-Online"));
   return result;
 }

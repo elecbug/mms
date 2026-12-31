@@ -2,11 +2,13 @@
 
 [API index](README.md) · **English** · [한국어](notifications.kr.md) · [Delivery rules](inbox.md) · [Older streaming clients](streams.md)
 
-The current browser checks notifications while the page is visible. Each check returns **one JSON object** and finishes. A Cloud Run instance can become idle between requests if nothing else is running. A multiplayer or practice room keeps its own [game WebSocket](websocket.md). The [presence heartbeat](http.md#post-apipresence) counts visitors independently.
+The current browser checks notifications while the page is visible. Each check returns **one JSON object** and finishes. A Cloud Run instance can become idle between requests if nothing else is running. A multiplayer or practice room keeps its own [game WebSocket](websocket.md). The [presence heartbeat](http.md#post-apipresence) can share a scheduled check.
 
 ## POST /api/notifications
 
 Begin with [session discovery](http.md#get-apiauthsession). Send the exact `X-MMS-Session` response value, including `none` for a visitor without a cookie. Use a same-origin JSON POST and let the browser send cookies. The server verifies the cookie and derives the recipient. There is no account ID, guest choice or message number with which a client can select a different recipient.
+
+To combine a due presence refresh, send `X-MMS-Presence: 1`. A successful count renews the anonymous presence cookie and adds `X-MMS-Online` with a positive decimal count. The server also advertises `X-MMS-Client-Version` on these requests. If the count is absent, process the JSON normally and use the separate presence endpoint. That fallback also works with earlier servers that ignore the header. Omit the hint between heartbeats.
 
 | Current session | `view` | Normal result |
 | --- | --- | --- |

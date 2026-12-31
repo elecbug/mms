@@ -74,7 +74,7 @@ Keep renamed entry points or module paths compatible while old tabs and mixed tr
 
 ## Open tabs
 
-- [presence.js](../../web/presence.js) refreshes while the tab is visible. After a completed refresh it schedules another in 30 seconds. Visibility changes, the browser's online event and a restored page can also trigger checks. A hidden document or an outstanding request can suppress a refresh.
+- [presence.js](../../web/presence.js) refreshes while the tab is visible. It refreshes about every 30 seconds and can ask for the count during a notification check. Visibility changes, the browser's online event and a restored page can also trigger checks. A hidden document or an outstanding request can suppress a refresh.
 - [app.js](../../web/app.js) also reloads the session when a lobby tab becomes visible. Successful responses carrying a client version reach [ui.js](../../web/ui.js), which compares the advertised directory with the loaded module's directory. A later matching response can hide the notice.
 - The update button is inside the lobby. It does not tear down a match, interrupt a search or accept a new bundle in place. When clicked from an idle lobby, it removes the ordinary exit confirmation handler and calls `location.reload()`. A normal browser close uses the separate `beforeunload` and `pagehide` paths.
 - Reloading normally preserves the cookies and saved control choices for the same origin. A browser that refuses storage can still use in-memory settings during a visit. Closing another tab or clearing its session storage has different effects from replacing the web client.

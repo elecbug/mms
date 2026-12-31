@@ -1076,6 +1076,8 @@ paths:
       description: The session cookie determines access. A visitor may check public announcements without a cookie.
         On the first check omit cursor. Keep the returned cursor only for one continuous visible visit, and replace
         it after each successful check. It expires after 45 seconds. Access changes require a new session read.
+        When a presence refresh is due, X-MMS-Presence may request a count with the same anonymous cookie
+        as POST /api/presence. Older revisions ignore the hint. Missing counts do not invalidate notifications.
       externalDocs:
         description: Request and response details
         url: ./notifications.md#post-apinotifications
@@ -1086,6 +1088,11 @@ paths:
       parameters:
         - {$ref: '#/components/parameters/Origin'}
         - {$ref: '#/components/parameters/RequiredMarker'}
+        - name: X-MMS-Presence
+          in: header
+          required: false
+          description: Optionally refresh the anonymous browser count during this check.
+          schema: {type: string, const: '1'}
       requestBody:
         required: true
         content:
@@ -1103,6 +1110,11 @@ paths:
           description: One JSON object with a member status, public updates or an access check.
           headers:
             Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Client-Version: {$ref: '#/components/headers/ClientVersion'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+            X-MMS-Online:
+              description: Approximate active browser count when the requested presence refresh succeeds.
+              schema: {type: string, pattern: '^[1-9][0-9]*$'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/NotificationReply'}

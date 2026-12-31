@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"maps"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -78,6 +79,16 @@ func (s *Server) online(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	n, err := s.visit(w, r)
+	if err != nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]int{"online": n})
+}
+
+// Both callers check the origin before refreshing the same anonymous key.
+func (s *Server) visit(w http.ResponseWriter, r *http.Request) (int, error) {
 	// The short-lived cookie spans tabs and survives sign-in or sign-out.
 	// No account ID, session token, name or IP enters the presence record.
 	now := time.Now()
@@ -89,10 +100,16 @@ func (s *Server) online(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(browser))
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	n, err := s.presence.visit(ctx, s.db, hex.EncodeToString(sum[:8]), now)
-	if err != nil {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-		return
+	return s.presence.visit(ctx, s.db, hex.EncodeToString(sum[:8]), now)
+}
+
+// The hint is a header so older revisions can ignore it without rejecting
+// the notification JSON. A failed count must never suppress a valid reply.
+func (s *Server) notificationResponse(w http.ResponseWriter, r *http.Request, reply any) {
+	if r.Header.Get("X-MMS-Presence") == "1" {
+		if n, err := s.visit(w, r); err == nil {
+			w.Header().Set("X-MMS-Online", strconv.Itoa(n))
+		}
 	}
-	jsonResponse(w, http.StatusOK, map[string]int{"online": n})
+	jsonResponse(w, http.StatusOK, reply)
 }

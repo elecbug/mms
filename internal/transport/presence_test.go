@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -82,5 +83,55 @@ func TestOnlineAfterFullCacheExpires(t *testing.T) {
 	count, err := p.visit(t.Context(), s.db, "current", now)
 	if err != nil || count != 1 || p.seen["current"] != now.Unix() {
 		t.Fatalf("missed the first returning visitor after inactivity: count=%d err=%v", count, err)
+	}
+}
+
+func TestNotificationPresence(t *testing.T) {
+	s, _ := testServer(t, game.DefaultConfig())
+	check := func(origin, hint string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "http://example.org/api/notifications", strings.NewReader(`{"view":"visitor","restrictions":"0:0"}`))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(sessionHeader, "none")
+		if hint != "" {
+			r.Header.Set("X-MMS-Presence", hint)
+		}
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, r)
+		return rec
+	}
+	const here = "http://example.org"
+	for _, v := range []struct {
+		origin, hint string
+		status       int
+	}{
+		{here, "", 200}, {here, "0", 200}, {"http://other.example", "1", 403},
+	} {
+		w := check(v.origin, v.hint, nil)
+		if w.Code != v.status || w.Header().Get("X-MMS-Online") != "" || len(w.Result().Cookies()) != 0 {
+			t.Fatal("unexpected presence side effect", v)
+		}
+	}
+	w := check(here, "1", nil)
+	cookies := w.Result().Cookies()
+	if w.Code != 200 || w.Header().Get("X-MMS-Online") != "1" || w.Header().Get("X-MMS-Client-Version") == "" ||
+		w.Header().Get("Cache-Control") != "no-store" || len(cookies) != 1 || cookies[0].Name != "mms_presence" || !cookies[0].HttpOnly {
+		t.Fatal("notification did not return an anonymous count and cookie")
+	}
+	if again := check(here, "1", cookies[0]); again.Header().Get("X-MMS-Online") != "1" {
+		t.Fatal("same browser counted twice")
+	}
+	if other := check(here, "1", nil); other.Header().Get("X-MMS-Online") != "2" {
+		t.Fatal("second browser skipped")
+	}
+	// An unavailable count must leave the notification response usable.
+	s.presence.lastErr = context.DeadlineExceeded
+	failed := check(here, "1", cookies[0])
+	if failed.Code != 200 || failed.Header().Get("X-MMS-Online") != "" || !strings.Contains(failed.Body.String(), `"cursor"`) {
+		t.Fatal("presence error changed notification delivery")
 	}
 }

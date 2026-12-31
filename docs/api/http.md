@@ -84,7 +84,7 @@ The marker prevents a tab from applying an old request to a new login. The HttpO
 
 ### Version changes
 
-`GET /api/auth/session` and `POST /api/presence` include `X-MMS-Client-Version`. It identifies the [embedded web bundle](../architecture/assets.md). The browser compares it with the version segment in `/static/<version>/` and offers an update in the lobby. It does not describe the API schema or a player's identity. A request for a valid but different bundle hash can receive the current asset with `no-store` during a rolling deployment.
+`GET /api/auth/session`, `POST /api/presence` and `POST /api/notifications` with `X-MMS-Presence: 1` include `X-MMS-Client-Version`. It identifies the [embedded web bundle](../architecture/assets.md). The browser compares it with the version segment in `/static/<version>/` and offers an update in the lobby. It does not describe the API schema or a player's identity. A request for a valid but different bundle hash can receive the current asset with `no-store` during a rolling deployment.
 
 ## GET /api/auth/session
 
@@ -162,7 +162,7 @@ The session endpoint places this object under `user`. Sign-in, registration, set
 
 ## POST /api/presence
 
-**Access** — Anyone with the correct origin. No account or session marker is required. The web client posts `{}` immediately and then about every 30 seconds while visible. It refreshes on return to the foreground.
+**Access** — Anyone with the correct origin. No account or session marker is required. The browser posts `{}` on load and return to the foreground. While visible it refreshes about every 30 seconds, using `X-MMS-Presence: 1` on a nearby notification check when possible. This endpoint remains available if the combined count is missing.
 
 ```json
 {"online": 12}

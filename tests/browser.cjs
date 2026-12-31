@@ -3644,6 +3644,54 @@ async function notificationSchedule(browser,base) {
   console.log("PASS finite notification checks, idle backoff, hidden pause and fresh foreground cursor");
 }
 
+async function notificationPresence(browser,base) {
+  const p = await open(browser,base,true);
+  const at = Date.now();
+  await p.clock.install({time:new Date(at)});
+  await p.clock.pauseAt(new Date(at+5000));
+  let direct = 0, merged = 0, oldServer = false;
+  p.on("request",request=>{
+    if (request.url() === base+"/api/presence") direct++;
+  });
+  await p.route("**/api/notifications",route=>{
+    const headers = route.request().headers();
+    if (headers["x-mms-presence"] === "1") {
+      merged++;
+      // Reproduce an older revision which accepts the same JSON but
+      // knows nothing about the presence hint.
+      if (oldServer) delete headers["x-mms-presence"];
+    }
+    return route.continue({headers});
+  });
+  const step = async action=>{
+    const [reply] = await Promise.all([p.waitForResponse("**/api/notifications"),action()]);
+    assert.ok(reply.ok());
+    await reply.finished();
+    // The page clock remains paused while fetch resolves in the browser.
+    await p.evaluate(()=>new Promise(resolve=>{
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => resolve();
+      channel.port2.postMessage(null);
+    }));
+    return reply.headers();
+  };
+  await Promise.all([p.waitForResponse("**/api/presence"),step(()=>p.reload())]);
+  // Let the first visit set the schedule before advancing simulated time.
+  await p.waitForSelector("#online");
+  let headers;
+  for (let i=0;i<8;i++) headers = await step(()=>p.clock.fastForward(4000));
+  assert.match(headers["x-mms-online"],/^[1-9][0-9]*$/);
+  assert.ok(headers["x-mms-client-version"]);
+  assert.deepEqual([direct,merged],[1,1],"separate heartbeat sent alongside a scheduled check");
+  oldServer = true;
+  for (let i=0;i<6;i++) await step(()=>p.clock.fastForward(4000));
+  const [fallback] = await Promise.all([p.waitForResponse("**/api/presence"),step(()=>p.clock.fastForward(4000))]);
+  assert.ok(fallback.ok());
+  assert.deepEqual([direct,merged],[2,2],"missing fallback when the hint is ignored");
+  await p.context().close();
+  console.log("PASS scheduled presence coalescing and older server fallback");
+}
+
 // Advance the browser clock independently of the server. A mute can outlast
 // a suspension, and old evidence must leave the DOM even before a refresh.
 async function restrictionExpiry(browser,base) {
@@ -4094,6 +4142,7 @@ async function main() {
     await withoutGoogle(browser);
     await restrictionExpiry(browser,base);
     await notificationSchedule(browser,base);
+    await notificationPresence(browser,base);
     await audioSettings(browser,base);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");

@@ -97,6 +97,9 @@ func (c *protocolClient) start(key string, overrides fields, want int, restricti
 	}
 	req.Header.Set("Origin", c.origin)
 	req.Header.Set(sessionHeader, c.marker)
+	if path == "/api/notifications" {
+		req.Header.Set("X-MMS-Presence", "1")
+	}
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -120,7 +123,7 @@ func (c *protocolClient) start(key string, overrides fields, want int, restricti
 		c.marker = marker
 	}
 	headers := map[string]string{}
-	for _, h := range []string{"Cache-Control", sessionHeader, "X-MMS-Client-Version"} {
+	for _, h := range []string{"Cache-Control", sessionHeader, "X-MMS-Client-Version", "X-MMS-Online"} {
 		if value := res.Header.Get(h); value != "" {
 			headers[h] = value
 		}

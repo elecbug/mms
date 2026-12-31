@@ -1,6 +1,7 @@
 import {giftDetails} from "./gifts.js";
 import {coinLabel, language, t} from "./i18n.js";
 import {icon} from "./icons.js";
+import {checkNotifications, planPresence} from "./presence.js";
 import {recipientCheck} from "./recipient.js";
 import {$, api, confirmAction, el, picture, sessionMarker, setting, show} from "./ui.js";
 
@@ -579,7 +580,7 @@ async function watch(state) {
       let delay;
       const restrictions = state.limits;
       try {
-        const result = await api("notifications",{view:state.view,restrictions,cursor},{signal:controller.signal});
+        const result = await checkNotifications({view:state.view,restrictions,cursor},controller.signal);
         if (!valid()) return;
         if (restrictions !== state.limits) continue;
         if (result.accessChanged) {
@@ -593,6 +594,7 @@ async function watch(state) {
         state.backoff = 1000;
         state.checked = Date.now();
         delay = state.checked - lastInteraction < 120000 ? 4000 : 15000;
+        planPresence(delay);
       } catch (error) {
         delay = error.status === 429 ? 30000 : state.backoff;
         state.backoff = Math.min(30000,state.backoff * 2);
