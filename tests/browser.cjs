@@ -2127,6 +2127,66 @@ async function idlePractice(browser,base,secondBase) {
   console.log("PASS visible practice input, retry, activity, exit and newer tab");
 }
 
+// Advance only the page clock. The server still validates an ordinary live
+// session. This tests renewal scheduling, not the storage expiration policy.
+async function idleRoomRenewal(browser,base) {
+  const p = await open(browser,base,true,"en-US");
+  await p.clock.install();
+  const sockets = [], joins = [], actions = [];
+  let last;
+  p.on("websocket",socket=>{
+    sockets.push(socket);
+    socket.on("framereceived",({payload})=>{
+      const {state} = JSON.parse(payload);
+      if (state) last = state;
+    });
+    socket.on("framesent",({payload})=>{
+      const message = JSON.parse(payload);
+      if (message.type === "join") joins.push(message);
+      else actions.push(message.type);
+    });
+  });
+  await p.click("#practice");
+  await p.click("#start");
+  await p.waitForSelector("#resign");
+  await p.locator(".cell:not(.open)").first().click({button:"right"});
+  await p.waitForSelector(".cell.flag");
+  for (const ended of [false,true]) {
+    if (ended) {
+      await resign(p);
+      await p.waitForSelector("#result");
+    }
+    for (const hidden of [false,true]) {
+      const before = last, count = sockets.length, sent = actions.length;
+      const closed = sockets.at(-1).waitForEvent("close",{timeout:8000});
+      if (hidden) await setVisible(p,false);
+      await p.clock.fastForward(hidden ? 61000 : ended ? 121000 : 301000);
+      await closed;
+      await p.clock.fastForward(12*60*60*1000-30000);
+      assert.equal(sockets.length,count,"renewed too early");
+      await p.clock.fastForward(32000);
+      if (hidden) {
+        assert.equal(sockets.length,count,"renewed a hidden tab");
+        await setVisible(p,true);
+      }
+      await p.waitForSelector("#connection.online",{timeout:10000});
+      assert.equal(sockets.length,count+1);
+      assert.equal(joins.at(-1).mode,"resume");
+      if (ended) assert.equal(joins.at(-1).resultSeq,before.seq);
+      else assert.equal(joins.at(-1).practiceVersion,before.practiceVersion);
+      assert.equal(last.roomId,before.roomId);
+      assert.equal(last.round,before.round);
+      assert.equal(last.phase,before.phase);
+      assert.deepEqual(last.marks,before.marks);
+      assert.equal(actions.length,sent,"renewal replayed an input");
+    }
+  }
+  await p.click("#back");
+  await p.waitForSelector("#lobby");
+  await p.context().close();
+  console.log("PASS 12-hour visible renewal and hidden pause for practice and results");
+}
+
 async function hiddenPractice(browser,base,secondBase) {
   const p = await open(browser,base,false);
   await p.clock.install();
@@ -4933,6 +4993,7 @@ async function main() {
     await idlePractice(browser,base,secondBase);
     await hiddenResults(browser,base);
     await idleResults(browser,base);
+    await idleRoomRenewal(browser,base);
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);
