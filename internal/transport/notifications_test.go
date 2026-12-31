@@ -291,3 +291,46 @@ func TestNotificationSessionMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestLobbyAccessAvoidsEquipmentReads(t *testing.T) {
+	base, server := testServer(t, game.DefaultConfig())
+	_, admin := signup(t, server, "Giver", "temporary-giver", nil)
+	_, player := signup(t, server, "Reader", "temporary-reader", nil)
+	owner, err := base.accounts.Session(t.Context(), admin.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := base.options
+	opts.Account.AdminID = owner.ID
+	db := &notificationDB{DB: base.db}
+	handler := New(db, opts)
+	defer handler.Shutdown(t.Context())
+	host := httptest.NewServer(handler)
+	defer host.Close()
+	request(t, host, "/api/auth/gift", `{"name":"Reader","item":"head:trophy"}`, admin, 200)
+	request(t, host, "/api/auth/avatar", `{"avatar":{"head":"trophy"}}`, player, 200)
+	check := func(path string, reads int64) []byte {
+		t.Helper()
+		before := db.stats.Load()
+		body, _ := request(t, host, path, "", player, 200)
+		if n := db.stats.Load() - before; n != reads {
+			t.Fatalf("%s read stats %d times, want %d", path, n, reads)
+		}
+		return body
+	}
+	check("/api/profile", 1)
+	check("/api/inbox", 0)
+	if !bytes.Contains(check("/api/auth/session", 1), []byte(`"head":"trophy"`)) {
+		t.Fatal("visible outfit was lost")
+	}
+	session, err := handler.accounts.LobbyAccess(t.Context(), player.Value)
+	if err != nil || session.Avatar != (account.Avatar{}) {
+		t.Fatal("unchecked avatar returned by an access check")
+	}
+	room, err := handler.accounts.Session(t.Context(), player.Value)
+	if err != nil || room.Avatar.Head != "trophy" {
+		t.Fatal("game admission lost the verified outfit")
+	}
+	request(t, host, "/api/auth/logout", "{}", player, 200)
+	request(t, host, "/api/profile", "", player, 401)
+}

@@ -92,6 +92,8 @@ For example, tab A starts saving an outfit and tab B signs out. A save arriving 
 
 A session cookie can remain present after its database record is gone. [SessionStatus](../../internal/account/account.go) checks the 43-character token, matching record and expiry. For a member it also checks the current credential ID and session index, refreshes equipment eligibility and applies current account settings. A guest credential created before the guest moderation index existed can be updated on first access.
 
+`LobbyAccess` checks the same session, ownership and restrictions for lobby operations and returns no avatar. It skips the extra statistics lookup for equipped rewards. The profile response and wardrobe save each read the statistics they need. Sign-in status and game entry still verify the equipped avatar.
+
 | Operation | Initiating browser | Other sessions of the same member |
 | --- | --- | --- |
 | Guest creation, normal login or signup | New token, previous browser token deleted on success | Existing member sessions normally remain. A new login can evict the oldest live key at the ten-device limit. |

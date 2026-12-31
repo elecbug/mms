@@ -153,8 +153,10 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 
 // LobbyAccess allows temporarily suspended players to use their profile,
 // wardrobe, and inbox. A permanent suspension only permits the login notice.
+// This access check omits the outfit. Use SessionStatus for display and
+// Session for game entry, both of which verify equipped rewards.
 func (s *Service) LobbyAccess(ctx context.Context, token string) (Session, error) {
-	session, err := s.SessionStatus(ctx, token)
+	session, err := s.sessionStatus(ctx, token, false)
 	if err == nil && session.SuspendUntil == PermanentSuspension {
 		return Session{}, ErrSuspended
 	}
@@ -206,6 +208,10 @@ func (s Session) belongsTo(c *credential) bool {
 
 // SessionStatus authenticates a browser for its own sign-in status only.
 func (s *Service) SessionStatus(ctx context.Context, token string) (Session, error) {
+	return s.sessionStatus(ctx, token, true)
+}
+
+func (s *Service) sessionStatus(ctx context.Context, token string, withAvatar bool) (Session, error) {
 	session, err := s.sessionRecord(ctx, token)
 	if err != nil {
 		return Session{}, err
@@ -221,12 +227,17 @@ func (s *Service) SessionStatus(ctx context.Context, token string) (Session, err
 		if !found || !session.belongsTo(&c) {
 			return Session{}, ErrSession
 		}
-		if err := s.checkEquipment(&c, func(key string, dst any) (bool, error) {
-			return s.db.Get(ctx, key, dst)
-		}); err != nil {
-			return Session{}, err
+		if withAvatar {
+			if err := s.checkEquipment(&c, func(key string, dst any) (bool, error) {
+				return s.db.Get(ctx, key, dst)
+			}); err != nil {
+				return Session{}, err
+			}
 		}
 		session.apply(c)
+	}
+	if !withAvatar {
+		session.Avatar = Avatar{}
 	}
 	return session, nil
 }
