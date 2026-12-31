@@ -82,6 +82,8 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 ## 개발과 검증
 
+[변경한 기능에 맞춰 검사를 선택](testing.kr.md#변경별-선택)하고 [일회용 Firestore 에뮬레이터를 실행](testing.kr.md#로컬-firestore-에뮬레이터)하거나 [실제로 실행한 테스트](testing.kr.md#실제로-실행한-테스트)를 확인하세요.
+
 [장시간 연결 실습](operations/connections.kr.md)은 원래 대기방과 두 로비 구독을 유지한 채 실제 팝업 선점과 공지 마감을 확인합니다. 1분 예제부터 시작할 수 있습니다.
 
 HTTP, NDJSON, WebSocket을 변경할 때는 [API 스키마 사용법](api/contracts.kr.md)을 참고하세요. 문서 검사 도구를 별도로 설치하고 `make docs-check`를 실행하면 코드, 명세, 예제와 양쪽 언어 문서를 대조합니다.

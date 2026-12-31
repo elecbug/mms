@@ -2,7 +2,7 @@
 
 [프로젝트](../README.kr.md) · [English](README.md) · **한국어** · [플레이](guide.kr.md) · [API](api/README.kr.md) · [아키텍처](architecture/README.kr.md) · [배포](cloud-run.kr.md)
 
-아래에서 하려는 일을 찾으세요. 로컬에서 처음 대전한다면 [바로 실행하기](../README.kr.md#바로-실행하기)를 따라 한 명당 브라우저 프로필 하나를 여세요. 코드를 바꾼다면 [개발 가이드](development.kr.md)에서 필요한 테스트를 고르세요.
+아래에서 하려는 일을 찾으세요. 로컬에서 처음 대전한다면 [바로 실행하기](../README.kr.md#바로-실행하기)를 따라 한 명당 브라우저 프로필 하나를 여세요. 코드를 바꾼다면 [개발 환경](development.kr.md)을 확인하고 [기능별 테스트](testing.kr.md#변경별-선택)를 고르세요.
 
 [오프라인 문서와 검색](manual.kr.md) · `make docs-manual`로 두 언어가 담긴 로컬 문서 모음을 만들 수 있습니다.
 
@@ -65,5 +65,5 @@
 ## 변경 검증
 
 1. 작은 예제부터 고르세요. [점수 계산기](tools/score.html?lang=ko), [레이어 비교](tools/layers.html?lang=ko), [브라우저 소켓 예제](api/websocket.kr.md#브라우저-검증)를 사용할 수 있습니다. 작업 사본에서 레이어 실습은 `make docs-preview`로 엽니다.
-2. 필요한 [서버와 브라우저 테스트](development.kr.md#개발과-검증)를 실행합니다. 여러 서버 프로세스가 필요한 변경에는 별도 에뮬레이터를 사용하세요.
+2. 필요한 [서버와 브라우저 테스트](development.kr.md#개발과-검증)를 실행합니다. 여러 서버 프로세스가 필요한 변경에는 [별도 에뮬레이터](testing.kr.md#로컬-firestore-에뮬레이터)를 사용하세요.
 3. 두 언어의 문서와 [API 명세](api/contracts.kr.md#검사-실행)를 확인합니다. 영어 문서와 `.kr.md` 파일은 예제와 대응하는 절 구성을 공유합니다. 검증 이미지는 [screenshots](screenshots)에 모으세요.

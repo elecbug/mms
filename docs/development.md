@@ -84,6 +84,8 @@ The server selects the [scoring rules](../internal/game/scoring.go) at the start
 
 ## Development and testing
 
+[Choose a test for a change](testing.md#by-change), [start a disposable Firestore emulator](testing.md#firestore-on-loopback) or [see which tests actually ran](testing.md#which-tests-ran).
+
 The [long connection exercise](operations/connections.md) keeps a waiting room and two lobby subscriptions open through a real popup lease and an announcement deadline. Start with the one-minute example.
 
 Use the [API schemas and validation guide](api/contracts.md) for HTTP, NDJSON and WebSocket changes. After installing the optional documentation tools, run `make docs-check` to compare the sources, schemas, examples and both languages.

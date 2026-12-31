@@ -2,7 +2,7 @@
 
 [Project](../README.md) · **English** · [한국어](README.kr.md) · [Play](guide.md) · [API](api/README.md) · [Architecture](architecture/README.md) · [Deployment](cloud-run.md)
 
-Start with a task below. For a first local match, use the [quick start](../README.md#quick-start) and open a separate browser profile for each player. For a code change, use the [development guide](development.md) to choose a test.
+Start with a task below. For a first local match, use the [quick start](../README.md#quick-start) and open a separate browser profile for each player. For a code change, check the [development setup](development.md) and [choose a test by feature](testing.md#by-change).
 
 [Downloadable format and search](manual.md) · Use `make docs-manual` for a local copy with both languages.
 
@@ -65,5 +65,5 @@ Start with the [request map](architecture/README.md). Each topic links to the co
 ## Verify a change
 
 1. Pick the smallest reproducer. Try the [score calculator](tools/score.html?lang=en), [layer comparison](tools/layers.html?lang=en) or the [browser socket example](api/websocket.md#browser-check). The layer exercise uses `make docs-preview` from a checkout.
-2. Run the applicable [server and browser tests](development.md#development-and-testing). Use an isolated emulator when a change needs multiple server processes.
+2. Run the applicable [server and browser tests](development.md#development-and-testing). Use an [isolated emulator](testing.md#firestore-on-loopback) when a change needs multiple server processes.
 3. Check both language versions and the [API contracts](api/contracts.md#run-the-checks). The English file and its `.kr.md` companion share examples and corresponding sections. Keep verification images in [screenshots](screenshots).

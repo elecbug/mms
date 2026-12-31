@@ -15,7 +15,7 @@ Bash, Make, Go 1.26 이상, Python 3.10 이상과 `Response`, `ReadableStream`, 
 )
 ```
 
-기본값은 새 임시 bbolt 파일입니다. 에뮬레이터를 쓰려면 먼저 별도의 로컬 인스턴스를 시작합니다. 아래 주소를 실제 루프백 주소로 바꾸고 검사가 끝날 때까지 에뮬레이터를 실행해 두세요.
+기본값은 새 임시 bbolt 파일입니다. 에뮬레이터를 쓰려면 먼저 [별도의 로컬 인스턴스를 시작](../testing.kr.md#로컬-firestore-에뮬레이터)합니다. 아래 주소를 실제 루프백 주소로 바꾸고 검사가 끝날 때까지 에뮬레이터를 실행해 두세요.
 
 ```bash
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make docs-protocol

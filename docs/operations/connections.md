@@ -20,7 +20,7 @@ FIRESTORE_EMULATOR_HOST= MMS_DOC_DURATION=1m \
 
 ### Ninety minutes with a Firestore emulator
 
-Start a disposable [emulator](../development.md#development-and-testing) first. Substitute its actual local host and port. Keep it running until the test exits. A nonempty address selects the emulator. A project named `demo-mms-` followed by a generated suffix separates the run from other tests. It uses the database `mms-game`. Test data may remain in the disposable emulator until it stops.
+Start a disposable [emulator](../testing.md#firestore-on-loopback) first. Substitute its actual local host and port. Keep it running until the test exits. A nonempty address selects the emulator. A project named `demo-mms-` followed by a generated suffix separates the run from other tests. It uses the database `mms-game`. Test data may remain in the disposable emulator until it stops.
 
 ```bash
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 MMS_DOC_DURATION=90m \

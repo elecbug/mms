@@ -15,7 +15,7 @@ Use Bash, Make, Go 1.26 or newer, Python 3.10 or newer and Node.js with `Respons
 )
 ```
 
-The default is a fresh temporary bbolt file. To use the emulator, start a local disposable instance first, use its actual loopback address and leave the emulator running until the test ends.
+The default is a fresh temporary bbolt file. To use the emulator, [start a local disposable instance](../testing.md#firestore-on-loopback) first, use its actual loopback address and leave the emulator running until the test ends.
 
 ```bash
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 make docs-protocol
