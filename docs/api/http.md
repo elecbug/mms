@@ -168,7 +168,7 @@ The session endpoint places this object under `user`. Sign-in, registration, set
 {"online": 12}
 ```
 
-`online` counts recently active browser keys. Tabs sharing a presence cookie normally count once, including across login or logout. Separate browser profiles count independently. The rolling window is 90 seconds. Each server merges activity on demand with shared storage at most once every 10 seconds. The local and shared maps each hold up to 10,000 entries. A client may see [stale counts between merges](../architecture/presence.md#two-servers-two-browsers). A storage failure returns plain-text `503 unavailable`. The browser hides the estimate and keeps the game running.
+`online` counts recently active browser keys. Tabs sharing a presence cookie normally count once, including across login or logout. Separate browser profiles count independently. The rolling window is 90 seconds. Each server normally merges activity on demand every ten seconds. If a client cancels during a merge, the next request can retry immediately. The local and shared maps each hold up to 10,000 entries. A client may see [stale counts between merges](../architecture/presence.md#two-servers-two-browsers). A storage failure returns plain-text `503 unavailable`. The browser hides the estimate and keeps the game running.
 
 ## GET /livez
 

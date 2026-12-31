@@ -99,9 +99,9 @@ A full deployment selects request-based billing with `--cpu-throttling`. Source-
 
 See [storage and retention](architecture/storage.md) for every document group, what is readable inside an account record and how item deadlines differ from database cleanup.
 
-The lobby estimates how many browsers have viewed the game in the last 90 seconds. A visible page sends `POST /api/presence` every 30 seconds. Tabs on the same host share a temporary cookie. Separate devices and browser profiles count individually.
+The lobby estimates how many browsers have viewed the game in the last 90 seconds. A visible tab requests a count about every 30 seconds. It can include `X-MMS-Presence: 1` in `POST /api/notifications`, including on entry or return. A [separate count](api/http.md#post-apipresence) through `POST /api/presence` covers intervals without a timely combined reply. Counting only that route misses some visits. Tabs on the same host share a temporary cookie. Separate devices and browser profiles count individually.
 
-On demand, each server instance reads `mms_presence/online` at most once every 10 seconds, drops expired entries, and merges the latest activity timestamps. This single document holds up to 10,000 temporary key hashes and timestamps. Use separate metrics for real-time user analytics.
+Each instance [merges activity on demand](architecture/presence.md#merge-procedure) on a ten-second schedule. It reads `mms_presence/online`, drops expired entries and skips writes when the record is unchanged. A request canceled mid-merge can leave the next visit eligible to retry immediately. This single document holds up to 10,000 temporary key hashes and timestamps. Use separate metrics for real-time user analytics.
 
 To add just the new presence TTL policy to an existing project, verify the target project and database, then run the following command. The next merge excludes expired entries even if Firestore has yet to delete the document. A cached reply can still include them. See the [two-server example](architecture/presence.md#two-servers-two-browsers). See [Configure Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
 

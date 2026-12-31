@@ -109,7 +109,7 @@ Connections viewing the same room on one game server share [one room watch](../.
 
 Cancel the parent context when the caller goes away. Observe session revocation and expiry separately from room updates. The [game snapshot](../api/state.md) is a viewer-specific projection of the current room. Short checks and [older HTTP subscriptions](../api/streams.md) summarize mailbox or account changes. Neither should be used as a durable audit log.
 
-The [presence cache](../../internal/transport/presence.go) merges the newest timestamp for each anonymous browser key at most once per ten seconds per process, on demand. On a sync it discards values at or before the 90-second cutoff. Between syncs an instance can show an older count. Identical merges skip the write. A failed sync can yield HTTP 503 until the next attempt. A canceled request does not cache its interruption. The displayed figure is an estimate of recently active browser identities.
+The [presence cache](../../internal/transport/presence.go) merges the newest timestamp for each anonymous browser key on demand, normally at ten-second intervals per process. On a sync it discards values at or before the 90-second cutoff. Between syncs an instance can show an older count. Identical merges skip the write. A failed sync can yield HTTP 503 until the next attempt. An interrupted merge does not cache a client cancellation or postpone the next attempt. The displayed figure is an estimate of recently active browser identities.
 
 ## Saved data compatibility
 
