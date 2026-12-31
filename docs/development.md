@@ -2,7 +2,7 @@
 
 [README](../README.md) · **English** · [한국어](development.kr.md)
 
-[Project layout](#project-layout) · [WebSocket messages](#websocket-messages) · [Local configuration](#local-configuration) · [Tests](#development-and-testing) · [Cloud Run](cloud-run.md)
+[Project layout](#project-layout) · [API reference](api/README.md) · [WebSocket messages](#websocket-messages) · [Local configuration](#local-configuration) · [Tests](#development-and-testing) · [Cloud Run](cloud-run.md)
 
 The Go server places the mines, calculates scores and decides the outcome. Each player receives their own view of the board over WebSocket. The server stores accounts and room state in a local bbolt file by default. Cloud Run instances share state through Firestore transactions and change listeners.
 
@@ -25,6 +25,8 @@ Docker Compose binds to `127.0.0.1:8080` by default and stores data in the `mms-
 [`web/effects.js`](../web/effects.js) plays short cues for actions such as opening a tile or placing a flag. [`web/music.js`](../web/music.js) renders two original looping tracks on demand with `OfflineAudioContext`. Both modules use Web Audio API oscillators to synthesize sound in the browser. Playback requires no external recordings or samples.
 
 ## WebSocket messages
+
+For an integration, start with the [HTTP session example](api/http.md#a-first-request). Then check the [client and server messages](api/websocket.md), [viewer-specific state](api/state.md) and [notification streams](api/streams.md). The [API index](api/README.md#http-index) lists every HTTP operation and the access it requires.
 
 The browser connects to `/ws` using a guest or member session cookie. Both can play public matches and solo practice (`practice`). **Public match → Find opponents** uses the existing `quick` mode. This request queues for a four-player Normal match on a Mega board.
 

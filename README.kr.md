@@ -45,5 +45,6 @@ docker compose ps
 
 - [플레이 가이드](docs/guide.kr.md)에서 매칭, 조작법, 점수 계산, 채팅과 계정 관리를 확인하세요.
 - [고양이 아이템과 대전 특전](docs/cosmetics.kr.md)은 획득 조건과 구매, 선물 방법을 설명합니다.
+- [API 명세](docs/api/README.kr.md)에서 HTTP 요청, 알림 스트림과 게임 소켓을 확인하세요.
 - [개발과 아키텍처](docs/development.kr.md)는 로컬 설정, WebSocket 메시지와 테스트를 다룹니다.
 - [Cloud Run 배포 가이드](docs/cloud-run.kr.md)에서 Firestore, Google 로그인과 목표 주소 `multiminesweeper.cloud.run` 연결 방법을 확인하세요.
