@@ -2672,8 +2672,20 @@ async function pendingDeparture(browser,base) {
   });
   await p.waitForSelector("#lobby");
   assert.equal(connections,1,"restoring the page rejoined a room after explicit exit");
+
+  // A missing acknowledgment without navigation must also return to the
+  // lobby. The previous seat's timeout cannot shorten this one's budget.
+  await queue(p,"normal",3);
+  await p.clock.pauseAt(await p.evaluate(()=>Date.now()+1000));
+  await p.locator("#leave").evaluate(button => button.click());
+  await p.clock.fastForward(8999);
+  assert.equal(await p.innerText("#connection"),"Leaving");
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem("mms:room")),null);
+  await p.clock.fastForward(1);
+  assert.ok(await p.isVisible("#lobby"));
+  assert.equal(connections,2,"timeout triggered a fresh connection");
   await p.context().close();
-  console.log("PASS late leave acknowledgment and page restoration without resuming a released seat");
+  console.log("PASS late leave acknowledgment, nine-second timeout and page restoration without resuming a released seat");
 }
 
 async function interruptedSearch(browser, base) {

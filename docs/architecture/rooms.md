@@ -170,7 +170,7 @@ On a [hidden solo result](../api/websocket.md#hidden-solo-results) the browser c
 - [Connection handling](../../web/app.js) sets a 17-second timer for the first state. A confirmed room changes the next connection request to `resume`. Without a confirmed room, ordinary connection loss allows two retries of the original request. A one-time lobby search has its own failure UI.
 - The retry delays start at 500 ms, double to a base of eight seconds and add less than 240 ms of jitter. A received state resets the counter. Session changes, a suspension, explicit departure and policy close 1008 have separate handling.
 - The browser requests a leave confirmation on `beforeunload`. It disconnects at `pagehide`, so cancelling navigation can leave the current socket in place. A cached page restored by `pageshow` can resume a saved room.
-- Explicit exit waits for `left` or a local six-second fallback. A network failure can prevent confirmation. The lobby transition clears the tab's saved room. Never replay a buffered reveal, ready vote or resignation on another connection.
+- On [explicit exit](../api/websocket.md#leave), the browser immediately clears the tab's saved room and versions. It waits for `left`, a closed connection or a nine-second timeout before returning to the lobby. Only `left` confirms the server released the seat. A page hidden by navigation during that wait can return to the lobby immediately. An action already sent must never be replayed on a new connection.
 
 ## Returning after a match
 
