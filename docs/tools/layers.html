@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Cat layers · MultiMinesweeper</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 100%/1.5 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    --muted: #c0c7e4;
+    --line: #444b77;
+    --blue: #83c6ff;
+    --mint: #61edc4;
+    --gold: #ffda59;
+    --pink: #ff99bd;
+    background: #101126;
+    color: #faf9ff;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; padding: clamp(12px,3vw,36px) }
+  main { max-width: 940px; margin: auto }
+  header, .row, .controls, figcaption, .legend, .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+  header, figcaption, .row { justify-content: space-between }
+  header strong { color: var(--mint); font-size: .84rem; letter-spacing: .08em }
+  button, input, select {
+    font: inherit;
+    color: inherit;
+    background: #22264a;
+    border: 1px solid #626a98;
+    padding: 7px 12px;
+    min-height: 42px;
+    border-radius: 10px;
+    max-width: 100%;
+  }
+  button, select { cursor:pointer }
+  button:hover, select:hover { background:#373a65 }
+  button[aria-pressed=true] { background:var(--mint); border-color:var(--mint); color:#0d2430; font-weight:700 }
+  :focus-visible { outline:3px solid var(--gold); outline-offset:3px }
+  h1 { font-size:clamp(1.55rem,4vw,2.35rem); line-height:1.22; letter-spacing:-.035em; margin:22px 0 6px }
+  h2 { font-size:1rem; margin:0 }
+  p { margin:0; color:var(--muted) }
+  :lang(ko) { word-break:keep-all; overflow-wrap:anywhere }
+  .intro { max-width:75ch }
+  .controls { margin:22px 0 16px }
+  .controls label { font-size:.875rem; color:var(--muted); min-width:0; flex:1 0 94px }
+  .controls label:first-child { flex:5 1 300px }
+  select { display:block; width:100%; margin-top:5px; color:#fff; font-size:1rem }
+  .display { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:14px 0 }
+  figure { min-width:0; margin:0; padding:14px; border:1px solid var(--line); border-radius:16px; background:#1a1c3b }
+  figcaption { font-size:1rem; font-weight:700; margin-bottom:10px }
+  figcaption small { font-weight:500; color:var(--muted) }
+  .surface {
+    position:relative;
+    background-color:#222749;
+    background-image:conic-gradient(#2b3056 25%, transparent 25% 50%, #2b3056 50% 75%, transparent 75%);
+    background-size:10% 11.111111%;
+    border-radius:6px;
+    overflow:hidden;
+    aspect-ratio:40/36;
+  }
+  .inspect { cursor:crosshair }
+  canvas { width:100%; height:auto; display:block; image-rendering:pixelated }
+  .samples { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+  .samples figure { display:flex; align-items:center; gap:10px; padding:8px; border-radius:12px }
+  .samples .surface { flex:none; width:min(40%,100px) }
+  .samples figcaption { display:block; margin:0; font-size:.92rem }
+  code { font:.88rem/1.45 ui-monospace, monospace; overflow-wrap:anywhere }
+  figcaption code { display:block; font-size:.8rem; margin-top:4px; font-weight:400; color:var(--muted) }
+  .samples figure:nth-child(2) b { color:var(--blue) }
+  .samples figure:nth-child(3) b { color:var(--mint) }
+  .pick {
+    position:absolute; left:var(--x); top:var(--y); width:2.5%; height:2.777778%;
+    box-shadow:inset 0 0 0 1px #090819, 0 0 0 1.5px white, 0 0 0 3px #090819;
+    pointer-events:none;
+  }
+  .legend { gap:8px 16px; margin:10px 0 12px; font-size:.9rem }
+  .legend span { display:inline-flex; align-items:center; gap:6px }
+  .legend i { width:12px; height:12px; border-radius:3px; background:var(--color) }
+  .legend strong { font-weight:700; color:var(--color) }
+  .legend span:first-child strong { color:var(--muted) }
+  .legend span:first-child i { border:1px solid #949dc9 }
+  .note, .probe, #fallback { padding:16px; border-radius:14px; background:#1a1c3b; margin:12px 0; border:1px solid var(--line) }
+  .note { border-left:4px solid var(--blue) }
+  .note p { margin-top:.4rem }
+  .tools input { width:4.5em; padding:6px; margin-left:5px }
+  .tools label { font-weight:bold }
+  .probe p { font-size:.9rem; margin-top:6px }
+  dl { display:grid; grid-template-columns:repeat(4,1fr); margin:.8rem 0 0; gap:10px }
+  dt { color:var(--muted); font-size:.85rem }
+  dd { margin:0; display:flex; align-items:center; gap:6px }
+  dd i { width:14px; height:14px; border-radius:3px; border:1px solid #bbc2ed; flex:none }
+  footer { margin:20px 0; color:var(--muted); font-size:.9rem }
+  [hidden] { display:none!important }
+  @media(max-width:750px) {
+    .samples figure { flex-direction:column; align-items:stretch }
+    .samples .surface { width:100%; max-width:145px; align-self:center }
+    dl { grid-template-columns:1fr 1fr }
+    .display, .samples { gap:8px }
+    .display figure { padding:9px }
+    .controls label:first-child { flex:1 0 100% }
+  }
+  @media(max-width:470px) {
+    .display { grid-template-columns:1fr }
+    figure, .samples figure { border-radius:10px }
+    .samples { gap:4px }
+    .samples figure { padding:5px }
+    .samples figcaption { font-size:.82rem }
+    figcaption code { font-size:.72rem }
+    .note, .probe { padding:12px }
+  }
+  @media(max-width:330px) { dl { grid-template-columns:1fr } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <strong>MULTIMINESWEEPER</strong>
+    <div class="row">
+      <button id="en" type="button" lang="en">English</button>
+      <button id="ko" type="button" lang="ko">한국어</button>
+    </div>
+  </header>
+  <h1 data-t="title">Cat layers</h1>
+  <p data-t="intro" class="intro"></p>
+  <noscript>Enable JavaScript for the comparison. 비교하려면 JavaScript를 켜세요.</noscript>
+  <section id="fallback">
+    <h2 data-t="local"></h2>
+    <p data-t="run"></p>
+    <code>make docs-preview</code>
+  </section>
+  <section id="lab" hidden>
+    <div class="controls">
+      <label><span data-t="example"></span><select id="example"></select></label>
+      <label><span data-t="seat"></span><select id="seat">
+        <option>p1</option><option>p2</option><option>p3</option><option>p4</option>
+      </select></label>
+    </div>
+    <div class="samples">
+      <figure><div class="surface" id="base"></div><figcaption><b data-t="base"></b><code id="baseKeys"></code></figcaption></figure>
+      <figure><div class="surface" id="one"></div><figcaption><b data-t="one"></b><code id="oneKeys"></code></figcaption></figure>
+      <figure><div class="surface" id="two"></div><figcaption><b data-t="two"></b><code id="twoKeys"></code></figcaption></figure>
+    </div>
+    <div class="display">
+      <figure>
+        <figcaption><span data-t="both"></span><small>40 × 36</small></figcaption>
+        <div class="surface inspect" id="both"><span class="pick"></span></div>
+      </figure>
+      <figure>
+        <figcaption><span data-t="map"></span><small id="total"></small></figcaption>
+        <div class="surface inspect" id="map"><span class="pick"></span></div>
+      </figure>
+    </div>
+    <div id="legend" class="legend"></div>
+    <section class="note" aria-live="polite">
+      <h2 id="summary"></h2>
+      <p id="explain"></p>
+      <p data-t="formula"></p>
+    </section>
+    <section class="probe">
+      <div class="row">
+        <h2 data-t="probe"></h2>
+        <div class="tools">
+          <label>X<input id="x" type="number" min="0" max="39" value="0"></label>
+          <label>Y<input id="y" type="number" min="0" max="35" value="0"></label>
+        </div>
+      </div>
+      <p data-t="hint"></p>
+      <p id="kind" aria-live="polite"></p>
+      <dl id="values"></dl>
+    </section>
+    <footer data-t="foot"></footer>
+  </section>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const languages = ["en","ko"];
+const browser = navigator.languages.find(tag => /^(ko|en)(-|$)/i.test(tag));
+let lang = languages.includes(params.get("lang")) ? params.get("lang") : browser?.toLowerCase().startsWith("ko") ? "ko" : "en";
+const words = {
+  title:["Compare cat layers","고양이 레이어 비교"],
+  intro:["See how two changes combine on the game's 40 × 36 pixel canvas. Compare the real result with the pixels each change would draw on its own.",
+    "게임의 40 × 36 픽셀 캔버스에서 두 가지 변경을 합쳐 봅니다. 따로 그린 픽셀과 실제 조합 결과를 비교하세요."],
+  local:["Open the local preview","로컬 미리 보기 열기"],
+  run:["From the repository root, run this command and open the printed address ending in /layers.html. The page uses the game's original renderer.",
+    "저장소 루트에서 아래 명령을 실행한 뒤 /layers.html로 끝나는 주소를 여세요. 게임의 원래 렌더러를 사용합니다."],
+  example:["Example","예제"],seat:["Seat","좌석"],base:["Base","기본"],one:["A only","A만"],two:["B only","B만"],
+  both:["A + B","A + B"],map:["Pixel changes","픽셀 변화"],total:["of 1,440","/ 1,440"],
+  same:["Unchanged","변화 없음"],onlyOne:["A only","A만"],onlyTwo:["B only","B만"],overlap:["Both, B on top","겹침, B가 위"],
+  extra:["Context dependent","조합에 따라 달라짐"],context:["Pixels to examine","살펴볼 픽셀"],
+  simple:["The combined pixels match the simple overlay.","단순히 겹친 결과와 실제 픽셀이 같습니다."],
+  formula:["The map compares each change with the base. Keep B wherever B changed the base, otherwise keep A. Pink marks any difference from that prediction. Color inheritance and translucent artwork can both do this.",
+    "각 변경을 기본 모습과 비교합니다. B가 바꾼 픽셀에는 B를, 나머지에는 A를 쓰는 방식입니다. 예상과 다른 픽셀은 분홍색입니다. 색상 상속이나 반투명 표현으로 이런 차이가 생길 수 있습니다."],
+  probe:["Inspect a pixel","픽셀 확인"],
+  hint:["Tap either large image or adjust X and Y. Coordinates start at the top left. Values are red, green, blue and alpha in hexadecimal.",
+    "큰 그림 하나를 누르거나 X와 Y를 바꿔 보세요. 왼쪽 위가 원점입니다. 빨강, 초록, 파랑과 불투명도를 16진수로 표시합니다."],
+  foot:["Local preview · Static frame 0 · Uses only example outfits. No player data is read or saved.",
+    "로컬 미리 보기 · 정지 프레임 0 · 예제 코디만 사용하며 플레이어 정보를 읽거나 저장하지 않습니다."]
+};
+const examples = [
+  {
+    label:["Orbits and wings","행성 궤도와 날개"],
+    note:["Planets are drawn behind the back item. An opaque feather can cover a planet without changing the rest of its orbit.",
+      "행성은 등 아이템 뒤에 그립니다. 불투명한 깃털이 행성을 가려도 나머지 궤도는 그대로입니다."],
+    a:{effect:"cosmos"}, b:{decoration:"early"}
+  },
+  {
+    label:["Wings and a wide hat","날개와 넓은 모자"],
+    note:["The hat is in front of the wings. Look along both edges of the brim and compare the exposed wing tips.",
+      "모자가 날개 앞에 있습니다. 모자챙 양쪽 가장자리와 드러난 날개 끝을 비교하세요."],
+    a:{decoration:"angel"}, b:{head:"pirate"}
+  },
+  {
+    label:["Two paws and a collar","두 손과 목 장식"],
+    note:["Neckwear is drawn last. Part of the ribbon uses the same color as the base. Pink here can mean the ribbon covered a raised paw with that same color.",
+      "목 장식은 마지막에 그립니다. 리본 일부는 기본 그림과 색이 같습니다. 여기서 분홍색은 든 손을 리본이 기본 그림과 같은 색으로 덮은 곳일 수 있습니다."],
+    a:{left:"saber",right:"fish"}, b:{neck:"bow"}
+  },
+  {
+    label:["A cap and an automatic scarf color","모자와 자동 색상 목도리"],
+    note:["With no explicit accent, the scarf borrows the hat color. Try different seats. The scarf is expected to change with the cap color.",
+      "액세서리 색을 고정하지 않으면 목도리가 모자 색을 따라갑니다. 좌석을 바꿔 보세요. 모자 색에 따라 목도리도 달라지는 조합입니다."],
+    base:{head:"cap"}, a:{hat:"rose"}, b:{neck:"scarf"}
+  },
+  {
+    label:["The same scarf with a fixed color","색상을 고정한 같은 목도리"],
+    note:["The only change to the preceding setup is a fixed mint accent. Changing the hat color now leaves the scarf unchanged.",
+      "앞 예제와 달라진 것은 액세서리 색을 민트로 고정한 점입니다. 모자 색을 바꿔도 목도리 색은 유지됩니다."],
+    base:{head:"cap",accent:"mint"}, a:{hat:"rose"}, b:{neck:"scarf"}
+  },
+  {
+    label:["Wings under a translucent coat","반투명한 털 아래의 날개"],
+    note:["The translucent silhouette blends with the wings already on the canvas. Compare an edge against the opaque details in the face.",
+      "반투명한 실루엣이 먼저 그려진 날개와 섞입니다. 가장자리와 얼굴의 불투명한 부분을 비교하세요."],
+    a:{decoration:"demon"}, b:{fur:"superghost"}
+  },
+  {
+    label:["Expression and eye color","표정과 렌즈"],
+    note:["A wink changes eye geometry. The lens colors the new eye shape, so a simple copy of the original open eye is an imperfect prediction.",
+      "윙크는 눈 모양을 바꿉니다. 렌즈는 바뀐 눈에 색을 입히므로 원래 뜬 눈을 복사한 예상 결과와 차이가 날 수 있습니다."],
+    a:{mood:"wink"}, b:{lens:"ice"}
+  }
+];
+const classes=["same","onlyOne","onlyTwo","overlap","extra"];
+const colors=["#343954","#83c6ff","#61edc4","#ffda59","#ff99bd"];
+const labels=["base","one","two","both"];
+const localize=pair=>pair[languages.indexOf(lang)];
+const t=key=>localize(words[key]);
+const at=id=>$(id).selectedIndex;
+const pixelName=(data,i)=>"#"+Array.from(data.subarray(i*4,i*4+4),v=>v.toString(16).padStart(2,"0")).join("");
+const describe=choice=>Object.entries(choice).map(([key,value])=>key+"="+value).join(" · ");
+let avatar, layers, groups, cursor=0;
+
+function selectPixel(i) {
+  const x=i%40, y=Math.floor(i/40);
+  cursor=i;
+  $("x").value=x;
+  $("y").value=y;
+  for(const element of document.querySelectorAll(".pick")){
+    element.style.setProperty("--x",x*100/40+"%");
+    element.style.setProperty("--y",y*100/36+"%");
+  }
+  $("kind").textContent="("+x+", "+y+") · "+t(classes[groups[i]]);
+  $("values").replaceChildren(...labels.map((key,j)=>{
+    const item=document.createElement("div");
+    const dt=document.createElement("dt"), dd=document.createElement("dd");
+    dt.textContent=t(key);
+    const swatch=document.createElement("i"), code=document.createElement("code");
+    code.textContent=swatch.style.backgroundColor=pixelName(layers[j],i);
+    dd.append(swatch,code);
+    item.append(dt,dd);
+    return item;
+  }));
+}
+
+function draw(keep=false) {
+  if(!avatar)return;
+  const {a,b,base={head:"bare"},note}=examples[at("example")];
+  const edits=[base,a,b];
+  layers=[base,{...base,...a},{...base,...b},{...base,...a,...b}].map((choice,i)=>{
+    const canvas=avatar(choice,$("seat").value);
+    const cell=$(labels[i]);
+    cell.querySelector("canvas")?.remove();
+    cell.prepend(canvas);
+    if(i<3)$(labels[i]+"Keys").textContent=describe(edits[i]);
+    return canvas.getContext("2d").getImageData(0,0,40,36).data;
+  });
+  const [initial,left,right,result]=layers.map(bytes=>new Uint32Array(bytes.buffer));
+  const counts=classes.map(()=>0);
+  const mask=document.createElement("canvas");
+  mask.width=40;
+  mask.height=36;
+  mask.setAttribute("aria-hidden","true");
+  const context=mask.getContext("2d");
+  groups=new Uint8Array(40*36);
+  for(let i=0;i<groups.length;i++){
+    const A=left[i]!==initial[i], B=right[i]!==initial[i];
+    const expected=B ? right[i] : left[i];
+    const category=expected===result[i] ? Number(A)+2*Number(B) : 4;
+    groups[i]=category;
+    counts[category]++;
+    context.fillStyle=colors[category];
+    context.fillRect(i%40,Math.floor(i/40),1,1);
+  }
+  $("map").querySelector("canvas")?.remove();
+  $("map").prepend(mask);
+  $("legend").replaceChildren(...classes.map((name,i)=>{
+    const item=document.createElement("span"), label=document.createElement("strong");
+    item.style.setProperty("--color",colors[i]);
+    label.textContent=counts[i];
+    item.append(document.createElement("i"),t(name),label);
+    return item;
+  }));
+  $("summary").textContent=counts[4] ? t("context")+" · "+counts[4] : t("simple");
+  $("explain").textContent=localize(note);
+  $("total").textContent=(groups.length-counts[0])+" "+t("total");
+  selectPixel(keep ? cursor : Math.max(0,groups.indexOf(counts[4] ? 4 : counts[3] ? 3 : counts[1] ? 1 : 2)));
+}
+
+function display() {
+  document.documentElement.lang=lang;
+  document.title=t("title")+" · MultiMinesweeper";
+  for(const el of document.querySelectorAll("[data-t]"))el.textContent=t(el.dataset.t);
+  for(const code of languages)$(code).setAttribute("aria-pressed",String(lang===code));
+  const index=Math.max(0,at("example"));
+  $("example").replaceChildren(...examples.map(({label},i)=>new Option(localize(label),i)));
+  $("example").selectedIndex=index;
+  draw(true);
+}
+for(const code of languages)$(code).onclick=()=>{lang=code;display();};
+$("example").onchange=()=>draw();
+$("seat").onchange=()=>draw();
+for(const id of ["x","y"])$(id).onchange=()=>{
+  const coord=(key,max)=>Math.min(max,Math.max(0,Math.round($(key).valueAsNumber||0)));
+  selectPixel(40*coord("y",35)+coord("x",39));
+};
+for(const element of document.querySelectorAll(".inspect"))element.onclick=e=>{
+  const box=element.getBoundingClientRect();
+  const col=Math.min(39,Math.max(0,Math.floor((e.clientX-box.left)/box.width*40)));
+  const row=Math.min(35,Math.max(0,Math.floor((e.clientY-box.top)/box.height*36)));
+  selectPixel(row*40+col);
+};
+display();
+if(location.protocol!=="file:"){
+  const module=await import("./web/avatar.js");
+  avatar=module.avatar;
+  draw();
+  $("fallback").hidden=true;
+  $("lab").hidden=false;
+}
+</script>
+</body>
+</html>

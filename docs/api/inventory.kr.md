@@ -1,6 +1,6 @@
 # 코디, 구매, 업적과 선물
 
-[API 목차](README.kr.md) · [English](inventory.md) · **한국어** · [프로필](profile.kr.md) · [플레이어용 카탈로그](../cosmetics.kr.md)
+[API 목차](README.kr.md) · [English](inventory.md) · **한국어** · [프로필](profile.kr.md) · [플레이어용 카탈로그](../cosmetics.kr.md) · [편집기 동작](../architecture/avatars.kr.md#편집기-상태)
 
 [코디 저장](#post-apiauthavatar) · [상점](#post-apishopbuy) · [보상 수령](#post-apiperksclaim) · [수신자 조회](#post-apiauthrecipient) · [아이템 선물](#post-apiauthgift) · [코인 선물](#post-apiauthgift-coins)
 

@@ -1,6 +1,6 @@
 # Outfits, purchases, achievements and gifts
 
-[API index](README.md) · **English** · [한국어](inventory.kr.md) · [Profile](profile.md) · [Player catalog](../cosmetics.md)
+[API index](README.md) · **English** · [한국어](inventory.kr.md) · [Profile](profile.md) · [Player catalog](../cosmetics.md) · [Editor behavior](../architecture/avatars.md#editor-state)
 
 [Save an outfit](#post-apiauthavatar) · [Shop](#post-apishopbuy) · [Claims](#post-apiperksclaim) · [Recipient lookup](#post-apiauthrecipient) · [Item gifts](#post-apiauthgift) · [Coin gifts](#post-apiauthgift-coins)
 

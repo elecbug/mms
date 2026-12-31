@@ -137,6 +137,8 @@
 
 ## 새 아이템 추가
 
+[고양이 레이어 비교 실습](architecture/avatars.kr.md#레이어-비교)에서 같은 코디를 네 좌석에서 확인하세요. [그리는 순서](architecture/avatars.kr.md#그리는-순서)와 [다운로드 영역](architecture/avatars.kr.md#미리-보기와-다운로드)도 참고하세요.
+
 1. [고양이 카탈로그](../web/cat-catalog.js)에 고정된 ID를 추가하고 [서버](../internal/account/avatar.go)에서 허용되는지 확인합니다. 과거에 저장한 ID는 다른 디자인에 재사용하지 마세요. [픽셀 그림](../web/avatar.js)과 [영문 이름](../web/en.js)도 준비합니다. 상점 아이템은 [서버](../internal/account/shop.go)에 `slot:value` 키와 양수 가격을 등록합니다. 고양이 카탈로그에서 해당 상품 분류에 아이템을 추가하면 `shopItems`에 반영됩니다. 장비는 `itemFrames`에 미리보기 영역을 지정하고 움직이는 아이템은 `movingItems` 또는 `movingProps`에 등록하세요.
 2. 업적은 `rewards`에 고유 ID, 모양 값 `value`, 대상 부위 `slot`과 달성 조건을 등록합니다. `slot`은 `"head"` 같은 문자열입니다. 공개 대전 누적 승수는 `totalQuickWins`로, 공개 대전 연승은 `quickWins`로 지정합니다. 그 밖의 조건은 서버에서 확인하고 같은 트랜잭션에서 `reward.earn`을 호출합니다. 업적 보상으로 받은 아이템은 영구 소장합니다.
 3. `startsAt`과 `endsAt`으로 업적을 달성할 수 있는 기간을 정합니다. 기한 내에 달성했다면 기간이 끝난 뒤에도 보상을 받을 수 있습니다. 기간제 선물의 사용 기한은 `lifetime`으로 따로 정합니다. 예를 들어 `7 * 24 * time.Hour`로 설정하면 선물받은 시점부터 7일간 사용할 수 있습니다.

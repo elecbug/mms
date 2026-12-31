@@ -14,6 +14,7 @@ MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 
 | 로그인과 계정 변경 문제 확인 | [계정 식별과 세션](accounts.kr.md) | [Google 인증](../api/auth.kr.md#google-인증), [세션 표시값](../api/http.kr.md#세션-표시값) |
 | 기기 설정과 언어 추적 | [브라우저 설정과 번역](preferences.kr.md) | [언어](../api/auth.kr.md#post-apiauthlanguage), [기기 두 대 예제](preferences.kr.md#기기-두-대) |
 | 버튼 효과음, 음악과 카운트다운 추적 | [오디오 재생 경로](audio.kr.md) | [사운드 설정](../guide.kr.md#사운드-설정), [문제 확인](audio.kr.md#문제-확인) |
+| 코디를 겹쳤을 때 다른 부분이 바뀌는지 확인 | [고양이 편집기와 픽셀 그림](avatars.kr.md) | [레이어 비교 실습](avatars.kr.md#레이어-비교), [아이템 목록](../cosmetics.kr.md) |
 | 요청이나 프레임을 스키마로 검증 | [명세 검사](../api/contracts.kr.md) | [HTTP 동작](../api/README.kr.md#http-목록), [게임 소켓](../api/websocket.kr.md) |
 | 로비 알림 문제 확인 | [메시지함, 팝업과 공지](notifications.kr.md) | [전달과 팝업 규칙](../api/inbox.kr.md), [이벤트 스트림](../api/streams.kr.md) |
 | 접속 인원 추정치 해석 | [접속자 집계와 병합](presence.kr.md) | [접속 확인 신호](../api/http.kr.md#post-apipresence), [로비](../guide.kr.md#로비) |

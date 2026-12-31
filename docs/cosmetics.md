@@ -135,6 +135,8 @@ The [shop service](../internal/account/shop.go) sets prices and checks the price
 
 ## Add an item
 
+Use the [layer comparison](architecture/avatars.md#compare-layers) to check the same outfit in all four seats. See [paint order](architecture/avatars.md#paint-order) and [crop and export sizes](architecture/avatars.md#previews-and-downloads).
+
 1. Add a stable ID to the [cat catalog](../web/cat-catalog.js) and ensure [the server](../internal/account/avatar.go) accepts it. Never reuse a saved ID for a different design. Add the [pixel art](../web/avatar.js) and [English name](../web/en.js). For shop items, register the `slot:value` key and a positive price on the [server](../internal/account/shop.go). Add the item to the corresponding group in the cat catalog. The client builds `shopItems` from those groups. Add a crop to `itemFrames` for gear and register animated items in `movingItems` or `movingProps`.
 2. For an achievement, add an entry to `rewards` with a unique ID, appearance `value`, target `slot` (such as `"head"`) and criteria. Set `totalQuickWins` for total public match wins or `quickWins` for consecutive public match wins. For other criteria, verify eligibility on the server and call `reward.earn` in the same transaction. Claims grant permanent items.
 3. Use `startsAt` and `endsAt` to limit when an achievement can be earned. A player can claim it after that window closes. For limited-time gifts, set the item’s `lifetime` independently. For example, `7 * 24 * time.Hour` gives the recipient seven full days from delivery.
