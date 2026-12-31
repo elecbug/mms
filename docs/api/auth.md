@@ -239,7 +239,7 @@ A member can save `auto`, `ko` or `en` across devices.
 {"language":"ko"}
 ```
 
-**Success** — `{"ok":true}`. The next session read on any device includes the saved preference. The browser scans its preferred language tags in order for Korean or English and falls back to English when using `auto`. Guests keep the preference in `localStorage` under `mms:language`.
+**Success** — `{"ok":true}`. The next session read on any device includes the saved preference. The browser scans its preferred language tags in order for Korean or English and falls back to English when using `auto`. [Guests keep the preference](../architecture/preferences.md#two-devices) in `localStorage` under `mms:language`.
 
 **Typical errors** — `language`, `session` or `suspended`.
 
