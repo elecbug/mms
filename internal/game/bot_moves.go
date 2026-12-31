@@ -26,8 +26,9 @@ const (
 type botTile struct {
 	clue     int8 // Negative values are private pencil marks, never board values.
 	votes    int8
-	risk     float32
 	frontier bool // Touches an open tile, including diagonally.
+	settled  bool // All of this clue's neighbors have already been assigned.
+	risk     float32
 }
 
 // Each visible clue says exactly how many mines are left in a set of
@@ -39,7 +40,10 @@ type botClue struct {
 
 func (r *Room) botClue(view []botTile, i int) botClue {
 	c := botClue{left: int(view[i].clue)}
+	// Every open clue is visited in the first deduction pass. Discover the
+	// playable edge here while counting unknowns, including around zeros.
 	r.neighbors(i, func(j int) {
+		view[j].frontier = true
 		switch view[j].clue {
 		case botMine:
 			c.left--
@@ -97,7 +101,7 @@ func (r *Room) compareBotClues(view []botTile, level int) bool {
 	changed := false
 	w := r.Config.Width
 	for i, tile := range view {
-		if tile.clue <= 0 {
+		if tile.clue <= 0 || tile.settled {
 			continue
 		}
 		a := r.botClue(view, i)
@@ -109,7 +113,7 @@ func (r *Room) compareBotClues(view []botTile, level int) bool {
 		for y := i / w; y <= min(i/w+2, r.Config.Height-1); y++ {
 			for x := max(0, i%w-2); x <= min(w-1, i%w+2); x++ {
 				j := y*w + x
-				if j <= i || view[j].clue <= 0 {
+				if j <= i || view[j].clue <= 0 || view[j].settled {
 					continue
 				}
 				if b := r.botClue(view, j); b.n >= 2 && a.compare(b, view, level) {
@@ -124,10 +128,11 @@ func (r *Room) compareBotClues(view []botTile, level int) bool {
 
 func (r *Room) markBotMines(view []botTile) {
 	for i, tile := range view {
-		if tile.clue > 0 {
+		if tile.clue > 0 && !tile.settled {
 			c := r.botClue(view, i)
-			if c.n == c.left {
+			if c.n == 0 || c.n == c.left {
 				c.mark(view, botMine)
+				view[i].settled = true
 			}
 		}
 	}
@@ -140,11 +145,12 @@ func (r *Room) deduceBotTiles(view []botTile, level int) time.Duration {
 		r.markBotMines(view)
 		safe := false
 		for i, tile := range view {
-			if tile.clue >= 0 {
+			if tile.clue >= 0 && !tile.settled {
 				c := r.botClue(view, i)
-				if c.left == 0 && c.n > 0 {
-					safe = true
+				if c.left == 0 {
+					safe = safe || c.n > 0
 					c.mark(view, botSafe)
+					view[i].settled = true
 				}
 			}
 			safe = safe || view[i].clue == botSafe
@@ -234,15 +240,16 @@ func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
 	}
 	// The only board inputs are public numbers and this player's own hits.
 	view := make([]botTile, len(r.Board))
-	for i := range view {
-		switch {
-		case p.Marks[i] == markHit:
-			view[i].clue = botMine
-		case r.Board[i].OpenedBy == "":
+	for i, cell := range r.Board {
+		if cell.OpenedBy == "" {
 			view[i].clue = botUnknown
-		default:
-			view[i].clue = int8(r.Board[i].Value)
-			r.neighbors(i, func(j int) { view[j].frontier = true })
+		} else {
+			view[i].clue = int8(cell.Value)
+		}
+	}
+	for i, mark := range p.Marks {
+		if mark == markHit && i >= 0 && i < len(view) {
+			view[i].clue = botMine
 		}
 	}
 	thought := r.deduceBotTiles(view, level)
@@ -256,6 +263,9 @@ func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
 		case botSafe:
 			continue
 		default:
+			if tile.settled {
+				continue
+			}
 			c := r.botClue(view, i)
 			for _, j := range c.tiles[:c.n] {
 				cell := &view[j]
@@ -322,7 +332,7 @@ func (r *Room) botCandidates(p *seat, mistake bool) ([]int, time.Duration, botIn
 	best, nearest := float32(2), 0
 	var choices []int
 	for i, tile := range view {
-		if !tile.frontier || p.Marks[i] == MarkFlag || tile.clue != botSafe && tile.clue != botUnknown {
+		if !tile.frontier || (tile.clue != botSafe && tile.clue != botUnknown) || p.Marks[i] == MarkFlag {
 			continue
 		}
 		risk := tile.risk

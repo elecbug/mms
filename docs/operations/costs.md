@@ -133,15 +133,16 @@ The [seat renewal check](../../internal/transport/ws_test.go) separates the 20-s
 | 101 four-player updates with 100 alternating moves, JSON bytes | 119,994 | 65,268 |
 | Initial waiting snapshot and 50 chat updates with a 30-row window, JSON bytes | 134,245 | 24,238 |
 | [100 × 100 board](../../internal/game/snapshot_test.go), one more cell after 6,000 opened, bytes allocated per viewer update | 249,072 | 1,936 |
+| [Level 10 on a 100 × 100 board](../../internal/game/bot_moves_test.go), bytes allocated to select candidates with all safe cells in the top 75 rows open | 124,920 | 83,960 |
 
-The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last row measures Go allocations on Linux/amd64. It cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
+The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last two rows measure Go allocations on Linux/amd64. The bot measurement reports the median of seven runs on a fixed board and excludes board generation, intentional delays and storage calls. These measurements cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
 
-Run the current counter checks and allocation benchmark from the repository root. Use a [local emulator](../testing.md#firestore-on-loopback) for the optional second backend.
+Run the current counter checks and allocation benchmarks from the repository root. Use a [local emulator](../testing.md#firestore-on-loopback) for the optional second backend.
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
   -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|HeartbeatDelay)$'
-go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
+go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 
 ## Verify a release

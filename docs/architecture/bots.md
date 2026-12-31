@@ -43,6 +43,8 @@ Second-place payouts require a four-seat game and follow [the placement rules](s
 
 A tile is on the **frontier** if it touches an open cell horizontally, vertically or diagonally. Candidates must be on that frontier, still covered and outside the robot's own flags and known mines. A low global mine density does not justify a jump into the covered interior. When the total remaining mine count is zero, even a logically safe interior tile remains outside the playable frontier.
 
+[botClue](../../internal/game/bot_moves.go) marks the frontier as it counts neighbors of open clues, including zeros. Once all neighbors of a clue have been assigned, later comparisons and risk estimates can skip that clue for the rest of this evaluation. Temporary hypotheses cannot settle a clue. Each new decision starts from the current open cells and the robot’s own hits.
+
 For each open clue, let `U` be the adjacent unknown cells and `m` the number on the clue minus the already known adjacent mines.
 
 1. If `m = |U|`, mark every unknown in that set as a mine in the temporary view.

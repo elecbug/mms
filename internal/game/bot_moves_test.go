@@ -3,6 +3,7 @@ package game
 import (
 	"bytes"
 	"encoding/json"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -254,6 +255,56 @@ func TestBotOnlyPlaysTheVisibleEdge(t *testing.T) {
 					t.Fatalf("wrong edge, mode %s level %d mistake %v: %v %s", mode, level, mistake, choices, intent)
 				}
 			}
+		}
+	}
+}
+
+func TestBotDeductionsPreservePlayableEdge(t *testing.T) {
+	r := table(t, Normal, 2)
+	r.Config.Width, r.Config.Height = 4, 4
+	knownBoard(r, 2, 10, 12)
+	r.open(0, "start")
+	r.open(15, "start")
+	p := r.Players["p2"]
+	p.Marks = cellMarks{1: MarkFlag, 4: MarkQuestion, 10: markHit}
+	check := func(want []int) {
+		t.Helper()
+		for level := 1; level <= len(BotLevels); level++ {
+			p.BotLevel = level
+			got, delay, intent := r.botCandidates(p, false)
+			if !slices.Equal(got, want) || delay != 0 || intent != botDeduction {
+				t.Fatalf("level %d got %v after %v (%s), want %v", level, got, delay, intent, want)
+			}
+		}
+	}
+	// Both the open zero and the one satisfied by a private hit must offer
+	// safe neighbors. The hit itself cannot extend the playable edge.
+	check([]int{4, 5, 11, 14})
+	r.open(11, "p1")
+	check([]int{4, 5, 6, 7, 14})
+}
+
+func BenchmarkMegaBotMove(b *testing.B) {
+	cfg, err := DefaultConfig().Level("mega")
+	if err != nil {
+		b.Fatal(err)
+	}
+	r := newRoom("ABCD12", "quick", Settings{Normal, 4, "mega"}, cfg)
+	r.Phase, r.Round = PhasePlaying, 1
+	// Recreate the same position with the safe cells of the first 75 rows open.
+	rng := rand.New(rand.NewPCG(6, 82))
+	knownBoard(r, rng.Perm(cfg.Width * cfg.Height)[:cfg.MineCount]...)
+	for i := range 75 * cfg.Width {
+		if !r.Board[i].Mine {
+			r.open(i, "p1")
+		}
+	}
+	p := &seat{Player: Player{ID: "p2", Bot: true, BotLevel: 10, Connected: true}}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if choices, _, intent := r.botCandidates(p, false); len(choices) == 0 || intent != botDeduction {
+			b.Fatal("missing safe choice")
 		}
 	}
 }

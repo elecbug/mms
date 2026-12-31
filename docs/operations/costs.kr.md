@@ -133,15 +133,16 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 | 4인 상태 101회, 100번 번갈아 행동, JSON 바이트 | 119,994 | 65,268 |
 | 대기방 첫 상태와 채팅 갱신 50회, 최대 30개 유지, JSON 바이트 | 134,245 | 24,238 |
 | [100 × 100 게임판](../../internal/game/snapshot_test.go)에서 6,000칸을 연 뒤 한 칸 더 열 때 한 명의 화면 갱신을 위해 할당한 바이트 | 249,072 | 1,936 |
+| [100 × 100 AI 10단계](../../internal/game/bot_moves_test.go)에서 위쪽 75개 행의 안전한 칸을 열어 둔 뒤 다음 수의 후보를 고를 때 할당한 바이트 | 124,920 | 83,960 |
 
-WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱신-적용)을 따로 비교했습니다. 프레임과 전송 계층의 부가 데이터는 제외합니다. 마지막 행은 Linux/amd64에서 측정한 Go 메모리 할당량입니다. 이 값으로 상주 메모리나 인스턴스 할당 시간을 예측할 수 없습니다. 게임 연결이 열려 있으면 Cloud Run 인스턴스가 계속 활성 상태에 있을 수 있습니다.
+WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱신-적용)을 따로 비교했습니다. 프레임과 전송 계층의 부가 데이터는 제외합니다. 마지막 두 행은 Linux/amd64에서 측정한 Go 메모리 할당량입니다. AI 항목은 판을 고정하고 일곱 번 잰 중앙값입니다. 판 생성, 의도적인 대기 시간, 저장소 호출은 제외합니다. 이 값으로 상주 메모리나 인스턴스 할당 시간을 예측할 수 없습니다. 게임 연결이 열려 있으면 Cloud Run 인스턴스가 계속 활성 상태에 있을 수 있습니다.
 
 현재 버전의 호출 횟수 검사와 메모리 할당량 벤치마크는 저장소 루트에서 실행합니다. 두 번째 저장소도 검사하려면 [로컬 에뮬레이터](../testing.kr.md#로컬-firestore-에뮬레이터)를 사용합니다.
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
   -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|HeartbeatDelay)$'
-go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
+go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 
 ## 릴리스 검증
