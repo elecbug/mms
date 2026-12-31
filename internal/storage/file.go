@@ -46,6 +46,21 @@ func OpenFile(path string) (DB, error) {
 
 func (f *fileDB) Close() error { return f.db.Close() }
 
+func (f *fileDB) GetAll(ctx context.Context, dst map[string]any) error {
+	return f.db.View(func(tx *bolt.Tx) error {
+		t := fileTx{bucket: tx.Bucket(records)}
+		for key, value := range dst {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if _, err := t.Get(key, value); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (f *fileDB) Get(ctx context.Context, key string, dst any) (found bool, err error) {
 	if err = ctx.Err(); err != nil {
 		return

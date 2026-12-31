@@ -11,6 +11,10 @@ import (
 
 type DB interface {
 	Get(context.Context, string, any) (bool, error)
+	// GetAll batches independent reads. Use fresh destinations. A missing
+	// or expired document leaves its destination untouched. Use Run for
+	// updates that depend on the results.
+	GetAll(context.Context, map[string]any) error
 	// A transaction may retry. Read all documents before writing any of them.
 	Run(context.Context, func(Tx) error) error
 	// Watch delivers the current value and subsequent committed values. It may

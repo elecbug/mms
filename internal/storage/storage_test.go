@@ -11,6 +11,58 @@ import (
 	"time"
 )
 
+func TestBatchRead(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := t.Context()
+			var db DB
+			var err error
+			if backend == "file" {
+				db, err = OpenFile(filepath.Join(t.TempDir(), "batch.db"))
+			} else {
+				if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
+					t.Skip("requires Firestore emulator")
+				}
+				db, err = OpenFirestore(ctx, fmt.Sprintf("demo-mms-%x", time.Now().UnixNano()), "mms-game")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if err := db.Run(ctx, func(tx Tx) error {
+				if err := tx.Put("batch/head", 42, time.Time{}); err != nil {
+					return err
+				}
+				return tx.Put("batch/post", "hello", time.Time{})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Run(ctx, func(tx Tx) error {
+				return tx.Put("batch/expired", 99, time.Now().Add(-time.Hour))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var head, expired, missing int
+			var post string
+			err = db.GetAll(ctx, map[string]any{"batch/head": &head, "batch/post": &post, "batch/expired": &expired, "batch/missing": &missing})
+			if err != nil || head != 42 || post != "hello" || expired != 0 || missing != 0 {
+				t.Fatal(head, post, expired, missing, err)
+			}
+			if err := db.GetAll(ctx, map[string]any{"batch/post": &head}); err == nil {
+				t.Fatal("decode error was ignored")
+			}
+			if err := db.GetAll(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if err := db.GetAll(canceled, map[string]any{"batch/head": &head}); err == nil {
+				t.Fatal("canceled read succeeded")
+			}
+		})
+	}
+}
+
 func TestListPrefix(t *testing.T) {
 	for _, backend := range []string{"file", "firestore"} {
 		t.Run(backend, func(t *testing.T) {
