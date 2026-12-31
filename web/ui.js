@@ -83,8 +83,9 @@ try {
   sessionChanges.onmessage = invalidateSession;
 } catch { /* Request markers still work where channels are unavailable. */ }
 
-export async function api(path, data, {keepalive = false} = {}) {
+export async function api(path, data, {keepalive = false, signal} = {}) {
   const options = {signal: AbortSignal.timeout(15000), keepalive};
+  if (signal && AbortSignal.any) options.signal = AbortSignal.any([options.signal,signal]);
   const current = revision, session = path === "auth/session", tracked = path !== "presence";
   const changed = () => new Error(t("계정이 변경됐어요. 다시 시도해 주세요."));
   if (data !== undefined) Object.assign(options, {
@@ -98,6 +99,7 @@ export async function api(path, data, {keepalive = false} = {}) {
   try { response = await fetch("/api/" + path, options); }
   catch { throw new Error(t("서버에 연결할 수 없어요. 네트워크를 확인해 주세요.")); }
   const result = await response.json().catch(() => ({}));
+  if (signal?.aborted) throw changed();
   if (tracked) {
     const next = response.headers.get("X-MMS-Session");
     if (current !== revision) throw changed();

@@ -38,7 +38,7 @@ func (s *Service) SendLiveAnnouncement(ctx context.Context, token, text string, 
 	return s.SendLiveAnnouncementUntil(ctx, token, text, includeGuests, 0)
 }
 
-// A zero deadline restricts delivery to streams already connected at publication.
+// A zero deadline restricts delivery to visits active at publication.
 func (s *Service) SendLiveAnnouncementUntil(ctx context.Context, token, text string, includeGuests bool, deliveryUntil int64) error {
 	return s.deliver(ctx, token, "", InboxEntry{
 		Text: text, Announcement: true, Live: true, IncludeGuests: includeGuests, DeliveryUntil: deliveryUntil,
@@ -162,6 +162,14 @@ type InboxStatus struct {
 	LastGift      int64 `json:"lastGift,omitempty"`
 	Unread        int   `json:"unread"`
 	Pending       bool  `json:"pending"`
+}
+
+func (b *mailbox) status() *InboxStatus {
+	return &InboxStatus{
+		LastGift: b.LastGift, Revision: b.Revision,
+		Latest: b.latest(), Pending: b.countAfter(b.ShownThrough) > 0,
+		Unread: b.countAfter(b.ReadThrough),
+	}
 }
 
 func (s *Service) updateInbox(ctx context.Context, session Session, change func(storage.Tx, *mailbox) (bool, error)) error {

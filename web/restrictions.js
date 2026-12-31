@@ -1,84 +1,16 @@
 import {language, t} from "./i18n.js";
-import {$, el, sessionMarker, setting, show} from "./ui.js";
+import {$, el, setting, show} from "./ui.js";
 import {setChatMuted} from "./chat.js";
 
 const dialog = $("restriction"), details = $("restriction-details");
 const banner = $("restriction-banner"), closeButton = $("restriction-close");
 let active, timer;
 
-// Members already get access changes in the inbox stream, except when
-// permanently locked. Guests only receive public announcements there.
+// Echo the current view on notification checks. Only session discovery
+// fetches the private evidence after an access change.
 export function restrictionMarker(user) {
   return [user?.muteUntil || 0,user?.suspendUntil || 0].join(":");
 }
-let subscription;
-function observeRestrictions() {
-  const limits = (active?.guest || active?.permanent) && sessionMarker && sessionMarker !== "none"
-    ? restrictionMarker(active) : null;
-  if (subscription?.marker === sessionMarker && subscription?.limits === limits) return;
-  stopWatching();
-  subscription = limits ? {marker:sessionMarker,limits,backoff:1000} : null;
-  watchRestrictions();
-}
-function stopWatching() {
-  if (!subscription) return;
-  clearTimeout(subscription.retry);
-  subscription.controller?.abort();
-  subscription.controller = null;
-}
-async function watchRestrictions() {
-  const state = subscription;
-  if (!state || state.marker !== sessionMarker || document.hidden || state.controller) return;
-  clearTimeout(state.retry);
-  const controller = state.controller = new AbortController();
-  const current = () => state === subscription && state.controller === controller && state.marker === sessionMarker;
-  let timeout;
-  function keepAlive() {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => controller.abort(),45000);
-  }
-  try {
-    keepAlive();
-    const response = await fetch("/api/restrictions/events",{
-      signal:controller.signal, headers:{"X-MMS-Session":state.marker,"X-MMS-Restrictions":state.limits}
-    });
-    if (!current()) return;
-    if (!response.ok) {
-      if ([401,403,409].includes(response.status)) window.dispatchEvent(new Event("mms-access-changed"));
-      return;
-    }
-    const reader = response.body.getReader(), decoder = new TextDecoder();
-    let buffer = "";
-    while (current()) {
-      const {done,value} = await reader.read();
-      if (done || !current()) return;
-      keepAlive();
-      const lines = (buffer + decoder.decode(value,{stream:true})).split("\n");
-      buffer = lines.pop();
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        if (JSON.parse(line).accessChanged) {
-          window.dispatchEvent(new Event("mms-access-changed"));
-          return;
-        }
-        state.backoff = 1000;
-      }
-    }
-  } catch { /* Reconnect on a dropped stream or server restart. */ }
-  finally {
-    controller.abort();
-    clearTimeout(timeout);
-    if (current()) {
-      state.controller = null;
-      state.retry = setTimeout(watchRestrictions,state.backoff);
-      state.backoff = Math.min(30000,state.backoff * 2);
-    }
-  }
-}
-window.addEventListener("online",watchRestrictions);
-window.addEventListener("pagehide",stopWatching);
-window.addEventListener("pageshow",watchRestrictions);
-document.addEventListener("visibilitychange",() => document.hidden ? stopWatching() : watchRestrictions());
 
 function openNotice() {
   if (!active) return;
@@ -129,7 +61,6 @@ export function updateRestrictions(user) {
   const changed = user && (!active || user.name !== active.name ||
     user.suspendUntil > (active.suspendUntil || 0) || user.muteUntil > (active.muteUntil || 0));
   active = user?.muteUntil || user?.suspendUntil ? user : null;
-  observeRestrictions();
   const locked = !!active?.permanent;
   dialog.toggleAttribute("data-locked",locked);
   for (const node of document.querySelectorAll("body > header, body > main, body > footer")) node.inert = locked;

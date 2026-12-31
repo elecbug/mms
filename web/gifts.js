@@ -155,11 +155,10 @@ export function setupGifts(profile, wear) {
     .sort((a,b) => b.grantedAt - a.grantedAt);
   const button = $("cat-gifts");
   button.hidden = !profile?.admin && !gifts.length;
-  button.onclick = () => {
-    $("gift-form").hidden = !profile.admin;
-    if (profile.admin) sender();
+  function renderReceived() {
     $("received").hidden = !gifts.length;
     const list = $("gift-list");
+    const focused = list.contains(document.activeElement) && document.activeElement.dataset.item;
     list.replaceChildren();
     const shown = new Set();
     for (const {gift,grantedAt,expiresAt} of gifts) {
@@ -182,7 +181,16 @@ export function setupGifts(profile, wear) {
         wear(part,value);
       };
       list.append(card);
+      if (item === focused) card.focus({preventScroll:true});
     }
+  }
+  // A gift can arrive while this dialog is open. Leave any draft in the
+  // admin form and its focus intact when refreshing the received list.
+  if ($("gifts").open) renderReceived();
+  button.onclick = () => {
+    $("gift-form").hidden = !profile.admin;
+    if (profile.admin) sender();
+    renderReceived();
     show("gifts");
   };
 }

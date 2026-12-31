@@ -161,8 +161,9 @@ func (s *Service) LobbyAccess(ctx context.Context, token string) (Session, error
 	return session, err
 }
 
-// SessionStatus authenticates a browser for its own sign-in status only.
-func (s *Service) SessionStatus(ctx context.Context, token string) (Session, error) {
+// sessionRecord checks the browser record. Members must also be checked
+// against the owning credential before returning any account data.
+func (s *Service) sessionRecord(ctx context.Context, token string) (Session, error) {
 	if len(token) != 43 {
 		return Session{}, ErrSession
 	}
@@ -194,6 +195,21 @@ func (s *Service) SessionStatus(ctx context.Context, token string) (Session, err
 			return Session{}, err
 		}
 	}
+	return session, nil
+}
+
+// A password reset or account link may have revoked this device
+// between the two reads, while leaving the account ID unchanged.
+func (s Session) belongsTo(c *credential) bool {
+	return s.ID == c.ID && slices.Contains(c.SessionKeys, s.key)
+}
+
+// SessionStatus authenticates a browser for its own sign-in status only.
+func (s *Service) SessionStatus(ctx context.Context, token string) (Session, error) {
+	session, err := s.sessionRecord(ctx, token)
+	if err != nil {
+		return Session{}, err
+	}
 	// Read account settings from their source so all devices, including
 	// sessions issued before account linking, see the current preferences.
 	if !session.Guest {
@@ -202,9 +218,7 @@ func (s *Service) SessionStatus(ctx context.Context, token string) (Session, err
 		if err != nil {
 			return Session{}, err
 		}
-		// A password reset or account link may have revoked this device
-		// between the two reads, while leaving the account ID unchanged.
-		if !found || c.ID != session.ID || !slices.Contains(c.SessionKeys, key) {
+		if !found || !session.belongsTo(&c) {
 			return Session{}, ErrSession
 		}
 		if err := s.checkEquipment(&c, func(key string, dst any) (bool, error) {

@@ -16,7 +16,7 @@ import (
 const (
 	announcementHead = "mms_announcements/latest"
 	announcementLog  = "mms_announcements/history"
-	// Only active streams consume this window. Live posts must never
+	// Visible checks and older streams use this window. Live posts must never
 	// displace a standard post from the backlog for absent members.
 	announcementFeed = "mms_announcements/feed"
 	// JavaScript Date cannot represent larger Unix millisecond timestamps.
@@ -232,41 +232,47 @@ func (s *Service) deliverLive(ctx context.Context, session Session, posts []Inbo
 	defer cancel()
 	var awaitSnapshot bool
 	err := s.updateInbox(ctx, session, func(tx storage.Tx, b *mailbox) (bool, error) {
-		// Recheck on transaction retries. If every queued post has expired,
-		// there may be no further inbox event to wake this stream.
-		now := time.Now().UnixMilli()
-		awaitSnapshot = false
 		before := b.LastLive
-		for _, post := range posts {
-			if post.expired(now) {
-				continue
-			}
-			if post.ID <= b.LastLive {
-				awaitSnapshot = true
-				continue
-			}
-			// A queued live event can outlast a deletion, including on a
-			// different instance while this mailbox was full.
-			if post.ID < b.Revision {
-				post.ensureKey()
-				if gone, err := removedAnnouncement(tx, post.AnnouncementKey); err != nil {
-					return false, err
-				} else if gone {
-					continue
-				}
-			}
-			awaitSnapshot = true
-			if err := b.addAnnouncement(post); err != nil {
-				if err == ErrInboxFull {
-					break
-				}
-				return false, err
-			}
-			b.LastLive = post.ID
-		}
-		return before != b.LastLive, nil
+		var err error
+		awaitSnapshot, err = b.importLive(tx, posts)
+		return before != b.LastLive, err
 	})
 	return awaitSnapshot, err
+}
+
+func (b *mailbox) importLive(tx storage.Tx, posts []InboxEntry) (bool, error) {
+	// Recheck on transaction retries. If every queued post has expired,
+	// there may be no further inbox event to wake this stream.
+	now := time.Now().UnixMilli()
+	awaitSnapshot := false
+	for _, post := range posts {
+		if post.expired(now) {
+			continue
+		}
+		if post.ID <= b.LastLive {
+			awaitSnapshot = true
+			continue
+		}
+		// A queued live event can outlast a deletion, including on a
+		// different instance while this mailbox was full.
+		if post.ID < b.Revision {
+			post.ensureKey()
+			if gone, err := removedAnnouncement(tx, post.AnnouncementKey); err != nil {
+				return false, err
+			} else if gone {
+				continue
+			}
+		}
+		awaitSnapshot = true
+		if err := b.addAnnouncement(post); err != nil {
+			if err == ErrInboxFull {
+				break
+			}
+			return false, err
+		}
+		b.LastLive = post.ID
+	}
+	return awaitSnapshot, nil
 }
 
 // On connection only unexpired timed posts qualify. After that a single
@@ -329,31 +335,36 @@ func (s *Service) WatchGuestFeed(ctx context.Context, emit func(fresh, active []
 			}
 		}
 		now := time.Now().UnixMilli()
-		var public, active []InboxEntry
-		for _, entry := range posts {
-			if entry.Removed != "" && entry.IncludeGuests {
-				// Reconnects must also clear posts retained on a hidden page.
-				removal := InboxEntry{Removed: entry.Removed}
-				active = append(active, removal)
-				public = append(public, entry)
-				continue
-			}
-			if !entry.Announcement || !entry.IncludeGuests || entry.expired(now) {
-				continue
-			}
-			entry.ensureKey()
-			post := InboxEntry{
-				ID: entry.ID, CreatedAt: entry.CreatedAt, Text: entry.Text, Announcement: true,
-				Live: entry.Live, DeliveryUntil: entry.DeliveryUntil, AnnouncementKey: entry.AnnouncementKey,
-			}
-			public = append(public, post)
-			if post.Live && post.DeliveryUntil != 0 {
-				active = append(active, post)
-			}
-		}
+		public, active := guestPosts(posts, now)
 		emit(cursor.consume(public, now), active)
 		return nil
 	})
+}
+
+// Use the same allowlist for public snapshots and older streaming clients.
+func guestPosts(posts []InboxEntry, now int64) (public, active []InboxEntry) {
+	for _, entry := range posts {
+		if entry.Removed != "" && entry.IncludeGuests {
+			// Reconnects must also clear posts retained on a hidden page.
+			removal := InboxEntry{Removed: entry.Removed}
+			active = append(active, removal)
+			public = append(public, entry)
+			continue
+		}
+		if !entry.Announcement || !entry.IncludeGuests || entry.expired(now) {
+			continue
+		}
+		entry.ensureKey()
+		post := InboxEntry{
+			ID: entry.ID, CreatedAt: entry.CreatedAt, Text: entry.Text, Announcement: true,
+			Live: entry.Live, DeliveryUntil: entry.DeliveryUntil, AnnouncementKey: entry.AnnouncementKey,
+		}
+		public = append(public, post)
+		if post.Live && post.DeliveryUntil != 0 {
+			active = append(active, post)
+		}
+	}
+	return public, active
 }
 
 // WatchInbox combines the initial snapshots and all later updates. The
@@ -416,11 +427,7 @@ func (s *Service) WatchInbox(ctx context.Context, session Session, emit func(Inb
 			}
 			cursor, lastLive = box.LastAnnouncement, box.LastLive
 			pending = box.countAfter(box.ShownThrough)
-			status = &InboxStatus{
-				LastGift: box.LastGift, Revision: box.Revision,
-				Latest: box.latest(), Pending: pending > 0,
-				Unread: box.countAfter(box.ReadThrough),
-			}
+			status = box.status()
 		}
 		// A full inbox may free space after a popup is acknowledged.
 		// Only this connection retains the pending live deliveries.

@@ -37,7 +37,7 @@ window.addEventListener("mms-language", updateLabels);
 
 function clearAccount() {
   discardAccountResponses();
-  setupInbox(false);
+  setupInbox(null);
   setupPerkNotices(false);
   setupModeration(false);
   stopGoogle();
@@ -62,7 +62,8 @@ function updateUser(user, settings = config) {
   config.user = user;
   displayAvatar(user?.avatar || guestAvatar());
   useLanguage(isMember() ? user.language : guestLanguage);
-  setupInbox(user?.permanent ? null : isMember(),restrictionMarker(user));
+  const view = !user ? "visitor" : user.permanent ? "locked" : user.guest ? "guest" : "member";
+  setupInbox(view,restrictionMarker(user));
   updateRestrictions(user);
   setupPerkNotices(isMember() && !user.permanent && inLobby(), () => dressUp("perks"));
   updateLabels();

@@ -71,8 +71,10 @@ func (s *Server) guestEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	g.mu.Unlock()
 
+	ctx, cancel := s.eventContext(r.Context())
+	defer cancel()
 	ready := false
-	streamEvents(r.Context(), w, events, func(enc *json.Encoder, entries []account.InboxEntry) error {
+	streamEvents(ctx, w, events, func(enc *json.Encoder, entries []account.InboxEntry) error {
 		if !ready {
 			ready = true
 			if err := enc.Encode(struct{}{}); err != nil {

@@ -41,7 +41,7 @@ function updateLobby(entry) {
   lobbyNotice.hidden = !entry;
   renderPost(lobbyNotice,entry,"lobby-notice-kind","lobby-notice-text","lobby-notice-time");
 }
-// A cutoff can pass without another stream event. Members can then recover
+// A cutoff can pass between checks. Members can then recover
 // their previous announcement from the server. Guests only have this page.
 function setPost(state,entry) {
   clearTimeout(state.postTimer);
@@ -206,7 +206,10 @@ async function refresh(state, panel = inbox) {
     $("message-compose").hidden = $("manage-announcements").hidden = !admin;
     const latest = entries[0]?.id;
     // Mark only the entries that were fetched. A later arrival stays unread.
-    if (latest > readThrough && !document.hidden && !compose.open && !management.open) await api("inbox/read",{id:latest});
+    if (latest > readThrough && !document.hidden && !compose.open && !management.open) {
+      await api("inbox/read",{id:latest});
+      state.wake?.();
+    }
   } catch (error) {
     if (valid()) $(id+"-error").textContent = error.message;
   } finally {
@@ -244,7 +247,7 @@ async function deleteAnnouncement(entry, panel) {
       }
       status.textContent = error.message;
     }
-    // Reflect the change even while reconnecting the notification stream.
+    // Reflect the change without waiting for another notification check.
     state.revision = null;
     removePost(state,entry.announcementKey);
     refreshLists(state);
@@ -384,6 +387,7 @@ form.onsubmit = async event => {
       if (isLive) payload.live = true;
       if (until) payload.deliveryUntil = until;
       await api("auth/announcement",payload);
+      state.wake?.();
     } else await api("auth/message",{name,text});
     if (!current(state)) return;
     form.reset();
@@ -461,16 +465,27 @@ function display(state, entry) {
   state.dismissTimer = setTimeout(dismiss,entry.deliveryUntil ? Math.min(7000,entry.deliveryUntil-Date.now()) : 7000);
 }
 
+// A pending popup can be claimed before the next counter refresh. Bring
+// open editors up to date even if the claim wins that race.
+function syncGift(state,id) {
+  if (id > (state.lastGift || 0)) {
+    state.lastGift = id;
+    window.dispatchEvent(new Event("mms-gifts-changed"));
+  }
+}
+
 async function claim(state) {
   if (!current(state) || document.hidden || !state.pending || state.busy || state.retryTimer || !banner.hidden) return;
   state.busy = true;
   let delay = 0;
   try {
     let revision = state.revision;
+    const latest = state.latest;
     const {entry,token,retryMs} = await api("inbox/claim",{});
     if (!current(state) || document.hidden) return;
     if (!entry) {
       // Another visible tab holds a lease, or got there just before us.
+      if (!retryMs && state.latest === latest) state.pending = false;
       delay = retryMs || 2000;
       return;
     }
@@ -481,6 +496,7 @@ async function claim(state) {
       const {entries} = await api("inbox");
       if (!current(state) || document.hidden || !entries.some(item => item.id === entry.id)) return;
     }
+    if (entry.coins || entry.item) syncGift(state,entry.id);
     if (!expired(entry) && entry.id !== state.shown?.id) display(state,entry);
     const ack = {id:entry.id,token};
     try {
@@ -493,6 +509,7 @@ async function claim(state) {
       await new Promise(resolve => setTimeout(resolve,1500));
       if (current(state)) await api("inbox/ack",ack,{keepalive:true});
     }
+    if (entry.id >= state.latest) state.pending = false;
   } catch {
     delay = 3000;
   } finally {
@@ -507,10 +524,6 @@ async function claim(state) {
 }
 
 function receive(state, event) {
-  if (state.member && event.accessChanged) {
-    window.dispatchEvent(new Event("mms-access-changed"));
-    return;
-  }
   if (!state.member) {
     if (event.removed) return removePost(state,event.removed);
     if (document.hidden || !event.announcement || expired(event)) return;
@@ -528,10 +541,7 @@ function receive(state, event) {
   }
   // Every open editor needs fresh ownership and coins, even if another tab
   // claimed the popup.
-  if (event.lastGift && event.lastGift !== state.lastGift) {
-    state.lastGift = event.lastGift;
-    window.dispatchEvent(new Event("mms-gifts-changed"));
-  }
+  syncGift(state,event.lastGift);
   const revision = event.revision || 0;
   const revised = revision !== state.revision;
   const changed = revised || event.latest !== state.latest;
@@ -547,62 +557,69 @@ function receive(state, event) {
   claim(state);
 }
 
-// Members stream inbox counters and claim mail separately. The guest stream
-// carries only new announcements explicitly shared with active guests.
+// Keep the cursor only for one continuous visible visit. An open HTTP
+// stream can keep a Cloud Run instance billable long after the tab closes.
+let lastInteraction = Date.now();
+function interact() {
+  const now = Date.now();
+  if (now - lastInteraction >= 120000) active?.wake?.();
+  lastInteraction = now;
+}
+window.addEventListener("pointerdown",interact,{passive:true});
+window.addEventListener("keydown",interact);
+
 async function watch(state) {
-  if (!current(state) || document.hidden || state.controller) return;
+  if (!current(state) || state.stopped || document.hidden || state.controller) return;
   clearTimeout(state.reconnect);
   const controller = state.controller = new AbortController();
-  const valid = () => current(state) && state.controller === controller;
-  let timeout;
-  function keepAlive() {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => controller.abort(),45000);
-  }
-  async function connect() {
-    if (!valid() || document.hidden) return;
-    keepAlive();
-    const headers = {"X-MMS-Session":state.marker};
-    if (state.member) headers["X-MMS-Restrictions"] = state.limits;
-    const response = await fetch(state.member ? "/api/inbox/events" : "/api/announcements/events",{
-      signal:controller.signal, headers
-    });
-    if (!valid()) return;
-    if (!response.ok) {
-      // Confirm revocation through api() so a late stream failure cannot
-      // invalidate a session that rotated during login or logout.
-      if (response.status === 401 || response.status === 403 || response.status === 409) await api(state.member ? "inbox" : "auth/session");
-      return;
-    }
-    const reader = response.body.getReader(), decoder = new TextDecoder();
-    let buffer = "";
+  const valid = () => current(state) && state.controller === controller && !state.stopped && !document.hidden;
+  async function poll() {
+    let cursor;
     while (valid()) {
-      const {done,value} = await reader.read();
-      if (done || !valid()) return;
-      keepAlive();
-      const lines = (buffer + decoder.decode(value,{stream:true})).split("\n");
-      buffer = lines.pop();
-      for (const line of lines) {
-        if (!line.trim()) continue;
+      let delay;
+      const restrictions = state.limits;
+      try {
+        const result = await api("notifications",{view:state.view,restrictions,cursor},{signal:controller.signal});
+        if (!valid()) return;
+        if (restrictions !== state.limits) continue;
+        if (result.accessChanged) {
+          window.dispatchEvent(new Event("mms-access-changed"));
+        } else if (state.view !== "locked") {
+          if (!result.cursor || (state.member && !result.inbox)) throw new Error();
+          cursor = result.cursor;
+          if (state.member) receive(state,result.inbox);
+          else for (const event of result.events || []) receive(state,event);
+        }
         state.backoff = 1000;
-        receive(state,JSON.parse(line));
+        state.checked = Date.now();
+        delay = state.checked - lastInteraction < 120000 ? 4000 : 15000;
+      } catch (error) {
+        delay = error.status === 429 ? 30000 : state.backoff;
+        state.backoff = Math.min(30000,state.backoff * 2);
       }
+      if (valid()) await new Promise(resolve => {
+        state.wake = () => {
+          clearTimeout(timer);
+          state.wake = null;
+          resolve();
+        };
+        const timer = setTimeout(state.wake,delay);
+      });
     }
   }
   try {
-    // Only one visible tab needs the public stream. Hiding or unloading it
-    // aborts both an active fetch and a pending lock request.
-    if (!state.member && navigator.locks) {
-      await navigator.locks.request("mms-guest-announcements",{signal:controller.signal},connect);
-    } else await connect();
-  } catch { /* Reconnect after a network interruption or server restart. */ }
+    // One visible guest tab displays public alerts. Restricted users must
+    // continue checking their own access even when another tab owns the lock.
+    if (!state.member && state.view !== "locked" && state.limits === "0:0" && navigator.locks) {
+      await navigator.locks.request("mms-guest-announcements",{signal:controller.signal},poll);
+    } else await poll();
+  } catch { /* The page hid or the lock request was interrupted. */ }
   finally {
-    controller.abort();
-    clearTimeout(timeout);
-    if (valid()) {
+    if (state.controller === controller) {
       state.controller = null;
-      state.reconnect = setTimeout(() => watch(state),state.backoff);
-      state.backoff = Math.min(30000,state.backoff * 2);
+      if (current(state) && !state.stopped && !document.hidden) {
+        state.reconnect = setTimeout(() => watch(state),state.backoff);
+      }
     }
   }
 }
@@ -615,6 +632,7 @@ function stop() {
   clearTimeout(active.retryTimer);
   active.retryTimer = null;
   active.controller?.abort();
+  active.wake?.();
   active.controller = null;
   if (!active.member) {
     // A queued alert may be withdrawn while hidden. Only resume timed
@@ -629,6 +647,8 @@ function stop() {
 function resume() {
   if (!active || document.hidden) return;
   active.stopped = false;
+  lastInteraction = Date.now();
+  if (lastInteraction - active.checked >= 1000) active.wake?.();
   if (!active.member) showNextGuestAlert(active);
   watch(active);
 }
@@ -652,9 +672,13 @@ window.addEventListener("mms-language",() => {
   refreshLists(active);
 });
 
-export function setupInbox(member,limits) {
-  if (active?.member === member && current(active)) {
-    active.limits = limits;
+export function setupInbox(view,limits) {
+  const member = view === "member";
+  if (active && active.view === view && current(active)) {
+    if (active.limits !== limits) {
+      active.limits = limits;
+      active.wake?.();
+    }
     return;
   }
   stop();
@@ -679,8 +703,8 @@ export function setupInbox(member,limits) {
   badge(0);
   $("mail").hidden = !member;
   $("mail-open").title = t(member ? "메시지함 열기" : "전체 공지 열기");
-  if (sessionMarker && member !== null) {
-    active = {member,limits,marker:sessionMarker,backoff:1000,requests:{},revision:0,unread:0,queue:[],posts:[],lastGuestID:0};
+  if (sessionMarker && view) {
+    active = {view,member,limits,marker:sessionMarker,backoff:1000,requests:{},revision:0,unread:0,queue:[],posts:[],lastGuestID:0};
     resume();
   }
 }

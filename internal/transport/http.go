@@ -35,6 +35,7 @@ type Server struct {
 	games    *game.Manager
 	presence presence
 	guests   guestBroadcast
+	cursors  notificationCursors
 	mux      *http.ServeMux
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -64,6 +65,7 @@ func New(db storage.DB, o Options) *Server {
 	s.mux.HandleFunc("POST /api/reports/review", s.reviewReport)
 	s.mux.HandleFunc("POST /api/reports/delete", s.deleteReport)
 	s.mux.HandleFunc("GET /api/inbox", s.inbox)
+	s.mux.HandleFunc("POST /api/notifications", s.notifications)
 	s.mux.HandleFunc("GET /api/inbox/events", s.inboxEvents)
 	s.mux.HandleFunc("GET /api/announcements", s.announcements)
 	s.mux.HandleFunc("POST /api/announcements/delete", s.deleteAnnouncement)

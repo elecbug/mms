@@ -96,6 +96,23 @@ func TestRestrictionEvents(t *testing.T) {
 					}
 				}
 			}
+			checkSnapshot := func(changed bool) {
+				t.Helper()
+				view := "locked"
+				if guest {
+					view = "guest"
+				}
+				req := notificationRequest{View: view, Restrictions: fmt.Sprintf("%d:%d", decision.MuteUntil, decision.SuspendUntil)}
+				result := notify(t, s, player, req, 200)
+				if guest && !changed {
+					if result.Cursor == "" || result.Inbox != nil || result.Changed != nil {
+						t.Fatal("restricted guest should receive public notifications")
+					}
+				} else if result.Changed == nil || *result.Changed != changed {
+					t.Fatal("incorrect restriction snapshot")
+				}
+			}
+			checkSnapshot(false)
 			stream := subscribe()
 			expect(stream, false)
 			rows, err := service.ActiveRestrictions(ctx, admin.Value)
@@ -108,6 +125,7 @@ func TestRestrictionEvents(t *testing.T) {
 				t.Fatal(err)
 			}
 			expect(stream, true)
+			checkSnapshot(true)
 			// A tab that was hidden during the lift must also refresh on resume.
 			expect(subscribe(), true)
 		})

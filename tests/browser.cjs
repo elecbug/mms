@@ -17,7 +17,7 @@ const servers = new Map();
 const project = "demo-mms-" + randomBytes(6).toString("hex");
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const errors = [];
-const interruptedStreams = new Map();
+const interruptedChecks = new Map();
 const accessibility = process.env.MMS_A11Y === "1";
 const audited = new Set();
 
@@ -64,15 +64,15 @@ async function restartDuringPlay(a, b, flag, question) {
   const exited = once(child, "exit");
   const offline = a.waitForSelector("#connection:not(.online)");
   for (const page of [a,b]) {
-    if (new URL(page.url()).origin===base) interruptedStreams.set(page,base+"/api/inbox/events");
+    if (new URL(page.url()).origin===base) interruptedChecks.set(page,base+"/api/notifications");
   }
-  const reconnected = Promise.all([...interruptedStreams].map(([p,url])=>
+  const reconnected = Promise.all([...interruptedChecks].map(([p,url])=>
     p.waitForResponse(r=>r.url()===url && r.ok())));
   child.kill("SIGKILL");
   await Promise.all([offline, exited]);
   await startServer(base);
   await reconnected;
-  interruptedStreams.clear();
+  interruptedChecks.clear();
   for (const p of [a,b]) await p.waitForSelector("#connection.online");
   await a.waitForSelector(".cell.flag[data-i='"+flag+"']");
   await b.waitForSelector(".cell.question[data-i='"+question+"']");
@@ -132,9 +132,9 @@ async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
     if (e.location().url===base+"/api/auth/recipient" && e.text().includes("404")) return;
     if (e.location().url===base+"/api/auth/setup" && e.text().includes("409")) return;
     if (e.location().url===base+"/api/auth/google-verify" && e.text().includes("409")) return;
-    // Both private room members' live responses are cut short by SIGKILL.
-    if (interruptedStreams.get(p)===e.location().url &&
-        e.text().includes("net::ERR_INCOMPLETE_CHUNKED_ENCODING")) return;
+    // A notification check can overlap replacement of the local server.
+    if (interruptedChecks.get(p)===e.location().url &&
+        /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING)/.test(e.text())) return;
     errors.push(e.text());
   });
   await p.goto(base);
@@ -2861,7 +2861,7 @@ async function adminMail(admin, member, name, memberID) {
   // notification acknowledges it, and opening it clears both badges.
   const tab = await member.context().newPage();
   tab.setDefaultTimeout(8000);
-  await Promise.all([tab.waitForResponse("**/api/inbox/events"),tab.goto(member.url())]);
+  await Promise.all([tab.waitForResponse("**/api/notifications"),tab.goto(member.url())]);
   const online = "새 소식 <b>고양이</b>\n함께해요!";
   await admin.fill("#message-name",name);
   const [ack] = await Promise.all([notificationAck(member),send(online)]);
@@ -2888,7 +2888,7 @@ async function announcement(admin, member, browser, secondBase) {
   await guest.click("#auth-submit");
   await guest.waitForSelector("#auth",{state:"hidden"});
   const reloadGuest = p => Promise.all([
-    p.waitForResponse(r=>r.url()===secondBase+"/api/announcements/events" && r.ok()),
+    p.waitForResponse(r=>r.url()===secondBase+"/api/notifications" && r.ok()),
     p.reload()
   ]);
   await Promise.all([visitor,guest].map(reloadGuest));
@@ -3584,11 +3584,64 @@ async function coinShop(admin,member,name,memberID) {
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
 }
 
+// Verify browser behavior against the real server. Only the page clock and
+// visibility state are controlled. No account data or cursor values leave it.
+async function notificationSchedule(browser,base) {
+  const p = await open(browser,base,true);
+  await p.clock.install();
+  await p.addInitScript(()=>{
+    const real = window.fetch;
+    window.checks = [];
+    window.longRequests = 0;
+    window.fetch = function(url,init) {
+      if (String(url).endsWith("/events")) window.longRequests++;
+      if (url==="/api/notifications") {
+        const body = JSON.parse(init.body);
+        window.checks.push({view:body.view,continuation:!!body.cursor});
+      }
+      return real.call(this,url,init);
+    };
+  });
+  const visible = value=>p.evaluate(value=>{
+    Object.defineProperty(document,"hidden",{configurable:true,value:!value});
+    document.dispatchEvent(new Event("visibilitychange"));
+  },value);
+  const checks = ()=>p.evaluate(()=>window.checks);
+  const step = async action=>{
+    const [response] = await Promise.all([p.waitForResponse("**/api/notifications"),action()]);
+    assert.ok(response.ok());
+    assert.equal(response.headers()["content-type"],"application/json; charset=utf-8");
+    assert.equal(await response.finished(),null);
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  };
+  await step(()=>p.reload());
+  await step(()=>p.clock.fastForward(4500));
+  assert.deepEqual(await checks(),[{view:"visitor",continuation:false},{view:"visitor",continuation:true}]);
+  await step(()=>p.clock.fastForward(121000));
+  await p.clock.fastForward(8000);
+  assert.equal((await checks()).length,3,"inactive page continued checking at full speed");
+  await step(()=>p.clock.fastForward(7500));
+  await step(()=>p.keyboard.press("Shift"));
+  await visible(false);
+  await p.clock.fastForward(180000);
+  assert.equal((await checks()).length,5,"hidden page still polling");
+  await step(()=>visible(true));
+  assert.deepEqual((await checks()).at(-1),{view:"visitor",continuation:false});
+  await step(()=>p.clock.fastForward(4500));
+  assert.equal((await checks()).length,7);
+  assert.equal(await p.evaluate(()=>window.longRequests),0,"lobby opened a streaming request");
+  await p.context().close();
+  console.log("PASS finite notification checks, idle backoff, hidden pause and fresh foreground cursor");
+}
+
 // Advance the browser clock independently of the server. A mute can outlast
 // a suspension, and old evidence must leave the DOM even before a refresh.
 async function restrictionExpiry(browser,base) {
   const p = await open(browser,base,true,"en-US");
   await p.clock.install();
+  // This fixture supplies a synthetic guest to a signed-out browser.
+  // Keep the server's real session state from replacing it between ticks.
+  await p.route("**/api/notifications", route => route.fulfill({json:{cursor:"x".repeat(64)}}));
   const started = Date.now()-3600000;
   let stage = 0;
   await p.route("**/api/auth/session",async route => {
@@ -4030,6 +4083,7 @@ async function main() {
     await signupPolicies(browser);
     await withoutGoogle(browser);
     await restrictionExpiry(browser,base);
+    await notificationSchedule(browser,base);
     await audioSettings(browser,base);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");

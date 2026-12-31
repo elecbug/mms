@@ -62,7 +62,7 @@ func (s *Server) restrictionEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := s.eventContext(r.Context())
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	var watchers sync.WaitGroup

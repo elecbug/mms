@@ -177,7 +177,7 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := s.eventContext(r.Context())
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	var watchers sync.WaitGroup
@@ -217,6 +217,15 @@ func (s *Server) inboxEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return enc.Encode(status)
 	})
+}
+
+// HTTP/1 client cancellation may never reach a Cloud Run container.
+// Bound legacy subscriptions on the server without shortening game sockets.
+func (s *Server) eventContext(parent context.Context) (context.Context, context.CancelFunc) {
+	if s.options.CloudRun {
+		return context.WithTimeout(parent, 30*time.Second)
+	}
+	return context.WithCancel(parent)
 }
 
 func streamEvents[T any](ctx context.Context, w http.ResponseWriter, updates <-chan T, write func(*json.Encoder, T) error) {
