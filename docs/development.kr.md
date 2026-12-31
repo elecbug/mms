@@ -1,6 +1,6 @@
 # 개발과 아키텍처
 
-[README](../README.kr.md) · [English](development.md) · **한국어**
+[README](../README.kr.md) · [전체 문서](README.kr.md) · [English](development.md) · **한국어**
 
 [코드 구성](#코드-구성) · [API 명세](api/README.kr.md) · [WebSocket 메시지](#websocket-메시지) · [로컬 설정](#로컬-설정) · [테스트](#개발과-검증) · [Cloud Run](cloud-run.kr.md)
 

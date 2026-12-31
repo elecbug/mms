@@ -1,6 +1,6 @@
 # Development and architecture
 
-[README](../README.md) · **English** · [한국어](development.kr.md)
+[README](../README.md) · [All documentation](README.md) · **English** · [한국어](development.kr.md)
 
 [Project layout](#project-layout) · [API reference](api/README.md) · [WebSocket messages](#websocket-messages) · [Local configuration](#local-configuration) · [Tests](#development-and-testing) · [Cloud Run](cloud-run.md)
 

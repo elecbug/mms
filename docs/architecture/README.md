@@ -1,6 +1,6 @@
 # Architecture and data flow
 
-[README](../../README.md) · **English** · [한국어](README.kr.md) · [Development](../development.md) · [API reference](../api/README.md) · [Cloud Run](../cloud-run.md)
+[README](../../README.md) · [All documentation](../README.md) · **English** · [한국어](README.kr.md) · [Development](../development.md) · [API reference](../api/README.md) · [Cloud Run](../cloud-run.md)
 
 MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each browser sends actions to a server. The server validates them against the current session and room, commits changes, then sends each viewer an appropriate representation. A local game uses bbolt. Multiple server processes use Firestore as their shared store.
 

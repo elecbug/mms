@@ -1,6 +1,6 @@
 # 아키텍처와 데이터 흐름
 
-[README](../../README.kr.md) · [English](README.md) · **한국어** · [개발](../development.kr.md) · [API 명세](../api/README.kr.md) · [Cloud Run](../cloud-run.kr.md)
+[README](../../README.kr.md) · [전체 문서](../README.kr.md) · [English](README.md) · **한국어** · [개발](../development.kr.md) · [API 명세](../api/README.kr.md) · [Cloud Run](../cloud-run.kr.md)
 
 MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 실행합니다. 각 브라우저가 동작을 보내면 서버가 최신 세션과 방 상태를 기준으로 요청을 검증하고, 변경을 커밋한 뒤 각 수신자에게 필요한 내용을 보냅니다. 로컬에서는 bbolt를 사용합니다. 여러 서버 프로세스가 데이터를 공유할 때는 Firestore를 사용합니다.
 

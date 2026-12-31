@@ -1,6 +1,6 @@
 # Multi Minesweeper API
 
-[README](../../README.md) · **English** · [한국어](README.kr.md) · [Development](../development.md) · [Cloud Run](../cloud-run.md)
+[README](../../README.md) · [All documentation](../README.md) · **English** · [한국어](README.kr.md) · [Development](../development.md) · [Cloud Run](../cloud-run.md)
 
 This reference covers the browser client and Go server in this repository. There are **44 HTTP operations under `/api`** including three event streams, plus two health probes and the `/ws` game socket. Use the same origin throughout. Examples use disposable local accounts and substitute identifiers.
 

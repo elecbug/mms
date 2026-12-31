@@ -1,6 +1,6 @@
 # MultiMinesweeper
 
-**English** · [한국어](README.kr.md) · [Quick start](#quick-start) · [Player guide](docs/guide.md)
+**English** · [한국어](README.kr.md) · [Quick start](#quick-start) · [Player guide](docs/guide.md) · [All documentation](docs/README.md)
 
 Play Minesweeper in real time with **2–4 players** on a shared board, from 8 × 8 to 100 × 100 tiles. Everyone sees the same open tiles. Only you see your flags. Chain safe moves to build a combo and collect the shared time bonus.
 

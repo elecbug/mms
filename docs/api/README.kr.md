@@ -1,6 +1,6 @@
 # Multi Minesweeper API
 
-[README](../../README.kr.md) · [English](README.md) · **한국어** · [개발](../development.kr.md) · [Cloud Run](../cloud-run.kr.md)
+[README](../../README.kr.md) · [전체 문서](../README.kr.md) · [English](README.md) · **한국어** · [개발](../development.kr.md) · [Cloud Run](../cloud-run.kr.md)
 
 저장소의 브라우저 클라이언트와 Go 서버를 기준으로 작성했습니다. **`/api` 아래 HTTP 동작은 44개**이며 그 안에 이벤트 스트림 3개가 포함됩니다. 별도로 상태 확인 경로 2개와 `/ws` 게임 소켓이 있습니다. 연결 내내 같은 출처를 사용합니다. 예제는 로컬 임시 계정과 가상 식별자를 사용합니다.
 
