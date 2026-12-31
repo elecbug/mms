@@ -38,6 +38,7 @@ python3 tests/docs.py --require-openapi
 | 보드나 AI 수치 | [게임 가이드](../guide.kr.md#보드와-조작), [추론 한도](../architecture/bots.kr.md#단계-선택), 세션 예제와 [보드 설정](../../internal/game/types.go)을 대조합니다. Go와 Node.js가 있으면 `make docs-examples`로 [게임판 예제](../architecture/board.kr.md#검증), 추론과 점수를 별도 검증합니다. |
 | 컬렉션이나 만료 정책 | [저장소 이름과 기한](../architecture/storage.kr.md#컬렉션)을 [배포 도구](../../mms-cloudrun.sh)와 [Cloud Run 설정](../cloud-run.kr.md)에서 대조합니다. 이 검사는 로컬 코드를 읽으며 클라우드 계정에 접속하지 않습니다. |
 | 배포 명령이나 상태 확인 | [명령 목록](../operations/commands.kr.md#명령)을 도움말과 허용하는 이름에 대조하고 [HTTP 점검](../operations/commands.kr.md#http-점검)의 상태, 제한 시간과 순서를 확인합니다. |
+| 서버 설정 | [설정 표](../operations/configuration.kr.md#서버-변수)와 [서버 코드](../../cmd/server/config.go), [기본 게임 설정](../../internal/game/types.go), [Compose 환경](../../docker-compose.yml)의 키와 기본값을 확인합니다. |
 | 예제 값이나 참조 오류 | 오류가 가리키는 동작이나 문서 줄 번호, JSON 경로를 찾습니다. 스키마에 값을 추가하기 전에 참조 대상과 필드 조합 규칙을 확인합니다. |
 
 검사기는 저장소 루트 및 `docs/` 아래 Markdown의 내부 링크와 제목, 스크린샷, 의도하지 않은 취소선을 검사합니다. HTTP 경로, Go의 주요 공개 필드, 메시지 종류, 오류 코드, 상품 목록을 문서와 대조합니다. 소스 검사는 현재 저장소의 Go 선언과 분기 형태를 이용하므로 프로토콜이 같아도 코드를 정리하면서 검사 부분을 함께 바꿔야 할 수 있습니다.

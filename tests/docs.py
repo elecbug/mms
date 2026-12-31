@@ -206,6 +206,41 @@ def check_storage():
     print(f"{len(names)} storage collections and {len(groups)} deployment TTL groups")
 
 
+def check_configuration():
+    # Compare the local process defaults with the mapped Compose inputs.
+    # PORT has a second fallback in Cloud Run mode even if the key is absent.
+    config = go_function("cmd/server/config.go", "loadConfig")
+    defaults = {name: "" for name in re.findall(r'(?:env|os\.Getenv)\("([A-Z][A-Z0-9_]*)"', config)}
+    for key, value in re.findall(r'env\("([A-Z][A-Z0-9_]*)", "([^"]+)"\)', config):
+        if key != "PORT":
+            defaults[key] = value
+    require('env("MMS_SECURE_COOKIES", strconv.FormatBool(cloud))' in config, "review cookie defaults")
+    defaults["MMS_SECURE_COOKIES"] = "false"
+    game = go_function("internal/game/types.go", "DefaultConfig")
+    fields = dict(re.findall(r'(\w+): ([\d.]+)(?: \* time.Second)?(?=[,}])', game))
+    mapping = dict(re.findall(r'"([A-Z][A-Z0-9_]*)": &g\.(\w+)', config))
+    compare(mapping.values(), fields, "game environment bindings")
+    defaults.update({key: fields[name] for key, name in mapping.items()})
+    reset = go_function("cmd/server/config_test.go", "cleanEnvironment")
+    compare(re.findall(r'"([A-Z][A-Z0-9_]*)"', reset), defaults, "configuration test isolation")
+    compose = yaml.load(read("docker-compose.yml"), Loader=UniqueLoader)
+    actual = compose["services"]["multiminesweeper"]["environment"]
+    expected = {key: "${" + key + ":-" + value + "}" for key, value in defaults.items()
+                if key not in {"ADDR", "K_SERVICE"}}
+    expected.update(PORT="8080", MMS_DB_PATH="/app/var/mms.db")
+    compare(actual, expected, "Compose environment")
+    for key, value in expected.items():
+        require(actual[key] == value, f"review Compose mapping for {key}, expected {value}")
+    for lang in ("", ".kr"):
+        guide = read(f"docs/operations/configuration{lang}.md")
+        entries = re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \| (?:`([^`\n]*)`|—) \|", guide, re.M)
+        rows = distinct_entries(entries)
+        compare(rows, defaults, "server variable table" + lang)
+        for key, value in defaults.items():
+            require(rows[key] == value, f"configuration{lang} {key} expected {value!r}, got {rows[key]!r}")
+    print(f"{len(defaults)} server variables and {len(expected)} Compose environment entries")
+
+
 def check_commands():
     script = read("mms-cloudrun.sh")
     usage = re.search(r"^Usage: .*?\n(.*?)\n\n", script, re.M | re.S)
@@ -579,6 +614,7 @@ def main():
     check_routes(api, docs)
     check_storage()
     check_commands()
+    check_configuration()
     check_errors(api)
     check_shapes(api, ws)
     check_catalog(api)

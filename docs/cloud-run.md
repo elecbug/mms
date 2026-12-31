@@ -2,7 +2,7 @@
 
 **English** · [한국어](cloud-run.kr.md)
 
-[README](../README.md) · [Deployment script](../mms-cloudrun.sh) · [Command reference](operations/commands.md) · [Failure recovery](operations/commands.md#where-a-failure-leaves-you)
+[README](../README.md) · [Deployment script](../mms-cloudrun.sh) · [Command reference](operations/commands.md) · [Startup and restart](operations/configuration.md) · [Failure recovery](operations/commands.md#where-a-failure-leaves-you)
 
 The target URL is `https://multiminesweeper.cloud.run`. Deploy the Cloud Run service as `multiminesweeper` and verify it at its default URL. Then run `domain-check` in the target project to check whether you can map `multiminesweeper.cloud.run` to the service. See [Cloud Run custom URLs](https://docs.cloud.google.com/run/docs/custom-urls).
 

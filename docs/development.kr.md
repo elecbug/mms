@@ -54,6 +54,8 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 ## 로컬 설정
 
+[설정 우선순위와 시작 검사](operations/configuration.kr.md)에서 Go, Compose와 Cloud Run의 차이, 임시 DB로 직접 값을 확인하는 예제, [상태 점검](operations/configuration.kr.md#상태-점검)과 [재시작 시 복구](operations/configuration.kr.md#재시작과-복구)를 확인하세요.
+
 기본값으로 실행할 때는 `.env`가 필요 없습니다. [`.env.example`](../.env.example)에는 로컬 주소와 계정 설정 예시를 담았습니다. 아래 표에서 바꿀 값만 골라 `.env`에 추가하세요. Go로 직접 실행할 때는 기존 환경 변수가 `.env`보다 우선합니다. [Cloud Run 배포 스크립트](cloud-run.kr.md#업데이트와-운영)는 셸과 프로젝트 파일에서 설정을 읽습니다.
 
 로컬에서 회원가입을 허용하려면 [Google 웹 클라이언트](cloud-run.kr.md#google-로그인)를 만들고 승인된 JavaScript 원본에 `http://localhost:8080`을 추가하세요. 호스트나 포트를 바꿨다면 실제 주소를 사용하세요. `.env`의 `MMS_GOOGLE_CLIENT_ID`에 클라이언트 ID를 넣고 서버를 다시 시작하세요.

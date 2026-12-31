@@ -1,6 +1,6 @@
 # Cloud Run 배포 스크립트 명령어
 
-[배포 순서](../cloud-run.kr.md) · [English](commands.md) · **한국어** · [소스 선택](packaging.kr.md) · [스크립트](../../mms-cloudrun.sh) · [오프라인 테스트](../../tests/cloudrun.sh)
+[배포 순서](../cloud-run.kr.md) · [English](commands.md) · **한국어** · [소스 선택](packaging.kr.md) · [서버 변수](configuration.kr.md#서버-변수) · [스크립트](../../mms-cloudrun.sh) · [오프라인 테스트](../../tests/cloudrun.sh)
 
 저장소 루트에서 `./mms-cloudrun.sh COMMAND`를 사용합니다. 스크립트는 파일 위치에서 루트를 찾습니다. 전체 `deploy`는 서비스 설정도 적용합니다. 현재 작업 사본을 기존 설정으로 올릴 때는 `deploy --source-only`를 사용하세요. `update-`로 시작하는 배포 명령 세 개는 먼저 최신 코드를 당긴 다음 기존 서비스에 이미지 다이제스트를 전달합니다.
 

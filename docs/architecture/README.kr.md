@@ -10,6 +10,7 @@ MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 
 
 | 작업 | 구현 | 외부 동작 |
 | --- | --- | --- |
+| 시작, 상태 검사와 재시작 추적 | [서버 설정과 복구](../operations/configuration.kr.md) | [준비 상태](../api/http.kr.md#get-healthz), [자리 복구](rooms.kr.md#복구-가능한-상태) |
 | 저장 위치, 내용과 보존 기간 확인 | [저장 구조와 보존 기간](storage.kr.md) | [계정과 세션 데이터](../api/http.kr.md#get-apiauthsession) |
 | 로그인과 계정 변경 문제 확인 | [계정 식별과 세션](accounts.kr.md) | [Google 인증](../api/auth.kr.md#google-인증), [세션 표시값](../api/http.kr.md#세션-표시값) |
 | 기기 설정과 언어 추적 | [브라우저 설정과 번역](preferences.kr.md) | [언어](../api/auth.kr.md#post-apiauthlanguage), [기기 두 대 예제](preferences.kr.md#기기-두-대) |

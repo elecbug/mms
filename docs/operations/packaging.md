@@ -78,7 +78,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 docker compose down
 ```
 
-The service uses a read-only root filesystem, drops all capabilities, enables an init process and sets a 512 MiB memory limit. The stop grace period is 12 seconds. The [server](../../cmd/server/main.go) allows eight seconds for HTTP and upgraded connections to drain together. The local health check runs `wget` against `/healthz` inside the container at 30-second intervals with a seven-second timeout, ten-second start period and three retries.
+The service uses a read-only root filesystem, drops all capabilities, enables an init process and sets a 512 MiB memory limit. The stop grace period is 12 seconds. The [shutdown procedure](configuration.md#restart-and-recovery) allows eight seconds for HTTP and upgraded connections to drain together. The local health check runs `wget` against `/healthz` inside the container at 30-second intervals with a seven-second timeout, ten-second start period and three retries.
 
 ## Adding a file
 

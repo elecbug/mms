@@ -56,6 +56,8 @@ On a successful reveal or neighbor opening, `players[].lastOpen` identifies the 
 
 ## Local configuration
 
+See [configuration and startup checks](operations/configuration.md) for differences between Go, Compose and Cloud Run, a temporary database example, [health checks](operations/configuration.md#health-checks) and [restart recovery](operations/configuration.md#restart-and-recovery).
+
 You can run the game without an `.env` file. [`.env.example`](../.env.example) shows the local addresses and optional account settings. Add only the overrides you need from the table below. When running Go directly, existing environment variables take precedence over `.env`. The [Cloud Run helper](cloud-run.md#updates-and-operations) reads its settings from the shell and project files.
 
 To enable local registration, [create a Google web client](cloud-run.md#google-sign-in) with `http://localhost:8080` as an authorized JavaScript origin. Set `MMS_GOOGLE_CLIENT_ID` in `.env` and restart the server. Use the actual origin if you changed the host or port.

@@ -1,6 +1,6 @@
 # Cloud Run helper command reference
 
-[Deployment walkthrough](../cloud-run.md) · **English** · [한국어](commands.kr.md) · [Source selection](packaging.md) · [Script](../../mms-cloudrun.sh) · [Offline tests](../../tests/cloudrun.sh)
+[Deployment walkthrough](../cloud-run.md) · **English** · [한국어](commands.kr.md) · [Source selection](packaging.md) · [Server variables](configuration.md#server-variables) · [Script](../../mms-cloudrun.sh) · [Offline tests](../../tests/cloudrun.sh)
 
 Use `./mms-cloudrun.sh COMMAND` from the repository root. The helper derives its root from the script file. A full `deploy` applies the service template. Use `deploy --source-only` when publishing the current checkout with the existing configuration. The three `update-` deployment commands pull first and pass an image digest to an existing service.
 

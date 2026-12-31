@@ -2,7 +2,7 @@
 
 [English](cloud-run.md) · **한국어**
 
-[README](../README.kr.md) · [배포 스크립트](../mms-cloudrun.sh) · [명령어](operations/commands.kr.md) · [실패 후 복구](operations/commands.kr.md#실패-시-남는-변경)
+[README](../README.kr.md) · [배포 스크립트](../mms-cloudrun.sh) · [명령어](operations/commands.kr.md) · [서버 설정과 복구](operations/configuration.kr.md) · [실패 후 복구](operations/commands.kr.md#실패-시-남는-변경)
 
 목표 주소는 `https://multiminesweeper.cloud.run`입니다. Cloud Run에는 서비스 ID `multiminesweeper`로 배포하고, 배포가 정상인지 확인한 뒤 `multiminesweeper.cloud.run`을 연결합니다. 이 주소의 사용 가능 여부는 대상 프로젝트에서 `domain-check`로 확인하세요. [Cloud Run 맞춤 URL](https://docs.cloud.google.com/run/docs/custom-urls)
 

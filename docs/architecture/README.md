@@ -10,6 +10,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 
 | Task | Implementation | External behavior |
 | --- | --- | --- |
+| Trace startup, health and restart | [Server settings and recovery](../operations/configuration.md) | [Readiness](../api/http.md#get-healthz), [seat recovery](rooms.md#what-is-recoverable) |
 | Identify what is saved, where and for how long | [Storage and retention](storage.md) | [Account and session data](../api/http.md#get-apiauthsession) |
 | Diagnose sign-in or account changes | [Identity and sessions](accounts.md) | [Google verification](../api/auth.md#google-verification), [session markers](../api/http.md#session-markers) |
 | Trace language and device settings | [Browser preferences and translation](preferences.md) | [Language](../api/auth.md#post-apiauthlanguage), [two-device example](preferences.md#two-devices) |
