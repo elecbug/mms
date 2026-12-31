@@ -57,6 +57,8 @@ A role-based preview, an owned item, an earned achievement, a pending lobby aler
 
 ## Which games count
 
+For ties, elimination order and the amount credited when a wallet is almost full, see [worked placements and settlement](../architecture/scoring.md#who-receives-coins).
+
 | Round | Human totals | `ai` totals | Public streak | Match coin eligibility |
 | --- | --- | --- | --- | --- |
 | Public, human players | Yes | No | Win adds one, loss or draw resets | Yes |

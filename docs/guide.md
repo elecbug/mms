@@ -201,6 +201,8 @@ At the end of the round, the board reveals all mines without identifying which o
 
 ### Match scoring
 
+Open the [score calculator](tools/score.html?lang=en) locally in your browser to compare the same move in both modes. You can also [follow a four-move example](architecture/scoring.md#three-fast-moves-and-one-delayed-move) with the default settings.
+
 The same rules apply with or without AI. A successful **Open** or **Neighbors** action counts as one move, even if it opens several tiles. Each newly opened tile adds **1 point**. The next player to open a safe tile collects the shared time bonus and resets it to zero. Changing marks or hitting a mine leaves the bonus intact.
 
 | Mode | Points per move at default settings | Time bonus |

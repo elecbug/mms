@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Move score calculator · MultiMinesweeper</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --mint: #61edc4;
+    --blue: #8fc8ff;
+    --gold: #ffda59;
+    --muted: #bec5e5;
+    --line: #414977;
+    --dark: #11142c;
+    font: 100%/1.5 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    background: #101126;
+    color: #faf9ff;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background: radial-gradient(ellipse at top, #282654 0%, transparent 70%);
+    overflow-wrap: anywhere;
+  }
+  :lang(ko) { word-break: keep-all }
+  main, header { width: min(1010px, 92%); margin: auto }
+  header, .pair, .title-row, .line, .key { display: flex; align-items: center; gap: .7rem }
+  header, .title-row, .line, .key { justify-content: space-between }
+  header { padding: 1.5rem 0; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+  header strong { letter-spacing: -.03em; font-size: 1.1rem }
+  h1, h2, p, figure, fieldset { margin: 0 }
+  h1 { font-size: clamp(1.65rem, 4vw, 2.35rem); line-height: 1.25; letter-spacing: -.04em }
+  h2, legend { font-size: 1.06rem; font-weight: 650 }
+  p, figcaption, .sub { color: var(--muted) }
+  .intro { margin: 2.1rem 0 1.6rem }
+  .intro p { margin-top: .55rem }
+  button, input { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation }
+  button {
+    padding: .5rem .9rem;
+    min-height: 44px;
+    font-size: .9rem;
+    font-weight: 600;
+    background: #282d56;
+    border: 1px solid #50598c;
+    border-radius: 10px;
+  }
+  button:hover { border-color: var(--mint) }
+  :focus-visible, input[type=radio]:focus-visible + span { outline: 3px solid var(--gold); outline-offset: 3px }
+  .columns { display: grid; gap: 1.1rem; grid-template-columns: 4fr 5fr }
+  .card { min-width: 0; background: #1e2143; border-radius: 20px; padding: clamp(1.1rem, 3vw, 1.75rem); border: 1px solid var(--line) }
+  .preview { display: none }
+  fieldset { border: 0; padding: 0; min-width: 0 }
+  legend { padding: 0 }
+  .switch { display: grid; grid-template-columns: 1fr 1fr; background: var(--dark); border-radius: 12px; padding: 5px; margin-top: .75rem }
+  .switch label { position: relative; cursor: pointer }
+  .switch span { display: grid; place-items: center; min-height: 44px; font-weight: 700; border-radius: 9px; color: var(--muted) }
+  .switch input { position: absolute; width: 100%; height: 100%; inset: 0; margin: 0; opacity: 0 }
+  .switch input:checked + span { color: var(--dark); background: var(--mint) }
+  .control { margin-top: 1.35rem }
+  .line { font-weight: 600 }
+  .line b { white-space: nowrap; color: var(--mint) }
+  input[type=range] { width: 100%; margin: 0; min-height: 40px; accent-color: var(--mint); display: block }
+  .sub, figcaption, .foot { font-size: .9rem; line-height: 1.6 }
+  .presets { margin-top: 1.2rem; display: flex; flex-wrap: wrap; gap: .45rem }
+  .result { display: flex; flex-direction: column; gap: 1rem }
+  .result h2 { color: var(--muted) }
+  #gain { display: block; font-size: clamp(2rem, 6vw, 3.35rem); line-height: 1.12; font-weight: 800; letter-spacing: -.055em; color: var(--gold) }
+  #formula { background: var(--dark); padding: .8rem; text-align: center; border-radius: 10px; font: 600 1rem/1.45 ui-monospace, monospace }
+  .parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65rem; margin-bottom: .25rem }
+  .parts small { display: block; font-size: .85rem; color: var(--muted) }
+  .parts strong { display: block; font-size: 1.22rem; margin-top: .1rem }
+  .parts div:first-child strong { color: var(--mint) }
+  .parts div:nth-child(2) strong { color: var(--blue) }
+  .parts div:last-child strong { color: var(--gold) }
+  figure { margin-top: auto; border-top: 1px solid var(--line); padding-top: 1rem }
+  .key { flex-wrap: wrap; font-size: .85rem; font-weight: 600 }
+  .key span { display: inline-flex; gap: .45rem; align-items: center }
+  .key span::before { content: ""; width: 1.25rem; border-top: 3px solid var(--mint) }
+  .key span:last-child::before { border-top: 2px dashed var(--muted) }
+  #chart { width: 100%; display: block; margin: .3rem 0; overflow: visible }
+  #chart text { fill: var(--muted); font: 14px system-ui, sans-serif }
+  .foot { padding: 1.25rem .1rem 2.2rem }
+  @media (max-width: 800px) {
+    main, header { width: min(560px, 92%) }
+    .columns { grid-template-columns: 1fr }
+    .preview {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .35rem;
+      margin-top: -.6rem;
+      margin-bottom: .85rem;
+      padding: .6rem 0;
+      background: #1e2143;
+      border-bottom: 1px solid var(--line);
+      font-size: .95rem;
+      color: var(--muted);
+    }
+    #estimate { color: var(--gold); font-size: 1.4rem }
+    input { scroll-margin-top: 5rem }
+    header { padding: 1rem 0 }
+    .intro { margin: 1.45rem 0 1.2rem }
+    .control { margin-top: .95rem }
+    .result { gap: .75rem }
+  }
+  @media (max-width: 390px) {
+    header strong { font-size: .95rem }
+    header .pair { gap: .45rem }
+    .pair svg { width: 25px }
+    .parts { gap: .4rem }
+    button { padding-inline: .6rem }
+    .key { gap: .4rem }
+    .key span::before { width: .85rem }
+    #chart text { font-size: 17px }
+  }
+  @media (forced-colors: active) {
+    .switch input:checked + span { border: 2px solid Highlight }
+    #chart path, #chart line { stroke: CanvasText }
+    #chart text { fill: CanvasText }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="pair">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="7" fill="#61edc4"/>
+      <path fill="#141832" d="M5 6h4v3h3v2h8V9h3V6h4v16h-3v3H8v-3H5z"/>
+      <path fill="#ffda59" d="M10 15h3v4h-3zm9 0h3v4h-3z"/>
+      <path fill="#fff" d="M14 20h4v2h-4z"/>
+    </svg>
+    <strong>MultiMinesweeper</strong>
+  </div>
+  <button type="button" id="language" lang="ko">한국어</button>
+</header>
+<main>
+  <div class="intro">
+    <h1 data-label="heading"></h1>
+    <p data-label="intro"></p>
+  </div>
+  <noscript>Enable JavaScript to run the local calculator. 계산기를 실행하려면 자바스크립트를 켜 주세요.</noscript>
+  <div class="columns">
+    <section class="card" aria-labelledby="mode">
+      <div class="preview" aria-hidden="true"><span id="expression"></span><strong id="estimate"></strong></div>
+      <fieldset>
+        <legend id="mode" data-label="mode"></legend>
+        <div class="switch">
+          <label><input type="radio" name="mode" id="normal" checked><span data-label="normal"></span></label>
+          <label><input type="radio" name="mode" id="hardcore"><span data-label="hardcore"></span></label>
+        </div>
+      </fieldset>
+      <div class="control">
+        <div class="line"><label for="cells" data-label="cells"></label><b id="count"></b></div>
+        <input type="range" id="cells" min="1" max="40" value="1" aria-describedby="cells-help">
+        <p class="sub" id="cells-help" data-label="cellsHelp"></p>
+      </div>
+      <div class="control">
+        <div class="line"><label for="combo" data-label="combo"></label><b id="factor"></b></div>
+        <input type="range" id="combo" min="0" max="5" value="0" aria-describedby="combo-help">
+        <p class="sub" id="combo-help" data-label="comboHelp"></p>
+      </div>
+      <div class="control">
+        <div class="line"><label for="time" data-label="elapsed"></label><b id="seconds"></b></div>
+        <input type="range" id="time" min="0" max="120" value="80" aria-describedby="time-help">
+        <p class="sub" id="time-help"></p>
+      </div>
+      <div class="presets">
+        <button type="button" id="reset" data-label="reset"></button>
+        <button type="button" id="instant" data-label="instant"></button>
+        <button type="button" id="spread" data-label="spread"></button>
+      </div>
+    </section>
+    <section class="card result" aria-labelledby="result-title">
+      <div class="title-row">
+        <h2 id="result-title" data-label="gain"></h2>
+        <output id="gain" for="cells combo time normal hardcore" aria-labelledby="result-title"></output>
+      </div>
+      <div id="formula"></div>
+      <div class="parts">
+        <div><small data-label="base"></small><strong id="move"></strong></div>
+        <div><small data-label="safe"></small><strong id="tile"></strong></div>
+        <div><small data-label="bonus"></small><strong id="pool"></strong></div>
+      </div>
+      <p class="sub" id="summary"></p>
+      <figure>
+        <div class="key" aria-hidden="true">
+          <span data-label="chosen"></span>
+          <span data-label="fresh"></span>
+        </div>
+        <svg viewBox="0 0 448 178" id="chart" role="img" aria-labelledby="graph-description"></svg>
+        <figcaption id="graph-description"></figcaption>
+      </figure>
+    </section>
+  </div>
+  <p class="foot" data-label="footer"></p>
+</main>
+<script id="scoring">
+"use strict";
+
+// One successful move at the default settings in internal/game/scoring.go.
+// The combo belongs to the player before the move. Time is shared by the room.
+function score(hardcore, cells, combo, tenths) {
+  const factor = Math.min(1.5, 1 + combo * .1);
+  const seconds = tenths / 10;
+  const action = hardcore ? 0 : 10 * factor;
+  const pool = hardcore ? seconds * 10 : Math.min(4, seconds * .5);
+  const bonus = hardcore ? pool * factor : pool;
+  return {factor, action, pool, bonus, gain: Math.round(10 * (cells + action + bonus)) / 10};
+}
+
+</script>
+<script>
+"use strict";
+const words = {
+  en: {
+    heading: "What is this move worth?",
+    intro: "Try one safe move with the default match rules. Change the combo, tile count or time between moves.",
+    mode: "Match rules", normal: "Normal", hardcore: "Hardcore",
+    cells: "New safe tiles", cellsHelp: "Every new tile adds 1 point. Opening several together still counts as one move.",
+    combo: "Combo before this move", comboHelp: "Five consecutive safe moves reach 1.5×. Another player's safe move resets your combo.",
+    elapsed: "Time since the last safe move", unit: "s",
+    normalTime: "The shared bonus grows by 0.5 points per second and stops at 4 after 8 seconds.",
+    hardcoreTime: "The bonus grows by 10 points per second. At 8 seconds an automatic reveal resets it and all combos. This preview stops just before that.",
+    gain: "Points gained", base: "Move", safe: "Tiles", bonus: "Time bonus",
+    normalSummary: "The combo multiplies the 10 move points. The time bonus is added once. The total rounds to one decimal place.",
+    hardcoreSummary: "The combo multiplies the time bonus. This mode has no fixed move award. The total rounds to one decimal place.",
+    reset: "Reset", instant: "Instant at 1.5×", spread: "Six-tile move",
+    chosen: "Your combo", fresh: "At 1.0×",
+    compare: (time, points, fresh) => "Gain by time for the same tiles. At " + time + ", this move earns " + points + " points. At 1.0× it earns " + fresh + ".",
+    footer: "This offline example uses 1 to 40 new safe tiles. The game also supports larger openings. Practice awards 1 point per new tile at default settings. Mine penalties and wallet rewards are separate."
+  },
+  ko: {
+    heading: "이번 한 수로 몇 점을 얻을까요?",
+    intro: "기본 대전 규칙으로 안전한 칸을 여는 상황입니다. 콤보, 열린 칸 수, 수를 둔 간격을 바꿔 보세요.",
+    mode: "대전 규칙", normal: "일반", hardcore: "하드코어",
+    cells: "새로 열린 안전한 칸", cellsHelp: "새로 열린 칸당 1점입니다. 여러 칸을 함께 열어도 한 수로 셉니다.",
+    combo: "이번 수 직전 콤보", comboHelp: "다섯 수 연속 안전하게 열면 1.5배가 됩니다. 다른 사람이 안전한 칸을 열면 내 콤보가 끊깁니다.",
+    elapsed: "마지막 안전한 칸이 열린 후", unit: "초",
+    normalTime: "공유 보너스는 초당 0.5점씩 쌓이고 8초 뒤 4점에서 멈춥니다.",
+    hardcoreTime: "초당 10점씩 쌓입니다. 8초에 자동으로 한 칸이 열려 보너스와 모두의 콤보가 초기화됩니다. 예제는 그 직전까지만 표시합니다.",
+    gain: "이번 수 획득 점수", base: "동작", safe: "열린 칸", bonus: "시간 보너스",
+    normalSummary: "동작 점수 10점에 콤보 배율을 곱합니다. 시간 보너스를 한 번 더하고 합계를 소수 첫째 자리까지 반올림합니다.",
+    hardcoreSummary: "시간 보너스에 콤보 배율을 곱합니다. 고정 동작 점수는 없습니다. 합계를 소수 첫째 자리까지 반올림합니다.",
+    reset: "초기화", instant: "1.5배로 즉시 열기", spread: "여섯 칸 열기",
+    chosen: "내 콤보", fresh: "1.0배일 때",
+    compare: (time, points, fresh) => "같은 칸 수를 열 때 시간에 따른 점수입니다. " + time + "에 열면 " + points + "점, 1.0배일 때는 " + fresh + "점을 얻습니다.",
+    footer: "인터넷 없이 실행되는 이 예제는 한 번에 1칸부터 40칸까지 확인할 수 있습니다. 게임에서는 더 많은 칸도 열 수 있습니다. 연습은 기본 설정에서 새로 열린 칸당 1점입니다. 지뢰 감점과 코인 지급은 별도로 처리합니다."
+  }
+};
+const byId = id => document.getElementById(id);
+const locale = new URLSearchParams(location.search).get("lang");
+let lang = ["ko","en"].includes(locale) ? locale : navigator.language.startsWith("ko") ? "ko" : "en";
+const compact = n => String(Number(n.toFixed(2)));
+
+function plot(hardcore, cells, combo, time, maxTime) {
+  const chart = byId("chart");
+  const fresh = t => score(hardcore, cells, 0, t).gain;
+  const selected = t => score(hardcore, cells, combo, t).gain;
+  const low = fresh(0);
+  const high = selected(maxTime);
+  const x = t => 60 + 352 * t / maxTime;
+  const y = n => 140 - (n - low) * 117 / (high - low);
+  chart.replaceChildren();
+  const add = (kind, attrs, content) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", kind);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    if (content !== undefined) node.textContent = content;
+    chart.append(node);
+  };
+  for (const n of [low, high]) {
+    add("line", {x1:x(0), y1:y(n), x2:x(maxTime), y2:y(n), stroke:"var(--line)"});
+    add("text", {x:52, y:y(n)+5, "text-anchor":"end"}, compact(n));
+  }
+  for (const t of (hardcore ? [0,20,40,60,79] : [0,40,80,120])) {
+    add("line", {x1:x(t), y1:16, x2:x(t), y2:145, stroke:"var(--line)"});
+    add("text", {x:x(t), y:166, "text-anchor":"middle"}, t/10 + words[lang].unit);
+  }
+  const curve = fn => (hardcore ? [0,79] : [0,80,120]).map((t,i) => (i ? "L" : "M") + x(t) + " " + y(fn(t))).join(" ");
+  add("path", {d:curve(selected), stroke:"var(--mint)", fill:"none", "stroke-width":4});
+  add("path", {d:curve(fresh), stroke:"var(--muted)", fill:"none", "stroke-width":2, "stroke-dasharray":"6 6"});
+  add("line", {x1:x(time), y1:y(selected(time)), x2:x(time), y2:145, stroke:"var(--gold)", "stroke-width":2});
+  add("circle", {cx:x(time), cy:y(selected(time)), r:6, fill:"var(--gold)", stroke:"var(--dark)", "stroke-width":2});
+  byId("graph-description").textContent = words[lang].compare(byId("seconds").textContent, selected(time).toFixed(1), fresh(time).toFixed(1));
+}
+
+function render() {
+  const t = words[lang];
+  const hardcore = byId("hardcore").checked;
+  const maxTime = hardcore ? 79 : 120;
+  byId("time").max = maxTime;
+  const [cells, combo, time] = ["cells","combo","time"].map(id => byId(id).valueAsNumber);
+  const result = score(hardcore, cells, combo, time);
+  const factor = result.factor.toFixed(1);
+  const value = (input, label, text) => {
+    byId(input).setAttribute("aria-valuetext", text);
+    byId(label).textContent = text;
+  };
+  value("cells","count",String(cells));
+  value("combo","factor",combo + (combo === 5 ? "+" : "") + " · " + factor + "×");
+  value("time","seconds",(time/10).toFixed(1) + t.unit);
+  byId("time-help").textContent = hardcore ? t.hardcoreTime : t.normalTime;
+  byId("gain").textContent = "+" + result.gain.toFixed(1);
+  const pool = compact(result.pool);
+  byId("formula").textContent = hardcore ? cells + " + " + pool + " × " + factor : "10 × " + factor + " + " + cells + " + " + pool;
+  byId("estimate").textContent = byId("gain").textContent;
+  byId("expression").textContent = byId("formula").textContent;
+  byId("move").textContent = compact(result.action);
+  byId("tile").textContent = cells;
+  byId("pool").textContent = compact(result.bonus);
+  byId("summary").textContent = hardcore ? t.hardcoreSummary : t.normalSummary;
+  plot(hardcore, cells, combo, time, maxTime);
+}
+
+function translate() {
+  document.documentElement.lang = lang;
+  document.title = words[lang].heading + " · MultiMinesweeper";
+  const toggle = byId("language");
+  toggle.textContent = lang === "en" ? "한국어" : "English";
+  toggle.lang = lang === "en" ? "ko" : "en";
+  for (const node of document.querySelectorAll("[data-label]")) node.textContent = words[lang][node.dataset.label];
+  render();
+}
+
+function setExample(cells, combo, time) {
+  byId("cells").value = cells;
+  byId("combo").value = combo;
+  byId("time").value = time;
+  render();
+}
+
+byId("language").onclick = () => { lang = lang === "ko" ? "en" : "ko"; translate(); };
+byId("reset").onclick = () => {
+  byId("normal").checked = true;
+  byId("time").max = 120;
+  setExample(1, 0, 80);
+};
+byId("instant").onclick = () => setExample(1, 5, 0);
+byId("spread").onclick = () => setExample(6, 2, 25);
+document.addEventListener("input", render);
+translate();
+</script>
+</body>
+</html>

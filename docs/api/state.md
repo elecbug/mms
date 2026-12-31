@@ -197,6 +197,8 @@ The opponent sees neither intermediate mark. They do see the safe open. An uncha
 
 ## Time and scoring
 
+See [score calculations and examples](../architecture/scoring.md) for move-by-move awards, rounding and the effect of each board action.
+
 Use a monotonic local clock to interpolate from the instant a snapshot arrives. Reset the estimate with each update. The server can stay silent until a deadline or a visible change. A displayed countdown reaching zero does not by itself authorize a move.
 
 | Value | Client estimate |

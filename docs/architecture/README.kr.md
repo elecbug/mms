@@ -16,6 +16,7 @@ MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 
 | 로비 알림 문제 확인 | [메시지함, 팝업과 공지](notifications.kr.md) | [전달과 팝업 규칙](../api/inbox.kr.md), [이벤트 스트림](../api/streams.kr.md) |
 | 채팅 증거 추적과 중복 제재 처리 | [채팅과 제재](moderation.kr.md) | [신고와 제재 API](../api/moderation.kr.md), [검토 화면](../guide.kr.md#관리자-신고-검토) |
 | 대기열 선택과 AI 동의, 복귀 확인 | [매칭과 방](rooms.kr.md) | [대기방 동작](../api/websocket.kr.md#대기방), [게임 가이드](../guide.kr.md#대기방과-다음-대전) |
+| 점수 계산과 코인 지급 확인 | [점수와 정산](scoring.kr.md) | [오프라인 계산기](../tools/score.html?lang=ko), [프로필 필드](../api/profile.kr.md#경기-집계-기준) |
 | 게임판 동기화 오류 조사 | [방 저장과 재시도](storage.kr.md#트랜잭션과-재시도) | [상태 복원](../api/state.kr.md#갱신-적용) |
 | 로컬에서 변경 사항 검증 | [로컬 설정](../development.kr.md#로컬-설정) | [테스트](../development.kr.md#개발과-검증), [게임 규칙](../guide.kr.md) |
 

@@ -16,6 +16,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Diagnose a lobby notification | [Mail, banners and announcements](notifications.md) | [Delivery and popup rules](../api/inbox.md), [event streams](../api/streams.md) |
 | Trace chat evidence or resolve overlapping restrictions | [Chat and enforcement](moderation.md) | [Reports and restriction actions](../api/moderation.md), [review controls](../guide.md#reviewing-reports) |
 | Check queue selection, AI consent and recovery | [Matchmaking and rooms](rooms.md) | [Waiting actions](../api/websocket.md#waiting-room), [player guide](../guide.md#waiting-room-and-next-match) |
+| Calculate a score or explain a payout | [Scores and settlement](scoring.md) | [Offline calculator](../tools/score.html?lang=en), [profile fields](../api/profile.md#which-games-count) |
 | Investigate a desynchronized board | [Room writes and retries](storage.md#transactions-and-retries) | [State reconstruction](../api/state.md#applying-updates) |
 | Validate a change locally | [Local settings](../development.md#local-configuration) | [Tests](../development.md#development-and-testing), [player rules](../guide.md) |
 
