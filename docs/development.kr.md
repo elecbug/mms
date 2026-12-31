@@ -12,6 +12,8 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 ## 코드 구성
 
+[아키텍처 안내](architecture/README.kr.md)는 서버 시작부터 플레이와 로비 갱신까지 요청을 추적합니다. [저장소 문서](architecture/storage.kr.md)에서 로컬 파일 및 Firestore의 형식, 컬렉션, 만료와 기존 데이터 처리를 설명합니다.
+
 - [`cmd/server`](../cmd/server)에서 환경 변수를 검사하고 서버 시작과 종료를 처리합니다.
 - [`internal/account`](../internal/account)와 [`internal/storage`](../internal/storage)에서 계정, 전적, 세션, 트랜잭션과 변경 구독을 처리합니다.
 - [`internal/game`](../internal/game)이 방, 매칭, 보드, 점수와 각 사용자에게 전송할 상태를 관리합니다.

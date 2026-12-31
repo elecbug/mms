@@ -46,5 +46,5 @@ Open [localhost:8080](http://localhost:8080) to play as a guest. Use separate br
 - [Player guide](docs/guide.md) covers matchmaking, controls, scoring, chat and accounts.
 - [Cat items and rewards](docs/cosmetics.md) explains unlocks, purchases and gifts.
 - [API reference](docs/api/README.md) covers HTTP requests, notification streams and the game socket.
-- [Development and architecture](docs/development.md) covers local settings, the WebSocket protocol and tests.
+- [Development](docs/development.md) covers local settings and tests. [Architecture](docs/architecture/README.md) traces requests, state and data retention.
 - [Cloud Run deployment](docs/cloud-run.md) covers Firestore, Google sign-in and the target domain `multiminesweeper.cloud.run`.

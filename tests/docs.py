@@ -183,6 +183,28 @@ def check_routes(api, docs):
     print(f"{len(documented)} HTTP operations and game upgrade match Go and both indexes")
 
 
+def check_storage():
+    names = set()
+    for path in (ROOT / "internal").rglob("*.go"):
+        if not path.name.endswith("_test.go"):
+            names.update(re.findall(r'"(mms_[a-z_]+)/', read(path)))
+    loop = re.search(r"for group in (mms_[a-z_ ]+); do\s+cloud firestore fields ttls update expiresAt",
+                     read("mms-cloudrun.sh"))
+    require(loop, "could not locate collection TTL setup")
+    groups = loop[1].split()
+    require(set(groups) <= names, "TTL setup references an unknown collection")
+    for lang in ("", ".kr"):
+        guide = read(f"docs/architecture/storage{lang}.md")
+        rows = re.findall(r"^\| \[`(mms_[a-z_]+)`\]", guide, re.M)
+        compare(rows, names, "storage collection table" + lang)
+        require(len(rows) == len(names), "duplicate storage collection" + lang)
+        for content in (guide, read(f"docs/cloud-run{lang}.md")):
+            lists = [line for line in content.splitlines() if "`expiresAt`" in line and "`mms_sessions`" in line]
+            require(len(lists) == 1, "expected a single deployment TTL list" + lang)
+            compare(re.findall(r"`(mms_[a-z_]+)`", lists[0]), groups, "deployment TTL groups" + lang)
+    print(f"{len(names)} storage collections and {len(groups)} deployment TTL groups")
+
+
 def check_errors(api):
     http = "internal/transport/http.go"
     codes = re.findall(r'code(?:, status)? :?= "(\w+)"(?:, http.Status(\w+))?', go_function(http, "apiError"))
@@ -420,7 +442,18 @@ def check_markdown_json(api, ws, path, endpoint, token):
 def check_markdown_examples(api, ws, docs):
     counts = Counter()
     for path, tokens in docs.items():
-        if path.parent != API or path.name.endswith(".kr.md"):
+        if path.parent != API:
+            for token in tokens:
+                if token.type != "fence":
+                    continue
+                if token.info in ("bash", "sh"):
+                    subprocess.run(["bash", "-n"], input=token.content, text=True, check=True)
+                if token.info == "json":
+                    obj = json.loads(token.content, object_pairs_hook=distinct_entries)
+                    if path.name.startswith("development."):
+                        validate_sample(ws, ws, obj, path.name)
+            continue
+        if path.name.endswith(".kr.md"):
             continue
         peer = path.with_suffix(".kr.md")
 
@@ -458,6 +491,7 @@ def main():
     docs = pages()
     check_links(docs)
     check_routes(api, docs)
+    check_storage()
     check_errors(api)
     check_shapes(api, ws)
     check_catalog(api)

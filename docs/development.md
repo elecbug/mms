@@ -12,6 +12,8 @@ Docker Compose binds to `127.0.0.1:8080` by default and stores data in the `mms-
 
 ## Project layout
 
+The [architecture map](architecture/README.md) follows a request from startup through game and lobby updates. The [storage reference](architecture/storage.md) describes the file and Firestore representations, collections, expiration and older data.
+
 - [`cmd/server`](../cmd/server) validates configuration and handles startup and shutdown.
 - [`internal/account`](../internal/account) and [`internal/storage`](../internal/storage) manage accounts, stats, sessions, transactions, and change subscriptions.
 - [`internal/game`](../internal/game) manages rooms, matchmaking, boards, scores, and each player's view.

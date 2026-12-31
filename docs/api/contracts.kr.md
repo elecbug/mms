@@ -35,6 +35,7 @@ python3 tests/docs.py --require-openapi
 | 경로, 동작별 제목, 오류 코드 | [경로 등록](../../internal/transport/http.go), 세부 동작 분기와 [오류 응답](errors.kr.md)을 봅니다. 두 언어의 API 목록과 상세 제목을 함께 고칩니다. |
 | JSON 필드, 메시지 종류 | Go의 JSON 태그와 포함된 구조체, `omitempty`와 `omitzero`를 봅니다. [송신 메시지](../../internal/transport/ws.go)와 [플레이어에게 보이는 형식](../../internal/game/types.go)을 확인합니다. |
 | 상품, AI 단계 | [클라이언트 아이템 ID](../../web/cat-catalog.js), [서버 가격](../../internal/account/shop.go), [아이템 표](inventory.kr.md), 세션 예제의 [AI 단계별 값](../../internal/game/bots.go)을 대조합니다. |
+| 컬렉션이나 만료 정책 | [저장소 이름과 기한](../architecture/storage.kr.md#컬렉션)을 [배포 도구](../../mms-cloudrun.sh)와 [Cloud Run 설정](../cloud-run.kr.md)에서 대조합니다. 이 검사는 로컬 코드를 읽으며 클라우드 계정에 접속하지 않습니다. |
 | 예제 값이나 참조 오류 | 오류가 가리키는 동작이나 문서 줄 번호, JSON 경로를 찾습니다. 스키마에 값을 추가하기 전에 참조 대상과 필드 조합 규칙을 확인합니다. |
 
 검사기는 저장소 루트 및 `docs/` 아래 Markdown의 내부 링크와 제목, 스크린샷, 의도하지 않은 취소선을 검사합니다. HTTP 경로, Go의 주요 공개 필드, 메시지 종류, 오류 코드, 상품 목록을 문서와 대조합니다. 소스 검사는 현재 저장소의 Go 선언과 분기 형태를 이용하므로 프로토콜이 같아도 코드를 정리하면서 검사 부분을 함께 바꿔야 할 수 있습니다.

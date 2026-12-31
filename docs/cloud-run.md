@@ -95,6 +95,8 @@ Each instance gets 1 CPU, 512 MiB of memory, and up to 80 concurrent requests. T
 
 ### Online players and match stats
 
+See [storage and retention](architecture/storage.md) for every document group, what is readable inside an account record and how item deadlines differ from database cleanup.
+
 The lobby estimates how many browsers have viewed the game in the last 90 seconds. A visible page sends `POST /api/presence` every 30 seconds. Tabs on the same host share a temporary cookie. Separate devices and browser profiles count individually.
 
 On demand, each server instance reads `mms_presence/online` at most once every 10 seconds, drops expired entries, and merges the latest activity timestamps. This single document holds up to 10,000 temporary key hashes and timestamps. Use separate metrics for real-time user analytics.
