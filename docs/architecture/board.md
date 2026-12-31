@@ -88,7 +88,7 @@ The same 1,024-cell boundary appears in two independent places. A viewer never r
 | [Persistence](storage.md#large-boards-and-private-marks) | Complete room | JSON cells below 1,024 tiles or packed bytes from 1,024. Dense marks switch formats per seat at 200 entries. |
 | [Projection](../../internal/game/snapshot.go) | Complete room plus viewer and server time | Visible tiles, that seat's remaining marks, eligible events and timers. A personal hit becomes a revealed mine. |
 | [Connection cursor](../../internal/transport/ws.go) | Successive projections for one connection | Full first view. Subsequent playing updates on boards with at least 1,024 cells can carry `delta: true`. A new connection, round or non-playing phase needs a full view. |
-| [Client](../api/state.md#applying-updates) | Ordered server states | Clear the maps for a full view. Merge new cells, replace changed marks and delete empty marks for a delta. |
+| [Client](controls.md#rendering) | Ordered server states | Clear the maps for a full view. Merge new cells, replace changed marks and delete empty marks for a delta. |
 
 Use the frame's `delta` field to decide how to apply an update. A single notification can include several actions. A jump in `seq` therefore needs no interpolation. Rebuild after losing the baseline. Never infer missing mines or a second player's marks from a quiet frame.
 

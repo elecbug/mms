@@ -19,6 +19,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Calculate a score or explain a payout | [Scores and settlement](scoring.md) | [Offline calculator](../tools/score.html?lang=en), [profile fields](../api/profile.md#which-games-count) |
 | Explain an AI click or a pause | [Robot decisions and scheduling](bots.md) | [Level picker](../guide.md#play-with-ai), [AI consent](../api/websocket.md#startai) |
 | Investigate a desynchronized board | [Board and visibility](board.md), [room writes](storage.md#transactions-and-retries) | [State reconstruction](../api/state.md#applying-updates) |
+| Debug touch, keyboard or zoom | [Board controls and rendering](controls.md) | [Player controls](../guide.md#boards-and-controls), [step animation](../api/state.md#safe-step-animation) |
 | Validate a change locally | [Local settings](../development.md#local-configuration) | [Tests](../development.md#development-and-testing), [player rules](../guide.md) |
 
 ## Follow a request
