@@ -26,6 +26,7 @@ When the builder has PyYAML, the offline copy includes embedded, read-only contr
 | Try this | Where to look |
 | --- | --- |
 | Search `createMember SignupInput` | Open [signup](api/auth.md#post-apiauthsignup). The required list includes `proof`. Expand **Schema** to see why `name` and `password` must appear together. Under **Definition**, select `Language` to inspect accepted values. |
+| Search `getProfile view=perks quickStreak` | Open [the profile](api/profile.md#get-apiprofile). Check the optional query parameter. Select `PerkSummary` under **Definition** to see the smaller response used in the lobby. |
 | Compare [account deletion](api/auth.md#post-apiauthdelete) options | Open the `password` and `google` examples separately. The `oneOf` branches describe different valid bodies. |
 | Diagnose a rejected [announcement](api/inbox.md#post-apiauthannouncement) | Compare `standard`, `live` and `timed` requests. Look for the condition on `deliveryUntil` in the schema, then select the returned status and media type. |
 | Check [an inbox subscription](api/streams.md#get-apiinboxevents) | Compare both 200 options. For NDJSON the schema applies to each nonblank line. The JSON response contains a single object. |

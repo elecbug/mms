@@ -77,6 +77,17 @@ async function lookup(page, root, ko) {
   await definition.selectOption({label:"Language"});
   assert.ok(JSON.parse(await signup.locator("pre").last().textContent()).enum.includes("ko"));
   await accessibility(page);
+  await page.click("#reader-open");
+  await page.fill("#reader-query", "getProfile view=perks quickStreak");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(root+"docs/api/profile"+doc+"#get-apiprofile");
+  const profile = page.locator(":target+.contract");
+  await profile.locator(">summary").click();
+  const query = profile.locator(".ref-row").filter({hasText:"view=perks"});
+  assert.equal(await query.locator("strong").textContent(), ko ? "선택 쿼리 매개변수" : "Optional query parameters");
+  await profile.locator(".ref-view select").selectOption({label:"PerkSummary"});
+  assert.deepEqual(JSON.parse(await profile.locator("pre").last().textContent()).required, ["achievements"]);
+  await accessibility(page);
   await page.goto(root+"docs/api/streams"+doc+"#get-apiinboxevents");
   const stream = page.locator(":target+.contract");
   await stream.locator(">summary").click();

@@ -120,6 +120,8 @@
       row(panel, text("Access", "접근 권한"), [entry.access[ko ? 1 : 0]]);
       row(panel, text("Required request headers", "필수 요청 헤더"), entry.required);
       row(panel, text("Other request headers", "기타 요청 헤더"), entry.optional);
+      row(panel, text("Required query parameters", "필수 쿼리 매개변수"), entry.requiredQuery);
+      row(panel, text("Optional query parameters", "선택 쿼리 매개변수"), entry.optionalQuery);
     }
     const labels = entry.choices.map(choiceTitle);
     const output = element("div");

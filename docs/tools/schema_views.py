@@ -48,6 +48,19 @@ def views(op, api):
         yield from media(resolve(response, api), status)
 
 
+def parameter_names(params, location, required):
+    names = []
+    for param in params:
+        if param["in"] != location or param.get("required", False) != required:
+            continue
+        name = param["name"]
+        values = param.get("schema", {}).get("enum", [])
+        if location == "query" and len(values) == 1:
+            name += "=" + str(values[0])
+        names.append(name)
+    return names
+
+
 def operations(api, ws):
     for methods in api["paths"].values():
         for op in methods.values():
@@ -55,8 +68,10 @@ def operations(api, ws):
             params = [resolve(p, api) for p in op.get("parameters", [])]
             yield (API / link.path).resolve(), link.fragment, {
                 "name": op["operationId"], "access": [op["x-access"], ACCESS_KO[op["x-access"]]],
-                "required": [p["name"] for p in params if p["required"]],
-                "optional": [p["name"] for p in params if not p["required"]],
+                "required": parameter_names(params, "header", True),
+                "optional": parameter_names(params, "header", False),
+                "requiredQuery": parameter_names(params, "query", True),
+                "optionalQuery": parameter_names(params, "query", False),
                 "choices": list(views(op, api)),
             }
 
@@ -94,10 +109,16 @@ def attach(docs, library, assets):
         if key in entries:
             raise ValueError(f"Duplicate schema view {key}")
         words = [key]
+        for group in ("required", "optional", "requiredQuery", "optionalQuery"):
+            words.extend(entry.get(group, []))
         for choice in entry["choices"]:
             schema = choice["schema"]
-            fields = resolve(schema, api if family == "http" else ws)
+            root = api if family == "http" else ws
+            fields = resolve(schema, root)
             words.extend(fields.get("properties", {}))
+            # Keep the fields of each response variant searchable.
+            for variant in fields.get("oneOf", []):
+                words.extend(resolve(variant, root).get("properties", {}))
             for name in references(schema):
                 if name not in schemas[family]:
                     raise ValueError(f"Missing {family} schema {name}")

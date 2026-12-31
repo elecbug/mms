@@ -26,6 +26,7 @@
 | 확인할 내용 | 살펴볼 곳 |
 | --- | --- |
 | `createMember SignupInput` 검색 | [회원가입](api/auth.kr.md#post-apiauthsignup)을 여세요. 필수 목록에 `proof`가 있습니다. **스키마**를 펼쳐 `name`과 `password`가 함께 있어야 하는 조건을 확인하세요. **정의 선택**에서 `Language`를 고르면 허용하는 값을 볼 수 있습니다. |
+| `getProfile view=perks quickStreak` 검색 | [프로필](api/profile.kr.md#get-apiprofile)을 열어 선택 쿼리 매개변수를 확인하세요. **정의 선택**에서 `PerkSummary`를 선택하면 로비용 요약 응답 구조가 보입니다. |
 | [계정 삭제](api/auth.kr.md#post-apiauthdelete) 방법 비교 | `password`와 `google` 예제를 각각 여세요. `oneOf` 분기마다 허용되는 본문이 다릅니다. |
 | [공지](api/inbox.kr.md#post-apiauthannouncement) 요청이 거절된 이유 확인 | `standard`, `live`, `timed` 요청을 비교합니다. 스키마에서 `deliveryUntil`에 걸린 조건을 확인한 뒤 받은 응답의 상태 코드와 미디어 유형을 선택하세요. |
 | [메시지함 구독](api/streams.kr.md#get-apiinboxevents) 확인 | 200 응답 두 가지를 비교하세요. NDJSON은 빈 줄을 제외한 각 줄에 스키마가 적용됩니다. JSON 응답에는 객체 하나가 있습니다. |
