@@ -317,6 +317,20 @@ func (l *Link) Disconnect(ctx context.Context, leave bool) error {
 	return l.update(ctx, roomChange{disconnect: true, leave: leave})
 }
 
+// Finished public matches have no invitation code or queue entry for a
+// new opponent. Keep the result for every human who can still resume it.
+func (r *Room) finishedQuickRoomEmpty() bool {
+	if r.Mode != "quick" || r.Phase != PhaseEnded {
+		return false
+	}
+	for _, p := range r.Players {
+		if !p.Bot && !p.Left {
+			return false
+		}
+	}
+	return true
+}
+
 func (l *Link) update(ctx context.Context, change roomChange) error {
 	// Avoid competing transactions for the same room on this instance. In
 	// particular, simultaneous departures can otherwise all read the room
@@ -406,7 +420,7 @@ func (l *Link) update(ctx context.Context, change roomChange) error {
 				return err
 			}
 		}
-		if len(r.Players) == 0 || r.Mode == "practice" && p.Left {
+		if len(r.Players) == 0 || p.Left && (r.Mode == "practice" || r.finishedQuickRoomEmpty()) {
 			return tx.Delete(rooms + r.ID)
 		}
 		return tx.Put(rooms+r.ID, &r, now.Add(retention))

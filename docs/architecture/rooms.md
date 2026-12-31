@@ -146,6 +146,7 @@ The control ping always runs. A committed move or other write that refreshed thi
 | **Resign** during play | Eliminate the player. They can watch a continuing game. |
 | **Leave** while waiting | Release the seat and its authored chat immediately. Delete an empty room. |
 | **Leave** as an active player | Record resignation. The explicit departure prevents resume of that seat. Leaving practice removes the room. |
+| **Leave** a finished public match | The last explicit human exit removes the room, including the board and ordinary chat. A bot cannot keep it open. A human who only disconnected can still resume. Finished private rooms can reopen by invitation. |
 | Connection replaced by another tab | The old connection loses authority over the seat. Stop its retry loop on a terminal replacement response. |
 
 **Overlapping grace periods.** In a three-player match, C has already resigned. A disconnects at second 0 and B at second 5. With 30 seconds of grace, A times out at second 30 while B still has five seconds left. The server holds the disconnect result pending. A can spectate but cannot win by coming back late. If B returns before second 35, B wins. If B also times out, the result is `abandoned` and there are no profile results. A connected spectator does not qualify as a survivor.

@@ -228,7 +228,7 @@ Any connected participant can reopen an ended multiplayer room. The first return
 {"type":"leave"}
 ```
 
-Explicitly release a waiting seat or leave the current game. An active player forfeits immediately. A practice room is removed on explicit exit. Successful cleanup writes a final response when the socket is still writable.
+Explicitly release a waiting seat or leave the current game. An active player forfeits immediately. A practice room is removed on explicit exit. A finished public room is also removed once every human has explicitly left. A disconnected human who could still resume keeps that room available until its normal expiry. Successful cleanup writes a final response when the socket is still writable.
 
 ```json
 {"type":"left"}

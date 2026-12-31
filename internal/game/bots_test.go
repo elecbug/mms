@@ -508,6 +508,31 @@ func TestBotMatchAcrossServers(t *testing.T) {
 					t.Fatal("missing or duplicated AI game for a signed-in participant", s.AI)
 				}
 			}
+			// A robot cannot return to the waiting room by itself.
+			for _, link := range []*Link{first, second, third} {
+				must(t, link.Disconnect(ctx, true))
+			}
+			if found, err := right.Get(ctx, rooms+first.RoomID, &Room{}); err != nil || found {
+				t.Fatal("a bot kept the finished public room", err)
+			}
+			// Leaving as the sole human ends the match and removes the
+			// room in the same transaction that awards the result.
+			solo, err := peer.Connect(ctx, a.Session, q)
+			must(t, err)
+			var waiting Room
+			_, err = left.Get(ctx, rooms+solo.RoomID, &waiting)
+			must(t, err)
+			must(t, solo.Act(ctx, botRequest(&waiting)))
+			expireCountdown(t, solo)
+			must(t, solo.Disconnect(ctx, true))
+			if found, err := left.Get(ctx, rooms+solo.RoomID, &Room{}); err != nil || found {
+				t.Fatal("sole human left a finished public room", err)
+			}
+			stats, err = service.Stats(ctx, a.Session)
+			must(t, err)
+			if stats.AI == nil || stats.AI.Scores.Losses != 2 || len(stats.AI.Recent) != 2 {
+				t.Fatal("last departure lost the AI result")
+			}
 		})
 	}
 }

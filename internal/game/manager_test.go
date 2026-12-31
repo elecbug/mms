@@ -509,6 +509,13 @@ func testSharedGame(t *testing.T, a, b storage.DB) {
 	if l1.RoomID != l2.RoomID || len(next().Players) != 2 {
 		t.Fatal("matchmaking across instances failed")
 	}
+	must(t, l1.Act(ctx, Action{Type: "chat", RoomID: l1.RoomID, Text: "sample line"}))
+	chat := next().Chat
+	if len(chat) != 1 {
+		t.Fatal("expected one visible message to report")
+	}
+	message := chat[0]
+	must(t, m2.ModerateChat(ctx, bob.Session, "report", ChatRequest{RoomID: l2.RoomID, MessageID: message.ID, Reason: "spam"}))
 	must(t, l1.Act(ctx, Action{Type: "ready"}))
 	must(t, l2.Act(ctx, Action{Type: "ready"}))
 	expireCountdown(t, l2)
@@ -555,5 +562,55 @@ func testSharedGame(t *testing.T, a, b storage.DB) {
 	must(t, service.Logout(ctx, alice.Token))
 	if err := reconnected.Heartbeat(ctx); err != account.ErrSession {
 		t.Fatalf("logout ignored: %v", err)
+	}
+	// An ended public room still belongs to a disconnected returning player.
+	must(t, reconnected.Disconnect(ctx, true))
+	must(t, l2.Disconnect(ctx, false))
+	back, err := m1.Connect(ctx, bob.Session, JoinRequest{Mode: "resume", Room: l2.RoomID})
+	must(t, err)
+	must(t, back.Disconnect(ctx, true))
+	if found, err := b.Get(ctx, rooms+l2.RoomID, &Room{}); err != nil || found {
+		t.Fatal("finished public room retained after all humans left", err)
+	}
+	after, err := service.Stats(ctx, bob.Session)
+	must(t, err)
+	if len(after.Recent) != 1 || after.Wins != stats2.Wins || after.Losses != stats2.Losses || *after.Coins != *stats2.Coins {
+		t.Fatal("room removal changed settlement")
+	}
+	// Reports have independent retention and can still be reviewed or deleted.
+	opts := identity.Options()
+	opts.AdminID, opts.PrepareChatRemoval = bob.Session.ID, PrepareChatRemoval
+	admin := account.New(b, opts)
+	reports, err := admin.Reports(ctx, bob.Token)
+	must(t, err)
+	if len(reports) != 1 || len(reports[0].Messages) != 1 || reports[0].Messages[0].Text != message.Text {
+		t.Fatal("lost evidence after room removal")
+	}
+	must(t, admin.DeleteReport(ctx, bob.Token, reports[0].ID))
+}
+
+func TestPrivateRoomKeepsCodeAfterLastLeave(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	accounts := account.New(db, identity.Options())
+	a, err := identity.Signup(ctx, accounts, "alice", account.Input{}, "")
+	must(t, err)
+	b, err := identity.Signup(ctx, accounts, "bob", account.Input{}, "")
+	must(t, err)
+	m := NewManager(db, DefaultConfig())
+	first, err := m.Connect(ctx, a.Session, JoinRequest{Mode: "create"})
+	must(t, err)
+	invite := JoinRequest{Mode: "join", Room: first.RoomID}
+	second, err := m.Connect(ctx, b.Session, invite)
+	must(t, err)
+	for _, link := range []*Link{first, second} {
+		must(t, link.Act(ctx, Action{Type: "ready"}))
+	}
+	expireCountdown(t, first)
+	must(t, first.Disconnect(ctx, true))
+	must(t, second.Disconnect(ctx, true))
+	newSeat, err := m.Connect(ctx, b.Session, invite)
+	must(t, err)
+	if newSeat.RoomID != first.RoomID {
+		t.Fatal("lost private invitation")
 	}
 }

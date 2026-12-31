@@ -83,6 +83,8 @@ For the fourth row, advance a visitor’s browser clock through two minutes at t
 
 The counters measure application calls. A shared room watch covers only viewers on the same server. A new server or a retry can issue additional reads. Batching changes the number of calls without lowering the document count for the last three examples. [Firestore pricing](https://firebase.google.com/docs/firestore/pricing) distinguishes document operations from transferred bytes.
 
+[Finished public rooms](../../internal/game/manager.go) no longer need a fresh 24-hour storage period after the last human explicitly leaves. That transaction deletes the room in place of rewriting it for later expiry. A temporary disconnect preserves the room. Match history, wallet updates and [filed reports](../api/moderation.md#retention) survive the deletion. The cleanup applies to new exits and does not scan older rooms. In a separate emulator check, three humans left a finished 100 × 100 public game simultaneously on two servers. The previous version kept a 15,729-byte JSON room for another 24 hours. The updated version left no room document in five repeats. This example measures application data before Firestore overhead.
+
 ### State size and allocation
 
 | Synthetic input | Before | After |
