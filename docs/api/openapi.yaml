@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Multi Minesweeper HTTP API
-  version: 1.0.0
+  version: 1.1.0
   description: Same-origin browser API for the server in this repository. The document version is independent of the
     client bundle hash. Send UTF-8 JSON objects on writes, up to 16,384 bytes including whitespace. Presence ignores
     its body. The session cookie authenticates the browser. X-MMS-Session prevents stale requests after a different
@@ -1067,12 +1067,74 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /api/notifications:
+    post:
+      tags: [Inbox and subscriptions]
+      summary: Check visible-page notifications in one short response
+      operationId: checkNotifications
+      x-access: Public
+      description: The session cookie determines access. A visitor may check public announcements without a cookie.
+        On the first check omit cursor. Keep the returned cursor only for one continuous visible visit, and replace
+        it after each successful check. It expires after 45 seconds. Access changes require a new session read.
+      externalDocs:
+        description: Request and response details
+        url: ./notifications.md#post-apinotifications
+      security:
+        - {}
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/RequiredMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NotificationInput'}
+            examples:
+              visitor:
+                value: {view: visitor, restrictions: '0:0'}
+              member:
+                value: {view: member, restrictions: '0:0'}
+              guest:
+                value: {view: guest, restrictions: '0:0', cursor: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      responses:
+        '200':
+          description: One JSON object with a member status, public updates or an access check.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationReply'}
+              examples:
+                quiet: {value: {cursor: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}}
+                member:
+                  value:
+                    cursor: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                    inbox: {latest: 8, unread: 1, pending: true, lastGift: 8}
+                guest:
+                  value:
+                    cursor: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                    events:
+                      - {removed: '35'}
+                      - {id: 37, createdAt: 1798694212732, text: Welcome!, announcement: true, announcementKey: '37'}
+                access: {value: {accessChanged: true}}
+                locked: {value: {accessChanged: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /api/inbox/events:
     get:
       tags: [Inbox and subscriptions]
       summary: Stream inbox counters and access changes. A live connection enables live delivery
       description: Member subscription with counters, gift and publication revisions. A connection also enables live
         announcement delivery. A stale restriction marker returns a single JSON access signal.
+        In Cloud Run mode the application ends this legacy subscription after 30 seconds. New clients use POST /api/notifications.
       operationId: subscribeInbox
       x-access: Member
       externalDocs:
@@ -1115,6 +1177,7 @@ paths:
       summary: Receive public announcements and withdrawals
       description: Public feed for guests and signed-out visitors. Send the current marker or none without a cookie.
         The stream starts with an empty readiness object. Active timed posts can be delivered on reconnect.
+        In Cloud Run mode the application ends this legacy subscription after 30 seconds. New clients use POST /api/notifications.
       operationId: subscribeAnnouncements
       x-access: Public stream
       externalDocs:
@@ -1150,6 +1213,7 @@ paths:
       summary: Check or watch this session’s restriction changes
       description: Subscribe as a restricted guest or permanently suspended member using the current deadline pair.
         Other eligible requests to this endpoint receive one JSON access signal.
+        In Cloud Run mode the application ends this legacy subscription after 30 seconds. New clients use POST /api/notifications.
       operationId: subscribeRestrictions
       x-access: Session
       externalDocs:
@@ -3530,6 +3594,43 @@ components:
         entries:
           type: array
           items: {$ref: '#/components/schemas/ManagedAnnouncement'}
+    NotificationCursor:
+      description: Opaque continuation for this session and view. Discard when leaving the page or hiding the tab.
+      type: string
+      pattern: '^[A-Za-z0-9_-]{64}$'
+    NotificationInput:
+      type: object
+      required: [view, restrictions]
+      additionalProperties: false
+      properties:
+        view: {type: string, enum: [visitor, guest, member, locked]}
+        restrictions: {type: string, pattern: '^[0-9]+:[0-9]+$'}
+        cursor: {$ref: '#/components/schemas/NotificationCursor'}
+    NotificationReply:
+      oneOf:
+        - type: object
+          required: [cursor, inbox]
+          additionalProperties: false
+          properties:
+            cursor: {$ref: '#/components/schemas/NotificationCursor'}
+            inbox:
+              allOf:
+                - {$ref: '#/components/schemas/InboxStatus'}
+                - not: {required: [accessChanged]}
+        - type: object
+          required: [cursor]
+          additionalProperties: false
+          properties:
+            cursor: {$ref: '#/components/schemas/NotificationCursor'}
+            events:
+              type: array
+              minItems: 1
+              maxItems: 300
+              items:
+                allOf:
+                  - {$ref: '#/components/schemas/GuestEvent'}
+                  - {minProperties: 1}
+        - {$ref: '#/components/schemas/RestrictionEvent'}
     InboxStatus:
       type: object
       additionalProperties: false

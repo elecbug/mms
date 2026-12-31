@@ -142,9 +142,9 @@ async function walk(page, root, withContracts) {
   assert.equal(figures > 0, diagrams);
   if (withContracts) {
     assert.deepEqual(coverage.ko, coverage.en);
-    assert.equal(coverage.en.http, 46);
+    assert.equal(coverage.en.http, 47);
     assert.equal(coverage.en.messages, 23);
-    assert.equal(coverage.en.requests, 33);
+    assert.equal(coverage.en.requests, 34);
     assert.ok(coverage.en.responses >= coverage.en.http);
     console.log("Schema views per language", coverage.en);
   }

@@ -31,7 +31,7 @@ Use the [endpoint index](api/README.md#http-index) for access levels and the [sc
 | Authenticate | [Guest, Google and password flows](api/auth.md) | Login, signup, linking and reset each have their own prerequisites |
 | Play | [WebSocket requests](api/websocket.md) and [viewer state](api/state.md) | First full board, later deltas, private marks and reconnect |
 | Display progress | [Profile fields](api/profile.md) and [inventory changes](api/inventory.md) | Member access, AI results, wallet, claim and gift identifiers |
-| Receive notices | [Inbox operations](api/inbox.md) and [line-delimited subscriptions](api/streams.md) | Audience, deadlines, acknowledgments and read position |
+| Receive notices | [Short checks](api/notifications.md), [inbox operations](api/inbox.md) and [legacy streams](api/streams.md) | Audience, deadlines, acknowledgments and read position |
 | Manage chat | [Blocks, reports and restrictions](api/moderation.md) | Message identity, visible evidence, moderator versions and access changes |
 | Recover | [Error catalog and rate limits](api/errors.md) | [Lost responses](api/errors.md#when-a-response-is-lost) and a [fresh game connection](api/websocket.md#reconnect) |
 
@@ -60,6 +60,7 @@ Start with the [request map](architecture/README.md). Each topic links to the co
 | Check a backup or a different database | [Local file rehearsal and Firestore recovery options](operations/recovery.md) |
 | CLI refuses a credential or a push gets 403 | [Identify the failed operation and principal](operations/credentials.md) |
 | Lobby responds while a game or notification fails | [Readiness checks](operations/configuration.md#health-checks), [long connection exercise](operations/connections.md) |
+| Investigate a high bill with few players | [Cloud Run costs and long requests](operations/costs.md) |
 | Plan maintenance | [Timed announcements](architecture/notifications.md#a-timed-maintenance-example), [restart recovery](operations/configuration.md#restart-and-recovery) |
 | Manage player-facing actions | [Administrator gifts](guide.md#admin-access-and-gifts), [report review](guide.md#reviewing-reports), [lifting restrictions](guide.md#lifting-restrictions) |
 

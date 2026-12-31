@@ -2,7 +2,7 @@
 
 [README](../../README.md) · [All documentation](../README.md) · **English** · [한국어](README.kr.md) · [Development](../development.md) · [Cloud Run](../cloud-run.md)
 
-This reference covers the browser client and Go server in this repository. There are **44 HTTP operations under `/api`** including three event streams, plus two health probes and the `/ws` game socket. Use the same origin throughout. Examples use disposable local accounts and substitute identifiers.
+This reference covers the browser client and Go server in this repository. There are **45 HTTP operations under `/api`** including three event streams, plus two health probes and the `/ws` game socket. Use the same origin throughout. Examples use disposable local accounts and substitute identifiers.
 
 [Access](#access-levels) · [HTTP index](#http-index) · [Game socket](#game-socket) · [Health checks](#health-checks) · [Errors and limits](errors.md)
 
@@ -17,7 +17,7 @@ Download the [OpenAPI 3.1 description](openapi.yaml) and [WebSocket JSON Schema]
 | Try a local guest session | [Run the server](../../README.md#quick-start) | [curl example](http.md#a-first-request) and [practice in the console](websocket.md#browser-check) |
 | Test every route | [Install the schema tools](contracts.md#run-the-checks) | [Play a match and verify the API examples](integration.md) with `make docs-protocol` |
 | Add sign-in or recovery | [Cookies and session markers](http.md#cookies) | [Account flows](auth.md#choose-a-flow) and [Google verification](auth.md#google-verification) |
-| Build the lobby | [Session response](http.md#get-apiauthsession) | [Select event streams](streams.md#choose-a-subscription), [one-time popup](inbox.md#post-apiinboxclaim) and [presence](http.md#post-apipresence) |
+| Build the lobby | [Session response](http.md#get-apiauthsession) | [Check notifications](notifications.md), [one-time popup](inbox.md#post-apiinboxclaim) and [presence](http.md#post-apipresence) |
 | Join or resume a game | [Join modes](websocket.md#join) | [Waiting room](websocket.md#waiting-room), [state updates](state.md#applying-updates) and [reconnect](websocket.md#reconnect) |
 | Show results and gear | [Statistics](profile.md) | [Item keys](inventory.md#identify-the-right-key), [claims](inventory.md#post-apiperksclaim) and [purchases](inventory.md#post-apishopbuy) |
 | Publish a notice | [Audience and timing](inbox.md#delivery-matrix) | [Send](inbox.md#post-apiauthannouncement), [check](inbox.md#get-apiannouncements) and [withdraw](inbox.md#post-apiannouncementsdelete) |
@@ -28,7 +28,7 @@ Download the [OpenAPI 3.1 description](openapi.yaml) and [WebSocket JSON Schema]
 
 1. Fetch `GET /api/auth/session`. Save the `X-MMS-Session` response header for this view. Read `user` and the available features. A visitor may have `user: null`.
 2. For local play, use `POST /api/auth/guest` with `{}` if necessary. For a member, follow [sign-in](auth.md). Keep the session cookie in the browser and replace the marker when it changes.
-3. Use same-origin JSON [POSTs](http.md#transport-rules) for mutations. Use [NDJSON streams](streams.md) for lobby notifications. Use [WebSocket](websocket.md) for the actual game and room chat.
+3. Use same-origin JSON [POSTs](http.md#transport-rules) for mutations. Use [short requests](notifications.md) for lobby notifications. Use [WebSocket](websocket.md) for the actual game and room chat.
 4. On a changed session, discard old subscriptions, pending input and private cached data. Reload the session before doing anything for a new identity.
 
 ## Access levels
@@ -45,11 +45,11 @@ Download the [OpenAPI 3.1 description](openapi.yaml) and [WebSocket JSON Schema]
 | Room seat | An eligible player connected to this multiplayer room. The server verifies the seat and any message visibility. |
 | Admin | An eligible signed-in member whose case-sensitive account ID matches `MMS_ADMIN_ID`. The server checks the role for each privileged operation. |
 
-A temporary suspension leaves eligible profile, inbox and appearance operations available. A permanent suspension keeps the app locked on the player's private notice after login. Use the [restriction event stream](streams.md#get-apirestrictionsevents) to learn when to check again. See [moderation](moderation.md) for overlapping actions and private notice retention.
+A temporary suspension leaves eligible profile, inbox and appearance operations available. A permanent suspension keeps the app locked on the player's private notice after login. Use the [access check](notifications.md#post-apinotifications) to learn when to check again. See [moderation](moderation.md) for overlapping actions and private notice retention.
 
 ## HTTP index
 
-The tables expand named actions handled by shared Go routes into **11 GETs and 33 POSTs**. Each request link goes to its payload, result and behavior. The [common HTTP contract](http.md) and [error table](errors.md) apply across groups.
+The tables expand named actions handled by shared Go routes into **11 GETs and 34 POSTs**. Each request link goes to its payload, result and behavior. The [common HTTP contract](http.md) and [error table](errors.md) apply across groups.
 
 ### Discovery and presence
 
@@ -90,6 +90,7 @@ The tables expand named actions handled by shared Go routes into **11 GETs and 3
 
 | Request | Access | Purpose |
 | --- | --- | --- |
+| [`POST /api/notifications`](notifications.md#post-apinotifications) | Public | Check public posts, member counters or access changes for the current session. |
 | [`GET /api/inbox`](inbox.md#get-apiinbox) | Member | Read personal deliveries and unread state. |
 | [`POST /api/inbox/read`](inbox.md#post-apiinboxread) | Member | Mark entries read through a local inbox ID. |
 | [`POST /api/inbox/claim`](inbox.md#post-apiinboxclaim) | Member | Reserve the next popup on this device. |

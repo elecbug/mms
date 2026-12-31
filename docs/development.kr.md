@@ -28,7 +28,7 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 ## WebSocket 메시지
 
-클라이언트를 연동할 때는 [HTTP 세션 예제](api/http.kr.md#첫-요청)부터 시작하세요. 이후 [클라이언트와 서버 메시지](api/websocket.kr.md), [사용자별 상태](api/state.kr.md), [알림 스트림](api/streams.kr.md)을 확인합니다. [API 목록](api/README.kr.md#http-목록)에서 모든 HTTP 동작과 필요한 권한을 찾을 수 있습니다.
+클라이언트를 연동할 때는 [HTTP 세션 예제](api/http.kr.md#첫-요청)부터 시작하세요. 이후 [클라이언트와 서버 메시지](api/websocket.kr.md), [사용자별 상태](api/state.kr.md), [알림 확인](api/notifications.kr.md)을 확인합니다. [API 목록](api/README.kr.md#http-목록)에서 모든 HTTP 동작과 필요한 권한을 찾을 수 있습니다.
 
 브라우저는 게스트 또는 회원 세션 쿠키로 `/ws`에 연결합니다. 두 세션 모두 공개 대전과 혼자 연습(`practice`)을 이용할 수 있습니다. **공개 대전 → 상대 찾기**는 기존 `quick` 모드를 사용합니다. 아래 요청은 초대형 보드에서 일반 4인전 상대를 찾습니다.
 

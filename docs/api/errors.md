@@ -105,13 +105,13 @@ The tables cover the HTTP error mapping in [http.go](../../internal/transport/ht
 | Status | Text or signal | Where it occurs |
 | --- | --- | --- |
 | 400 | `expected a WebSocket upgrade` | Regular HTTP request to `/ws` with a valid origin, or upgrade with a nonempty query string. The WebSocket library may also reject an invalid handshake. |
-| 403 | `forbidden` | Failed origin check or missing required session marker on the public announcement or restriction stream. |
+| 403 | `forbidden` | Failed origin check or missing required session marker on a notification check, public announcement stream or restriction stream. |
 | 404 | HTTP not-found response | Unknown route or action. Earlier checks can still fail first. |
 | 405 | Method not allowed or `expected GET` | Wrong method, including `HEAD` on a stream. An unmatched GET may fall through to the static file handler and return 404. |
 | 415 | `expected application/json` | Missing, malformed or unsupported POST content type. |
 | 503 | `unavailable` | Health probe or presence storage failure. |
 | 503 | `restarting` | Server shutdown begins before the WebSocket upgrade. |
-| 200 | `{"accessChanged":true}` | A stream request needs a new access check. The response can be a single JSON document or the last record in a stream. Refresh session state. |
+| 200 | `{"accessChanged":true}` | A notification check or stream indicates changed access. The response can be a single JSON document or the last record in a stream. Refresh session state. |
 
 The application uses plain text with a trailing newline for `http.Error`. Infrastructure can terminate a connection or return its own response. Handle a missing body, a network failure and an incomplete stream separately.
 
@@ -126,7 +126,7 @@ These are server-side windows shared through storage. Each window starts at the 
 | Password check | 12 per 5 minutes per lowercase login name | Password sign-in and verification of an existing password. Successful password sign-in and certain credential changes clear the counter. Up to four password hashes can run simultaneously per service instance. |
 | Shop | 30 per 5 minutes per account | `POST /api/shop/buy` |
 | Room moderation | 6 reports, 30 blocks and 30 unblocks per 5 minutes per player | Each action has its own counter. `alsoBlock` uses the report request. |
-| Member inbox stream | 60 connections per minute per account | `GET /api/inbox/events` |
+| Member subscription starts | 60 per minute per account | `GET /api/inbox/events` and [member checks](notifications.md) without a valid cursor |
 | Restriction stream | 60 connections per minute per player | `GET /api/restrictions/events` |
 | WebSocket admission | 40 connections per minute per player | Opening `/ws` after session validation |
 | Open-room switch | 20 attempts per minute per player | `any` on an established socket |

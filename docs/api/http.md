@@ -58,7 +58,7 @@ The server expects exactly one `Origin` equal to the scheme and request `Host`, 
 
 - Every POST and the WebSocket upgrade require the correct `Origin`. Browsers supply it automatically. Set it explicitly when testing with an HTTP client.
 - `GET /api/announcements` and `GET /api/restrictions/events` validate `Origin` when supplied. A browser can omit it on a same-origin GET.
-- `GET /api/announcements/events` and `GET /api/restrictions/events` require a nonempty `X-MMS-Session` header even when the cookie is absent. Only the public announcement stream can serve a visitor without a session.
+- [Notification checks](notifications.md), `GET /api/announcements/events` and `GET /api/restrictions/events` require a nonempty `X-MMS-Session` header even when the cookie is absent. A visitor can check public updates without an account.
 - Origin and marker checks do not authorize an operation. The server checks the session, role and action-specific conditions independently.
 
 ### Cookies

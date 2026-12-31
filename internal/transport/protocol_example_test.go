@@ -232,6 +232,8 @@ func TestDocumentedProtocol(t *testing.T) {
 	player.get("/livez")
 	player.get("/healthz")
 	player.post("/api/presence", nil)
+	player.post("/api/notifications:visitor", nil)
+	player.response("/api/notifications:member", fields{}, 401, "")
 	player.response("/api/profile", nil, 401, "")
 	player.signUp("Maple")
 	player.post("/api/auth/language", nil)
@@ -245,6 +247,7 @@ func TestDocumentedProtocol(t *testing.T) {
 	player.post("/api/auth/google", fields{"proof": player.proof("login", "MapleTwo")})
 	// An older tab sees the new cookie but still has the signed-out marker.
 	oldView.response("/api/profile", nil, 409, "")
+	oldView.response("/api/notifications:visitor", fields{}, 409, "")
 	player.post("/api/auth/avatar", nil)
 	player.response("/api/shop/buy", fields{"expectedPrice": 1}, 409, "")
 	player.post("/api/shop/buy", nil)
@@ -294,6 +297,10 @@ func TestDocumentedProtocol(t *testing.T) {
 
 func (p *protocolRun) inboxExamples(admin, player, guest *protocolClient) {
 	t := p.t
+	const guestCheck = "/api/notifications:guest"
+	const memberCheck = "/api/notifications:member"
+	visitor := as[notificationReply](t, guest.post(guestCheck, nil))
+	start := as[notificationReply](t, player.post(memberCheck, nil))
 	member := player.stream("/api/inbox/events", "0:0")
 	public := guest.stream("/api/announcements/events", "")
 	member()
@@ -301,6 +308,11 @@ func (p *protocolRun) inboxExamples(admin, player, guest *protocolClient) {
 	admin.post("/api/auth/announcement:standard", nil)
 	member()
 	announcement := as[account.InboxEntry](t, public())
+	seen := as[notificationReply](t, guest.post(guestCheck, fields{"cursor": visitor.Cursor}))
+	current := as[notificationReply](t, player.post(memberCheck, fields{"cursor": start.Cursor}))
+	if len(seen.Events) != 1 || current.Inbox == nil || !current.Inbox.Pending || current.Inbox.Unread != 1 {
+		t.Fatal("notification snapshot and live delivery disagree")
+	}
 	player.get("/api/announcements/latest")
 	popup := as[account.Notice](t, player.post("/api/inbox/claim", nil))
 	if popup.Entry == nil || popup.Entry.AnnouncementKey != announcement.AnnouncementKey {
@@ -317,6 +329,7 @@ func (p *protocolRun) inboxExamples(admin, player, guest *protocolClient) {
 	player.post("/api/inbox/read", fields{"id": popup.Entry.ID})
 	admin.get("/api/announcements")
 	admin.post("/api/announcements/delete", fields{"key": announcement.AnnouncementKey})
+	guest.post(guestCheck, fields{"cursor": seen.Cursor})
 	if as[account.InboxEntry](t, public()).Removed != announcement.AnnouncementKey {
 		t.Fatal("missing withdrawal")
 	}
@@ -621,6 +634,7 @@ func (p *protocolRun) reviewExamples(admin, guest *protocolClient) {
 		t.Fatal("missing notice")
 	}
 	pair := fmt.Sprintf("%d:%d", who.MuteUntil, who.SuspendUntil)
+	guest.post("/api/notifications:guest", fields{"restrictions": pair})
 	const path = "/api/restrictions/events"
 	next := guest.stream(path, pair)
 	if as[struct{ AccessChanged bool }](t, next()).AccessChanged {
@@ -633,5 +647,6 @@ func (p *protocolRun) reviewExamples(admin, guest *protocolClient) {
 		t.Fatal("missing lift")
 	}
 	guest.response(path, nil, 200, pair)
+	guest.post("/api/notifications:guest", fields{"restrictions": pair})
 	admin.response("/api/restrictions/lift", lift, 409, "")
 }

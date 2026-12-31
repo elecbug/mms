@@ -98,6 +98,8 @@ Record the Git commit, backend, requested duration, race mode, first failed tran
 
 ## Scope and limits
 
+The exercise uses local settings so it can hold compatibility streams open. In Cloud Run mode the server ends each of the three older subscriptions after 30 seconds. The current browser uses [short notification checks](../api/notifications.md). See [cost diagnosis](costs.md) to compare request time.
+
 This exercises actual Go handlers, storage operations, change listeners and wall-clock deadlines with a small number of synthetic users. It measures continuity on loopback. It provides no throughput estimate or production availability guarantee. The [deployment helper](commands.md#full-deployment) requests a 3,600-second request timeout. On [Cloud Run, WebSockets are subject to the request timeout](https://docs.cloud.google.com/run/docs/triggering/websockets). Clients need to reconnect during a long session.
 
-Use [browser reconnection](../api/websocket.md#reconnect) for a network interruption, [restart recovery](configuration.md#restart-and-recovery) for process replacement and [browser tests](../development.md#development-and-testing) for the client UI. The timed test leaves the original connections open deliberately. Guest restriction changes use a [separate stream](../api/streams.md#get-apirestrictionsevents) covered by [targeted tests](../../internal/transport/restriction_events_test.go).
+Use [browser reconnection](../api/websocket.md#reconnect) for a network interruption, [restart recovery](configuration.md#restart-and-recovery) for process replacement and [browser tests](../development.md#development-and-testing) for the client UI. The timed test leaves the original connections open deliberately. For older clients, guest restriction changes use a [separate stream](../api/streams.md#get-apirestrictionsevents) covered by [targeted tests](../../internal/transport/restriction_events_test.go).

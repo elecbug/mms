@@ -28,7 +28,7 @@ The [architecture map](architecture/README.md) follows a request from startup th
 
 ## WebSocket messages
 
-For an integration, start with the [HTTP session example](api/http.md#a-first-request). Then check the [client and server messages](api/websocket.md), [viewer-specific state](api/state.md) and [notification streams](api/streams.md). The [API index](api/README.md#http-index) lists every HTTP operation and the access it requires.
+For an integration, start with the [HTTP session example](api/http.md#a-first-request). Then check the [client and server messages](api/websocket.md), [viewer-specific state](api/state.md) and [notification checks](api/notifications.md). The [API index](api/README.md#http-index) lists every HTTP operation and the access it requires.
 
 The browser connects to `/ws` using a guest or member session cookie. Both can play public matches and solo practice (`practice`). **Public match → Find opponents** uses the existing `quick` mode. This request queues for a four-player Normal match on a Mega board.
 

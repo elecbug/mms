@@ -376,6 +376,8 @@ The [lobby](screenshots/notice.en.jpg) shows the newest announcement you receive
 
 Each new entry triggers a single banner in one visible tab, even during a match. When you return, you’ll see banners for gifts, private messages and standard announcements you received while away.
 
+A visible tab checks for updates about every four seconds. After two minutes without input the interval increases to 15 seconds. Switching back to a hidden tab starts a fresh check. A live-only notice can be missed if you leave before the next check.
+
 Administrators can open [**Inbox → Send message**](screenshots/announcement.en.png), choose an audience and enter up to 500 characters.
 
 - **Private** is the default. Enter a member’s nickname or account ID. You can select **Check** before sending.

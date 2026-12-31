@@ -98,6 +98,8 @@ Git 커밋, 저장소 종류, 지정 시간, 경쟁 상태 검사 여부, 처음
 
 ## 범위와 한계
 
+이 실습에서는 구버전 호환 스트림을 유지할 수 있도록 로컬 설정을 사용합니다. Cloud Run 모드에서 서버는 구버전 구독 세 종류를 각각 30초 후 종료합니다. 현재 브라우저는 [짧은 알림 조회](../api/notifications.kr.md)를 사용합니다. 요청 시간 비교는 [비용 진단](costs.kr.md)을 참고하세요.
+
 소수의 가상 사용자로 실제 Go 핸들러, 저장소 연산, 변경 감시와 실제 시각에 따른 기한을 시험합니다. 루프백에서의 연결 유지를 확인하며 처리량이나 운영 환경 가용성을 보장하지 않습니다. [배포 스크립트](commands.kr.md#전체-배포)는 요청 제한 시간 3,600초를 지정합니다. [Cloud Run에서는 WebSocket도 요청 제한 시간을 적용받습니다](https://docs.cloud.google.com/run/docs/triggering/websockets). 장시간 이용할 때 클라이언트의 재접속이 필요합니다.
 
-네트워크 단절은 [브라우저 재연결](../api/websocket.kr.md#재연결), 프로세스 교체는 [재시작과 복구](configuration.kr.md#재시작과-복구), 클라이언트 UI는 [브라우저 테스트](../development.kr.md#개발과-검증)를 확인하세요. 이 실험에서는 의도적으로 처음 연결한 소켓과 구독을 유지합니다. 게스트 제재 변경은 [별도 스트림](../api/streams.kr.md#get-apirestrictionsevents)과 [전용 테스트](../../internal/transport/restriction_events_test.go)로 다룹니다.
+네트워크 단절은 [브라우저 재연결](../api/websocket.kr.md#재연결), 프로세스 교체는 [재시작과 복구](configuration.kr.md#재시작과-복구), 클라이언트 UI는 [브라우저 테스트](../development.kr.md#개발과-검증)를 확인하세요. 이 실험에서는 의도적으로 처음 연결한 소켓과 구독을 유지합니다. 구버전 클라이언트의 게스트 제재 변경은 [별도 스트림](../api/streams.kr.md#get-apirestrictionsevents)과 [전용 테스트](../../internal/transport/restriction_events_test.go)로 다룹니다.

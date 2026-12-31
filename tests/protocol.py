@@ -104,6 +104,9 @@ def counterexamples(api, ws, samples):
 
     requests = {r["example"]: r["input"] for r in samples if r.get("status") == 200 and "example" in r}
     for key, patch in [
+        ("/api/notifications:visitor", {"view": "admin"}),
+        ("/api/notifications:guest", {"cursor": "0"}),
+        ("/api/notifications:member", {"accountId": "extra"}),
         ("/api/shop/buy", {"expectedPrice": -1}),
         ("/api/shop/buy", {"coins": 0}),
         ("/api/chat/report", {"targetId": "extra"}),
@@ -118,6 +121,13 @@ def counterexamples(api, ws, samples):
         request = api["paths"][path]["post"]["requestBody"]
         schema = request["content"]["application/json"]["schema"]
         reject(api, schema, requests[key] | patch, f"{key} {next(iter(patch))}")
+
+    for row in (
+        {"accessChanged": False, "inbox": {"latest": 1, "unread": 0, "pending": False}},
+        {"cursor": "A" * 64, "events": [{}]},
+        {"cursor": "A" * 64, "inbox": {"latest": 1, "unread": 0, "pending": False}, "events": [{"removed": "1"}]},
+    ):
+        reject(api, api["components"]["schemas"]["NotificationReply"], row, "mixed notification audience")
 
     for path in ("/api/inbox/events", "/api/announcements/events", "/api/restrictions/events"):
         media = api["paths"][path]["get"]["responses"]["200"]["content"]["application/x-ndjson"]

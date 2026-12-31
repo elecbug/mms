@@ -60,8 +60,8 @@ The test can read the newly generated board **inside the local fixture** to choo
 
 | Output | Meaning |
 | --- | --- |
-| `46 HTTP operations` | Each method and path in `paths` has a successful exchange. This includes 44 API operations and both health probes. |
-| `36 POST examples` | At least one successful request originated from each example, including both deletion choices and all three publication choices. These are templates. Values such as a publication key must come from the current run. |
+| `47 HTTP operations` | Each method and path in `paths` has a successful exchange. This includes 45 API operations and both health probes. |
+| `39 POST examples` | At least one successful request originated from each example, including both deletion choices and all three publication choices. These are templates. Values such as a publication key must come from the current run. |
 | `3 streams` | Each event URL returned NDJSON. Single-response JSON on a subscription does not count as streaming coverage. |
 | `Join 6`, `Action 12`, `ServerFrame 5` | Distinct mode or type values match the branches in each schema. Repeated joins and updates increase message counts separately. |
 | Rejected variants | The checker changes a field on validated samples in memory and requires schema rejection. Cases include a private account ID in a public view, a direct hit mark, an invalid coordinate, an excessive stun and a timed standard post. These modified samples are never sent. |

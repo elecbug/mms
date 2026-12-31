@@ -140,7 +140,7 @@ The [HTTP server](../../cmd/server/main.go) sets a five-second header read limit
 
 | Channel | During service | During shutdown |
 | --- | --- | --- |
-| [NDJSON](../api/streams.md) | Reset the normal write deadline. Write data or a 15-second blank heartbeat with a five-second write deadline. | The server cancels the watch. Expect EOF or transport failure. Reopen the appropriate subscription and read its initial state. |
+| [NDJSON](../api/streams.md) | On Cloud Run stop each subscription after 30 seconds. Reset the normal write deadline. Write data or a 15-second blank heartbeat with a five-second write deadline. | The server cancels the watch. Expect EOF or transport failure. Reopen the appropriate subscription and read its initial state. |
 | [WebSocket](../api/websocket.md) | Five-second upgrade handshake, ten seconds for the first message, control ping every 20 seconds and 50-second read deadline renewed on control pong. | The server attempts a 1012 `restart` control frame with a one-second deadline and closes the socket. A client may see only connection loss. |
 | [Room seat](../architecture/rooms.md#connection-loss-and-leaving) | Connected seats have a 60-second lease, refreshed during play or waiting. | Disconnect cleanup has its own five-second context and checks the connection ID. A missing cleanup can leave lease expiry to a later update. |
 

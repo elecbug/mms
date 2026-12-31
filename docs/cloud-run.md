@@ -93,7 +93,7 @@ The lobby and Google sign-in page load fresh HTML. Scripts, styles, fonts and im
 
 An open tab checks the version on session and presence requests. After an update, select **Reload to update** in the lobby. This keeps matches and open dialogs uninterrupted. Tabs opened before version checks were introduced need one normal reload.
 
-Each instance gets 1 CPU, 512 MiB of memory, and up to 80 concurrent requests. The service scales from 0 to 3 instances. An instance must pass the `/healthz` startup check, which includes a Firestore read. The `check` command tests the default `.run.app` URL. It expects HTTP 200 for the lobby, health check, and session lookup, and HTTP 401 for a signed-out request for match stats.
+A full deployment selects request-based billing with `--cpu-throttling`. Source-only and image updates keep the existing billing mode. Each instance gets 1 CPU, 512 MiB of memory, and up to 80 concurrent requests. The service scales from 0 to 3 instances. An instance must pass the `/healthz` startup check, which includes a Firestore read. The `check` command tests the default `.run.app` URL. It expects HTTP 200 for the lobby, health check, and session lookup, and HTTP 401 for a signed-out request for match stats.
 
 ### Online players and match stats
 
@@ -132,12 +132,13 @@ The [announcement service](../internal/account/announcements.go) keeps these rec
 - `live_history` keeps up to 100 recent live announcements for the administrator, including expired posts.
 - `feed` keeps the last 100 live announcements without deadlines and guest-inclusive standard announcements combined, plus up to 100 timed posts and 100 deletion events. Only unexpired timed announcements qualify for delivery on connection. The server removes expired posts from the feed on its next write. An account-level cursor prevents duplicate delivery across tabs and instances.
 - `removals` tracks the deletion revision and a batch of up to 100 removed keys. The server [applies deletions](../internal/account/announcement_removal.go) when it next loads a mailbox, including older inboxes. If an inbox’s revision predates the batch, the server checks its retained keys against permanent, per-key markers in `mms_announcement_removals`. These markers contain no message text.
+- `cursor_key` is a server-only random key for [notification checks](api/notifications.md). The first check initializes it once per database. Keep it outside logs and exports for support, and protect access to backups. Existing database permissions suffice.
 
-If 100 alerts await display, new gifts and private messages to that member fail. Standard announcements can still be imported as space opens while they remain in `history`. Each stream can queue up to 200 live announcements while waiting for space. Disconnecting clears that queue. A new connection can still retrieve unexpired timed posts from `feed`.
+If 100 alerts await display, new gifts and private messages to that member fail. Standard announcements can still be imported as space opens while they remain in `history`. The page retries eligible live entries still retained in the feed while it continues checking. Earlier versions keep a temporary queue of up to 200 live announcements per stream. A new connection can still retrieve unexpired timed posts from `feed`.
 
-Visible member tabs subscribe to `/api/inbox/events`. Each stream uses one HTTP request and watches the inbox, session, `latest` and `feed`. The stream sends counters and a deletion revision so tabs refresh their inbox and lobby even if the latest local ID stays the same. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
+Visible pages call `POST /api/notifications`. For a member the server returns counters and a deletion revision so tabs refresh their inbox and lobby even if the latest local ID stays the same. A tab reserves one alert for up to 30 seconds and acknowledges it after display. If it disconnects before the acknowledgement reaches the server, the alert becomes available again after that interval.
 
-Visible guest tabs use `/api/announcements/events`. Each instance shares a single Firestore listener on `feed` across its connected guests and stops it when the last guest disconnects. **Include active guests** makes the announcement public to connected guests and, if a deadline is set, to guests who arrive or reload before the deadline. On deletion or reconnect, the stream sends removal keys only for guest-visible announcements. Guests have no inbox or read receipts. The browser stores the last timed alert number to suppress repeat banners.
+Guests and signed-out visitors check the public feed on the same endpoint. **Include active guests** makes the announcement public to connected guests and, if a deadline is set, to guests who arrive or reload before the deadline. On deletion or reconnect, the server sends removal keys only for guest-visible announcements. Guests have no inbox or read receipts. The browser stores the last timed alert number to suppress repeat banners.
 
 ## 4. Map multiminesweeper.cloud.run
 
@@ -234,5 +235,7 @@ For `project` and `update-deploy-local`, the helper checks `PROJECT_ID`, then `.
 ### Runtime and costs
 
 The deployment sets a 60-minute timeout for WebSocket requests and disables HTTP/2 between Cloud Run and the container. Browsers reconnect automatically after a disconnection. Server instances share room state through Firestore transactions and change listeners. The lobby keeps no WebSocket open. See [Using WebSockets on Cloud Run](https://docs.cloud.google.com/run/docs/triggering/websockets).
+
+The browser checks for notifications every four seconds while active, every 15 seconds after two minutes without input, and pauses when hidden. Each check finishes. On Cloud Run the application ends the three older `/events` subscriptions on the server after 30 seconds. Refresh old tabs in the lobby. See [diagnosing request time and cost](operations/costs.md).
 
 Keeping connections open in game rooms can incur Cloud Run charges and Firestore read and write costs as the server synchronizes state. Container images, builds, and stored data can still incur costs when the service scales to zero instances. Review budget alerts and logs regularly and adjust alerts to match actual usage.

@@ -11,11 +11,11 @@ A member's inbox, a one-time popup and the lobby announcement each have their ow
 | Delivery | Members already connected | Members who reconnect | Guests and signed-out visitors |
 | --- | --- | --- | --- |
 | Private message, item or coin gift | Recipient gets an inbox entry and a pending popup | Remains in the recipient's inbox subject to retention | No delivery |
-| Standard announcement | Imported into member inboxes | Members who existed at publication import retained posts on return | Only on an active public stream when `includeGuests` is true |
-| Live announcement without a deadline | Delivered through active inbox streams | No backfill for those who were offline at publication | Only on an active public stream when `includeGuests` is true |
-| Live announcement with a deadline | Delivered while valid | Joining or reopening a stream before the deadline can deliver retained posts | Also available on connection before the deadline when `includeGuests` is true |
+| Standard announcement | Imported into member inboxes | Members who existed at publication import retained posts on return | Only during an active visit when `includeGuests` is true |
+| Live announcement without a deadline | Imported during an active subscription | No backfill for those who were offline at publication | Only during an active visit when `includeGuests` is true |
+| Live announcement with a deadline | Delivered while valid | Checking on arrival or resuming before the deadline can deliver retained posts | Also available on connection before the deadline when `includeGuests` is true |
 
-A connected member here means a member with an active [inbox subscription](streams.md#get-apiinboxevents). A presence heartbeat, login cookie or open game socket alone does not subscribe to announcements. Guests have no account inbox, claim endpoint or read cursor. Marking a post for guests makes its text public to eligible visitors.
+A connected member continues [notification checks](notifications.md#timing-and-delivery-boundaries) or holds a [legacy subscription](streams.md#get-apiinboxevents). A presence heartbeat, login cookie or open game socket alone does not subscribe to announcements. Guests have no account inbox, claim endpoint or read cursor. Marking a post for guests makes its text public to eligible visitors.
 
 ## InboxEntry
 
@@ -90,7 +90,7 @@ Count actual rows with `id > readThrough`. In this example the unread count is *
 | --- | --- |
 | Claim acquired | Display `entry` if still current, then send its ID and token to [ack](#post-apiinboxack). |
 | Another tab holds it | `{"entry":null,"token":"","retryMs":12500}`. Wait the specified milliseconds before trying again. |
-| Nothing pending | `{"entry":null,"token":"","retryMs":0}`. Wait for an [inbox event](streams.md#get-apiinboxevents). |
+| Nothing pending | `{"entry":null,"token":"","retryMs":0}`. Wait for the next [check](notifications.md). |
 
 If a tab closes before display, another tab can claim the same item after lease expiry. Expiry allows reassignment. A newly assigned token invalidates the former token. The server skips expired timed popups while leaving delivered mail in the inbox. A claim takes no account ID or requested message ID.
 
@@ -152,7 +152,7 @@ If a tab closes before display, another tab can claim the same item after lease 
 | Field | Validation and effect |
 | --- | --- |
 | `text` | Required. Same rules as a private message. |
-| `includeGuests` | Boolean. Enables public delivery over the [guest stream](streams.md#get-apiannouncementsevents). |
+| `includeGuests` | Boolean. Enables [public updates](notifications.md#public-updates). |
 | `live` | Boolean. Live announcements use the feed. Only standard publications advance the offline history cursor. |
 | `deliveryUntil` | Optional integer for `live: true`. It must be strictly later than publication and at most `8640000000000000`. Omit the field for no deadline. `null`, zero, date strings and past values are rejected. |
 
@@ -170,13 +170,13 @@ If a tab closes before display, another tab can claim the same item after lease 
 
 No eligible announcement yields `{"entry":null}`. A timed post stops qualifying when `now >= deliveryUntil`. Re-fetch at the deadline or after a deletion. An older eligible post can become visible again. The client must also check the deadline on arrival because a response may have been in transit.
 
-An active inbox stream imports live posts. Calling only this endpoint does not subscribe to them. A previously delivered live announcement without a deadline may remain this member's lobby post. Visitors use the public event stream and their current page's post list.
+The next eligible notification check or an existing inbox stream imports live posts. Calling only this endpoint does not subscribe to them. A previously delivered live announcement without a deadline may remain this member's lobby post. Visitors use public updates and their current page's post list.
 
 ## GET /api/announcements
 
 **Access** — Administrator. No parameters. If present, `Origin` must match.
 
-**Success** — `{"entries":[...]}`, newest publications first, or `{"entries":[]}`. The service merges retained standard history, the live feed, the administrator's live archive and copies delivered to the administrator. It deduplicates by `announcementKey`. The result can include an expired live post, even if the publishing tab had no active inbox stream.
+**Success** — `{"entries":[...]}`, newest publications first, or `{"entries":[]}`. The service merges retained standard history, the live feed, the administrator's live archive and copies delivered to the administrator. It deduplicates by `announcementKey`. The result can include an expired live post, even if the publishing tab had no active subscription.
 
 ```json
 {
@@ -209,7 +209,8 @@ Refresh cached lists and the current lobby post when `revision` changes, even if
 | Member inbox | Up to 100 entries. Only a previously displayed oldest entry can be evicted. If all 100 are still pending, a new private delivery fails atomically. |
 | Standard history | Last 100 standard posts. Signup records the current standard cursor, so a new member skips earlier standard announcements. Imports can resume as mailbox space opens. |
 | Live feed | Separate limits of 100 still-active timed posts, 100 untimed events shared by live and guest-visible standard posts, and 100 deletions. Eligibility is checked even before expired entries are pruned. |
-| Per-connection pending live posts | Up to 200 while waiting for mailbox space. Disconnect drops this in-memory queue. A new stream can still import unexpired retained timed posts. |
+| Pending live posts while polling | The visit cursor keeps the publication baseline. Retry eligible posts in the retained feed as space opens. A new visit skips past untimed posts. |
+| Pending live posts on legacy streams | Up to 200 while waiting for mailbox space. Disconnect drops this in-memory queue. A new stream can still import unexpired retained timed posts. |
 | Lobby | A delivered untimed post and up to 100 candidate timed posts can survive ordinary inbox eviction. Withdrawal and deadlines affect the visible selection. |
 | Administrator live archive | Up to 100 live announcements, including expired ones. An expired deadline ends new delivery and popup eligibility. It does not erase a delivered inbox copy. |
 

@@ -54,7 +54,7 @@ Across the guides, the checker parses JSON and checks Bash, JavaScript and Pytho
 
 ## HTTP operations
 
-The [OpenAPI document](openapi.yaml) describes 44 operations under `/api` and two HTTP probes. The game socket has a separate protocol. The base URL `/` means the current origin. `info.version` versions this description independently of the asset version, game round, roster and room settings version. There is no `/v1` URL prefix.
+The [OpenAPI document](openapi.yaml) describes 45 operations under `/api` and two HTTP probes. The game socket has a separate protocol. The base URL `/` means the current origin. `info.version` versions this description independently of the asset version, game round, roster and room settings version. There is no `/v1` URL prefix.
 
 - `operationId` is the stable name within the document. The operation's custom `x-access` field summarizes eligibility, including cases where the request's purpose determines whether login is required.
 - Each object in `security` is one way to satisfy cookie requirements. Keys in the same object are needed together. Choose the local or secure cookie family configured for the server. A public operation can still require an origin, a session marker, a proof or another request field.

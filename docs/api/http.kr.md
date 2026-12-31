@@ -58,7 +58,7 @@ Go 디코더는 요청을 받을 자료형을 기준으로 필드를 검사합�
 
 - 모든 POST와 WebSocket 업그레이드에는 올바른 `Origin`이 필요합니다. 브라우저에서는 자동으로 보내며 별도 HTTP 도구로 시험할 때는 직접 지정하세요.
 - `GET /api/announcements`와 `GET /api/restrictions/events`는 `Origin`이 있을 때 확인합니다. 같은 출처의 브라우저 GET 요청에는 이 헤더가 없을 수 있습니다.
-- `GET /api/announcements/events`와 `GET /api/restrictions/events`는 쿠키가 없어도 비어 있지 않은 `X-MMS-Session`을 요구합니다. 세션 없는 방문자가 구독할 수 있는 것은 공개 공지 스트림뿐입니다.
+- [알림 확인](notifications.kr.md), `GET /api/announcements/events`와 `GET /api/restrictions/events`는 쿠키가 없어도 비어 있지 않은 `X-MMS-Session`을 요구합니다. 계정이 없는 방문자는 공개 공지를 확인할 수 있습니다.
 - 서버는 출처와 세션 표시값을 확인한 뒤 세션, 역할, 동작별 허용 조건을 따로 검사합니다.
 
 ### 쿠키

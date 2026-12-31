@@ -2,7 +2,7 @@
 
 [README](../../README.kr.md) · [전체 문서](../README.kr.md) · [English](README.md) · **한국어** · [개발](../development.kr.md) · [Cloud Run](../cloud-run.kr.md)
 
-저장소의 브라우저 클라이언트와 Go 서버를 기준으로 작성했습니다. **`/api` 아래 HTTP 동작은 44개**이며 그 안에 이벤트 스트림 3개가 포함됩니다. 별도로 상태 확인 경로 2개와 `/ws` 게임 소켓이 있습니다. 연결 내내 같은 출처를 사용합니다. 예제는 로컬 임시 계정과 가상 식별자를 사용합니다.
+저장소의 브라우저 클라이언트와 Go 서버를 기준으로 작성했습니다. **`/api` 아래 HTTP 동작은 45개**이며 그 안에 이벤트 스트림 3개가 포함됩니다. 별도로 상태 확인 경로 2개와 `/ws` 게임 소켓이 있습니다. 연결 내내 같은 출처를 사용합니다. 예제는 로컬 임시 계정과 가상 식별자를 사용합니다.
 
 [접근 권한](#접근-권한) · [HTTP 목록](#http-목록) · [게임 소켓](#게임-소켓) · [상태 확인](#상태-확인) · [오류와 제한](errors.kr.md)
 
@@ -17,7 +17,7 @@
 | 로컬에서 게스트 사용 | [서버 실행](../../README.kr.md#바로-실행하기) | [curl 예제](http.kr.md#첫-요청), [콘솔에서 연습](websocket.kr.md#브라우저-검증) |
 | 모든 경로 테스트 | [스키마 도구 설치](contracts.kr.md#검사-실행) | `make docs-protocol`로 [한 판을 진행하며 API 예제 검증](integration.kr.md) |
 | 로그인이나 계정 복구 구현 | [쿠키와 세션 표시값](http.kr.md#쿠키) | [목적별 호출 순서](auth.kr.md#목적별-호출-순서), [Google 인증](auth.kr.md#google-인증) |
-| 로비 구현 | [세션 응답](http.kr.md#get-apiauthsession) | [이벤트 구독 선택](streams.kr.md#구독할-경로-선택), [일회성 팝업](inbox.kr.md#post-apiinboxclaim), [동접자 수](http.kr.md#post-apipresence) |
+| 로비 구현 | [세션 응답](http.kr.md#get-apiauthsession) | [로비 알림 확인](notifications.kr.md), [일회성 팝업](inbox.kr.md#post-apiinboxclaim), [동접자 수](http.kr.md#post-apipresence) |
 | 게임 입장과 복구 | [입장 방식](websocket.kr.md#join) | [대기방](websocket.kr.md#대기방), [상태 갱신](state.kr.md#갱신-적용), [재연결](websocket.kr.md#재연결) |
 | 전적 및 꾸미기 표시 | [전적](profile.kr.md) | [아이템 키](inventory.kr.md#용도에-맞는-키-찾기), [수령](inventory.kr.md#post-apiperksclaim), [구매](inventory.kr.md#post-apishopbuy) |
 | 공지 발송 | [전달 대상과 시점](inbox.kr.md#전달-대상과-시점) | [발송](inbox.kr.md#post-apiauthannouncement), [조회](inbox.kr.md#get-apiannouncements), [삭제](inbox.kr.md#post-apiannouncementsdelete) |
@@ -28,7 +28,7 @@
 
 1. `GET /api/auth/session`을 요청합니다. 현재 화면의 `X-MMS-Session` 응답 헤더를 저장하고 `user`와 사용 가능한 기능을 확인합니다. 방문자는 `user: null`일 수 있습니다.
 2. 로컬에서 플레이하려면 필요에 따라 `POST /api/auth/guest`로 `{}`를 보냅니다. 회원은 [로그인 절차](auth.kr.md)를 따릅니다. 세션 쿠키는 브라우저에서 관리하고 세션 표시값이 바뀌면 교체합니다.
-3. 변경 작업은 동일 출처 JSON [POST](http.kr.md#전송-규칙), 로비 알림은 [NDJSON 스트림](streams.kr.md), 실제 경기와 방 채팅은 [WebSocket](websocket.kr.md)을 사용합니다.
+3. 변경 작업은 동일 출처 JSON [POST](http.kr.md#전송-규칙), 로비 알림은 [짧은 조회](notifications.kr.md), 실제 경기와 방 채팅은 [WebSocket](websocket.kr.md)을 사용합니다.
 4. 세션이 바뀌면 이전 구독, 보류 중인 입력, 캐시한 개인 정보를 버립니다. 새 사용자로 동작하기 전에 세션을 다시 조회합니다.
 
 ## 접근 권한
@@ -45,11 +45,11 @@
 | 방 참가자 | 해당 다인 대전 방에 연결된 플레이어입니다. 서버는 자리와 필요한 메시지 공개 범위를 확인합니다. |
 | 관리자 | 로그인한 플레이어 중 대소문자를 구분하는 계정 ID가 `MMS_ADMIN_ID`와 일치하는 회원입니다. 서버는 각 관리자 작업의 권한을 확인합니다. |
 
-일시 이용 정지 중에는 허용된 전적, 메시지함, 꾸미기 작업을 할 수 있습니다. 영구 정지 상태에서 로그인하면 앱은 당사자 안내 화면을 유지합니다. [제재 변경 구독](streams.kr.md#get-apirestrictionsevents)으로 다시 조회할 시점을 확인합니다. 제재가 겹치는 경우와 개인 안내 보관 기준은 [신고와 제재](moderation.kr.md)를 참고하세요.
+일시 이용 정지 중에는 허용된 전적, 메시지함, 꾸미기 작업을 할 수 있습니다. 영구 정지 상태에서 로그인하면 앱은 당사자 안내 화면을 유지합니다. [제재 변경 확인](notifications.kr.md#post-apinotifications)으로 다시 조회할 시점을 확인합니다. 제재가 겹치는 경우와 개인 안내 보관 기준은 [신고와 제재](moderation.kr.md)를 참고하세요.
 
 ## HTTP 목록
 
-Go의 공통 경로에서 처리하는 동작까지 개별 경로로 풀면 **GET 11개, POST 33개**입니다. 각 요청 링크에서 입력, 결과와 동작을 확인하세요. [HTTP 공통 규칙](http.kr.md)과 [오류 표](errors.kr.md)는 모든 그룹에 적용됩니다.
+Go의 공통 경로에서 처리하는 동작까지 개별 경로로 풀면 **GET 11개, POST 34개**입니다. 각 요청 링크에서 입력, 결과와 동작을 확인하세요. [HTTP 공통 규칙](http.kr.md)과 [오류 표](errors.kr.md)는 모든 그룹에 적용됩니다.
 
 ### 세션과 접속자 수
 
@@ -90,6 +90,7 @@ Go의 공통 경로에서 처리하는 동작까지 개별 경로로 풀면 **GE
 
 | 요청 | 접근 권한 | 용도 |
 | --- | --- | --- |
+| [`POST /api/notifications`](notifications.kr.md#post-apinotifications) | 공개 | 세션에 따라 공개 공지, 메시지함 집계 또는 접근 변경만 짧게 확인합니다. |
 | [`GET /api/inbox`](inbox.kr.md#get-apiinbox) | 회원 | 개인 메시지와 안 읽은 상태를 확인합니다. |
 | [`POST /api/inbox/read`](inbox.kr.md#post-apiinboxread) | 회원 | 지정한 개인 메시지 번호까지 읽음 처리합니다. |
 | [`POST /api/inbox/claim`](inbox.kr.md#post-apiinboxclaim) | 회원 | 이 기기에서 표시할 다음 팝업을 예약합니다. |

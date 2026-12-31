@@ -31,7 +31,7 @@
 | 인증 | [게스트, Google, 비밀번호 처리](api/auth.kr.md) | 로그인, 회원가입, 연동과 초기화에 각각 필요한 조건 |
 | 플레이 | [WebSocket 요청](api/websocket.kr.md)과 [플레이어별 상태](api/state.kr.md) | 첫 전체 판, 이후 변경분, 개인 표시와 재연결 |
 | 진행 상황 표시 | [전적 필드](api/profile.kr.md)와 [보유 아이템 변경](api/inventory.kr.md) | 회원 권한, AI 대전 결과, 지갑, 수령과 선물 식별자 |
-| 알림 수신 | [메시지함 동작](api/inbox.kr.md)과 [줄 단위 구독](api/streams.kr.md) | 수신 대상, 기한, 표시 확인과 읽은 위치 |
+| 알림 수신 | [알림 조회](api/notifications.kr.md), [메시지함 동작](api/inbox.kr.md), [구버전 구독](api/streams.kr.md) | 수신 대상, 기한, 표시 확인과 읽은 위치 |
 | 채팅 관리 | [차단, 신고와 제재](api/moderation.kr.md) | 메시지 식별자, 공개되는 증거, 관리자용 버전과 권한 변경 |
 | 오류 복구 | [오류 목록과 요청 제한](api/errors.kr.md) | [응답이 사라진 경우](api/errors.kr.md#응답을-받지-못했을-때)와 [새 게임 연결](api/websocket.kr.md#재연결) |
 
@@ -60,6 +60,7 @@
 | 백업 또는 다른 DB 확인 | [로컬 파일 실습과 Firestore 복구 수단](operations/recovery.kr.md) |
 | CLI 인증 거부 또는 푸시 403 | [실패한 동작과 호출 계정 확인](operations/credentials.kr.md) |
 | 로비는 열리지만 게임이나 알림 실패 | [준비 상태 점검](operations/configuration.kr.md#상태-점검), [장시간 연결 실습](operations/connections.kr.md) |
+| 이용자에 비해 요금이 높을 때 | [Cloud Run 비용과 장시간 요청 진단](operations/costs.kr.md) |
 | 서버 점검 준비 | [마감이 있는 공지](architecture/notifications.kr.md#점검-공지-예제), [재시작과 복구](operations/configuration.kr.md#재시작과-복구) |
 | 플레이어 대상 운영 | [관리자 선물](guide.kr.md#관리자와-선물), [신고 검토](guide.kr.md#관리자-신고-검토), [제재 해제](guide.kr.md#제재-해제) |
 

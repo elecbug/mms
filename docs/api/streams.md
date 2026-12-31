@@ -2,7 +2,7 @@
 
 [API index](README.md) · **English** · [한국어](streams.kr.md) · [Inbox](inbox.md) · [Moderation](moderation.md) · [Game socket](websocket.md)
 
-Use a streaming `fetch` for these three GET endpoints. A normal connection returns `application/x-ndjson` with one UTF-8 JSON object per line. The protocol has no `data:` prefix, event IDs for resuming, or `Last-Event-ID` header. Use [WebSocket](websocket.md) separately for game and chat traffic.
+The game client now uses [short notification checks](notifications.md). The following three GET endpoints remain available for older clients and protocol tests. Use a streaming `fetch` for these endpoints. A normal connection returns `application/x-ndjson` with one UTF-8 JSON object per line. The protocol has no `data:` prefix, event IDs for resuming, or `Last-Event-ID` header. Use [WebSocket](websocket.md) separately for game and chat traffic.
 
 ## Choose a subscription
 
@@ -33,8 +33,8 @@ Do not confuse the deadline pair with a moderator's [restriction version](modera
 - HTTP `200` normally starts an NDJSON response with `Cache-Control: no-store`. A **single JSON response** with `{"accessChanged":true}` can arrive instead. Handle it and refresh the session.
 - Empty lines are heartbeats, emitted every 15 seconds. Count them as activity. Do not parse them as JSON. `{}` is a real public-stream readiness record.
 - A network chunk may end partway through a UTF-8 character, a line or a JSON string. It may also contain multiple records. Decode incrementally and parse only complete lines.
-- The server bounds each stream write to five seconds and flushes each batch. The web client restarts a silent connection after 45 seconds. Do not apply the ordinary 15-second API timeout to a sustained subscription.
-- End of file can indicate a restart, revocation or network interruption. After an access change, refresh the session first. Otherwise reconnect with backoff. The web client starts at 1 second, doubles up to 30 seconds and resets after a valid record.
+- The server bounds each stream write to five seconds and flushes each batch. On Cloud Run the server stops the subscription after **30 seconds** even without a disconnect signal. This cap applies to all three paths. Local servers keep the connection open. Older clients restart a silent connection after 45 seconds. Do not apply the ordinary 15-second API timeout to a sustained subscription.
+- End of file can indicate a restart, revocation or network interruption. After an access change, refresh the session first. Otherwise reconnect with backoff. The earlier web client starts at 1 second, doubles up to 30 seconds and resets after a valid record.
 - Pause subscriptions while the page is hidden. On resume, rebuild the request headers from current account state. Discard data from earlier accounts even if an old read completes later.
 
 ## GET /api/inbox/events
@@ -85,7 +85,7 @@ Neither private message text nor a popup token appears here. Use the [authentica
 4. `{"removed":"35"}` withdraws the matching `announcementKey`. Clear the visible post, queued banners and any open copy. Ignore removals for unknown keys. Replayed removal records are safe.
 5. After a timed post expires, stop displaying it even if no new event arrives. The guest client can restore a previously seen eligible post from this page. It has no member history API.
 
-Each instance shares the public feed watcher among listeners. A slow consumer can lose the stream if the 16-batch queue fills. Reconnect and recheck deadlines. The browser uses a Web Lock where available to share the public subscription across visible tabs. It stores the last displayed timed publication number to suppress repeats, without storing the text.
+Each instance shares the public feed watcher among listeners. A slow consumer can lose the stream if the 16-batch queue fills. Reconnect and recheck deadlines. The older browser implementation uses a Web Lock where available to share the public subscription across visible tabs. It stores the last displayed timed publication number to suppress repeats, without storing the text.
 
 **Failures before streaming** — Plain-text `403 forbidden` for a missing marker, `403 suspended` for a permanent restriction, `409 session_changed` for a mismatch or a server error.
 
@@ -175,6 +175,6 @@ for await (const event of readEvents(response)) {
 ## Implementation and tests
 
 - [Stream writer and member status](../../internal/transport/inbox.go), [public watcher](../../internal/transport/guest_announcements.go) and [restriction stream](../../internal/transport/restriction_events.go)
-- [Browser subscriptions](../../web/inbox.js) and [restriction timers](../../web/restrictions.js)
+- [Current browser polling](../../web/inbox.js) and [restriction timers](../../web/restrictions.js)
 - [Inbox tests](../../internal/transport/inbox_test.go), [guest announcements](../../internal/transport/guest_announcement_test.go), [live deadlines](../../internal/transport/live_announcement_test.go) and [restriction changes](../../internal/transport/restriction_events_test.go)
 - [Real-time exercise for subscriptions, expiry and late connections](../operations/connections.md)

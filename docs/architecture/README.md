@@ -17,7 +17,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Trace button sounds, music or a countdown | [Audio routing](audio.md) | [Sound settings](../guide.md#sound-settings), [diagnostics](audio.md#failures) |
 | Check interactions between two cat items | [Cat editor and pixel art](avatars.md) | [Layer comparison](avatars.md#compare-layers), [item catalog](../cosmetics.md) |
 | Check a request or frame against a schema | [Contract checks](../api/contracts.md) | [HTTP operations](../api/README.md#http-index), [game socket](../api/websocket.md) |
-| Diagnose a lobby notification | [Mail, banners and announcements](notifications.md) | [Delivery and popup rules](../api/inbox.md), [event streams](../api/streams.md) |
+| Diagnose a lobby notification | [Mail, banners and announcements](notifications.md) | [Delivery and popup rules](../api/inbox.md), [notification checks](../api/notifications.md), [legacy streams](../api/streams.md) |
 | Understand the online count | [Presence and shared activity](presence.md) | [Presence heartbeat](../api/http.md#post-apipresence), [lobby](../guide.md#lobby) |
 | Trace chat evidence or resolve overlapping restrictions | [Chat and enforcement](moderation.md) | [Reports and restriction actions](../api/moderation.md), [review controls](../guide.md#reviewing-reports) |
 | Check queue selection, AI consent and recovery | [Matchmaking and rooms](rooms.md) | [Waiting actions](../api/websocket.md#waiting-room), [player guide](../guide.md#waiting-room-and-next-match) |
@@ -42,7 +42,7 @@ flowchart TB
     Rooms -->|Settlement| Accounts
     Accounts --> DB["File or Firestore"]
     Rooms --> DB
-    DB -->|Watch| Views["Per-viewer updates"]
+    DB -->|Read or watch| Views["Per-viewer updates"]
     Views -->|Game state or lobby records| Browser
 ```
 
@@ -52,7 +52,7 @@ flowchart TB
 2. The handler creates an account service, a game manager and an HTTP multiplexer. It connects `game.PrepareChatRemoval` to account moderation through an option. This lets one review update a room and enforcement records inside the same transaction without a circular package dependency.
 3. A page request reaches the [embedded asset bundle](../../web/assets.go). The page points at content-versioned scripts, styles and images. A change to an embedded file requires restarting a rebuilt server.
 4. [app.js](../../web/app.js) checks a room invitation and the tab's saved room. [account.js](../../web/account.js) loads the session. The session response includes the current player if present, sign-in settings, board presets, scoring, bot levels and shop. [ui.js](../../web/ui.js) tracks the browser session marker.
-5. The lobby can start [presence updates](../../web/presence.js) and a subscription appropriate to the current identity. A signed-out visitor can browse before guest creation. An invitation takes precedence over an automatic room resume when entering through a link.
+5. The lobby can start [presence updates](../../web/presence.js) and notification checks for the current identity. A signed-out visitor can browse before guest creation. An invitation takes precedence over an automatic room resume when entering through a link.
 
 ### From an action to the next frame
 
@@ -64,7 +64,7 @@ flowchart TB
 
 ### From a lobby write to another device
 
-A gift can change the recipient's inventory or wallet and add an inbox entry in one transaction. The [HTTP stream](../../internal/transport/inbox.go) exposes the new mailbox status. An eligible [browser tab](../../web/inbox.js) requests a popup lease, displays the notice and acknowledges the entry with its lease token. An independent read cursor tracks inbox viewing. The reporting and announcement paths have their own audience checks and clocks.
+A gift can change the recipient's inventory or wallet and add an inbox entry in one transaction. The next [notification check](../../internal/transport/notifications.go) returns the updated mailbox status. An eligible [browser tab](../../web/inbox.js) requests a popup lease, displays the notice and acknowledges the entry with its lease token. An independent read cursor tracks inbox viewing. The reporting and announcement paths have their own audience checks and clocks.
 
 ## Source map
 
@@ -98,7 +98,7 @@ A gift can change the recipient's inventory or wallet and add an inbox entry in 
 | Observation | First check | Recovery boundary |
 | --- | --- | --- |
 | A different account signs in in another tab | `X-MMS-Session` and [session change errors](../api/http.md#session-markers) | Discard old account responses and subscriptions before reloading identity. |
-| A lobby stream ends | Media type, [access changes and heartbeats](../api/streams.md) | Re-read the current state and resubscribe for the current identity. |
+| An older lobby stream ends | Media type, [access changes and heartbeats](../api/streams.md) | Re-read the current state and resubscribe for the current identity. |
 | A room stops updating | [Socket events](../api/websocket.md#reconnect), the current room, seat and phase | Resume the accepted room when appropriate. Rebuild from a complete state and avoid replaying old inputs. |
 | A player reports the wrong board size or rules after an update | [Session presets](../api/http.md#get-apiauthsession) and [the active snapshot](../api/state.md) | Current room settings and saved round configuration govern ongoing play. |
 | The process is live but gameplay is unavailable | Compare [`/livez` and `/healthz`](../api/README.md#health-checks). Check storage selection and server shutdown. | A passing probe cannot verify OAuth, room admission or game settlement. Run a disposable guest flow. |
