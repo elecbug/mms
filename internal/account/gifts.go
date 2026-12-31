@@ -186,10 +186,11 @@ func (s *Service) deliver(ctx context.Context, token, name string, entry InboxEn
 // Read the inbox and collect earlier broadcasts before writing a gift or
 // private message. A full inbox must reject the entire transaction.
 func (b *mailbox) prepareDelivery(tx storage.Tx, id string, entry InboxEntry, now int64) error {
-	if _, err := tx.Get(inboxKey(id), b); err != nil {
+	var window removalWindow
+	if err := tx.GetAll(map[string]any{inboxKey(id): b, announcementRemovals: &window}); err != nil {
 		return err
 	}
-	if err := b.collectAnnouncements(tx); err != nil {
+	if err := b.collectAnnouncements(tx, window); err != nil {
 		return err
 	}
 	return b.add(entry, now)

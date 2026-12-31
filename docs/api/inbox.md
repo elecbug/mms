@@ -198,7 +198,7 @@ The next eligible notification check or an existing inbox stream imports live po
 {"key":"35"}
 ```
 
-**Success** — `{"ok":true}`. Withdrawal removes the publication from the shared history, feed and live archive. It publishes a deletion event and retains a key marker without the post text. Member inboxes apply removals on the next synchronization, including after a long absence. A matching active popup lease is cleared. Guest-visible removals can also arrive after reconnection.
+**Success** — `{"ok":true}`. Withdrawal removes the publication from the shared history, feed and live archive. It publishes a deletion event and retains a key marker without the post text. If the administrator has a delivered copy, the same transaction removes it. Other inboxes apply the withdrawal on their next synchronization, including after a long absence. A matching active popup lease is cleared. Guest-visible removals can also arrive after reconnection.
 
 Refresh cached lists and the current lobby post when `revision` changes, even if `latest` stays the same. A withdrawal cannot retract text someone already saw.
 

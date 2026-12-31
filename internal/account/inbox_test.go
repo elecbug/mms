@@ -1,13 +1,62 @@
 package account
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
+
+type blockedInboxDB struct {
+	storage.DB
+	calls int
+}
+
+func (db *blockedInboxDB) Run(ctx context.Context, _ func(storage.Tx) error) error {
+	db.calls++
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestInboxWriterCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &blockedInboxDB{}
+		s := &Service{db: db}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		for i, step := range []struct {
+			id, session string
+			want        int
+		}{{"member", "a", 1}, {"member", "b", 1}, {"other", "c", 2}} {
+			u := Session{Identity: Identity{ID: step.id}, key: step.session}
+			go func() {
+				var err error
+				if i == 0 {
+					_, err = s.Inbox(ctx, u)
+				} else {
+					_, err = s.LatestAnnouncement(ctx, u)
+				}
+				if err != context.Canceled {
+					t.Errorf("canceled mailbox request returned %v", err)
+				}
+			}()
+			synctest.Wait()
+			if db.calls != step.want {
+				t.Errorf("got %d concurrent transactions, want %d", db.calls, step.want)
+			}
+		}
+		cancel()
+		synctest.Wait()
+		s.inboxWriters.Range(func(id, _ any) bool {
+			t.Errorf("leaked writer for %v", id)
+			return true
+		})
+	})
+}
 
 func TestInboxDeliveryAndRecovery(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)

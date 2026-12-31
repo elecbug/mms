@@ -403,23 +403,11 @@ func (l *Link) update(ctx context.Context, change roomChange) error {
 	// particular, simultaneous departures can otherwise all read the room
 	// and then time out trying to write it. Other rooms proceed independently.
 	// The database transaction still arbitrates between instances.
-	writers := &l.manager.writers
-	done := make(chan struct{})
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		active, busy := writers.LoadOrStore(l.RoomID, done)
-		if !busy {
-			break
-		}
-		select {
-		case <-active.(chan struct{}):
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+	release, err := storage.LockWriter(ctx, &l.manager.writers, l.RoomID)
+	if err != nil {
+		return err
 	}
-	defer func() { writers.Delete(l.RoomID); close(done) }()
+	defer release()
 	// Timers can all fire before the watch delivers a new room. Suppress
 	// only a timer for the same publication after a successful transition.
 	if change.tick != nil && change.tick.applied {
@@ -428,7 +416,7 @@ func (l *Link) update(ctx context.Context, change roomChange) error {
 	a := change.action
 	var advanced bool
 	var actionErr error
-	err := l.manager.db.Run(ctx, func(tx storage.Tx) error {
+	err = l.manager.db.Run(ctx, func(tx storage.Tx) error {
 		actionErr = nil
 		var r Room
 		key := rooms + l.RoomID

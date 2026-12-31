@@ -123,8 +123,8 @@ func startInbox(tx storage.Tx, id string) error {
 
 // A member's local IDs, popup lease and read cursor stay independent of
 // the global sequence. Save imported entries and the cursor atomically.
-func (b *mailbox) collectAnnouncements(tx storage.Tx) error {
-	if err := b.applyRemovals(tx); err != nil {
+func (b *mailbox) collectAnnouncements(tx storage.Tx, window removalWindow) error {
+	if err := b.applyRemovals(tx, window); err != nil {
 		return err
 	}
 	if b.countAfter(b.ShownThrough) >= inboxLimit {
@@ -215,16 +215,23 @@ func (b *mailbox) latestPost(now int64) *InboxEntry {
 	return post
 }
 
+func (b *mailbox) retainLobbyPost(post *InboxEntry) bool {
+	if b.LobbyPost != nil || post == nil || post.DeliveryUntil != 0 {
+		return false
+	}
+	// The entries slice may be compacted by a later deletion in this
+	// transaction. Keep the lobby copy independent of the slice.
+	entry := *post
+	b.LobbyPost = &entry
+	b.LobbyPublication = max(b.LastAnnouncement, b.LastLive)
+	return true
+}
+
 func (s *Service) LatestAnnouncement(ctx context.Context, session Session) (*InboxEntry, error) {
 	var post *InboxEntry
 	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
 		post = b.latestPost(time.Now().UnixMilli())
-		if b.LobbyPost == nil && post != nil && post.DeliveryUntil == 0 {
-			b.LobbyPost = post
-			b.LobbyPublication = max(b.LastAnnouncement, b.LastLive)
-			return true, nil
-		}
-		return false, nil
+		return b.retainLobbyPost(post), nil
 	})
 	return post, err
 }

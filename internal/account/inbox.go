@@ -176,20 +176,29 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 	if session.Guest || session.key == "" {
 		return ErrSession
 	}
+	// Even a GET can import or withdraw an announcement. A lobby refresh
+	// and an open inbox should not race to apply the same change.
+	release, err := storage.LockWriter(ctx, &s.inboxWriters, session.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	return s.db.Run(ctx, func(tx storage.Tx) error {
-		if _, err := session.current(tx); err != nil {
-			return err
-		}
 		key := inboxKey(session.ID)
 		var b mailbox
-		if _, err := tx.Get(key, &b); err != nil {
+		var current Session
+		var window removalWindow
+		if err := tx.GetAll(map[string]any{session.key: &current, key: &b, announcementRemovals: &window}); err != nil {
 			return err
+		}
+		if !session.matches(current) {
+			return ErrSession
 		}
 		for i := range b.Entries {
 			b.Entries[i].Item = canonicalGift(b.Entries[i].Item)
 		}
 		cursor, revision := b.LastAnnouncement, b.Revision
-		if err := b.collectAnnouncements(tx); err != nil {
+		if err := b.collectAnnouncements(tx, window); err != nil {
 			return err
 		}
 		if write, err := change(tx, &b); err != nil || (!write && cursor == b.LastAnnouncement && revision == b.Revision) {

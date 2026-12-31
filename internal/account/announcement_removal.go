@@ -38,11 +38,7 @@ func removedAnnouncement(tx storage.Tx, key string) (bool, error) {
 	return tx.Get(removalKey(key), &struct{}{})
 }
 
-func (b *mailbox) applyRemovals(tx storage.Tx) error {
-	var window removalWindow
-	if _, err := tx.Get(announcementRemovals, &window); err != nil {
-		return err
-	}
+func (b *mailbox) applyRemovals(tx storage.Tx, window removalWindow) error {
 	keys := make(map[string]bool)
 	check := func(entry *InboxEntry) error {
 		if !entry.Announcement {
@@ -82,7 +78,12 @@ func (b *mailbox) applyRemovals(tx storage.Tx) error {
 	if window.Revision <= b.Revision {
 		return nil
 	}
-	b.Revision = window.Revision
+	b.removeAnnouncements(keys, window.Revision)
+	return nil
+}
+
+func (b *mailbox) removeAnnouncements(keys map[string]bool, revision int64) {
+	b.Revision = revision
 	if next := b.nextNotice(); next != nil && keys[next.AnnouncementKey] {
 		b.Claim, b.ClaimUntil = "", 0
 	}
@@ -92,26 +93,31 @@ func (b *mailbox) applyRemovals(tx storage.Tx) error {
 		b.LobbyPost, b.LobbyPublication = nil, 0
 	}
 	b.TimedLobby = slices.DeleteFunc(b.TimedLobby, func(p timedLobbyPost) bool { return keys[p.Entry.AnnouncementKey] })
-	return nil
+	// Preserve a newly visible fallback in the same write. A concurrent
+	// lobby read no longer has to update the same mailbox a second time.
+	if b.LobbyPost == nil {
+		b.retainLobbyPost(b.latestPost(time.Now().UnixMilli()))
+	}
 }
 
 // The admin view includes the broadcast windows even if the publisher's
 // stream was disconnected. Also include older copies retained in their mail.
 type announcementSources struct {
 	history, feed, archive, delivered []InboxEntry
+	box                               mailbox
+	removals                          removalWindow
 }
 
 func (a *announcementSources) load(tx storage.Tx, admin string) error {
+	b := &a.box
+	read := map[string]any{inboxKey(admin): b, announcementRemovals: &a.removals}
 	for _, src := range a.documents() {
-		if _, err := tx.Get(src.key, src.entries); err != nil {
-			return err
-		}
+		read[src.key] = src.entries
 	}
-	var b mailbox
-	if _, err := tx.Get(inboxKey(admin), &b); err != nil {
+	if err := tx.GetAll(read); err != nil {
 		return err
 	}
-	if err := b.applyRemovals(tx); err != nil {
+	if err := b.applyRemovals(tx, a.removals); err != nil {
 		return err
 	}
 	a.delivered = b.Entries
@@ -187,10 +193,7 @@ func (s *Service) DeleteAnnouncement(ctx context.Context, token, key string) err
 		if i < 0 {
 			return ErrAnnouncementMissing
 		}
-		var window removalWindow
-		if _, err := tx.Get(announcementRemovals, &window); err != nil {
-			return err
-		}
+		window := src.removals
 		var latest int64
 		if _, err := tx.Get(announcementHead, &latest); err != nil {
 			return err
@@ -203,6 +206,14 @@ func (s *Service) DeleteAnnouncement(ctx context.Context, token, key string) err
 		}
 		window.Revision = latest + 1
 		window.Keys = append(window.Keys, key)
+		// The publisher usually refreshes both inbox and lobby immediately.
+		// We already read this mailbox. Only save it if it held this post.
+		if slices.ContainsFunc(src.delivered, func(e InboxEntry) bool { return e.Announcement && e.AnnouncementKey == key }) {
+			src.box.removeAnnouncements(map[string]bool{key: true}, window.Revision)
+			if err := tx.Put(inboxKey(admin), src.box, time.Time{}); err != nil {
+				return err
+			}
+		}
 		// Allocate a new event ID before removing the original. Even an
 		// otherwise empty feed must never reuse a spent publication ID.
 		now := time.Now().UnixMilli()

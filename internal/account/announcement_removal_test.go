@@ -71,6 +71,85 @@ func TestRemoveClaimedAnnouncement(t *testing.T) {
 	}
 }
 
+func TestWithdrawalUpdatesOnlyDeliveredAdminCopy(t *testing.T) {
+	ctx := t.Context()
+	s, admin, reader := announcementAccounts(t)
+	load := func(u Grant) mailbox {
+		t.Helper()
+		var b mailbox
+		if ok, err := s.db.Get(ctx, inboxKey(u.Session.ID), &b); err != nil || !ok {
+			t.Fatal("missing mailbox", err)
+		}
+		return b
+	}
+	publish := func() Notice {
+		t.Helper()
+		if err := s.SendAnnouncement(ctx, admin.Token, "Same text", false); err != nil {
+			t.Fatal(err)
+		}
+		n, err := s.ClaimNotice(ctx, admin.Session)
+		if err != nil || n.Entry == nil || n.Token == "" {
+			t.Fatal(n, err)
+		}
+		return n
+	}
+	original := publish()
+	if err := s.AcknowledgeNotice(ctx, admin.Session, original.Entry.ID, original.Token); err != nil {
+		t.Fatal(err)
+	}
+	withdrawn := publish()
+	if err := s.SendMessage(ctx, admin.Token, reader.Session.Name, "Private"); err != nil {
+		t.Fatal(err)
+	}
+	key := withdrawn.Entry.AnnouncementKey
+	if err := s.DeleteAnnouncement(ctx, admin.Token, key); err != nil {
+		t.Fatal(err)
+	}
+	// Inspect storage before a GET can repair either mailbox.
+	b := load(admin)
+	if b.Revision == 0 || b.LastID != withdrawn.Entry.ID || b.Claim != "" || b.ClaimUntil != 0 ||
+		len(b.Entries) != 1 || b.LobbyPost == nil || *b.LobbyPost != *original.Entry || b.Entries[0] != *original.Entry {
+		t.Fatalf("incomplete withdrawal for admin: %+v", b)
+	}
+	if old := load(reader); old.Revision != 0 || len(old.Entries) != 3 || old.Entries[1].AnnouncementKey != key {
+		t.Fatalf("unexpected fan-out: %+v", old)
+	}
+	if err := s.AcknowledgeNotice(ctx, admin.Session, withdrawn.Entry.ID, withdrawn.Token); err != ErrNotice {
+		t.Fatal("stale popup lease accepted", err)
+	}
+	if err := s.DeleteAnnouncement(ctx, admin.Token, key); err != ErrAnnouncementMissing {
+		t.Fatal("repeated withdrawal", err)
+	}
+	box, err := s.Inbox(ctx, reader.Session)
+	if err != nil || len(box.Entries) != 2 || box.Entries[0].Text != "Private" ||
+		box.Entries[1].AnnouncementKey != original.Entry.AnnouncementKey {
+		t.Fatal("incorrect catch-up", box, err)
+	}
+	if next := publish(); next.Entry.ID <= withdrawn.Entry.ID {
+		t.Fatal("reused local ID", next.Entry)
+	}
+}
+
+func TestWithdrawalWithoutAdminDelivery(t *testing.T) {
+	ctx := t.Context()
+	s, admin, reader := announcementAccounts(t)
+	if err := s.SendLiveAnnouncementUntil(ctx, admin.Token, "Undelivered", false, time.Now().Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	posts, err := s.Announcements(ctx, admin.Token)
+	if err != nil || len(posts) != 1 {
+		t.Fatal(posts, err)
+	}
+	if err := s.DeleteAnnouncement(ctx, admin.Token, posts[0].AnnouncementKey); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []Grant{admin, reader} {
+		if ok, err := s.db.Get(ctx, inboxKey(u.Session.ID), &mailbox{}); err != nil || ok {
+			t.Fatal("withdrawal created an empty mailbox", err)
+		}
+	}
+}
+
 func TestRemovedLiveCannotReturn(t *testing.T) {
 	ctx := t.Context()
 	s, admin, reader := announcementAccounts(t)

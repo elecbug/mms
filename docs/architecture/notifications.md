@@ -133,10 +133,12 @@ The lease gives a lost tab time to recover. Its expiry permits reassignment. A d
 
 The [administrator listing](../../internal/account/announcement_removal.go) merges retained history, feed, live archive and eligible copies in the administrator's own mailbox, then deduplicates by publication key. A publication can still be managed after the deadline if retained in those sources. Keep the key opaque when sending the [delete request](../api/inbox.md#post-apiannouncementsdelete).
 
-1. In one transaction, remove the post from shared sources and allocate a new feed revision. Append a withdrawal event and save a permanent empty marker keyed by a digest of the withdrawn key.
+1. In one transaction, remove the post from shared sources and allocate a new feed revision. Append a withdrawal event and save a permanent empty marker keyed by a digest of the withdrawn key. If the administrator received this post, update that mailbox in the same transaction. There is no scan or write across members.
 2. A check or legacy stream observes the revision. A dormant mailbox catches up on its next synchronization. A bounded window holds up to 100 recent withdrawal keys. After that window rolls over, an older reader checks durable markers for its retained keys.
-3. The mailbox removes matching entries, timed candidates and any matching fallback. It releases a matching outstanding claim and preserves the high water mark for spent local IDs. Other mail and gifts remain intact.
+3. The mailbox removes matching entries, timed candidates and any matching fallback. It releases a matching outstanding claim and preserves the high water mark for spent local IDs. Save a newly exposed permanent lobby post with the removal. Other mail and gifts remain intact.
 4. On a public page the client clears matching dialogs, queued messages and lobby text. A member refreshes the latest eligible post and rechecks any open banner whose key may have disappeared.
+
+Even a GET for the inbox or the latest post can import new mail or apply a withdrawal. On one server the [account service](../../internal/account/inbox.go) serializes these transactions per member. A canceled waiter can leave before opening a transaction. Each attempt reads the session, mailbox and withdrawal window together and checks the session again. Transactions still handle updates from other instances.
 
 ## Diagnostics
 

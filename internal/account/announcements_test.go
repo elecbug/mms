@@ -403,7 +403,8 @@ func TestAnnouncementRetentionAndFullInbox(t *testing.T) {
 	if err := box.add(InboxEntry{Text: "Private"}, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Run(ctx, box.collectAnnouncements); err != nil {
+	collect := func(tx storage.Tx) error { return box.collectAnnouncements(tx, removalWindow{}) }
+	if err := db.Run(ctx, collect); err != nil {
 		t.Fatal(err)
 	}
 	if len(box.Entries) != inboxLimit || box.Entries[inboxLimit-1].Text != "Private" ||
@@ -411,7 +412,7 @@ func TestAnnouncementRetentionAndFullInbox(t *testing.T) {
 		t.Fatal("overflow lost personal mail or consumed a queued announcement")
 	}
 	box.ShownThrough = 1
-	if err := db.Run(ctx, box.collectAnnouncements); err != nil {
+	if err := db.Run(ctx, collect); err != nil {
 		t.Fatal(err)
 	}
 	if box.LastAnnouncement != inboxLimit+1 || box.Entries[0].Text != fmt.Sprint(inboxLimit) ||
