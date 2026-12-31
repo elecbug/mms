@@ -70,6 +70,7 @@ The regular `deploy` path uses `--source` and the project build identity. It req
 | Group | Values supplied by the helper |
 | --- | --- |
 | Execution | Second generation, `mms-run` identity, port 8080, one CPU, 512 MiB |
+| Billing | [Request-based billing](https://docs.cloud.google.com/run/docs/configuring/billing-settings) with `--cpu-throttling`. Source-only and image updates keep the current setting. |
 | Scaling and requests | `--min=0`, `--max=3`, concurrency 80, timeout 3,600 seconds, `--no-use-http2` |
 | Startup check | HTTP `/healthz` on 8080, timeout 7 seconds, period 10 seconds, failure threshold 10 |
 | Exposure | `--ingress=all` and `--no-invoker-iam-check`. Review public access before running a full deployment. |

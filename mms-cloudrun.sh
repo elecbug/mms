@@ -321,7 +321,7 @@ deploy() {
     (( 10#$BOARD_WIDTH * 10#$BOARD_HEIGHT - 10#$MINE_COUNT >= 10 )) || die "Leave at least ten safe cells."
   fi
   deploy_source --execution-environment=gen2 --service-account="$RUNTIME" --port=8080 \
-    --cpu=1 --memory=512Mi --min=0 --max=3 --concurrency=80 --timeout=3600s --no-use-http2 \
+    --cpu=1 --cpu-throttling --memory=512Mi --min=0 --max=3 --concurrency=80 --timeout=3600s --no-use-http2 \
     --startup-probe=httpGet.path=/healthz,httpGet.port=8080,timeoutSeconds=7,periodSeconds=10,failureThreshold=10 \
     --no-invoker-iam-check --ingress=all --update-env-vars="$vars" "${args[@]}"
 }

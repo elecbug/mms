@@ -126,6 +126,8 @@ printf 'MMS_INVITE_CODE=NeverReadThis\n' > .env
 PROJECT_ID=demo-override MMS_GOOGLE_CLIENT_ID=123-abc.apps.googleusercontent.com CELL_BONUS=0 run deploy
 called '--project=demo-override run deploy multiminesweeper --region=asia-northeast3'
 called '--no-use-http2'
+called '--cpu-throttling'
+called '--min=0'
 called '--timeout=3600s'
 called 'MMS_SECURE_COOKIES=true'
 called 'MMS_DB_BACKEND=firestore'
@@ -160,7 +162,7 @@ MMS_ADMIN_ID=AbC-deF_01234567 run deploy --source-only
 called 'services describe multiminesweeper'
 called 'run deploy multiminesweeper'
 called '--source='
-grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
+grep -Eq -- '--update-env-vars|--update-secrets|--remove-secrets|--(no-)?cpu-throttling|--min=' calls && exit 1
 
 : > calls
 run domain-check
@@ -206,7 +208,7 @@ for command in update-image update-deploy update-deploy-local; do
   called 'run revisions describe first '
   called 'run deploy multiminesweeper'
   called "--image=$image@$NEW_DIGEST"
-  grep -Eq -- 'WARNING:|describe second |--source=|--update-env-vars|--update-secrets|--remove-secrets' calls && exit 1
+  grep -Eq -- 'WARNING:|describe second |--source=|--update-env-vars|--update-secrets|--remove-secrets|--(no-)?cpu-throttling|--min=' calls && exit 1
   if [[ "$command" == update-image ]]; then
     called 'artifacts versions list'
     called '--package=multiminesweeper'

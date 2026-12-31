@@ -70,6 +70,7 @@ git log -1 --oneline
 | 분류 | 스크립트가 보내는 값 |
 | --- | --- |
 | 실행 | 2세대, `mms-run` 계정, 8080 포트, CPU 1개, 메모리 512 MiB |
+| 과금 | `--cpu-throttling`으로 [요청 기반 과금](https://docs.cloud.google.com/run/docs/configuring/billing-settings)을 지정합니다. 소스 또는 이미지만 교체하면 기존 설정이 유지됩니다. |
 | 인스턴스와 요청 | `--min=0`, `--max=3`, 동시 요청 80개, 제한 시간 3,600초, `--no-use-http2` |
 | 시작 검사 | 8080 포트의 HTTP `/healthz`, 제한 시간 7초, 주기 10초, 실패 임계치 10회 |
 | 공개 범위 | `--ingress=all`과 `--no-invoker-iam-check`를 요청합니다. 전체 배포 전에 공개 범위를 검토하세요. |
