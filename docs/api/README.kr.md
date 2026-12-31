@@ -13,6 +13,7 @@
 | 작업 | 먼저 읽을 내용 | 다음 단계 |
 | --- | --- | --- |
 | 로컬에서 게스트 사용 | [서버 실행](../../README.kr.md#바로-실행하기) | [curl 예제](http.kr.md#첫-요청), [콘솔에서 연습](websocket.kr.md#브라우저-검증) |
+| 모든 경로 테스트 | [스키마 도구 설치](contracts.kr.md#검사-실행) | `make docs-protocol`로 [한 판을 진행하며 API 예제 검증](integration.kr.md) |
 | 로그인이나 계정 복구 구현 | [쿠키와 세션 표시값](http.kr.md#쿠키) | [목적별 호출 순서](auth.kr.md#목적별-호출-순서), [Google 인증](auth.kr.md#google-인증) |
 | 로비 구현 | [세션 응답](http.kr.md#get-apiauthsession) | [이벤트 구독 선택](streams.kr.md#구독할-경로-선택), [일회성 팝업](inbox.kr.md#post-apiinboxclaim), [동접자 수](http.kr.md#post-apipresence) |
 | 게임 입장과 복구 | [입장 방식](websocket.kr.md#join) | [대기방](websocket.kr.md#대기방), [상태 갱신](state.kr.md#갱신-적용), [재연결](websocket.kr.md#재연결) |

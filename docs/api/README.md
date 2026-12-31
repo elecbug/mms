@@ -13,6 +13,7 @@ Download the [OpenAPI 3.1 description](openapi.yaml) and [WebSocket JSON Schema]
 | Task | Read first | Then |
 | --- | --- | --- |
 | Try a local guest session | [Run the server](../../README.md#quick-start) | [curl example](http.md#a-first-request) and [practice in the console](websocket.md#browser-check) |
+| Test every route | [Install the schema tools](contracts.md#run-the-checks) | [Play a match and verify the API examples](integration.md) with `make docs-protocol` |
 | Add sign-in or recovery | [Cookies and session markers](http.md#cookies) | [Account flows](auth.md#choose-a-flow) and [Google verification](auth.md#google-verification) |
 | Build the lobby | [Session response](http.md#get-apiauthsession) | [Select event streams](streams.md#choose-a-subscription), [one-time popup](inbox.md#post-apiinboxclaim) and [presence](http.md#post-apipresence) |
 | Join or resume a game | [Join modes](websocket.md#join) | [Waiting room](websocket.md#waiting-room), [state updates](state.md#applying-updates) and [reconnect](websocket.md#reconnect) |

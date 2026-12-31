@@ -23,6 +23,8 @@ Start with a task below. For a first local match, use the [quick start](../READM
 
 Use the [endpoint index](api/README.md#http-index) for access levels and the [schema guide](api/contracts.md) to validate examples. The machine-readable references are [OpenAPI 3.1](api/openapi.yaml) for HTTP and [JSON Schema 2020-12](api/websocket.schema.json) for game messages.
 
+[Exercise the complete protocol](api/integration.md) locally with `make docs-protocol`.
+
 | Step | Read | Check before continuing |
 | --- | --- | --- |
 | Discover | [HTTP, session and presence](api/http.md) | Origin, cookie, session marker, client version and live rule settings |

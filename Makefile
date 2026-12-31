@@ -1,4 +1,4 @@
-.PHONY: run test check fmt browser-test docs-check docs-examples docs-preview docs-browser-test docs-manual docs-manual-test docker-up docker-down docker-build clean
+.PHONY: run test check fmt browser-test docs-check docs-examples docs-protocol docs-preview docs-browser-test docs-manual docs-manual-test docker-up docker-down docker-build clean
 
 run:
 	go run ./cmd/server
@@ -22,6 +22,9 @@ docs-check:
 
 docs-examples:
 	go test -tags=mmsdocs -count=1 -v -run '^TestDocumented' ./internal/game ./internal/account
+
+docs-protocol:
+	go test -tags=mmsdocs -count=1 -v -run '^TestDocumentedProtocol$$' ./internal/transport
 
 docs-preview:
 	python3 docs/tools/preview.py

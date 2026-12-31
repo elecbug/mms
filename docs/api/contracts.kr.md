@@ -26,6 +26,8 @@ python3 tests/docs.py --require-openapi
 
 `make docs-check`는 [tests/docs.py](../../tests/docs.py)를 실행합니다. PyYAML, jsonschema, markdown-it-py만 설치된 경우에는 전체 OpenAPI 문서 형식 검사를 건너뛰었다고 알립니다. 스키마, 예제, 소스 대조, 링크 검사는 그대로 실행합니다. 배포 전 검사에서 추가 검증기를 필수로 사용하려면 `--require-openapi`를 붙입니다. 이 명령은 `make check`, `make browser-test`와 별도로 실행하며 게임 서버를 구동할 때는 Python이 필요 없습니다.
 
+실행 중인 서버를 확인하려면 `make docs-protocol`로 [모든 경로와 소켓 메시지 종류](integration.kr.md)를 검사하세요. 명세의 예제로 요청을 만들고 실제 로컬 응답을 검증한 뒤 문서에 있는 JavaScript 함수로 처리합니다.
+
 ### 실패 원인 찾기
 
 | 검사 | 확인할 내용 |

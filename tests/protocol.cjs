@@ -1,0 +1,104 @@
+// tests/protocol.py prepends createRoomView and readEvents from the guides.
+// The only inputs are synthetic frames and events on stdin.
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {frames, events} = JSON.parse(readFileSync(0,"utf8"));
+
+function checkStates() {
+  const viewers = new Map();
+  let states = 0, deltas = 0, cleared = false, hit = false, switched = false;
+  for (const {socket, body} of frames) {
+    if (body.type === "welcome") {
+      if (viewers.has(socket)) switched = true;
+      viewers.set(socket, {apply:createRoomView(), room:body.roomId, seat:body.playerId, chat:[]});
+    }
+    if (body.type !== "state") continue;
+    const viewer = viewers.get(socket);
+    assert.ok(viewer && body.state.roomId === viewer.room, "State without matching welcome");
+    const state = body.state;
+    if (state.delta) {
+      deltas++;
+      if (deltas === 1) assert.throws(() => createRoomView()(state), /missing board baseline/);
+    }
+    const {opened, marks, chat} = viewer.apply(state);
+    states++;
+    if (state.chat) {
+      if (viewer.chat.length && !state.chat.length) cleared = true;
+      viewer.chat = state.chat;
+    }
+    assert.ok(JSON.stringify(chat) === JSON.stringify(viewer.chat), "Chat replacement mismatch");
+    let mines = 0;
+    for (const [index, cell] of opened) {
+      assert.equal(index, cell.y * state.width + cell.x);
+      assert.ok(index >= 0 && index < state.width * state.height);
+      assert.ok(!marks.has(index), "Opening must remove a mark");
+      if (cell.value === -1) {
+        mines++;
+        if (state.phase === "playing") {
+          hit = true;
+          assert.equal(cell.openedBy, viewer.seat, "Mine hit shown to another seat");
+        }
+      }
+    }
+    assert.equal(opened.size - mines, state.revealedSafe);
+    if (state.phase === "ended") assert.equal(mines, state.mineCount);
+    for (const {x,y,state:value} of state.marks) {
+      assert.equal(marks.get(y * state.width + x), value || undefined);
+    }
+    assert.equal(viewer.apply(state), undefined, "Duplicate sequence applied twice");
+  }
+  assert.ok(deltas > 0 && cleared && hit && switched, "Expected a delta, chat reset, hit and room switch");
+  console.log(states+" state updates including "+deltas+" deltas applied with the guide");
+}
+
+async function checkEvents() {
+  const mime = "application/x-ndjson";
+  const response = (data, type=mime, status=200) =>
+    new Response(data, {status, headers:{"Content-Type":type+"; charset=utf-8"}});
+  async function collect(input) {
+    const rows = [];
+    for await (const item of readEvents(input)) rows.push(item);
+    return rows;
+  }
+  const expected = [...events, {text:"고양이 🐾"}];
+  const data = new TextEncoder().encode("\n"+expected.map(row => JSON.stringify(row)).join("\n\n")+"\n");
+  const pieces = new ReadableStream({
+    start(controller) {
+      for (const byte of data) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    }
+  });
+  for (const body of [data, pieces]) {
+    const input = response(body);
+    const actual = await collect(input);
+    assert.ok(JSON.stringify(actual) === JSON.stringify(expected), "Decoded record mismatch");
+    assert.equal(input.body.locked, false);
+  }
+  assert.deepEqual(await collect(response('{"accessChanged":true}',"application/json")), [{accessChanged:true}]);
+  await assert.rejects(collect(response('{"code":"session_changed"}',"application/json",409)), {status:409, code:"session_changed"});
+  await assert.rejects(collect(response("forbidden","text/plain",403)), {status:403});
+  await assert.rejects(collect(response("ok","text/plain")), /unexpected stream format/);
+  await assert.rejects(collect(response("{}")), /incomplete record/);
+  await assert.rejects(collect(response("oops\n")), SyntaxError);
+  await assert.rejects(collect(response(Uint8Array.of(0xff))), TypeError);
+  let cancelled = false;
+  const live = new ReadableStream({
+    start(controller) { controller.enqueue(data); },
+    cancel() { cancelled = true; }
+  });
+  for await (const item of readEvents(response(live))) {
+    assert.ok(item);
+    break;
+  }
+  assert.ok(cancelled && !live.locked, "Reader still active after early exit");
+  console.log("Stream decoder passed whole and one-byte chunks, blanks, one-shot JSON, failures and cancellation");
+}
+
+checkStates();
+const timeout = setTimeout(() => {
+  console.error("Stream decoder did not finish");
+  process.exit(1);
+}, 10000);
+checkEvents()
+  .catch(err => { console.error(err.message); process.exitCode = 1; })
+  .finally(() => clearTimeout(timeout));

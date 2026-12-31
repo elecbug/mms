@@ -26,6 +26,8 @@ python3 tests/docs.py --require-openapi
 
 `make docs-check` runs [tests/docs.py](../../tests/docs.py). If only PyYAML, jsonschema and markdown-it-py are available, the command reports that full OpenAPI document validation was skipped. The schema, example, source and link checks still run. Use `--require-openapi` in a release check to require the additional validator. This target is independent of `make check` and `make browser-test`. The game server has no Python dependency.
 
+For a running server check, [exercise every route and socket variant](integration.md) with `make docs-protocol`. It uses the templates in the specification, validates real local responses and replays them with the documented JavaScript readers.
+
 ### Reading a failure
 
 | Check | What to inspect |

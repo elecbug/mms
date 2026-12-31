@@ -23,6 +23,8 @@
 
 [경로 목록](api/README.kr.md#http-목록)에서 권한을 확인하고 [스키마 가이드](api/contracts.kr.md)에서 예제 검증 방법을 찾으세요. 도구로 읽을 수 있는 명세는 HTTP용 [OpenAPI 3.1](api/openapi.yaml)과 게임 메시지용 [JSON Schema 2020-12](api/websocket.schema.json)입니다.
 
+`make docs-protocol`로 [전체 프로토콜을 로컬에서 검증](api/integration.kr.md)할 수 있습니다.
+
 | 단계 | 읽을 내용 | 다음 단계 전 확인 |
 | --- | --- | --- |
 | 초기 정보 조회 | [HTTP, 세션과 접속자 수](api/http.kr.md) | 출처, 쿠키, 세션 표시값, 클라이언트 버전과 현재 규칙 |
