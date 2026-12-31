@@ -22,7 +22,10 @@ def read(path):
 
 
 def pages():
-    docs = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
+    # Only the two project READMEs belong to the manual at the repository
+    # root. Local notes may be private even when they use Markdown.
+    docs = [ROOT / "README.kr.md", ROOT / "README.md"]
+    docs.extend(sorted((ROOT / "docs").rglob("*.md")))
     return {doc: MD.parse(read(doc)) for doc in docs}
 
 
