@@ -56,6 +56,7 @@ Start with the [request map](architecture/README.md). Each topic links to the co
 | --- | --- |
 | First deployment or database setup | [Cloud Run walkthrough](cloud-run.md) and [settings by environment](operations/configuration.md) |
 | Choose between a build and an existing image | [Helper commands and traffic checks](operations/commands.md), [source upload selection](operations/packaging.md) |
+| Check a release or revert traffic | [Identify serving revisions and inspect a rollback candidate](operations/rollout.md) |
 | CLI refuses a credential or a push gets 403 | [Identify the failed operation and principal](operations/credentials.md) |
 | Lobby responds while a game or notification fails | [Readiness checks](operations/configuration.md#health-checks), [long connection exercise](operations/connections.md) |
 | Plan maintenance | [Timed announcements](architecture/notifications.md#a-timed-maintenance-example), [restart recovery](operations/configuration.md#restart-and-recovery) |

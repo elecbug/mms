@@ -190,6 +190,8 @@ done
 
 ## Updates and operations
 
+[Record the serving revisions and digests](operations/rollout.md) before updating. The guide also covers a failed rollout and verification after a traffic change.
+
 | Task | Command |
 | --- | --- |
 | Deploy the current source and keep the service configuration | `./mms-cloudrun.sh deploy --source-only` |

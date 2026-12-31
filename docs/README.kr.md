@@ -56,6 +56,7 @@
 | --- | --- |
 | 첫 배포 또는 DB 준비 | [Cloud Run 배포 순서](cloud-run.kr.md)와 [환경별 설정](operations/configuration.kr.md) |
 | 새 빌드와 기존 이미지 중 선택 | [스크립트 명령과 트래픽 확인](operations/commands.kr.md), [업로드할 소스 선택](operations/packaging.kr.md) |
+| 릴리스 검증 또는 트래픽 복구 | [실제 서비스 리비전 조회와 복구 후보 확인](operations/rollout.kr.md) |
 | CLI 인증 거부 또는 푸시 403 | [실패한 동작과 호출 계정 확인](operations/credentials.kr.md) |
 | 로비는 열리지만 게임이나 알림 실패 | [준비 상태 점검](operations/configuration.kr.md#상태-점검), [장시간 연결 실습](operations/connections.kr.md) |
 | 서버 점검 준비 | [마감이 있는 공지](architecture/notifications.kr.md#점검-공지-예제), [재시작과 복구](operations/configuration.kr.md#재시작과-복구) |

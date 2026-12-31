@@ -126,6 +126,8 @@ The helper resolves a `latestRevision` traffic entry to `latestReadyRevisionName
 
 ## HTTP checks
 
+For deployment verification, [inspect traffic and resolved digests](rollout.md#inspect-the-serving-revisions) before interpreting the public probes.
+
 `check` reads the service URL. `check-domain` first verifies the configured mapping. Both require an HTTPS base and send fresh, signed-out requests using `curl`. Neither follows redirects. Each successful row is required before the next request.
 
 | Request | Expected status | Request timeout |
