@@ -255,6 +255,8 @@ Send an empty object. No Google challenge, password or valid member session is r
 
 ## Implementation and tests
 
+The [identity and session guide](../architecture/accounts.md) traces credential changes, concurrent tabs, Google button rendering and the effect of each action on other devices.
+
 - [Account handlers](../../internal/transport/http.go), [Google challenges](../../internal/account/google.go), [session service](../../internal/account/account.go) and [account transactions](../../internal/account/auth.go)
 - [Browser account forms](../../web/account.js), [isolated Google button](../../web/google.js) and [language selection](../../web/i18n.js)
 - [Google-first accounts](../../internal/account/google_first_test.go), [legacy accounts and credential changes](../../internal/account/google_test.go), [login and signup separation](../../internal/transport/http_test.go) and [cross-tab changes](../../internal/transport/session_test.go)

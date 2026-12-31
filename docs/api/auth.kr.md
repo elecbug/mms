@@ -255,6 +255,8 @@ Google만으로 가입한 뒤 로그인 아이디와 첫 비밀번호를 지정�
 
 ## 구현과 테스트
 
+[계정 식별과 세션 안내](../architecture/accounts.kr.md)에서 인증 정보 변경, 여러 탭의 동시 요청, Google 버튼 표시와 각 동작이 다른 기기에 미치는 영향을 추적합니다.
+
 - [계정 요청 처리](../../internal/transport/http.go), [Google 인증 절차](../../internal/account/google.go), [세션 서비스](../../internal/account/account.go), [계정 트랜잭션](../../internal/account/auth.go)
 - [브라우저 계정 폼](../../web/account.js), [격리된 Google 버튼](../../web/google.js), [언어 선택](../../web/i18n.js)
 - [Google 선가입 계정](../../internal/account/google_first_test.go), [구형 계정과 인증 정보 변경](../../internal/account/google_test.go), [로그인과 가입 분리](../../internal/transport/http_test.go), [탭 간 계정 변경](../../internal/transport/session_test.go)

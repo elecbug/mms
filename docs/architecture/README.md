@@ -11,6 +11,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Task | Implementation | External behavior |
 | --- | --- | --- |
 | Identify what is saved, where and for how long | [Storage and retention](storage.md) | [Account and session data](../api/http.md#get-apiauthsession) |
+| Diagnose sign-in or account changes | [Identity and sessions](accounts.md) | [Google verification](../api/auth.md#google-verification), [session markers](../api/http.md#session-markers) |
 | Check a request or frame against a schema | [Contract checks](../api/contracts.md) | [HTTP operations](../api/README.md#http-index), [game socket](../api/websocket.md) |
 | Diagnose a lobby notification | [Inbox and announcement records](storage.md#collections) | [Delivery and popup rules](../api/inbox.md), [event streams](../api/streams.md) |
 | Investigate a desynchronized board | [Room writes and retries](storage.md#transactions-and-retries) | [State reconstruction](../api/state.md#applying-updates) |
@@ -19,7 +20,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 ## Follow a request
 
 ```mermaid
-flowchart LR
+flowchart TB
     Browser["Browser tab"] -->|HTTP| Router["Go HTTP handler"]
     Browser -->|WebSocket| Socket["Game connection"]
     Router --> Accounts["Account service"]
