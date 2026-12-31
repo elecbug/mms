@@ -117,7 +117,7 @@ The [presence cache](../../internal/transport/presence.go) merges the newest tim
 
 | Value | Small representation | Packed representation |
 | --- | --- | --- |
-| Board | Fewer than 1,024 cells use an array of compact cell objects. | At least 1,024 cells use a version byte followed by one byte per cell. Bits 0–3 hold the count, bit 4 the mine flag and bits 5–7 the opener index. |
+| Board | Older arrays of compact cells remain readable. Waiting rooms keep an absent or empty board. | All nonempty boards use a version byte followed by one byte per cell. Bits 0–3 hold the count, bit 4 the mine flag and bits 5–7 the opener index. |
 | Seat marks | Fewer than 200 marks use an index-to-state map. | At least 200 marks use a version byte then two bits per index up to the highest marked index. Four cells share each data byte. |
 
 Version 1 stores the opener table in the order empty, `start`, `auto`, `p1` through `p4`. The mark table is empty, flag, question, personal hit. Go JSON encodes the packed byte slice as a string. A 100 × 100 board therefore uses 10,001 bytes **before** JSON encoding. Dense marks through index 9,999 use 2,501 bytes per seat before encoding. The complete room also contains all other fields. Keep the existing table order when changing a decoder. Introduce an explicit format version for incompatible layouts.

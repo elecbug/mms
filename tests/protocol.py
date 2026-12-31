@@ -136,7 +136,7 @@ def counterexamples(api, ws, samples):
 
     frames = [r["body"] for r in samples if r.get("kind") == "ServerFrame"]
     for name, patch in [
-        ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
+        ("quick", {"boardDeltas": "true"}), ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
         ("join", {"room": "bad"}), ("resume", {"sessionMarker": "none"}),
         ("startAI", {"botLevel": 11}), ("settings", {"settingsVersion": -1}),
         ("reveal", {"x": 100}), ("chord", {"y": -1}), ("chat", {"text": "two\nlines"}),

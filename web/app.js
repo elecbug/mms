@@ -195,7 +195,7 @@ function connect(request) {
   socket = ws;
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
-    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker}));
+    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker, boardDeltas:true}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;

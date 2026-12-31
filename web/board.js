@@ -763,7 +763,7 @@ export function paintBoard(state, canPlay, action, viewer) {
     $("map-size").textContent = `${width} × ${height}`;
     if (!virtual) for (let i = 0; i < width * height; i++) mount(i);
   } else if (incremental) {
-    // Keep the other visible cells untouched on large-board updates.
+    // The cursor sends just the cells that changed for this viewer.
     for (const change of [...game.revealed, ...game.marks]) {
       const i = index(change), button = buttons.get(i);
       if (button) paintCell(button, i);

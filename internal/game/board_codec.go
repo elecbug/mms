@@ -6,8 +6,8 @@ import (
 	"slices"
 )
 
-// Large boards are persisted once per turn and observed by up to four
-// servers. Use a byte per cell and two bits per mark when dense. JSON's
+// Boards are persisted once per turn and observed by each game server
+// in the room. Use a byte per cell and two bits per mark when dense. JSON's
 // byte-slice representation distinguishes these from the old arrays/maps.
 // The version and tables are part of the storage format, never the wire view.
 const packedV1 byte = 1
@@ -19,7 +19,7 @@ type boardCells []Cell
 type cellMarks map[int]string
 
 func (b boardCells) MarshalJSON() ([]byte, error) {
-	if len(b) < 1024 {
+	if len(b) == 0 {
 		return json.Marshal([]Cell(b))
 	}
 	data := make([]byte, len(b)+1)

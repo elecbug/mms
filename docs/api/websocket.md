@@ -29,6 +29,8 @@ The HTTP upgrade does not take a seat. The first successful `join` takes or rest
 
 Use `type: "join"` exactly once per connection. `mode` selects an entry route. `gameMode` selects the rules. The JSON examples below leave out `sessionMarker` for readability. Include the current `X-MMS-Session` value as `sessionMarker` in new clients, as in the [browser check](#browser-check). Older clients can omit it.
 
+The browser includes `boardDeltas: true` on every join, including `resume`. This optional boolean enables incremental board updates on small boards too. Omission or `false` preserves the original 1,024-tile threshold. The setting follows this socket through a room switch. Each new `welcome` still requires a fresh board. Older servers can ignore the field. Check the actual `state.delta` flag.
+
 | `mode` | Access | Parameters | Effect |
 | --- | --- | --- | --- |
 | `quick` | Guest or member | Game settings | Match one public queue. Join an existing waiting room or create one. |

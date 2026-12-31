@@ -46,6 +46,11 @@
     "GameMode": {"type": "string", "enum": ["normal", "hardcore"]},
     "BoardLevel": {"type": "string", "enum": ["easy", "normal", "hard", "expert", "giant", "mega"]},
     "Outcome": {"type": "string", "enum": ["win", "loss", "draw", "abandoned"]},
+    "BoardDeltas": {
+      "type": "boolean",
+      "default": false,
+      "description": "Opt into delta updates below 1,024 tiles. Larger boards already use deltas. Always inspect state.delta."
+    },
     "SessionMarker": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -68,6 +73,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "quick"},
+        "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -82,6 +88,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "any"},
+        "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"}
       },
       "description": "Search existing public rooms without settings. An empty search ends the connection."
@@ -93,6 +100,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "create"},
+        "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -107,6 +115,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "join"},
+        "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -119,6 +128,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "resume"},
+        "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -131,6 +141,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "practice"},
+        "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "const": 1, "default": 1},

@@ -120,6 +120,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		game.JoinRequest
 		SessionMarker string `json:"sessionMarker"`
+		BoardDeltas   bool   `json:"boardDeltas"`
 	}
 	if err := c.ReadJSON(&req); err != nil || req.Type != "join" {
 		report(c, game.ErrRequest, true)
@@ -160,7 +161,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var next *game.Link
-		left, next = s.play(c, link, session, actions)
+		left, next = s.play(c, link, session, actions, req.BoardDeltas)
 		if next == nil {
 			return
 		}
@@ -183,8 +184,9 @@ type boardCursor struct {
 	marks map[int]string
 }
 
-func (b *boardCursor) reduce(s *game.Snapshot) {
-	if s.Width*s.Height < 1024 || s.Phase != game.PhasePlaying {
+func (b *boardCursor) reduce(s *game.Snapshot, allSizes bool) {
+	// Older clients only expect deltas on boards of at least 1,024 tiles.
+	if s.Phase != game.PhasePlaying || (!allSizes && s.Width*s.Height < 1024) {
 		*b = boardCursor{}
 		return
 	}
@@ -249,7 +251,7 @@ func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action)
 // Use one JSON writer, a bounded reader and a cancellable snapshot stream.
 // A slow client can only block its own connection. The server schedules the
 // next real deadline instead of polling Firestore every frame.
-func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session, actions <-chan game.Action) (bool, *game.Link) {
+func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session, actions <-chan game.Action, boardDeltas bool) (bool, *game.Link) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	updates := make(chan update, 1)
 	failed := make(chan error, 2)
@@ -290,7 +292,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			}
 			if seq != u.snapshot.Seq {
 				seq = u.snapshot.Seq
-				cursor.reduce(&u.snapshot)
+				cursor.reduce(&u.snapshot, boardDeltas)
 				// Omit unchanged chat. Send an explicit [] on reconnect
 				// or when the only sender has left a waiting room.
 				// A reopened waiting room may be rendered after the local

@@ -527,3 +527,43 @@ func TestPackedStorageCompatibility(t *testing.T) {
 		}
 	}
 }
+
+func TestPackedStorageAllSizes(t *testing.T) {
+	for _, level := range Levels {
+		t.Run(level, func(t *testing.T) {
+			cfg, err := DefaultConfig().Level(level)
+			must(t, err)
+			board := make(boardCells, cfg.Width*cfg.Height)
+			for i := range board {
+				board[i] = Cell{Value: i % 9, Mine: i%6 == 0}
+				if i%3 == 1 {
+					board[i].OpenedBy = "p2"
+				}
+			}
+			plain, err := json.Marshal([]Cell(board))
+			must(t, err)
+			packed, err := json.Marshal(board)
+			must(t, err)
+			if packed[0] != '"' || len(packed) >= len(plain) {
+				t.Fatal("board not packed")
+			}
+			for _, data := range [][]byte{plain, packed} {
+				var restored boardCells
+				must(t, json.Unmarshal(data, &restored))
+				if !slices.Equal(restored, board) {
+					t.Fatal("board changed on reload")
+				}
+			}
+			t.Logf("%s board JSON bytes: array=%d packed=%d", level, len(plain), len(packed))
+		})
+	}
+	for _, empty := range []boardCells{nil, {}} {
+		raw, err := json.Marshal(empty)
+		must(t, err)
+		var restored boardCells
+		must(t, json.Unmarshal(raw, &restored))
+		if len(restored) != 0 || (restored == nil) != (empty == nil) {
+			t.Fatal("empty board changed shape")
+		}
+	}
+}

@@ -287,26 +287,26 @@ func TestBoardCursor(t *testing.T) {
 	}
 	var cursor boardCursor
 	s := first()
-	cursor.reduce(&s)
+	cursor.reduce(&s, false)
 	if s.Delta || len(s.Revealed) != 1 || len(s.Marks) != 1 {
 		t.Fatal("first frame was incomplete")
 	}
 	s = first()
 	s.Revealed = append(s.Revealed, game.PublicCell{X: 2, Y: 3, Value: -1, OpenedBy: "p1"})
 	s.Marks = []game.PublicMark{{X: 1, Y: 1, State: game.MarkFlag}}
-	cursor.reduce(&s)
+	cursor.reduce(&s, false)
 	if !s.Delta || len(s.Revealed) != 1 || s.Revealed[0].Value != -1 || len(s.Marks) != 2 || s.Marks[1].State != "" {
 		t.Fatalf("lost hit or mark removal: %+v", s)
 	}
 	s = first()
 	s.Round = 2
-	cursor.reduce(&s)
+	cursor.reduce(&s, false)
 	if s.Delta || len(s.Revealed) != 1 {
 		t.Fatal("rematch retained prior cursor")
 	}
 	s = first()
 	s.Phase = game.PhaseEnded
-	cursor.reduce(&s)
+	cursor.reduce(&s, false)
 	if s.Delta || len(s.Revealed) != 1 {
 		t.Fatal("ended game needs full board")
 	}
@@ -360,5 +360,64 @@ func TestSocketChat(t *testing.T) {
 	message(t, a, "left")
 	if s := message(t, b, "state").State; s.Chat == nil || len(s.Chat) != 0 {
 		t.Fatal("waiting room did not clear a departed player's messages")
+	}
+}
+
+func TestSmallBoardDeltas(t *testing.T) {
+	_, server := testServer(t, game.DefaultConfig())
+	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
+	for _, optIn := range []bool{false, true} {
+		c := dial(t, server, guest, server.URL, "", 101)
+		hello := map[string]any{"type": "join", "mode": "practice"}
+		if optIn {
+			hello["boardDeltas"] = true
+		}
+		if err := c.WriteJSON(hello); err != nil {
+			t.Fatal(err)
+		}
+		welcome := message(t, c, "welcome")
+		s := message(t, c, "state").State
+		if s.Delta || len(s.Revealed) < 9 || s.Width*s.Height >= 1024 {
+			t.Fatal("expected initial full small board")
+		}
+		covered := make([]bool, s.Width*s.Height)
+		for _, cell := range s.Revealed {
+			covered[cell.X+cell.Y*s.Width] = true
+		}
+		i := 0
+		for covered[i] {
+			i++
+		}
+		x, y := i%s.Width, i/s.Width
+		for _, state := range []string{game.MarkFlag, game.MarkQuestion, ""} {
+			if err := c.WriteJSON(game.Action{Type: "mark", Round: s.Round, X: &x, Y: &y, State: state}); err != nil {
+				t.Fatal(err)
+			}
+			u := message(t, c, "state").State
+			if u.Delta != optIn || u.RevealedSafe != s.RevealedSafe || optIn && len(u.Revealed) != 0 || !optIn && len(u.Revealed) != len(s.Revealed) {
+				t.Fatalf("wrong board update for opt-in %t", optIn)
+			}
+			if !optIn && state == "" {
+				if len(u.Marks) != 0 {
+					t.Fatal("full board kept a removed mark")
+				}
+			} else if len(u.Marks) != 1 || u.Marks[0] != (game.PublicMark{X: x, Y: y, State: state}) {
+				t.Fatal("lost mark update")
+			}
+		}
+		if optIn {
+			replacement := dial(t, server, guest, server.URL, "", 101)
+			hello["mode"], hello["room"] = "resume", welcome.RoomID
+			if err := replacement.WriteJSON(hello); err != nil {
+				t.Fatal(err)
+			}
+			message(t, replacement, "welcome")
+			if restored := message(t, replacement, "state").State; restored.Delta || len(restored.Revealed) != len(s.Revealed) {
+				t.Fatal("new socket reused an old board baseline")
+			}
+			c = replacement
+		}
+		send(t, c, `{"type":"leave"}`)
+		message(t, c, "left")
 	}
 }
