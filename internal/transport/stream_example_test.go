@@ -101,12 +101,16 @@ func TestDocumentedLongConnections(t *testing.T) {
 
 	ticker := time.NewTicker(min(10*time.Minute, duration/12))
 	defer ticker.Stop()
+	// A custom duration may end between checkpoints. Observe the final
+	// interval without waiting up to another ten minutes for the ticker.
+	finish := time.After(time.Until(start.Add(duration)))
 	var renewed, arrived, expired bool
 	for {
 		select {
 		case err := <-fail:
 			t.Fatal(err)
 		case <-ticker.C:
+		case <-finish:
 		}
 		seat.exchange(t, "ping", "pong")
 		request(t, host, "/healthz", "", nil, 200)
