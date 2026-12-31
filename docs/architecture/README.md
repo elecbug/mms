@@ -13,6 +13,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Identify what is saved, where and for how long | [Storage and retention](storage.md) | [Account and session data](../api/http.md#get-apiauthsession) |
 | Diagnose sign-in or account changes | [Identity and sessions](accounts.md) | [Google verification](../api/auth.md#google-verification), [session markers](../api/http.md#session-markers) |
 | Trace language and device settings | [Browser preferences and translation](preferences.md) | [Language](../api/auth.md#post-apiauthlanguage), [two-device example](preferences.md#two-devices) |
+| Trace button sounds, music or a countdown | [Audio routing](audio.md) | [Sound settings](../guide.md#sound-settings), [diagnostics](audio.md#failures) |
 | Check a request or frame against a schema | [Contract checks](../api/contracts.md) | [HTTP operations](../api/README.md#http-index), [game socket](../api/websocket.md) |
 | Diagnose a lobby notification | [Mail, banners and announcements](notifications.md) | [Delivery and popup rules](../api/inbox.md), [event streams](../api/streams.md) |
 | Understand the online count | [Presence and shared activity](presence.md) | [Presence heartbeat](../api/http.md#post-apipresence), [lobby](../guide.md#lobby) |

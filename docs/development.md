@@ -24,7 +24,7 @@ The [architecture map](architecture/README.md) follows a request from startup th
 
 [`web/sound.js`](../web/sound.js) manages [sound settings](guide.md#sound-settings) and playback. It stores preferences in `localStorage` under `mms:audio` and keeps the existing `mms:muted` key for the master mute. The first user interaction enables playback. The audio context pauses when the document is hidden.
 
-[`web/effects.js`](../web/effects.js) plays short cues for actions such as opening a tile or placing a flag. [`web/music.js`](../web/music.js) renders two original looping tracks on demand with `OfflineAudioContext`. Both modules use Web Audio API oscillators to synthesize sound in the browser. Playback requires no external recordings or samples.
+[`web/effects.js`](../web/effects.js) plays short cues for actions such as opening a tile or placing a flag. [`web/music.js`](../web/music.js) renders two original looping tracks on demand with `OfflineAudioContext`. Both modules use Web Audio API oscillators to synthesize sound in the browser. Playback requires no external recordings or samples. See [audio routing and diagnostics](architecture/audio.md) for individual cues, track changes and failure cases.
 
 ## WebSocket messages
 

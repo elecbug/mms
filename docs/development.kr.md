@@ -24,7 +24,7 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 [`web/sound.js`](../web/sound.js)는 [사운드 설정](guide.kr.md#사운드-설정)과 재생을 관리합니다. 세부 설정은 `localStorage`의 `mms:audio`에 저장하고 전체 음소거는 기존 `mms:muted` 키를 그대로 사용합니다. 사용자가 처음 조작하면 소리를 재생할 수 있습니다. 문서가 숨겨지면 오디오 컨텍스트를 일시 정지합니다.
 
-[`web/effects.js`](../web/effects.js)는 칸을 열거나 깃발을 꽂는 등의 동작에 맞춰 짧은 효과음을 재생합니다. [`web/music.js`](../web/music.js)는 게임용으로 작곡한 두 곡을 처음 재생할 때 각각 `OfflineAudioContext`로 반복 재생용 버퍼를 만듭니다. 두 모듈 모두 Web Audio API의 오실레이터로 브라우저에서 소리를 합성합니다. 외부 녹음이나 샘플 파일은 필요하지 않습니다.
+[`web/effects.js`](../web/effects.js)는 칸을 열거나 깃발을 꽂는 등의 동작에 맞춰 짧은 효과음을 재생합니다. [`web/music.js`](../web/music.js)는 게임용으로 작곡한 두 곡을 처음 재생할 때 각각 `OfflineAudioContext`로 반복 재생용 버퍼를 만듭니다. 두 모듈 모두 Web Audio API의 오실레이터로 브라우저에서 소리를 합성합니다. 외부 녹음이나 샘플 파일은 필요하지 않습니다. 개별 효과음, 곡 전환과 실패 상황은 [오디오 재생 경로와 문제 확인](architecture/audio.kr.md)을 참고하세요.
 
 ## WebSocket 메시지
 
