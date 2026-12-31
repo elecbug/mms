@@ -37,6 +37,39 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 - 합친 알림 구간과 게임 구간이 겹치는지 확인합니다. 추가로 서비스 어디에서든 게임 연결이 있거나 직전 90초 이내에 [접속 신호](../architecture/presence.kr.md)가 있었던 구간을 제외합니다. 긴 구간이 남으면 사용자가 화면을 떠난 뒤에도 작업이 계속됐을 가능성이 있습니다. 접속 신호가 없어도 연결 종료를 단정할 수는 없습니다.
 - 과금 시간과 비교합니다. 시작 시간, 과금 단위 올림, 누락된 로그와 다른 트래픽 때문에 차이가 생깁니다. 겹친 비율은 비용 원인을 좁히는 단서입니다. 실제 절감액은 변경 후 측정해야 합니다.
 
+### 로컬에서 겹치는 시간 계산
+
+[요청 시간 계산 도구](../tools/request_windows.py)는 내보낸 JSON 배열이나 한 줄에 객체 하나를 담은 JSON 파일을 읽습니다. Python 표준 라이브러리만 사용하며 네트워크에 연결하지 않습니다. **한 리전의 서비스 하나**에 대한 요청 로그를 준비하세요. 다른 경로도 집계하도록 위 필터의 마지막 줄은 뺍니다. 구간이 시작되기 전에 들어와 계속 실행되던 요청을 포함하세요. 긴 요청이 끝날 시간을 두고 자료를 수집하세요.
+
+내보낸 원본은 저장소 밖에 보관하세요. 도구는 `timestamp`를 시작 시각으로 보고 [`labels.instanceId`](https://docs.cloud.google.com/run/docs/logging)로 요청을 묶습니다. 경로와 지속 시간은 [`httpRequest.requestUrl`과 `httpRequest.latency`](https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry#HttpRequest)에서 읽습니다. 건수와 시간만 출력하고 URL의 쿼리는 무시합니다. 분석 전에 인스턴스별로 일관된 별칭을 쓰고 URL은 경로만 남겨도 됩니다.
+
+로컬에서 확인하려면 이 배열을 `requests.json`으로 저장하세요. 두 요청은 같은 인스턴스를 사용합니다. 요청 시간은 7,200초이고 인스턴스에서 겹친 구간을 합치면 4,200초입니다.
+
+```json
+[
+  {"timestamp":"2026-12-01T00:00:00+09:00","labels":{"instanceId":"a"},"httpRequest":{"requestUrl":"/ws","latency":"3600s"}},
+  {"timestamp":"2026-12-01T00:10:00+09:00","labels":{"instanceId":"a"},"httpRequest":{"requestUrl":"/ws","latency":"3600s"}}
+]
+```
+
+```bash
+python3 docs/tools/request_windows.py \
+  --start 2026-12-01T00:00:00+09:00 --end 2026-12-02T00:00:00+09:00 < requests.json
+```
+
+시작과 끝을 모두 생략하면 전체 자료를 사용합니다. 지정하면 범위에 걸친 부분만 집계하며 끝 시각은 제외합니다. 대용량 자료는 한 줄에 한 객체씩 두면 원본 배열 전체를 메모리에 올리는 일을 피할 수 있습니다.
+
+| 출력 | 해석 |
+| --- | --- |
+| `requests`, `instances` | 구간 내 요청 수와 서로 다른 인스턴스 수입니다. |
+| `routes` | `game`은 `/ws`, `streams`는 구형 알림 스트림 세 종류를 합산합니다. `notifications`와 `presence`는 각 API를, `other`는 나머지 경로를 묶습니다. |
+| `request_seconds` | 경로별 요청 지속 시간의 합입니다. 요청이 겹치면 각각 셉니다. |
+| `instance_seconds` | 인스턴스마다 해당 요청이 하나라도 실행된 시간을 구해 더합니다. 모든 경로의 합계는 최상위 값을 보세요. 경로별 시간은 서로 겹칠 수 있습니다. |
+| `exclusive_seconds` | **해당 인스턴스에서** 이 그룹의 요청만 실행된 시간입니다. 같은 때 다른 인스턴스에서는 대전이 진행 중일 수 있습니다. |
+| `outside`, `skipped` | 각각 구간 밖의 행과 사용할 수 없는 행입니다. 인스턴스 ID나 지속 시간이 누락되면 결과가 치우칠 수 있습니다. 집계할 요청이 없거나 누락된 행이 있으면 종료 코드 1, 잘못된 입력 문법은 2를 반환합니다. |
+
+알림과 함께 확인한 동접자 수는 `notifications`에 한 번만 집계합니다. 별도 `presence` 요청이 없어도 방문자가 떠났다고 단정할 수 없습니다. [실험용 자료 검사](../../tests/test_request_windows.py)는 구간 중복과 시간대, 불완전한 입력을 다룹니다. 여기서 구한 시간은 요청이 관측된 구간입니다. 절감액을 추정하기 전에 실제 과금 시간과 비교하세요.
+
 ## 바뀐 동작
 
 [Cloud Run 문서](https://docs.cloud.google.com/run/docs/troubleshooting)에 따르면 HTTP/1.1 연결 종료가 컨테이너에 전달되지 않을 수 있습니다. 구버전 브라우저가 숨겨질 때 스트림을 닫아도 서버는 제한 시간까지 연결 유지 신호를 보낼 수 있었습니다. 이제 Cloud Run 모드에서 서버가 구버전 구독 세 종류를 각각 **30초** 뒤에 종료합니다. 구버전 탭이 계속 재연결할 수 있으니 로비에서 새로고침하세요.

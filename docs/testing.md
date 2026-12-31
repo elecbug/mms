@@ -34,7 +34,7 @@ Use Go 1.26 or newer per [go.mod](../go.mod), Bash, Make and Git. Prepare a C co
 | `make test` | `go test ./...` and [deployment helper tests](../tests/cloudrun.sh) | Go can reuse cached results. CLI calls in the shell suite use local stand-ins. |
 | `make check` | `go vet`, fresh Go tests with `-race`, shell syntax and behavior, `git diff --check` | Run `git diff --cached --check` too for staged changes. Inspect `git status --short` for new files. |
 | `make browser-test` | Real game UI, a disposable Go fixture, Playwright and Chromium | [Install browser tools](development.md#development-and-testing). Set `MMS_A11Y=1` to add axe-core. |
-| `make docs-check` | Local contracts, Markdown examples and links, source tables, test selectors and translations | [Python packages](api/contracts.md#run-the-checks), Node.js and Bash. Require the optional OpenAPI validator explicitly for a release. |
+| `make docs-check` | Local contracts, Markdown examples and links, source tables, test selectors, translations and [request overlap](operations/costs.md#measure-overlap-locally) | [Python packages](api/contracts.md#run-the-checks), Node.js and Bash. Require the optional OpenAPI validator explicitly for a release. |
 | `make docs-examples` | The illustrated openings, chord, AI, scoring and member progress scenarios | Go and Node.js. Executes calculator code from this checkout. |
 | `make docs-protocol` | [All HTTP operations, subscriptions and game message types](api/integration.md) with temporary servers | Go, Python schema packages and Node.js. Runs JavaScript examples, without Chromium. |
 | `make docs-browser-test` | Browser checks of the score and cat tools through a private preview | Python 3 and the browser tools. Starts the preview on its own port. |

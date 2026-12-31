@@ -19,6 +19,7 @@ browser-test:
 
 docs-check:
 	python3 tests/docs.py
+	python3 -B tests/test_request_windows.py
 
 docs-examples:
 	go test -tags=mmsdocs -count=1 -v -run '^TestDocumented' ./internal/game ./internal/account

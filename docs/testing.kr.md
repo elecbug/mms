@@ -34,7 +34,7 @@
 | `make test` | `go test ./...`와 [배포 스크립트 검사](../tests/cloudrun.sh) | Go는 캐시된 결과를 쓸 수 있습니다. 셸 테스트는 CLI 호출을 로컬에서 모의 실행합니다. |
 | `make check` | `go vet`, 캐시를 쓰지 않는 `-race` 검사, 셸 문법과 동작, `git diff --check` | 스테이징된 변경에는 `git diff --cached --check`도 실행하고 새 파일은 `git status --short`로 확인하세요. |
 | `make browser-test` | 실제 게임 UI, 임시 Go 서버, Playwright와 Chromium | [브라우저 도구 설치](development.kr.md#개발과-검증) 후 `MMS_A11Y=1`로 axe-core를 추가할 수 있습니다. |
-| `make docs-check` | 로컬 명세, Markdown 예제와 링크, 코드에서 가져온 표, 테스트 선택 명령과 번역 | [Python 패키지](api/contracts.kr.md#검사-실행), Node.js와 Bash가 필요합니다. 릴리스 검사에서는 선택 사항인 OpenAPI 검증기를 명시적으로 요구하세요. |
+| `make docs-check` | 로컬 명세, Markdown 예제와 링크, 코드에서 가져온 표, 테스트 선택 명령, 번역, [요청 시간 중복](operations/costs.kr.md#로컬에서-겹치는-시간-계산) | [Python 패키지](api/contracts.kr.md#검사-실행), Node.js와 Bash가 필요합니다. 릴리스 검사에서는 선택 사항인 OpenAPI 검증기를 명시적으로 요구하세요. |
 | `make docs-examples` | 문서의 시작 배치, 주변 열기, AI, 점수와 회원 진행도 예제 | Go와 Node.js가 필요합니다. 현재 작업 사본의 계산기 코드를 실행합니다. |
 | `make docs-protocol` | 임시 서버에서 [모든 HTTP 동작, 구독과 게임 메시지 종류](api/integration.kr.md) | Go, Python 스키마 패키지와 Node.js가 필요합니다. Chromium 없이 JavaScript 예제를 실행합니다. |
 | `make docs-browser-test` | 로컬 미리 보기 서버에서 점수와 고양이 도구를 브라우저로 검사 | Python 3와 브라우저 도구가 필요합니다. 전용 포트에서 미리 보기를 자동 실행합니다. |

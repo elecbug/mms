@@ -37,6 +37,39 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 - Intersect the merged notification windows with game windows before attributing time. As a second check, exclude all periods with a game connection anywhere in the service or a [presence request](../architecture/presence.md) in the previous 90 seconds. A remaining long interval suggests work outlasting the visible page. Missing presence alone cannot establish a disconnect.
 - Compare coverage with the billable metric. Startup, billing rounding, incomplete logs and unrelated traffic cause differences. Overlap measures exposure. It cannot establish the exact savings from a change.
 
+### Measure overlap locally
+
+The [request interval tool](../tools/request_windows.py) reads an exported JSON array or one JSON object per line. It runs offline with the Python standard library. Use request logs for **one service in one region**. Drop the last line of the filter above so that other routes can be counted. Include requests that started before the interval and were still active at the boundary. Allow long requests to finish before collecting the input.
+
+Keep the export outside the repository. The tool uses `timestamp` as the start, [`labels.instanceId`](https://docs.cloud.google.com/run/docs/logging) to group requests and [`httpRequest.requestUrl` and `httpRequest.latency`](https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry#HttpRequest) for route and duration. It outputs counts and seconds only. It ignores query strings. You may replace each instance ID with a consistent alias and each URL with its path before analysis.
+
+For a local example save this array as `requests.json`. Both requests use the same instance. Expect 7,200 request seconds and 4,200 instance seconds.
+
+```json
+[
+  {"timestamp":"2026-12-01T00:00:00+09:00","labels":{"instanceId":"a"},"httpRequest":{"requestUrl":"/ws","latency":"3600s"}},
+  {"timestamp":"2026-12-01T00:10:00+09:00","labels":{"instanceId":"a"},"httpRequest":{"requestUrl":"/ws","latency":"3600s"}}
+]
+```
+
+```bash
+python3 docs/tools/request_windows.py \
+  --start 2026-12-01T00:00:00+09:00 --end 2026-12-02T00:00:00+09:00 < requests.json
+```
+
+Omit both bounds to use the whole export. With bounds, a request is clipped to the interval. The end is exclusive. For a large export, one object per line avoids loading the entire source array into memory.
+
+| Output | Interpretation |
+| --- | --- |
+| `requests`, `instances` | Number of included requests and distinct instances. |
+| `routes` | `game` covers `/ws`, `streams` combines the three older feeds, `notifications` and `presence` count their respective endpoints, and `other` groups everything else. |
+| `request_seconds` | Sum of request durations for a route. Concurrent requests each count. |
+| `instance_seconds` | Time with at least one matching request on each instance, summed over instances. Use the top-level value for all routes together. Route values can overlap. |
+| `exclusive_seconds` | Time when this group was the only active group **on that instance**. Another instance may have been handling a match at the same time. |
+| `outside`, `skipped` | Rows outside the interval and unusable rows. Missing instance IDs or durations can bias the result. An empty interval or skipped records give exit status 1. Invalid input syntax gives status 2. |
+
+A combined presence check counts once under `notifications`. The absence of a standalone `presence` request does not establish that a visitor left. [Synthetic checks](../../tests/test_request_windows.py) cover overlap, time zones and partial exports. The measurements describe request coverage only. Compare them with actual billable time before estimating savings.
+
 ## What changed
 
 [Cloud Run documents](https://docs.cloud.google.com/run/docs/troubleshooting) that an HTTP/1.1 disconnect can go unreported to the container. The previous client closed its stream when hidden, while the application could continue sending heartbeat lines until timeout. The server now stops all three legacy subscriptions after **30 seconds** in Cloud Run mode. Old tabs may still reconnect repeatedly. Reload them from the lobby.
