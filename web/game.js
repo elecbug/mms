@@ -10,7 +10,7 @@ import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
 
 let game, me, playerId, received, send;
-let waitingRoom, returning, pendingButton;
+let waitingRoom, returning, pendingButton, boardFocus;
 let countdownDigit = 0;
 let notice = "", connection = "";
 const rules = {normal:"일반", hardcore:"하드코어"};
@@ -19,6 +19,7 @@ const outcomes = {win:"승리", loss:"패배", draw:"무승부", abandoned:"중�
 
 export function resetBoard(sender) {
   matchMusic(false);
+  boardFocus = null;
   finishRoomAction();
   cancelAIPrompt();
   $("room-settings-dialog").close();
@@ -432,6 +433,8 @@ export function render(state, id) {
 
 export function setConnection(message, online, interactive = online) {
   if (!interactive) {
+    // Making the arena inert releases keyboard focus during a handshake.
+    if ($("board").contains(document.activeElement)) boardFocus = document.activeElement;
     finishRoomAction();
     cancelAIPrompt();
     $("room-settings-dialog").close();
@@ -441,6 +444,12 @@ export function setConnection(message, online, interactive = online) {
   text("connection", t(message));
   $("connection").classList.toggle("online", online);
   $("arena").inert = $("waiting").inert = !interactive;
+  if (interactive && boardFocus) {
+    if (boardFocus.isConnected && !document.hidden && document.activeElement === document.body) {
+      boardFocus.focus({preventScroll:true});
+    }
+    boardFocus = null;
+  }
   notice = interactive ? "" : message;
   updateTime();
 }

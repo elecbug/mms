@@ -295,7 +295,7 @@ The browser opts in to preserving interrupted practice on `practice` and `resume
 {"type":"join","mode":"practice","keepPractice":true}
 ```
 
-A visible practice board stays connected. After one minute hidden, the browser saves the room and version in tab storage and closes without `leave`. A hidden connection loss, page freeze or navigation can trigger this sooner. A background reload waits for visibility. On return, send the version that the server supplied for this connection. For room ABC234 and version 1 the request is
+After one minute hidden, the browser saves the room and version in tab storage and closes without `leave`. A hidden connection loss, page freeze or navigation can trigger this sooner. A background reload waits for visibility. On return, send the version that the server supplied for this connection. For room ABC234 and version 1 the request is
 
 ```json
 {"type":"join","mode":"resume","room":"ABC234","keepPractice":true,"practiceVersion":1}
@@ -304,6 +304,12 @@ A visible practice board stays connected. After one minute hidden, the browser s
 The session must still own the seat. A tile action can change `seq` without changing the practice version. Each successful reconnect invalidates the older version. A delayed close cannot remove the newer connection. A rejected version must not be retried without the guard. Use `practiceVersion` only on a `resume` with `keepPractice: true`. It cannot be combined with `resultSeq` or `resultAction`.
 
 An opted-in practice board also survives ordinary connection loss. The room retains its original start time, uncovered tiles, marks and events until explicit exit or expiry, normally 24 hours after the last write. Time continues while away. The new connection receives a complete board. Expired sessions, account restrictions and access checks still apply. A client that omits the option on a successful resume returns to ordinary disconnect rules. A finished practice board uses the result protocol below.
+
+### Idle practice on screen
+
+The same guard allows a visible practice board to disconnect after five minutes of inactivity. A pointer press, key press, wheel input or a new playing state resets the timer. The board and clock stay visible. The browser holds the first reveal, chord, mark or resignation while it reconnects. It sends that action once after a fresh practice state confirms the room and round. Leaving uses the guarded join and then a normal `leave` after welcome.
+
+A failed handshake can retry the unsent input while the original version is still held. A welcome consumes the saved guard. Never repeat a move after sending it or redirect a rejected action to a newer tab. A visible board left idle for 12 hours attempts a guarded reconnect before normal room expiry. Returning to a hidden tab still reconnects immediately on visibility.
 
 ### Hidden solo results
 

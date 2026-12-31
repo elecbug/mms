@@ -2029,6 +2029,104 @@ async function idleResults(browser,base) {
   console.log("PASS visible idle results, guarded restart retry, first chat, older server return and direct exit");
 }
 
+async function idlePractice(browser,base,secondBase) {
+  const p = await open(browser,base,true,"en-US");
+  await p.clock.install();
+  const joins = [], actions = [], frames = [];
+  await p.routeWebSocket("**/ws",socket=>{
+    const drop = joins.length === 1;
+    const server = drop ? null : socket.connectToServer();
+    socket.onMessage(data=>{
+      const v = JSON.parse(data);
+      if (v.type === "join") joins.push([v.mode,v.practiceVersion]);
+      else actions.push(v.type);
+      if (drop) return socket.close({code:1001,reason:"Interrupted connection"});
+      server.send(data);
+    });
+    server?.onMessage(data=>{
+      const v = JSON.parse(data);
+      if (v.state) frames.push(v.state);
+      socket.send(data);
+    });
+  });
+  const idle = async page=>{
+    await page.clock.fastForward(301000);
+    assert.equal(await page.textContent("#connection"),"Connects on input");
+    assert.ok(!await page.locator("#arena").evaluate(el=>el.inert));
+    return page.evaluate(()=>Number(sessionStorage.getItem("mms:practiceVersion")));
+  };
+  await p.click("#practice");
+  await p.check("#levels input[value=expert]");
+  await p.click("#start");
+  await p.waitForSelector("#resign");
+  const before = frames[0];
+  await p.clock.fastForward(240000);
+  await p.keyboard.press("Shift");
+  await p.clock.fastForward(90000);
+  assert.ok(await p.isVisible("#connection.online"),"practice activity was ignored");
+  await p.click("#zoom");
+  const target = p.locator(".cell:not(.open)").last();
+  const id = await target.getAttribute("data-i");
+  await target.focus();
+  const position = () => p.evaluate(()=>{
+    const v = document.getElementById("viewport");
+    return [v.scrollLeft,v.scrollTop,document.getElementById("zoom-level").textContent,document.activeElement?.dataset.i];
+  });
+  assert.equal(await idle(p),before.practiceVersion);
+  await fits(p);
+  await audit(p,"idle practice");
+  const where = await position();
+  await p.keyboard.press("f");
+  await p.waitForSelector(".cell.flag");
+  assert.deepEqual(joins.slice(1),[["resume",before.practiceVersion],["resume",before.practiceVersion]]);
+  assert.deepEqual(actions,["mark"]);
+  assert.equal(await p.getAttribute(".cell.flag","data-i"),id);
+  assert.deepEqual(await position(),where,"resume lost keyboard focus, pan or zoom");
+  assert.equal(frames.at(-1).round,before.round);
+  assert.equal(await idle(p),frames.at(-1).practiceVersion);
+  await p.tap("[data-tool=question]");
+  await p.tap(".cell.flag");
+  await p.waitForSelector(".cell.question");
+  assert.deepEqual(actions,["mark","mark"]);
+  await idle(p);
+  await resign(p);
+  await p.waitForSelector("#result");
+  assert.deepEqual(actions,["mark","mark","resign"]);
+  await p.click("#rematch");
+  await p.waitForSelector("#resign");
+  await idle(p);
+  await p.click("#leave");
+  await p.click("#confirm-submit");
+  await p.waitForSelector("#lobby");
+  assert.deepEqual(actions,["mark","mark","resign","ready","leave"]);
+  await p.context().close();
+
+  const old = await open(browser,base,false,"en-US");
+  await old.clock.install();
+  const sent = [];
+  old.on("websocket",ws=>ws.on("framesent",({payload})=>sent.push(JSON.parse(payload).type)));
+  await old.click("#practice");
+  await old.click("#start");
+  await old.waitForSelector("#resign");
+  const code = await old.evaluate(()=>sessionStorage.getItem("mms:room"));
+  assert.ok(await idle(old));
+  const other = await old.context().newPage();
+  await other.addInitScript(room=>sessionStorage.setItem("mms:room",room),code);
+  await other.goto(secondBase);
+  await other.waitForSelector("#resign",{timeout:8000});
+  await old.locator(".cell:not(.open)").first().click({button:"right"});
+  await old.waitForSelector("#lobby");
+  assert.deepEqual(sent,["join","join"]);
+  assert.equal(await other.locator(".cell.flag").count(),0);
+  await other.locator(".cell:not(.open)").first().click({button:"right"});
+  await other.waitForSelector(".cell.flag",{timeout:8000});
+  await other.click("#leave");
+  await other.click("#confirm-submit");
+  await other.waitForSelector("#lobby");
+  await old.context().close();
+  console.log("PASS visible practice input, retry, activity, exit and newer tab");
+}
+
 async function hiddenPractice(browser,base,secondBase) {
   const p = await open(browser,base,false);
   await p.clock.install();
@@ -4771,6 +4869,7 @@ async function main() {
     await boardBaseline(browser,base);
     await resultBoard(browser,base,secondBase);
     await hiddenPractice(browser,base,secondBase);
+    await idlePractice(browser,base,secondBase);
     await hiddenResults(browser,base);
     await idleResults(browser,base);
     await swipeControls(browser,base);

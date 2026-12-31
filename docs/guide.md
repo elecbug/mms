@@ -47,7 +47,9 @@ Sign in to open [Private match](screenshots/private-match.en.jpg). Invited playe
 
 Choose a mode and a board to start immediately. Practice rounds don't affect your stats.
 
-If you hide the tab for a minute, the game disconnects and restores the board when you return. The clock keeps running. You need the same player session and a room that has not expired. Rooms normally expire 24 hours after the last save. Leaving through the game menu deletes the practice room.
+If you hide the tab for a minute, the game disconnects and restores the board when you return. After five minutes without input on a visible board, **Connects on input** appears. Your first move may take a moment while the game reconnects. If another tab has taken over, continue there.
+
+The clock keeps running. You need the same player session and a room that has not expired. Rooms normally expire 24 hours after the last save. Leaving through the game menu deletes the practice room.
 
 ### Waiting room and next match
 

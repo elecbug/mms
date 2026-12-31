@@ -204,31 +204,31 @@ function schedulePause(seq, version) {
   clearTimeout(pauseTimer);
   resultSeq = seq;
   practiceVersion = version;
-  // A visible practice board always accepts input immediately.
-  if (leaving || !seq && !(version && document.hidden)) return;
+  if (leaving || !(seq || version)) return;
   // A hidden page may have already scheduled a reconnect.
   if (socket?.readyState !== WebSocket.OPEN) {
     if (document.hidden) suspendRoom();
     return;
   }
+  const delay = document.hidden ? 60000 : version ? 300000 : 120000;
   pauseTimer = setTimeout(() => {
-    if (leaving || resultSeq !== seq || practiceVersion !== version || version && !document.hidden) return;
+    if (leaving || resultSeq !== seq || practiceVersion !== version) return;
     suspendRoom();
     if (!document.hidden) {
-      setConnection("결과 보기",false,true);
+      setConnection(version ? "입력 시 연결" : "결과 보기",false,true);
       // A visible page can outlast the 24-hour room retention period.
       pauseTimer = setTimeout(() => {
-        if (pausedSeq && roomId && !socket && !document.hidden) connect(resume(roomId));
+        if ((pausedSeq || pausedPractice) && roomId && !socket && !document.hidden) connect(resume(roomId));
       },12*60*60*1000);
     }
-  },document.hidden ? 60000 : 120000);
+  },delay);
 }
 
-function readingResult() {
-  if (resultSeq && !document.hidden) schedulePause(resultSeq);
+function soloActivity() {
+  if ((resultSeq || practiceVersion) && !document.hidden) schedulePause(resultSeq,practiceVersion);
 }
 for (const type of ["pointerdown","keydown","wheel"]) {
-  window.addEventListener(type,readingResult,{passive:true});
+  window.addEventListener(type,soloActivity,{passive:true,capture:true});
 }
 document.addEventListener("freeze",()=>{
   if ((resultSeq || practiceVersion) && document.hidden) suspendRoom();
@@ -336,11 +336,12 @@ function connect(request, queued) {
       render(state, playerId);
       schedulePause(state.soloResult && state.phase === "ended" ? state.seq : undefined,
         state.mode === "practice" && state.phase === "playing" ? state.practiceVersion : undefined);
-      // A chat waits for the ordinary guarded resume. Older servers can
-      // also need the button action once, but only on the same result.
+      // Send the first input only after the server accepted the guarded
+      // resume and confirmed the same round and phase.
       const action = queued;
       queued = null;
-      if (action && resultSeq && state.roomId === action.roomId && state.round === action.round) send(action);
+      if (action && state.roomId === action.roomId && state.round === action.round &&
+          (request.resultSeq && resultSeq || request.practiceVersion && practiceVersion)) send(action);
     } else if (msg.type === "left") {
       lobby();
     } else if (msg.type === "error") {
@@ -378,9 +379,10 @@ function connect(request, queued) {
     if (socket !== ws) return;
     const delay = Math.min(8000, 500 * 2 ** attempt++) + Math.random()*240;
     retryTimer = setTimeout(() => {
-      // Keep the click through a failed handshake only while it is bound
-      // to the original result. A welcome clears pausedSeq.
-      if (queued && pausedSeq && pausedSeq === request.resultSeq) connect(request,queued);
+      // Only retry an unsent input while the original guard is intact.
+      // Welcome clears both guards.
+      if (queued && (pausedSeq && pausedSeq === request.resultSeq ||
+          pausedPractice && pausedPractice === request.practiceVersion)) connect(request,queued);
       else connect(roomId ? resume(roomId) : request);
     },delay);
   };
@@ -388,6 +390,11 @@ function connect(request, queued) {
 
 function send(message) {
   if (leaving) return false;
+  if (!socket && pausedPractice && state?.mode === "practice" && state.phase === "playing" &&
+      !document.hidden && ["reveal","chord","mark","resign","leave"].includes(message.type)) {
+    connect(resume(roomId),message);
+    return true;
+  }
   if (!socket && pausedSeq && state?.soloResult && !document.hidden &&
       ["ready","returnWaiting","leave","chat"].includes(message.type)) {
     const request = resume(roomId);
