@@ -78,6 +78,8 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 ## 개발과 검증
 
+HTTP, NDJSON, WebSocket을 변경할 때는 [API 스키마 사용법](api/contracts.kr.md)을 참고하세요. 문서 검사 도구를 별도로 설치하고 `make docs-check`를 실행하면 코드, 명세, 예제와 양쪽 언어 문서를 대조합니다.
+
 ```bash
 make test                 # Go 테스트와 배포 스크립트의 오프라인 테스트
 make check                # go vet, race 검사, 배포 스크립트 및 diff 점검

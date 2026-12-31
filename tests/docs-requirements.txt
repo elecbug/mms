@@ -1,0 +1,5 @@
+# Optional, for make docs-check. See docs/api/contracts.md.
+PyYAML>=6.0,<7
+jsonschema>=4.19,<5
+markdown-it-py>=3,<5
+openapi-spec-validator==0.7.2

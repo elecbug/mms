@@ -6,6 +6,8 @@ This reference covers the browser client and Go server in this repository. There
 
 [Access](#access-levels) · [HTTP index](#http-index) · [Game socket](#game-socket) · [Health checks](#health-checks) · [Errors and limits](errors.md)
 
+Download the [OpenAPI 3.1 description](openapi.yaml) and [WebSocket JSON Schema](websocket.schema.json). The [schema guide](contracts.md) shows how to validate messages, check the documentation and interpret the results.
+
 ## Start here
 
 | Task | Read first | Then |

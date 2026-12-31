@@ -80,6 +80,8 @@ The server selects the [scoring rules](../internal/game/scoring.go) at the start
 
 ## Development and testing
 
+Use the [API schemas and validation guide](api/contracts.md) for HTTP, NDJSON and WebSocket changes. After installing the optional documentation tools, run `make docs-check` to compare the sources, schemas, examples and both languages.
+
 ```bash
 make test                 # Go tests and offline deployment script tests
 make check                # go vet, race detection, deployment script tests, and diff checks

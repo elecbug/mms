@@ -1,0 +1,469 @@
+"""Check local documentation and API contracts without starting a server."""
+
+import argparse
+import json
+import re
+import subprocess
+from collections import Counter
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+try:
+    import yaml
+    from jsonschema import Draft202012Validator
+    from markdown_it import MarkdownIt
+except ModuleNotFoundError as exc:
+    raise SystemExit(f"{exc}. See docs/api/contracts.md for the documentation test dependencies.") from exc
+
+ROOT = Path(__file__).resolve().parents[1]
+API = ROOT / "docs/api"
+MD = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def compare(actual, expected, label):
+    missing = set(expected) - set(actual)
+    extra = set(actual) - set(expected)
+    require(not missing and not extra, f"{label} missing {sorted(missing)} extra {sorted(extra)}")
+
+
+def distinct_entries(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"duplicate contract key {key}")
+        result[key] = value
+    return result
+
+
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        return distinct_entries(self.construct_pairs(node, deep=deep))
+
+
+def load_contracts(strict):
+    api = yaml.load(read(API / "openapi.yaml"), Loader=UniqueLoader)
+    ws = json.loads(read(API / "websocket.schema.json"), object_pairs_hook=distinct_entries)
+    require(api["openapi"].startswith("3.1."), "expected OpenAPI 3.1")
+    check_references(api, api)
+    check_references(ws, ws)
+    Draft202012Validator.check_schema(ws)
+    for schema in api["components"]["schemas"].values():
+        Draft202012Validator.check_schema(schema)
+    try:
+        from openapi_spec_validator import OpenAPIV31SpecValidator
+    except ModuleNotFoundError as exc:
+        if strict or exc.name != "openapi_spec_validator":
+            raise SystemExit(f"{exc}. Install tests/docs-requirements.txt for full validation.") from exc
+        print("Optional OpenAPI document validator unavailable. Checking schemas and examples.")
+    else:
+        OpenAPIV31SpecValidator(api).validate()
+        print("OpenAPI 3.1 document validation passed")
+    return api, ws
+
+
+def slug(text):
+    return re.sub(r"[^\w -]", "", text.lower()).replace(" ", "-")
+
+
+def pages():
+    docs = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
+    return {doc: MD.parse(read(doc)) for doc in docs}
+
+
+def check_links(docs):
+    anchors = {}
+    links = []
+    for path, tokens in docs.items():
+        peer = (path.with_name(path.name.removesuffix(".kr.md") + ".md")
+                if path.name.endswith(".kr.md") else path.with_suffix(".kr.md"))
+        require(peer in docs, f"missing language companion {peer}")
+        ids = set()
+        for i, token in enumerate(tokens):
+            if token.type == "heading_open":
+                base = slug(tokens[i + 1].content)
+                identifier = base
+                n = 0
+                while identifier in ids:
+                    n += 1
+                    identifier = f"{base}-{n}"
+                ids.add(identifier)
+            for item in [token, *(token.children or [])]:
+                require(item.type != "s_open", f"unintended strikethrough in {path}")
+                if item.type in ("link_open", "image"):
+                    links.append((path, item.attrGet("href") or item.attrGet("src")))
+                if item.type in ("html_block", "html_inline"):
+                    links.extend((path, url) for url in re.findall(r'(?:href|src)="([^"]+)"', item.content))
+        anchors[path] = ids
+    pictures = set()
+    local = 0
+    for path, url in links:
+        part = urlsplit(url)
+        if part.scheme or part.netloc:
+            continue
+        local += 1
+        target = (path.parent / unquote(part.path)).resolve() if part.path else path
+        require(target.is_relative_to(ROOT) and target.exists(), f"{path} broken link {url}")
+        if part.fragment:
+            require(unquote(part.fragment) in anchors.get(target, ()), f"{path} unknown heading {url}")
+        if target.parent == ROOT / "docs/screenshots":
+            pictures.add(target)
+    gallery = {p for p in (ROOT / "docs/screenshots").iterdir() if p.is_file()}
+    compare(pictures, gallery, "screenshot references")
+    print(f"{len(docs)} pages, {local} local links, {len(pictures)} screenshots")
+
+
+def go_function(path, name):
+    # Scope source checks to the relevant handler. Fail on a rename instead
+    # of quietly matching an unrelated string in another function or test.
+    match = re.search(rf"^func (?:\([^\n]+\) )?{name}\(.*?^\}}", read(path), re.M | re.S)
+    require(match, f"could not locate {name} in {path}")
+    return match[0]
+
+
+def cases(body):
+    lines = re.findall(r'^\s*case ("[^"\n]+"(?:,\s*"[^"\n]+")*):', body, re.M)
+    return set(re.findall(r'"([^"]+)"', " ".join(lines)))
+
+
+def routes_from_code():
+    http = "internal/transport/http.go"
+    methods = {
+        "/api/auth/{method}": cases(go_function(http, "auth")),
+        "/api/inbox/{action}": cases(go_function("internal/transport/inbox.go", "updateInbox")),
+        "/api/chat/{action}": set(re.findall(
+            r'action != "(\w+)"', go_function("internal/transport/moderation.go", "moderateChat")
+        )),
+    }
+    compare(methods["/api/chat/{action}"], cases(go_function("internal/game/moderation.go", "valid")),
+            "chat actions")
+    operations = set()
+    for verb, path in re.findall(r'HandleFunc\("([A-Z]+) ([^"]+)"', read(http)):
+        require("{" not in path or path in methods, f"expand new route {path}")
+        for action in methods.get(path, [""]):
+            operations.add(verb + " " + re.sub(r"\{[^}]+}", action, path))
+    return operations
+
+
+def check_routes(api, docs):
+    expected = routes_from_code()
+    expected.remove("GET /ws")
+    documented = set()
+    ids = set()
+    for path, item in api["paths"].items():
+        for verb, op in item.items():
+            endpoint = verb.upper() + " " + path
+            documented.add(endpoint)
+            require(op["operationId"] not in ids, f"duplicate operationId for {path}")
+            ids.add(op["operationId"])
+            if path.startswith("/api/"):
+                target = urlsplit(op["externalDocs"]["url"])
+                english = read(API / target.path)
+                require(target.fragment == slug(endpoint) and f"## {endpoint}\n" in english,
+                        f"{endpoint} incorrect externalDocs link")
+    compare(documented, expected, "OpenAPI operations")
+    for lang in ("", ".kr"):
+        index = read(API / f"README{lang}.md")
+        listed = re.findall(r"\[`?((?:GET|POST) /[a-z0-9/-]+)`?\]\(", index)
+        headings = []
+        for path in docs:
+            if path.parent != API or path.name.endswith(".kr.md") != bool(lang):
+                continue
+            headings.extend(re.findall(r"^##+ ((?:GET|POST) /[a-z0-9/-]+)$", read(path), re.M))
+        for source, label in [(listed, "index"), (headings, "headings")]:
+            compare(source, expected | {"GET /ws"}, label + lang)
+            require(len(set(source)) == len(source), f"duplicate operations in {label}{lang}")
+    print(f"{len(documented)} HTTP operations and game upgrade match Go and both indexes")
+
+
+def check_errors(api):
+    http = "internal/transport/http.go"
+    codes = re.findall(r'code(?:, status)? :?= "(\w+)"(?:, http.Status(\w+))?', go_function(http, "apiError"))
+    expected = {(status or "BadRequest", code) for code, status in codes}
+    require('"session_changed"' in go_function(http, "sessionMatches"), "missing session precondition")
+    expected.add(("Conflict", "session_changed"))
+    statuses = {400: "BadRequest", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound",
+                409: "Conflict", 429: "TooManyRequests", 503: "ServiceUnavailable"}
+    definitions = api["components"]["schemas"]
+    actual = set()
+    for status, name in statuses.items():
+        schema = {404: "Missing", 429: "Limited", 503: "Unavailable"}.get(status, name)
+        codes = definitions[schema + "Error"]["allOf"][1]["properties"]["code"]["enum"]
+        actual.update((name, code) for code in codes)
+    compare(actual, expected, "OpenAPI errors")
+    for lang in ("", ".kr"):
+        rows = set()
+        for line in read(API / f"errors{lang}.md").splitlines():
+            if match := re.match(r"### (\d{3}) ", line):
+                status = statuses[int(match[1])]
+            elif match := re.match(r"^\| `([a-z_]+)` \|", line):
+                rows.add((status, match[1]))
+        compare(rows, expected, "error table" + lang)
+    print(f"{len(expected)} HTTP JSON error codes and statuses")
+
+
+
+def json_fields(path, name):
+    match = re.search(rf"^type {name} struct \{{(.*?)^\}}", read(path), re.M | re.S)
+    require(match, f"could not locate {name} in {path}")
+    fields = re.findall(r'json:"(\w+)(,[^"]+)?"', match[1])
+    return {key for key, _ in fields}, {key for key, flags in fields if not flags}
+
+
+def check_shapes(api, ws):
+    defs = ws["$defs"]
+
+    def kinds(group, key="type"):
+        for ref in defs[group]["oneOf"]:
+            yield defs[ref["$ref"].split("/")[-1]]["properties"][key]["const"]
+
+    connect = go_function("internal/game/manager.go", "Connect")
+    modes = cases(connect) | set(re.findall(r'req.Mode == "(\w+)"', connect))
+    socket = "internal/transport/ws.go"
+    compare(kinds("Join", "mode"), modes, "join modes")
+    compare(kinds("Action"), cases(go_function(socket, "play")), "client actions")
+    compare(kinds("ServerFrame"), re.findall(r'outgoing\{Type: "(\w+)"', read(socket)), "server replies")
+
+    def shape(schema, path, name):
+        keys, required = json_fields(path, name)
+        if name == "Snapshot":
+            for file, embed in [("types", "Settings"), ("scoring", "ScoreRules")]:
+                fields, always = json_fields(f"internal/game/{file}.go", embed)
+                keys.update(fields)
+                required.update(always)
+        if name == "Inbox":
+            require('Admin bool `json:"admin"`' in read("internal/transport/inbox.go"),
+                    "inbox transport wrapper changed")
+            keys.add("admin")
+            required.add("admin")
+        compare(schema["properties"], keys, name + " fields")
+        compare(schema.get("required", []), required, name + " required")
+
+    for name in ("Settings", "Player", "SafeOpen", "PublicCell", "PublicMark", "Event",
+                 "ChatMessage", "RoundSummary", "Result", "Snapshot"):
+        shape(defs[name], "internal/game/types.go", name)
+    shape(defs["Avatar"], "internal/account/avatar.go", "Avatar")
+    schemas = api["components"]["schemas"]
+    shape(schemas["PublicUser"], "internal/transport/http.go", "publicUser")
+    for file, names in [
+        ("stats", ["Play", "ScoreSummary", "Match"]),
+        ("moderation", ["RestrictionNotice"]),
+        ("shop", ["ShopItem", "Purchase"]),
+        ("achievements", ["Achievement"]),
+        ("rewards", ["Ownership"]),
+        ("inbox", ["InboxStatus", "Inbox"]),
+    ]:
+        for name in names:
+            shape(schemas[name], f"internal/account/{file}.go", name)
+    print("WebSocket message types and public JSON fields match Go")
+
+
+
+def check_catalog(api):
+    schemas = api["components"]["schemas"]
+    module = """
+        import {parts, rewards, shopItems} from './web/cat-catalog.js'
+        console.log(JSON.stringify({parts, rewards, shopItems}))
+    """
+    catalog = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", module], cwd=ROOT))
+    parts = catalog["parts"]
+    avatar = schemas["AvatarInput"]["properties"]
+    compare(avatar, parts, "outfit slots")
+    groups = {"hat": "palette", "frame": "palette", "accent": "palette", "lens": "palette",
+              "left": "hand", "right": "hand"}
+    gifts = set()
+    for field, values in parts.items():
+        schema = avatar[field]["$ref"].split("/")[-1]
+        compare(schemas[schema]["enum"], values, schema)
+        group = groups.get(field, field)
+        if group in ("fur", "head", "mark", "mood"):
+            gifts.add(group + ":default")
+        gifts.update(group + ":" + value for value in values if value and value != "bare")
+    gifts.remove("decoration:admin")
+    compare(schemas["GiftKey"]["enum"], gifts, "gift keys")
+
+    offers = set(re.findall(r'\{"([\w:]+)", (\d+)\}', read("internal/account/shop.go")))
+    compare(schemas["ShopKey"]["enum"], dict(offers), "OpenAPI shop")
+    compare(catalog["shopItems"], dict(offers), "web shop")
+    claims = {(r["id"], r["part"] + ":" + r["value"]) for r in catalog["rewards"]}
+    compare(schemas["ClaimId"]["enum"], dict(claims), "claim IDs")
+    for lang in ("", ".kr"):
+        guide = read(API / f"inventory{lang}.md")
+        rows = re.findall(r"^\| `(\w+:)` \| (.+)$", guide, re.M)
+        prices = {(prefix + value, cost) for prefix, row in rows
+                  for value, cost in re.findall(r"`(\w+)` \((\d+)\)", row)}
+        compare(prices, offers, "shop keys and prices" + lang)
+        rows = re.findall(r"^\| `([\w:]+)` \| `(\w+:\w+)` \|", guide, re.M)
+        compare(rows, claims, "claim and gift keys" + lang)
+    print(f"{len(parts)} outfit slots, {len(gifts)} gift keys, {len(offers)} prices and {len(claims)} claims")
+
+    get = api["paths"]["/api/auth/session"]["get"]
+    session = get["responses"]["200"]["content"]["application/json"]["example"]
+    table = re.findall(r"^\s*\{(\d+), (\d+), (\d+), (\d+)\},$", read("internal/game/bots.go"), re.M)
+    columns = ["paceMs", "mistake", "firstCoins", "secondCoins"]
+    require([dict(zip(columns, map(int, row))) for row in table] == session["botLevels"],
+            "session example differs from BotLevels in game/bots.go")
+
+
+
+def resolve(root, item):
+    if "$ref" not in item:
+        return item
+    ref = item["$ref"]
+    require(ref.startswith("#/"), f"expected a local reference {ref}")
+    node = root
+    for key in ref[2:].split("/"):
+        node = node[key]
+    return node
+
+
+def check_references(root, value):
+    if isinstance(value, dict):
+        resolve(root, value)
+        for entry in value.values():
+            check_references(root, entry)
+    elif isinstance(value, list):
+        for entry in value:
+            check_references(root, entry)
+
+
+def validate_sample(root, schema, sample, label):
+    # The base preserves local references when validating a single component.
+    base = "$defs" if "$defs" in root else "components"
+    validator = Draft202012Validator({base: root[base], **schema})
+    error = next(validator.iter_errors(sample), None)
+    if error:
+        raise ValueError(f"{label} {error.json_path} {error.message[:220]}")
+
+
+def check_openapi_examples(api):
+    counters = Counter()
+
+    def check(label, obj, category):
+        for mime, media in resolve(api, obj).get("content", {}).items():
+            values = [ex["value"] for ex in media.get("examples", {}).values()]
+            if "example" in media:
+                values.append(media["example"])
+            if category == "requests":
+                require(values, f"missing request example for {label}")
+            for sample in values:
+                validate_sample(api, media["schema"], sample, label)
+                counters[category] += 1
+                if mime == "application/x-ndjson":
+                    for line in sample.splitlines():
+                        if line.strip():
+                            validate_sample(api, media["x-ndjson-item-schema"], json.loads(line), label)
+                            counters["events"] += 1
+
+    for path, methods in api["paths"].items():
+        for verb, operation in methods.items():
+            if verb == "post":
+                check(path, operation["requestBody"], "requests")
+            for code, response in operation["responses"].items():
+                check(f"{path} {code}", response, "responses")
+    print("OpenAPI examples", dict(counters))
+
+
+def check_markdown_json(api, ws, path, endpoint, token):
+    label = f"{path.name} line {token.map[0] + 1}"
+    schemas = api["components"]["schemas"]
+    content = token.content.strip()
+    if token.info == "http":
+        header, body = content.split("\n\n")
+        require(header.startswith("HTTP/1.1 409 "), label)
+        validate_sample(api, schemas["ConflictError"], json.loads(body), label)
+        return
+
+    if path.stem == "streams":
+        operation = api["paths"][endpoint[1]]["get"]
+        media = operation["responses"]["200"]["content"]["application/x-ndjson"]
+        for line in content.splitlines():
+            if line.strip():
+                validate_sample(api, media["x-ndjson-item-schema"], json.loads(line), label)
+        return
+
+    obj = json.loads(content, object_pairs_hook=distinct_entries)
+    if "type" in obj:
+        validate_sample(ws, ws, obj, label)
+        return
+    if path.stem == "state":
+        validate_sample(ws, ws["$defs"]["Player" if "avatar" in obj else "Result"], obj, label)
+        return
+    # Tables include some standalone objects and two explicitly partial views.
+    for field, name in [("hasPassword", "PublicUser"), ("grantedAt", "Ownership"),
+                        ("totalScore", "ScoreSummary"), ("opponent", "Match")]:
+        if field in obj:
+            validate_sample(api, schemas[name], obj, label)
+            return
+    for field, name in [("normalScoring", "Session"), ("serverTime", "PublicUser")]:
+        if field in obj:
+            validate_sample(api, {**schemas[name], "required": [field]}, obj, label)
+            return
+    require(endpoint, f"no operation for {label}")
+    method, url = endpoint
+    op = api["paths"][url][method.lower()]
+    bodies = [resolve(api, op["responses"]["200"])]
+    if "requestBody" in op:
+        bodies.append(op["requestBody"])
+    candidates = [b["content"]["application/json"]["schema"] for b in bodies]
+    validate_sample(api, {"anyOf": candidates}, obj, label)
+
+
+
+def check_markdown_examples(api, ws, docs):
+    counts = Counter()
+    for path, tokens in docs.items():
+        if path.parent != API or path.name.endswith(".kr.md"):
+            continue
+        peer = path.with_suffix(".kr.md")
+
+        def examples(tokens):
+            return [(t.info, t.content) for t in tokens if t.type == "fence" and t.info != "mermaid"]
+
+        require(examples(tokens) == examples(docs[peer]), f"examples differ in {path} and {peer}")
+        endpoint = None
+        for i, token in enumerate(tokens):
+            if token.type == "heading_open":
+                heading = tokens[i + 1].content
+                if re.match("^(GET|POST) /", heading):
+                    endpoint = heading.split()
+            if token.type != "fence":
+                continue
+            if token.info == "mermaid":
+                continue
+            counts[token.info] += 1
+            if token.info in ("http", "json", "ndjson"):
+                check_markdown_json(api, ws, path, endpoint, token)
+            if token.info in ("js", "bash"):
+                cmd = ["bash", "-n"] if token.info == "bash" else ["node", "--input-type=module", "--check"]
+                subprocess.run(cmd, input=token.content, text=True, check=True)
+            if token.info == "python":
+                compile(token.content, path.name, "exec")
+    print("Matching API examples in both languages, excluding diagram labels", dict(counts))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-openapi", action="store_true",
+                        help="fail if openapi-spec-validator is missing")
+    args = parser.parse_args()
+    api, ws = load_contracts(args.require_openapi)
+    docs = pages()
+    check_links(docs)
+    check_routes(api, docs)
+    check_errors(api)
+    check_shapes(api, ws)
+    check_catalog(api)
+    check_openapi_examples(api)
+    check_markdown_examples(api, ws, docs)
+
+
+if __name__ == "__main__":
+    main()

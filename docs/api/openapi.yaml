@@ -1,0 +1,3757 @@
+openapi: 3.1.0
+info:
+  title: Multi Minesweeper HTTP API
+  version: 1.0.0
+  description: Same-origin browser API for the server in this repository. The document version is independent of the
+    client bundle hash. Send UTF-8 JSON objects on writes, up to 16,384 bytes including whitespace. Presence ignores
+    its body. The session cookie authenticates the browser. X-MMS-Session prevents stale requests after a different
+    login in another tab. Roles and account restrictions are checked by the server. The game WebSocket is specified
+    separately in websocket.schema.json, websocket.md and state.md.
+externalDocs:
+  description: API workflows and endpoint reference
+  url: ./README.md
+servers:
+  - url: /
+    description: Current web application origin
+tags:
+  - {name: Discovery and presence}
+  - {name: Sign-in and account settings}
+  - {name: 'Profile, outfits and rewards'}
+  - {name: Inbox and subscriptions}
+  - {name: Personal chat controls}
+  - {name: Administrator deliveries}
+  - {name: Administrator moderation}
+  - {name: Health checks}
+paths:
+
+  /api/auth/session:
+    get:
+      tags: [Discovery and presence]
+      summary: Read the player, available sign-in methods, rules, item offers and client version
+      description: Read the current identity without creating a guest. Session discovery ignores any incoming session
+        marker. The response includes configuration for the running server. The example shortens the shop list.
+      operationId: getSession
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./http.md#get-apiauthsession
+      security: []
+      responses:
+        '200':
+          description: Browser state and current configuration. The example uses a shortened shop list.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Client-Version: {$ref: '#/components/headers/ClientVersion'}
+            X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+              example:
+                botLevels:
+                  - {paceMs: 6200, mistake: 18, firstCoins: 1, secondCoins: 1}
+                  - {paceMs: 5000, mistake: 12, firstCoins: 2, secondCoins: 1}
+                  - {paceMs: 4100, mistake: 8, firstCoins: 3, secondCoins: 1}
+                  - {paceMs: 3200, mistake: 4, firstCoins: 4, secondCoins: 2}
+                  - {paceMs: 2400, mistake: 2, firstCoins: 5, secondCoins: 2}
+                  - {paceMs: 1800, mistake: 1, firstCoins: 6, secondCoins: 3}
+                  - {paceMs: 1300, mistake: 0, firstCoins: 7, secondCoins: 3}
+                  - {paceMs: 900, mistake: 0, firstCoins: 8, secondCoins: 4}
+                  - {paceMs: 550, mistake: 0, firstCoins: 9, secondCoins: 4}
+                  - {paceMs: 280, mistake: 0, firstCoins: 10, secondCoins: 5}
+                cellBonus: 1
+                googleClientId: ''
+                graceSeconds: 30
+                idleSeconds: 8
+                levels:
+                  easy: {height: 8, mines: 10, width: 8}
+                  expert: {height: 30, mines: 99, width: 16}
+                  giant: {height: 64, mines: 600, width: 48}
+                  hard: {height: 16, mines: 45, width: 16}
+                  mega: {height: 100, mines: 2000, width: 100}
+                  normal: {height: 12, mines: 25, width: 12}
+                minePenalty: 30
+                normalScoring: {actionPoints: 10, cellBonus: 1, scoreRate: 0.5, scoreLimit: 4}
+                scoreRate: 10
+                shop:
+                  - {item: 'head:orbit', price: 40}
+                  - {item: 'neck:prism', price: 20}
+                signupMode: open
+                stunSeconds: 2
+                user: null
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/presence:
+    post:
+      tags: [Discovery and presence]
+      summary: Update this browser’s presence and read the approximate online count
+      description: The body is ignored. Reuse the presence cookie to keep multiple tabs from inflating the count.
+        Refresh approximately every 30 seconds while the page is visible.
+      operationId: refreshPresence
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./http.md#post-apipresence
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Empty'}
+            example: {}
+      responses:
+        '200':
+          description: Approximate active browser count.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Client-Version: {$ref: '#/components/headers/ClientVersion'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Presence'}
+              example: {online: 12}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '503': {$ref: '#/components/responses/StorageUnavailable'}
+
+  /api/auth/guest:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Issue a guest identity. Replaces the previous session in this browser
+      description: The current browser receives a new 24-hour identity. Omit name to generate a nickname. A guest
+        does not reserve a member login ID.
+      operationId: createGuest
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthguest
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GuestInput'}
+            example:
+              name: PineCat
+              language: en
+              avatar: {hat: mint, glasses: round}
+      responses:
+        '200':
+          description: The player and new session. Replace the session marker.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicUser'}
+              example:
+                avatar: {hat: mint, glasses: round}
+                name: PineCat
+                guest: true
+                google: false
+                hasPassword: false
+                language: auto
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/login:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Sign in with an existing login ID and password
+      description: Use the existing login name and password. This path does not register an account. A successful
+        login can include a restriction notice.
+      operationId: loginWithPassword
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthlogin
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginInput'}
+            example: {name: PineCat, password: example-only-password}
+      responses:
+        '200':
+          description: The player and new session. Replace the session marker.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicUser'}
+              example:
+                avatar: {hat: '', glasses: ''}
+                name: PineCat
+                guest: false
+                google: true
+                hasPassword: true
+                language: auto
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/google-nonce:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Start an intent-specific Google challenge and receive a nonce
+      description: Store the returned challenge cookie in the initiating browser. The intent determines the cookie
+        name. Link, setup and delete require a member session. The challenge lasts ten minutes from creation.
+      operationId: beginGoogle
+      x-access: By intent
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthgoogle-nonce
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GoogleNonceInput'}
+            example: {intent: signup}
+      responses:
+        '200':
+          description: Keep the challenge cookie for verification and the final account action.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GoogleNonce'}
+              example: {nonce: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/google-verify:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Verify the credential and receive a single-use proof
+      description: Use the original session, the intent-specific cookie and the ID token from the Google button. Verification
+        returns a one-time proof without signing in. The original deadline still applies.
+      operationId: verifyGoogle
+      x-access: Challenge
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthgoogle-verify
+      security:
+        - {GoogleLoginLocal: []}
+        - {GoogleLoginSecure: []}
+        - {GoogleSignupLocal: []}
+        - {GoogleSignupSecure: []}
+        - {SessionLocal: [], GoogleSetupLocal: []}
+        - {SessionSecure: [], GoogleSetupSecure: []}
+        - {SessionLocal: [], GoogleLinkLocal: []}
+        - {SessionSecure: [], GoogleLinkSecure: []}
+        - {GoogleRecoverLocal: []}
+        - {GoogleRecoverSecure: []}
+        - {SessionLocal: [], GoogleDeleteLocal: []}
+        - {SessionSecure: [], GoogleDeleteSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VerifyInput'}
+            example: {intent: signup, credential: REPLACE_WITH_GOOGLE_ID_TOKEN}
+      responses:
+        '200':
+          description: Verified Google identity and proof. No account change has occurred.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Verification'}
+              example:
+                proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                email: player@example.invalid
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/google:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Sign in to an existing Google-linked account
+      description: Consume a login proof for an existing binding. An unrecognized Google identity must use the separate
+        signup flow.
+      operationId: loginWithGoogle
+      x-access: Proof
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthgoogle
+      security:
+        - {GoogleLoginLocal: []}
+        - {GoogleLoginSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GoogleLoginInput'}
+            example: {proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      responses:
+        '200':
+          description: The player and new session. Replace the session marker.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicUser'}
+              example:
+                avatar: {hat: '', glasses: ''}
+                name: PineCat
+                guest: false
+                google: true
+                hasPassword: true
+                language: auto
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/signup:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Create a Google-verified account with optional local credentials
+      description: Consume a signup proof. The browser normally omits name and password to create a Google-only account.
+        The server assigns a name and starts a new wallet with 10 coins.
+      operationId: createMember
+      x-access: Proof
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthsignup
+      security:
+        - {GoogleSignupLocal: []}
+        - {GoogleSignupSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SignupInput'}
+            example:
+              proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+              language: en
+              avatar: {hat: mint, glasses: round}
+              wardrobe:
+                - null
+                - {hat: gold, glasses: ''}
+      responses:
+        '200':
+          description: The player and new session. Replace the session marker.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicUser'}
+              example:
+                avatar: {hat: mint, glasses: round}
+                name: Cat-1234ABCD
+                guest: false
+                google: true
+                hasPassword: false
+                language: en
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/setup:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Choose the first login ID and password on a Google-only account
+      description: Verify the currently linked Google identity with setup. The account keeps its stable ID and receives
+        a new session. Other sessions are revoked.
+      operationId: setupLogin
+      x-access: Member + proof
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthsetup
+      security:
+        - {SessionLocal: [], GoogleSetupLocal: []}
+        - {SessionSecure: [], GoogleSetupSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SetupInput'}
+            example:
+              name: PineCat
+              newPassword: example-only-password
+              proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      responses:
+        '200':
+          description: The player and new session. Replace the session marker.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicUser'}
+              example:
+                avatar: {hat: '', glasses: ''}
+                name: PineCat
+                guest: false
+                google: true
+                hasPassword: true
+                language: auto
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/link:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Link or replace Google after checking the existing password
+      description: Verify the desired Google identity with link. The current session remains valid. Other sessions
+        are revoked if the link succeeds.
+      operationId: linkGoogle
+      x-access: Member + proof
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthlink
+      security:
+        - {SessionLocal: [], GoogleLinkLocal: []}
+        - {SessionSecure: [], GoogleLinkSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LinkInput'}
+            example:
+              password: example-only-password
+              proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      responses:
+        '200':
+          description: Link updated. Keep the session and discard the consumed Google challenge.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/password:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Replace the current password and revoke sessions
+      description: Requires the existing password. Sign in again after a successful change.
+      operationId: changePassword
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthpassword
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePasswordInput'}
+            example:
+              password: example-only-password
+              newPassword: second-example-password
+      responses:
+        '200': {$ref: '#/components/responses/SignedOut'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/reset:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Recover the password using a linked Google identity
+      description: The recover proof identifies the member. Google-only accounts with automatic names need setup first.
+        A reset clears current sign-in state.
+      operationId: resetPassword
+      x-access: Proof
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthreset
+      security:
+        - {GoogleRecoverLocal: []}
+        - {GoogleRecoverSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResetInput'}
+            example:
+              proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+              newPassword: second-example-password
+      responses:
+        '200': {$ref: '#/components/responses/SignedOut'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/language:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Store the language across devices
+      description: A member can store auto, ko or en. A guest stores the preference in the browser.
+      operationId: setLanguage
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthlanguage
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LanguageInput'}
+            example: {language: ko}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/logout:
+    post:
+      tags: [Sign-in and account settings]
+      summary: End the current session and clear the cookie
+      description: Use the marker of the current tab. The browser cookie is cleared even when it no longer identifies
+        a valid session.
+      operationId: logout
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthlogout
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Empty'}
+            example: {}
+      responses:
+        '200': {$ref: '#/components/responses/SignedOut'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/delete:
+    post:
+      tags: [Sign-in and account settings]
+      summary: Delete the account after password or Google confirmation
+      description: Irreversible. Confirm with the current password or the linked Google identity using the delete
+        intent. Session and profile data are removed. Retained reports and other players' histories can contain earlier
+        names.
+      operationId: deleteAccount
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./auth.md#post-apiauthdelete
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+        - {SessionLocal: [], GoogleDeleteLocal: []}
+        - {SessionSecure: [], GoogleDeleteSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeleteAccountInput'}
+            examples:
+              password:
+                summary: Password confirmation
+                value: {password: example-only-password}
+              google:
+                summary: Google delete proof
+                value: {proof: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      responses:
+        '200': {$ref: '#/components/responses/SignedOut'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/profile:
+    get:
+      tags: ['Profile, outfits and rewards']
+      summary: Read human and AI results, balances, inventory and achievements
+      description: The account comes from the session. Human and AI match statistics are separate. The example shows
+        a new profile with a shortened shop list.
+      operationId: getProfile
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./profile.md#get-apiprofile
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: Private profile. The example omits additional shop offers.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+              example:
+                accountId: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                admin: false
+                coins: 10
+                decorations: []
+                shop:
+                  - {item: 'head:orbit', price: 40}
+                achievements: {}
+                quickStreak: 0
+                bestQuickStreak: 0
+                wins: 0
+                losses: 0
+                draws: 0
+                bestScore: 0
+                scores:
+                  games: 0
+                  wins: 0
+                  losses: 0
+                  draws: 0
+                  totalScore: 0
+                  averageScore: 0
+                  bestScore: 0
+                  lowestScore: 0
+                playGames: 0
+                playTotals: {openedSafe: 0, mineHits: 0, durationMs: 0}
+                recent: null
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/avatar:
+    post:
+      tags: ['Profile, outfits and rewards']
+      summary: Save the active outfit and optionally member presets
+      description: Replace the current outfit and optionally update the member wardrobe. The server validates all
+        supplied looks and current ownership before saving.
+      operationId: setOutfit
+      x-access: Lobby
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apiauthavatar
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OutfitInput'}
+            example:
+              avatar:
+                fur: tabby
+                mark: freckle
+                mood: smile
+                head: cap
+                hat: mint
+                glasses: round
+                frame: gold
+                lens: ice
+                neck: scarf
+                accent: coral
+                left: pick
+                right: flag
+                effect: stars
+              wardrobe:
+                - null
+                - {fur: calico, head: bare}
+                - null
+                - null
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/shop/buy:
+    post:
+      tags: ['Profile, outfits and rewards']
+      summary: Buy an offer at a confirmed price
+      description: The latest offer price and inventory are checked in a single transaction. The response contains
+        the new balance and inventory. A repeat can fail with shop_owned or insufficient_coins.
+      operationId: buyItem
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apishopbuy
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PurchaseInput'}
+            example: {item: 'mark:cherry', expectedPrice: 10}
+      responses:
+        '200':
+          description: Balance and inventory after the purchase.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Purchase'}
+              example:
+                coins: 0
+                inventory:
+                  mark:cherry: {grantedAt: 1798694212732}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/perks/ack:
+    post:
+      tags: ['Profile, outfits and rewards']
+      summary: Dismiss the specified lobby achievement alerts
+      description: Only existing alerts with matching timestamps are cleared. Repeat acknowledgments are safe. Claim
+        an earned reward separately.
+      operationId: acknowledgePerks
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apiperksack
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PerkAckInput'}
+            example:
+              pendingPerks: {wins100: 1798694212732, 'decoration:robot': 1798694212732}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/perks/claim:
+    post:
+      tags: ['Profile, outfits and rewards']
+      summary: Claim an earned item and its coin reward
+      description: A valid first claim grants the item and credits the actual coin reward. Repeating the same earned
+        ID returns the current profile.
+      operationId: claimPerk
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apiperksclaim
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PerkClaimInput'}
+            example: {id: wins100}
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/inbox:
+    get:
+      tags: [Inbox and subscriptions]
+      summary: Read personal deliveries and unread state
+      description: Returns newest entries first, the read cursor and administrator flag. This can synchronize announcements
+        but does not move the read cursor.
+      operationId: getInbox
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#get-apiinbox
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: Personal inbox, newest first.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inbox'}
+              example:
+                entries:
+                  - {id: 8, createdAt: 1798694212732, coins: 25}
+                  - id: 7
+                    createdAt: 1798694010000
+                    text: Welcome!
+                    announcement: true
+                    announcementKey: '35'
+                  - {id: 5, createdAt: 1798693010000, item: 'hand:phoenix'}
+                readThrough: 5
+                admin: false
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/inbox/read:
+    post:
+      tags: [Inbox and subscriptions]
+      summary: Mark entries read through a local inbox ID
+      description: Advance the read cursor through an existing assigned ID. This does not acknowledge a popup.
+      operationId: readInbox
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#post-apiinboxread
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReadInput'}
+            example: {id: 8}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/inbox/claim:
+    post:
+      tags: [Inbox and subscriptions]
+      summary: Reserve the next popup on this device
+      description: Reserve the next eligible popup for 30 seconds. Wait retryMs if another tab holds the lease. Expired
+        timed announcements no longer generate popups.
+      operationId: claimNotice
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#post-apiinboxclaim
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Empty'}
+            example: {}
+      responses:
+        '200':
+          description: The next popup reservation or a retry hint.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Notice'}
+              example:
+                entry:
+                  id: 7
+                  createdAt: 1798694010000
+                  text: Welcome!
+                  announcement: true
+                  announcementKey: '35'
+                token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                retryMs: 0
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/inbox/ack:
+    post:
+      tags: [Inbox and subscriptions]
+      summary: Confirm presentation of the reserved popup
+      description: Send the claim ID and token only after presenting the popup. An already confirmed positive ID can
+        be retried. Reading the inbox is separate.
+      operationId: acknowledgeNotice
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#post-apiinboxack
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NoticeAckInput'}
+            example: {id: 7, token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/announcements/latest:
+    get:
+      tags: [Inbox and subscriptions]
+      summary: Read the newest eligible announcement for this member
+      description: Return this member's most recent eligible lobby announcement. When no post is eligible, entry is
+        null.
+      operationId: getLatestAnnouncement
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#get-apiannouncementslatest
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: The newest eligible announcement or a null entry.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LobbyAnnouncement'}
+              example:
+                entry:
+                  id: 7
+                  createdAt: 1798694010000
+                  text: Welcome!
+                  announcement: true
+                  announcementKey: '35'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/inbox/events:
+    get:
+      tags: [Inbox and subscriptions]
+      summary: Stream inbox counters and access changes. A live connection enables live delivery
+      description: Member subscription with counters, gift and publication revisions. A connection also enables live
+        announcement delivery. A stale restriction marker returns a single JSON access signal.
+      operationId: subscribeInbox
+      x-access: Member
+      externalDocs:
+        description: Request and response details
+        url: ./streams.md#get-apiinboxevents
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+        - {$ref: '#/components/parameters/RestrictionMarker'}
+      responses:
+        '200':
+          description: Streaming subscription. A stale or inapplicable access state can return one JSON document.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                description: UTF-8 newline-delimited JSON. Ignore blank heartbeat lines. Each nonblank line matches
+                  InboxStatus.
+              x-ndjson-item-schema: {$ref: '#/components/schemas/InboxStatus'}
+              example: |
+                {"latest":0,"unread":0,"pending":false}
+
+                {"latest":1,"lastGift":1,"unread":1,"pending":true}
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessChanged'}
+              example: {accessChanged: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/announcements/events:
+    get:
+      tags: [Inbox and subscriptions]
+      summary: Receive public announcements and withdrawals
+      description: Public feed for guests and signed-out visitors. Send the current marker or none without a cookie.
+        The stream starts with an empty readiness object. Active timed posts can be delivered on reconnect.
+      operationId: subscribeAnnouncements
+      x-access: Public stream
+      externalDocs:
+        description: Request and response details
+        url: ./streams.md#get-apiannouncementsevents
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/RequiredMarker'}
+      responses:
+        '200':
+          description: Streaming subscription.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                description: UTF-8 newline-delimited JSON. Ignore blank heartbeat lines. Each nonblank line matches
+                  GuestEvent.
+              x-ndjson-item-schema: {$ref: '#/components/schemas/GuestEvent'}
+              example: |
+                {}
+
+                {"id":35,"createdAt":1798694010000,"text":"Welcome!","announcement":true,"announcementKey":"35"}
+                {"removed":"35"}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/restrictions/events:
+    get:
+      tags: [Inbox and subscriptions]
+      summary: Check or watch this session’s restriction changes
+      description: Subscribe as a restricted guest or permanently suspended member using the current deadline pair.
+        Other eligible requests to this endpoint receive one JSON access signal.
+      operationId: subscribeRestrictions
+      x-access: Session
+      externalDocs:
+        description: Request and response details
+        url: ./streams.md#get-apirestrictionsevents
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/OptionalOrigin'}
+        - {$ref: '#/components/parameters/RequiredMarker'}
+        - {$ref: '#/components/parameters/RestrictionMarker'}
+      responses:
+        '200':
+          description: Streaming subscription. A stale or inapplicable access state can return one JSON document.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                description: UTF-8 newline-delimited JSON. Ignore blank heartbeat lines. Each nonblank line matches
+                  RestrictionEvent.
+              x-ndjson-item-schema: {$ref: '#/components/schemas/RestrictionEvent'}
+              example: |
+                {"accessChanged":false}
+
+                {"accessChanged":true}
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessChanged'}
+              example: {accessChanged: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/chat/blocks:
+    get:
+      tags: [Personal chat controls]
+      summary: Read this player’s block list
+      description: Read current personal blocks independently of the room. Guest targets age out of the visible list
+        after 24 hours.
+      operationId: getChatBlocks
+      x-access: Player
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#get-apichatblocks
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: The caller's current block list.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatBlocks'}
+              example:
+                blocks:
+                  - id: B7QY2UVJRLN5AGCPE2KGXZ5MWI
+                    name: Leaf
+                    guest: false
+                    createdAt: 1798694212732
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/chat/block:
+    post:
+      tags: [Personal chat controls]
+      summary: Block the sender of a visible message
+      description: Block the author of a visible message in a currently connected multiplayer room.
+      operationId: blockChat
+      x-access: Room seat
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#post-apichatblock
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BlockInput'}
+            example: {roomId: ABC234, messageId: 42}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/chat/unblock:
+    post:
+      tags: [Personal chat controls]
+      summary: Unblock a player using a private block ID
+      description: Use the current room and the handle from the personal block list. The blocked player need not be
+        present.
+      operationId: unblockChat
+      x-access: Room seat
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#post-apichatunblock
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UnblockInput'}
+            example: {roomId: ABC234, blockId: B7QY2UVJRLN5AGCPE2KGXZ5MWI}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/chat/report:
+    post:
+      tags: [Personal chat controls]
+      summary: Report a visible message and optionally block its author
+      description: The server selects visible evidence from the same author at filing. Up to four earlier and four
+        later lines accompany the target. alsoBlock applies in the same transaction.
+      operationId: reportChat
+      x-access: Room seat
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#post-apichatreport
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportInput'}
+            example:
+              roomId: ABC234
+              messageId: 42
+              reason: Repeated spam
+              alsoBlock: true
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenText'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/recipient:
+    post:
+      tags: [Administrator deliveries]
+      summary: Check a member name or account ID before delivery
+      description: Check a nickname or stable account ID. The result does not reserve the recipient or reveal a profile.
+      operationId: checkRecipient
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apiauthrecipient
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecipientInput'}
+            example: {name: PineCat}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/gift:
+    post:
+      tags: [Administrator deliveries]
+      summary: Deliver a cosmetic and an inbox notification
+      description: Send one gift and a notification in a single transaction. Use the hand and palette prefixes for
+        shared items. The administrator badge cannot be gifted.
+      operationId: giftItem
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apiauthgift
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ItemGiftInput'}
+            example: {name: PineCat, item: 'decoration:early'}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/gift-coins:
+    post:
+      tags: [Administrator deliveries]
+      summary: Credit coins using a request ID for safe retries
+      description: Use a new requestId for each intentional gift. The server remembers the administrator, recipient
+        and amount for 24 hours. An exact retry does not duplicate credit.
+      operationId: giftCoins
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inventory.md#post-apiauthgift-coins
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CoinGiftInput'}
+            example:
+              name: PineCat
+              amount: 25
+              requestId: 7cd836a5763149eaa29f240c875cee51
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/message:
+    post:
+      tags: [Administrator deliveries]
+      summary: Send one private message
+      description: Send one private delivery. Confirm the target before sending. A repeated request can send another
+        message.
+      operationId: sendMessage
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#post-apiauthmessage
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivateMessageInput'}
+            example: {name: PineCat, text: "Thanks for the report.\nWe reviewed it today."}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/auth/announcement:
+    post:
+      tags: [Administrator deliveries]
+      summary: Publish a standard, live or time-limited live announcement
+      description: Standard posts reach existing members through inbox synchronization. Live posts reach active subscriptions.
+        Only a future deliveryUntil allows later live subscribers. includeGuests also enables public delivery.
+      operationId: publishAnnouncement
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#post-apiauthannouncement
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnnouncementInput'}
+            examples:
+              standard:
+                summary: Standard post including connected guests
+                value: {text: New board controls are available., includeGuests: true}
+              live:
+                summary: Active members only
+                value: {text: The room service is back online., live: true}
+              timed:
+                summary: Include guests joining before the deadline
+                value:
+                  text: Maintenance starts in 30 minutes.
+                  live: true
+                  includeGuests: true
+                  deliveryUntil: 1893456000000
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/announcements:
+    get:
+      tags: [Administrator deliveries]
+      summary: List retained publications and their deletion keys
+      description: Lists retained publications for the administrator, including their shared deletion keys.
+      operationId: listAnnouncements
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#get-apiannouncements
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/OptionalOrigin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: Retained posts for the administrator.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Announcements'}
+              example:
+                entries:
+                  - id: 35
+                    createdAt: 1798694010000
+                    text: Welcome!
+                    announcement: true
+                    announcementKey: '35'
+                    includeGuests: true
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/announcements/delete:
+    post:
+      tags: [Administrator deliveries]
+      summary: Withdraw a publication for all recipients by its key
+      description: Withdraw a post using its shared string key. Each inbox applies removal during synchronization.
+        Public feeds can receive removal events.
+      operationId: deleteAnnouncement
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./inbox.md#post-apiannouncementsdelete
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WithdrawalInput'}
+            example: {key: '35'}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/reports:
+    get:
+      tags: [Administrator moderation]
+      summary: List pending and reviewed reports with permitted evidence
+      description: Newest pending and reviewed entries with evidence retained according to the review decision. Keep
+        returned identities and text private.
+      operationId: listReports
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#get-apireports
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: Private reports visible to the administrator.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reports'}
+              example:
+                reports:
+                  - id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    createdAt: 1798694212732
+                    expiresAt: 1801286212732
+                    roomId: ABC234
+                    messageId: 42
+                    reporterId: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+                    reporterName: PineCat
+                    reporterGuest: false
+                    targetId: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+                    targetName: Leaf
+                    targetGuest: false
+                    reason: Repeated spam
+                    messages:
+                      - id: 42
+                        playerId: p2
+                        name: Leaf
+                        text: Example message
+                        sentAt: 1798694209000
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/reports/review:
+    post:
+      tags: [Administrator moderation]
+      summary: Close a report or apply mute and suspension decisions
+      description: Supply both integer durations. Zero for both closes a report unless permanent is true. The selected
+        room message is removed when the evidence still matches. Affected users can see the explanation.
+      operationId: reviewReport
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#post-apireportsreview
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewInput'}
+            example:
+              id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              muteMinutes: 120
+              suspendMinutes: 30
+              permanent: false
+              actionReason: Repeated spam after a warning
+      responses:
+        '200':
+          description: One reviewed report with minimized evidence.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewedReport'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/reports/delete:
+    post:
+      tags: [Administrator moderation]
+      summary: Remove the report and matching room message. Existing restrictions remain
+      description: Remove the administrator record and matching chat row. Active sanctions and the player's private
+        notices remain.
+      operationId: deleteReport
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#post-apireportsdelete
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeleteReportInput'}
+            example: {id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/restrictions:
+    get:
+      tags: [Administrator moderation]
+      summary: List active decisions independently of report retention
+      description: Active restrictions are listed even after source reports have expired. The response supplies a
+        version for each decision.
+      operationId: listRestrictions
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#get-apirestrictions
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/SessionMarker'}
+      responses:
+        '200':
+          description: Currently active decisions with opaque lift versions.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Restrictions'}
+              example:
+                restrictions:
+                  - targetId: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+                    targetName: Leaf
+                    targetGuest: false
+                    version: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                    muteUntil: 1798701420000
+                    suspendUntil: 1798696020000
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /api/restrictions/lift:
+    post:
+      tags: [Administrator moderation]
+      summary: Lift a confirmed mute, suspension or both
+      description: Select one or both active restrictions and copy the current version. On restriction_changed, refresh
+        and ask the administrator to confirm again.
+      operationId: liftRestrictions
+      x-access: Admin
+      externalDocs:
+        description: Request and response details
+        url: ./moderation.md#post-apirestrictionslift
+      security:
+        - {SessionLocal: []}
+        - {SessionSecure: []}
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/SessionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LiftInput'}
+            example:
+              targetId: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+              version: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+              mute: false
+              suspend: true
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenMixed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /livez:
+    get:
+      tags: [Health checks]
+      summary: Check whether the HTTP process is responding
+      operationId: getLiveness
+      security: []
+      responses:
+        '200':
+          description: The check passed.
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-cache}
+          content:
+            text/plain:
+              schema: {type: string}
+              example: |
+                ok
+
+  /healthz:
+    get:
+      tags: [Health checks]
+      summary: Check HTTP and storage readiness
+      operationId: getReadiness
+      security: []
+      responses:
+        '200':
+          description: The check passed.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            text/plain:
+              schema: {type: string}
+              example: |
+                ok
+        '503': {$ref: '#/components/responses/StorageUnavailable'}
+
+components:
+  securitySchemes:
+    SessionLocal:
+      type: apiKey
+      in: cookie
+      name: mms_session
+      description: Host-only HttpOnly session cookie. The application sets and rotates this value.
+    GoogleLoginLocal:
+      type: apiKey
+      in: cookie
+      name: mms_google_login
+      description: HttpOnly cookie for the login intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleSignupLocal:
+      type: apiKey
+      in: cookie
+      name: mms_google_signup
+      description: HttpOnly cookie for the signup intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleSetupLocal:
+      type: apiKey
+      in: cookie
+      name: mms_google_setup
+      description: HttpOnly cookie for the setup intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleLinkLocal:
+      type: apiKey
+      in: cookie
+      name: mms_google_link
+      description: HttpOnly cookie for the link intent from google-nonce. Retain it through verification and the final
+        action.
+    GoogleRecoverLocal:
+      type: apiKey
+      in: cookie
+      name: mms_google_recover
+      description: HttpOnly cookie for the recover intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleDeleteLocal:
+      type: apiKey
+      in: cookie
+      name: mms_google_delete
+      description: HttpOnly cookie for the delete intent from google-nonce. Retain it through verification and the
+        final action.
+    SessionSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_session
+      description: Host-only HttpOnly session cookie. The application sets and rotates this value.
+    GoogleLoginSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_google_login
+      description: HttpOnly cookie for the login intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleSignupSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_google_signup
+      description: HttpOnly cookie for the signup intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleSetupSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_google_setup
+      description: HttpOnly cookie for the setup intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleLinkSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_google_link
+      description: HttpOnly cookie for the link intent from google-nonce. Retain it through verification and the final
+        action.
+    GoogleRecoverSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_google_recover
+      description: HttpOnly cookie for the recover intent from google-nonce. Retain it through verification and the
+        final action.
+    GoogleDeleteSecure:
+      type: apiKey
+      in: cookie
+      name: __Host-mms_google_delete
+      description: HttpOnly cookie for the delete intent from google-nonce. Retain it through verification and the
+        final action.
+
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Exactly one origin matching the request scheme and Host. Sent by browsers. Match any nondefault
+        port and omit the trailing slash.
+      schema: {type: string, pattern: '^https?://[^/]+$'}
+      example: http://localhost:8080
+    OptionalOrigin:
+      name: Origin
+      in: header
+      required: false
+      description: If present, must match the application origin.
+      schema: {type: string, pattern: '^https?://[^/]+$'}
+      example: http://localhost:8080
+    SessionMarker:
+      name: X-MMS-Session
+      in: header
+      required: false
+      description: Recommended for all requests checking browser identity. Echo the marker for the initiating view.
+        A mismatch returns 409 session_changed.
+      schema: {$ref: '#/components/schemas/BrowserMarker'}
+    RequiredMarker:
+      name: X-MMS-Session
+      in: header
+      required: true
+      description: Required for this subscription. A visitor without a session cookie uses none on the public feed.
+      schema: {$ref: '#/components/schemas/BrowserMarker'}
+    RestrictionMarker:
+      name: X-MMS-Restrictions
+      in: header
+      required: false
+      description: Use the current muteUntil and suspendUntil values separated by a colon. Use zero for an absent
+        deadline. Send this to request an up-to-date stream.
+      schema: {type: string, pattern: '^[0-9]+:[0-9]+$'}
+      example: 0:0
+
+  headers:
+    SessionMarker:
+      description: Replace the client marker whenever a response sets or clears the session cookie.
+      schema: {$ref: '#/components/schemas/BrowserMarker'}
+    ClientVersion:
+      description: Version of the embedded client assets.
+      schema: {type: string, minLength: 1}
+    SetCookie:
+      description: Browser-managed HttpOnly cookie. Multiple Set-Cookie fields may be returned. Check the activation
+        or removal of each cookie independently.
+      schema: {type: string}
+    NoStore:
+      description: Do not cache a session-specific or real-time response.
+      schema: {type: string, const: no-store}
+
+  responses:
+    BadRequest:
+      description: Malformed JSON or invalid input. Correct the indicated fields.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/BadRequestError'}
+    Unauthorized:
+      description: Missing session, invalid credentials or unsuccessful Google verification.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/UnauthorizedError'}
+    Forbidden:
+      description: Origin, required header, registration, item or role check failed, or an active restriction prevents
+        access.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ForbiddenError'}
+    Missing:
+      description: The referenced recipient, chat, report or publication is unavailable.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MissingError'}
+    Conflict:
+      description: The state or confirmation no longer matches, or the action would conflict with an existing record.
+        Reconcile before retrying.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConflictError'}
+    Limited:
+      description: Request window or capacity limit reached.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/LimitedError'}
+    Unavailable:
+      description: The server could not complete the operation. A mutation may have committed before an error response.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/UnavailableError'}
+    ForbiddenMixed:
+      description: A failed origin or missing mandatory marker returns plain text. An access policy error returns
+        JSON.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        text/plain:
+          schema: {type: string}
+          example: |
+            forbidden
+        application/json:
+          schema: {$ref: '#/components/schemas/ForbiddenError'}
+    ForbiddenText:
+      description: A failed origin or a missing mandatory marker.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        text/plain:
+          schema: {type: string}
+          example: |
+            forbidden
+    UnsupportedMediaType:
+      description: Send Content-Type application/json.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        text/plain:
+          schema: {type: string}
+          example: |
+            expected application/json
+    StorageUnavailable:
+      description: Storage or service unavailable.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        text/plain:
+          schema: {type: string}
+          example: |
+            unavailable
+    Ok:
+      description: The operation completed.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Ok'}
+          example: {ok: true}
+    SignedOut:
+      description: The presented browser session cookie was cleared.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+        X-MMS-Session: {$ref: '#/components/headers/SessionMarker'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Ok'}
+          example: {ok: true}
+    Profile:
+      description: The current member's profile and balances.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Profile'}
+
+  schemas:
+    BrowserMarker:
+      type: string
+      pattern: ^(?:none|[A-Za-z0-9_-]{43})$
+      description: Opaque session precondition. Authentication separately requires the cookie.
+    Ok:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok: {type: boolean, const: true}
+    Empty:
+      type: object
+      additionalProperties: false
+      properties: {}
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, error]
+      properties:
+        code: {type: string, minLength: 1}
+        error:
+          type: string
+          minLength: 1
+          description: Display text, usually Korean. Use code for control flow.
+    BadRequestError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid
+                - name
+                - password
+                - language
+                - avatar
+                - achievement
+                - report_invalid
+                - message
+                - announcement_deadline
+                - gift_self
+                - coin_gift_amount
+                - coin_gift_request
+                - shop_item
+    UnauthorizedError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum: [login, session, google, google_expired]
+    ForbiddenError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - google_disabled
+                - google_email
+                - invite
+                - closed
+                - locked
+                - achievement_locked
+                - admin_required
+                - suspended
+    MissingError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum: [chat_missing, announcement_missing, gift_recipient]
+    ConflictError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - session_changed
+                - google_taken
+                - google_unknown
+                - setup_required
+                - taken
+                - restriction_changed
+                - report_conflict
+                - inbox_full
+                - notice
+                - gift_owned
+                - gift_unavailable
+                - coin_gift_conflict
+                - coin_gift_balance
+                - shop_owned
+                - price_changed
+                - insufficient_coins
+    LimitedError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum: [limited, moderation_full]
+    UnavailableError:
+      allOf:
+        - {$ref: '#/components/schemas/ApiError'}
+        - type: object
+          properties:
+            code:
+              type: string
+              enum: [server]
+    TimeMs:
+      type: integer
+      minimum: 1
+      description: Unix time in milliseconds.
+      format: int64
+    AccountId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{16,128}$
+      description: Stable case-sensitive identity. Keep private outside authorized views.
+    Name:
+      type: string
+      pattern: ^[가-힣A-Za-z0-9_-]{2,16}$
+      description: Nickname or login ID after trimming and NFC normalization. Login lookup is case-insensitive.
+    NameInput:
+      type: string
+      pattern: ^\s*[가-힣A-Za-z0-9_-]{2,16}\s*$
+      description: A login name. The server trims surrounding whitespace and applies NFC normalization.
+    Recipient:
+      anyOf:
+        - {$ref: '#/components/schemas/NameInput'}
+        - {type: string, pattern: '^\s*[A-Za-z0-9_-]{16,128}\s*$'}
+      description: A valid member nickname or case-sensitive account ID. The server trims whitespace. A 16-character
+        nickname is looked up as a name first.
+    Language:
+      type: string
+      enum: [auto, en, ko]
+    ExistingPassword:
+      type: string
+      minLength: 1
+      maxLength: 128
+      writeOnly: true
+      format: password
+      description: The current member password.
+    NewPassword:
+      type: string
+      minLength: 10
+      maxLength: 128
+      pattern: \S
+      writeOnly: true
+      format: password
+      description: Unmodified input with at least one non-whitespace character.
+    GoogleProof:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{43}$
+      writeOnly: true
+      description: Single-use proof from google-verify. Keep the matching challenge cookie for the final request.
+    GoogleIntent:
+      type: string
+      enum: [login, signup, setup, link, recover, delete]
+    MessageText:
+      type: string
+      minLength: 1
+      maxLength: 500
+      pattern: \S
+      description: Trimmed visible text. Line feeds are allowed. Control and bidi control characters are restricted.
+    Reason:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: ^[^\r\n\u2028\u2029]+$
+      description: One line of trimmed visible text.
+    CoinBalance:
+      type: integer
+      minimum: -1
+      maximum: 9007199254740991
+      description: Zero is valid. The administrator sees -1 for unlimited use.
+    ClaimId:
+      type: string
+      enum:
+        - quick10
+        - wins100
+        - wins200
+        - wins500
+        - wins1000
+        - decoration:robot
+        - decoration:demon
+        - decoration:angel
+        - dollar
+        - detector
+        - laser
+        - comeback
+        - ghost
+        - superghost
+        - scope
+        - cosmos
+        - hourglass
+        - battlefield
+      description: Current achievement ID. Ownership, condition disclosure and claim state are separate.
+    ShopKey:
+      type: string
+      enum:
+        - head:orbit
+        - neck:prism
+        - effect:aurora
+        - hand:phoenix
+        - fur:panda
+        - fur:bengal
+        - fur:snowleopard
+        - fur:redpanda
+        - fur:marble
+        - fur:cloud
+        - fur:galaxy
+        - fur:koi
+        - mark:cherry
+        - mark:crescent
+        - mark:petals
+        - mark:stripes
+        - mark:diamond
+        - mark:paw
+        - mood:angry
+        - mood:tears
+        - mood:pleading
+        - mood:dizzy
+        - mood:smug
+        - mood:content
+        - mood:tongue
+        - mood:sparkle
+        - palette:sunset
+        - palette:lagoon
+        - palette:sakura
+        - palette:nebula
+        - palette:honey
+        - palette:matcha
+        - palette:berry
+        - palette:midnight
+        - fur:cookie
+        - fur:orca
+        - fur:tiger
+        - fur:jade
+        - fur:opal
+        - mark:clover
+        - mark:blaze
+        - mark:constellation
+        - mood:yawn
+        - mood:determined
+        - mood:coin
+        - palette:peacock
+        - palette:volcano
+        - palette:champagne
+        - head:mushroom
+        - head:pilot
+        - head:pirate
+        - head:dragon
+        - glasses:flower
+        - glasses:goggles
+        - glasses:neon
+        - neck:headphones
+        - neck:compass
+        - hand:ramen
+        - hand:boba
+        - hand:saber
+        - hand:wyvern
+        - effect:butterflies
+        - effect:meteors
+        - effect:eclipse
+      description: Current offer key. Obtain the latest offer list and price from this server.
+    ShopItem:
+      type: object
+      additionalProperties: false
+      required: [item, price]
+      properties:
+        item: {$ref: '#/components/schemas/ShopKey'}
+        price: {type: integer, minimum: 1}
+    Ownership:
+      type: object
+      additionalProperties: false
+      required: [grantedAt]
+      properties:
+        grantedAt: {$ref: '#/components/schemas/TimeMs'}
+        expiresAt: {$ref: '#/components/schemas/TimeMs'}
+        gift: {type: string, minLength: 1}
+      description: No expiresAt means a permanent grant. Gift provenance can remain after a later unlock.
+    Inventory:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/Ownership'}
+      description: Ownership by internal item ID. Shared hand and palette keys may have legacy aliases.
+    Achievement:
+      type: object
+      additionalProperties: false
+      required: [earnedAt, coins]
+      properties:
+        earnedAt: {$ref: '#/components/schemas/TimeMs'}
+        claimedAt: {$ref: '#/components/schemas/TimeMs'}
+        coins: {type: integer, minimum: 0}
+    PendingPerks:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/TimeMs'}
+      minProperties: 1
+      propertyNames: {minLength: 1}
+      description: Claim IDs mapped to their original lobby notification timestamps.
+    PerkCondition:
+      type: object
+      additionalProperties: false
+      required: [ko, en]
+      properties:
+        ko: {type: string, minLength: 1}
+        en: {type: string, minLength: 1}
+    RestrictionNotice:
+      type: object
+      additionalProperties: false
+      required: [reviewedAt, reason, message, sentAt]
+      properties:
+        reviewedAt: {$ref: '#/components/schemas/TimeMs'}
+        muteUntil: {$ref: '#/components/schemas/TimeMs'}
+        suspendUntil: {$ref: '#/components/schemas/TimeMs'}
+        reason: {type: string}
+        message: {type: string}
+        sentAt: {$ref: '#/components/schemas/TimeMs'}
+      anyOf:
+        - required: [muteUntil]
+        - required: [suspendUntil]
+      description: The affected player's private notice. The reason is the moderator's explanation.
+    FurValue:
+      type: string
+      enum:
+        - ''
+        - tabby
+        - ginger
+        - siamese
+        - calico
+        - tortie
+        - black
+        - tuxedo
+        - cream
+        - silver
+        - lilac
+        - peach
+        - panda
+        - bengal
+        - snowleopard
+        - redpanda
+        - marble
+        - cloud
+        - galaxy
+        - koi
+        - cookie
+        - orca
+        - tiger
+        - jade
+        - opal
+        - ghost
+        - superghost
+    MarkingValue:
+      type: string
+      enum:
+        - ''
+        - heart
+        - freckle
+        - bandage
+        - whiskers
+        - bolt
+        - star
+        - dots
+        - cherry
+        - crescent
+        - petals
+        - stripes
+        - diamond
+        - paw
+        - clover
+        - blaze
+        - constellation
+    MoodValue:
+      type: string
+      enum:
+        - ''
+        - smile
+        - wink
+        - doze
+        - star
+        - shock
+        - grin
+        - heart
+        - angry
+        - tears
+        - pleading
+        - dizzy
+        - smug
+        - content
+        - tongue
+        - sparkle
+        - yawn
+        - determined
+        - coin
+    PaletteValue:
+      type: string
+      enum:
+        - ''
+        - blue
+        - gold
+        - mint
+        - violet
+        - rose
+        - coral
+        - ice
+        - ink
+        - lime
+        - sunset
+        - lagoon
+        - sakura
+        - nebula
+        - honey
+        - matcha
+        - berry
+        - midnight
+        - peacock
+        - volcano
+        - champagne
+    HeadwearValue:
+      type: string
+      enum:
+        - ''
+        - bare
+        - cap
+        - beanie
+        - wizard
+        - crown
+        - sprout
+        - chef
+        - ribbon
+        - frog
+        - trophy
+        - laurel
+        - orbit
+        - mushroom
+        - pilot
+        - pirate
+        - dragon
+        - comeback
+    GlassesValue:
+      type: string
+      enum:
+        - ''
+        - round
+        - square
+        - shades
+        - heart
+        - visor
+        - mono
+        - patch
+        - comet
+        - dollar
+        - laser
+        - scope
+        - flower
+        - goggles
+        - neon
+    NeckwearValue:
+      type: string
+      enum:
+        - ''
+        - scarf
+        - bell
+        - bow
+        - bandana
+        - gem
+        - sailor
+        - camera
+        - medal
+        - prism
+        - headphones
+        - compass
+    HandValue:
+      type: string
+      enum:
+        - ''
+        - pick
+        - flag
+        - fish
+        - milk
+        - wand
+        - balloon
+        - flower
+        - sword
+        - shovel
+        - lantern
+        - gamepad
+        - phoenix
+        - ramen
+        - boba
+        - saber
+        - wyvern
+        - detector
+        - hourglass
+    EffectValue:
+      type: string
+      enum:
+        - ''
+        - stars
+        - hearts
+        - bubbles
+        - music
+        - lightning
+        - snow
+        - leaves
+        - fireworks
+        - battlefield
+        - cosmos
+        - aurora
+        - butterflies
+        - meteors
+        - eclipse
+    BackValue:
+      type: string
+      enum: ['', robot, demon, angel, admin, early]
+    AvatarInput:
+      type: object
+      additionalProperties: false
+      properties:
+        fur: {$ref: '#/components/schemas/FurValue'}
+        mark: {$ref: '#/components/schemas/MarkingValue'}
+        mood: {$ref: '#/components/schemas/MoodValue'}
+        lens: {$ref: '#/components/schemas/PaletteValue'}
+        head: {$ref: '#/components/schemas/HeadwearValue'}
+        hat: {$ref: '#/components/schemas/PaletteValue'}
+        glasses: {$ref: '#/components/schemas/GlassesValue'}
+        frame: {$ref: '#/components/schemas/PaletteValue'}
+        neck: {$ref: '#/components/schemas/NeckwearValue'}
+        accent: {$ref: '#/components/schemas/PaletteValue'}
+        left: {$ref: '#/components/schemas/HandValue'}
+        right: {$ref: '#/components/schemas/HandValue'}
+        effect: {$ref: '#/components/schemas/EffectValue'}
+        decoration: {$ref: '#/components/schemas/BackValue'}
+      description: Complete replacement outfit. Each omitted field uses the empty value. The server verifies the wearer's
+        entitlement.
+    Avatar:
+      allOf:
+        - {$ref: '#/components/schemas/AvatarInput'}
+        - type: object
+          required: [hat, glasses]
+    WardrobeInput:
+      type: array
+      items:
+        anyOf:
+          - {$ref: '#/components/schemas/AvatarInput'}
+          - {type: 'null'}
+      maxItems: 4
+      description: Preserve null slots. An empty list clears the saved looks.
+    Wardrobe:
+      type: array
+      items:
+        anyOf:
+          - {$ref: '#/components/schemas/Avatar'}
+          - {type: 'null'}
+      maxItems: 4
+    GiftKey:
+      type: string
+      enum:
+        - fur:default
+        - fur:tabby
+        - fur:ginger
+        - fur:siamese
+        - fur:calico
+        - fur:tortie
+        - fur:black
+        - fur:tuxedo
+        - fur:cream
+        - fur:silver
+        - fur:lilac
+        - fur:peach
+        - fur:panda
+        - fur:bengal
+        - fur:snowleopard
+        - fur:redpanda
+        - fur:marble
+        - fur:cloud
+        - fur:galaxy
+        - fur:koi
+        - fur:cookie
+        - fur:orca
+        - fur:tiger
+        - fur:jade
+        - fur:opal
+        - fur:ghost
+        - fur:superghost
+        - mark:default
+        - mark:heart
+        - mark:freckle
+        - mark:bandage
+        - mark:whiskers
+        - mark:bolt
+        - mark:star
+        - mark:dots
+        - mark:cherry
+        - mark:crescent
+        - mark:petals
+        - mark:stripes
+        - mark:diamond
+        - mark:paw
+        - mark:clover
+        - mark:blaze
+        - mark:constellation
+        - mood:default
+        - mood:smile
+        - mood:wink
+        - mood:doze
+        - mood:star
+        - mood:shock
+        - mood:grin
+        - mood:heart
+        - mood:angry
+        - mood:tears
+        - mood:pleading
+        - mood:dizzy
+        - mood:smug
+        - mood:content
+        - mood:tongue
+        - mood:sparkle
+        - mood:yawn
+        - mood:determined
+        - mood:coin
+        - palette:blue
+        - palette:gold
+        - palette:mint
+        - palette:violet
+        - palette:rose
+        - palette:coral
+        - palette:ice
+        - palette:ink
+        - palette:lime
+        - palette:sunset
+        - palette:lagoon
+        - palette:sakura
+        - palette:nebula
+        - palette:honey
+        - palette:matcha
+        - palette:berry
+        - palette:midnight
+        - palette:peacock
+        - palette:volcano
+        - palette:champagne
+        - head:default
+        - head:cap
+        - head:beanie
+        - head:wizard
+        - head:crown
+        - head:sprout
+        - head:chef
+        - head:ribbon
+        - head:frog
+        - head:trophy
+        - head:laurel
+        - head:orbit
+        - head:mushroom
+        - head:pilot
+        - head:pirate
+        - head:dragon
+        - head:comeback
+        - glasses:round
+        - glasses:square
+        - glasses:shades
+        - glasses:heart
+        - glasses:visor
+        - glasses:mono
+        - glasses:patch
+        - glasses:comet
+        - glasses:dollar
+        - glasses:laser
+        - glasses:scope
+        - glasses:flower
+        - glasses:goggles
+        - glasses:neon
+        - neck:scarf
+        - neck:bell
+        - neck:bow
+        - neck:bandana
+        - neck:gem
+        - neck:sailor
+        - neck:camera
+        - neck:medal
+        - neck:prism
+        - neck:headphones
+        - neck:compass
+        - hand:pick
+        - hand:flag
+        - hand:fish
+        - hand:milk
+        - hand:wand
+        - hand:balloon
+        - hand:flower
+        - hand:sword
+        - hand:shovel
+        - hand:lantern
+        - hand:gamepad
+        - hand:phoenix
+        - hand:ramen
+        - hand:boba
+        - hand:saber
+        - hand:wyvern
+        - hand:detector
+        - hand:hourglass
+        - effect:stars
+        - effect:hearts
+        - effect:bubbles
+        - effect:music
+        - effect:lightning
+        - effect:snow
+        - effect:leaves
+        - effect:fireworks
+        - effect:battlefield
+        - effect:cosmos
+        - effect:aurora
+        - effect:butterflies
+        - effect:meteors
+        - effect:eclipse
+        - decoration:robot
+        - decoration:demon
+        - decoration:angel
+        - decoration:early
+      description: Canonical administrator gifts. Use hand for either paw and palette for colors. The administrator
+        badge is excluded.
+    LegacyGiftKey:
+      type: string
+      enum:
+        - decoration:cosmos
+        - left:pick
+        - left:flag
+        - left:fish
+        - left:milk
+        - left:wand
+        - left:balloon
+        - left:flower
+        - left:sword
+        - left:shovel
+        - left:lantern
+        - left:gamepad
+        - left:phoenix
+        - left:ramen
+        - left:boba
+        - left:saber
+        - left:wyvern
+        - left:detector
+        - left:hourglass
+        - right:pick
+        - right:flag
+        - right:fish
+        - right:milk
+        - right:wand
+        - right:balloon
+        - right:flower
+        - right:sword
+        - right:shovel
+        - right:lantern
+        - right:gamepad
+        - right:phoenix
+        - right:ramen
+        - right:boba
+        - right:saber
+        - right:wyvern
+        - right:detector
+        - right:hourglass
+        - hat:blue
+        - hat:gold
+        - hat:mint
+        - hat:violet
+        - hat:rose
+        - hat:coral
+        - hat:ice
+        - hat:ink
+        - hat:lime
+        - frame:blue
+        - frame:gold
+        - frame:mint
+        - frame:violet
+        - frame:rose
+        - frame:coral
+        - frame:ice
+        - frame:ink
+        - frame:lime
+        - accent:blue
+        - accent:gold
+        - accent:mint
+        - accent:violet
+        - accent:rose
+        - accent:coral
+        - accent:ice
+        - accent:ink
+        - accent:lime
+      deprecated: true
+      description: Earlier clients used per-paw prop keys and per-slot free colors. decoration:cosmos became effect:cosmos.
+        Use GiftKey for new requests.
+    PublicUser:
+      type: object
+      additionalProperties: false
+      required: [avatar, name, guest, google, hasPassword, language]
+      properties:
+        avatar: {$ref: '#/components/schemas/Avatar'}
+        name: {$ref: '#/components/schemas/Name'}
+        guest: {type: boolean}
+        google: {type: boolean}
+        hasPassword: {type: boolean}
+        language: {$ref: '#/components/schemas/Language'}
+        muteUntil: {$ref: '#/components/schemas/TimeMs'}
+        suspendUntil: {$ref: '#/components/schemas/TimeMs'}
+        permanent: {type: boolean, const: true}
+        serverTime: {$ref: '#/components/schemas/TimeMs'}
+        restrictions:
+          type: array
+          items: {$ref: '#/components/schemas/RestrictionNotice'}
+          maxItems: 2
+      dependentRequired:
+        muteUntil: [serverTime]
+        suspendUntil: [serverTime]
+        permanent: [suspendUntil]
+      allOf:
+        - if:
+            properties:
+              permanent: {type: boolean, const: true}
+            required: [permanent]
+          then:
+            properties:
+              suspendUntil: {type: integer, const: 253402300799999}
+    BoardPreset:
+      type: object
+      additionalProperties: false
+      required: [width, height, mines]
+      properties:
+        width: {type: integer, minimum: 4, maximum: 100}
+        height: {type: integer, minimum: 4, maximum: 100}
+        mines: {type: integer, minimum: 1, maximum: 9990}
+    BoardPresets:
+      type: object
+      additionalProperties: false
+      required: [easy, normal, hard, expert, giant, mega]
+      properties:
+        easy: {$ref: '#/components/schemas/BoardPreset'}
+        normal: {$ref: '#/components/schemas/BoardPreset'}
+        hard: {$ref: '#/components/schemas/BoardPreset'}
+        expert: {$ref: '#/components/schemas/BoardPreset'}
+        giant: {$ref: '#/components/schemas/BoardPreset'}
+        mega: {$ref: '#/components/schemas/BoardPreset'}
+    BotLevel:
+      type: object
+      additionalProperties: false
+      required: [paceMs, mistake, firstCoins, secondCoins]
+      properties:
+        paceMs: {type: integer, minimum: 1}
+        mistake: {type: integer, minimum: 0, maximum: 100}
+        firstCoins: {type: integer, minimum: 0}
+        secondCoins: {type: integer, minimum: 0}
+      description: Base pace, random mistake percentage, first-place coins and four-player second-place coins.
+    NormalScoring:
+      type: object
+      additionalProperties: false
+      required: [actionPoints, cellBonus, scoreRate, scoreLimit]
+      properties:
+        actionPoints: {type: number, minimum: 0}
+        cellBonus: {type: number, minimum: 0}
+        scoreRate: {type: number, minimum: 0}
+        scoreLimit: {type: number, minimum: 0}
+    Session:
+      type: object
+      additionalProperties: false
+      required:
+        - user
+        - signupMode
+        - googleClientId
+        - levels
+        - idleSeconds
+        - graceSeconds
+        - scoreRate
+        - cellBonus
+        - normalScoring
+        - minePenalty
+        - stunSeconds
+        - botLevels
+        - shop
+      properties:
+        user:
+          anyOf:
+            - {$ref: '#/components/schemas/PublicUser'}
+            - {type: 'null'}
+        signupMode:
+          type: string
+          enum: [open, closed, invite]
+        googleClientId:
+          type: string
+          description: Empty when the Google sign-in provider is not configured.
+        levels: {$ref: '#/components/schemas/BoardPresets'}
+        idleSeconds: {type: number, minimum: 1, maximum: 3600}
+        graceSeconds: {type: number, minimum: 1, maximum: 600}
+        scoreRate: {type: number, exclusiveMinimum: 0, maximum: 10000}
+        cellBonus: {type: number, minimum: 0, maximum: 10000}
+        normalScoring: {$ref: '#/components/schemas/NormalScoring'}
+        minePenalty: {type: integer, minimum: 1}
+        stunSeconds: {type: number, minimum: 0}
+        botLevels:
+          type: array
+          items: {$ref: '#/components/schemas/BotLevel'}
+          minItems: 10
+          maxItems: 10
+          description: Array index zero is level one.
+        shop:
+          type: array
+          items: {$ref: '#/components/schemas/ShopItem'}
+    Presence:
+      type: object
+      additionalProperties: false
+      required: [online]
+      properties:
+        online:
+          type: integer
+          minimum: 0
+          description: Approximate active browser count across the rolling 90-second window.
+    GuestInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+            - {$ref: '#/components/schemas/NameInput'}
+            - {type: string, const: ''}
+        language: {$ref: '#/components/schemas/Language'}
+        avatar: {$ref: '#/components/schemas/AvatarInput'}
+      description: An empty object generates a guest name. Guest language affects the generated name. The saved preference
+        stays in the browser.
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [name, password]
+      properties:
+        name: {$ref: '#/components/schemas/NameInput'}
+        password: {$ref: '#/components/schemas/ExistingPassword'}
+    GoogleNonceInput:
+      type: object
+      additionalProperties: false
+      required: [intent]
+      properties:
+        intent: {$ref: '#/components/schemas/GoogleIntent'}
+    GoogleNonce:
+      type: object
+      additionalProperties: false
+      required: [nonce]
+      properties:
+        nonce:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: Pass to Google in this browser and within this intent.
+    VerifyInput:
+      type: object
+      additionalProperties: false
+      required: [intent, credential]
+      properties:
+        intent: {$ref: '#/components/schemas/GoogleIntent'}
+        credential:
+          type: string
+          minLength: 1
+          writeOnly: true
+          description: The Google ID token issued with this nonce.
+    Verification:
+      type: object
+      additionalProperties: false
+      required: [proof, email]
+      properties:
+        proof:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: Single-use receipt tied to the initiating browser and intent.
+        email: {type: string, minLength: 1, format: email}
+        name: {$ref: '#/components/schemas/Name'}
+    GoogleLoginInput:
+      type: object
+      additionalProperties: false
+      required: [proof]
+      properties:
+        proof: {$ref: '#/components/schemas/GoogleProof'}
+    SignupInput:
+      type: object
+      additionalProperties: false
+      required: [proof]
+      properties:
+        proof: {$ref: '#/components/schemas/GoogleProof'}
+        invite:
+          type: string
+          pattern: ^[A-Za-z0-9]{8}$
+          writeOnly: true
+          description: Required when signupMode is invite.
+        language: {$ref: '#/components/schemas/Language'}
+        avatar: {$ref: '#/components/schemas/AvatarInput'}
+        wardrobe:
+          anyOf:
+            - {$ref: '#/components/schemas/WardrobeInput'}
+            - {type: 'null'}
+        name: {$ref: '#/components/schemas/NameInput'}
+        password: {$ref: '#/components/schemas/NewPassword'}
+      dependentRequired:
+        name: [password]
+        password: [name]
+      description: Omit both name and password for Google-only registration. Older clients may provide both with a
+        valid Google signup proof.
+    SetupInput:
+      type: object
+      additionalProperties: false
+      required: [name, newPassword, proof]
+      properties:
+        name: {$ref: '#/components/schemas/NameInput'}
+        newPassword: {$ref: '#/components/schemas/NewPassword'}
+        proof: {$ref: '#/components/schemas/GoogleProof'}
+    LinkInput:
+      type: object
+      additionalProperties: false
+      required: [password, proof]
+      properties:
+        password: {$ref: '#/components/schemas/ExistingPassword'}
+        proof: {$ref: '#/components/schemas/GoogleProof'}
+    ChangePasswordInput:
+      type: object
+      additionalProperties: false
+      required: [password, newPassword]
+      properties:
+        password: {$ref: '#/components/schemas/ExistingPassword'}
+        newPassword: {$ref: '#/components/schemas/NewPassword'}
+    ResetInput:
+      type: object
+      additionalProperties: false
+      required: [proof, newPassword]
+      properties:
+        proof: {$ref: '#/components/schemas/GoogleProof'}
+        newPassword: {$ref: '#/components/schemas/NewPassword'}
+    DeleteAccountInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [password]
+          properties:
+            password: {$ref: '#/components/schemas/ExistingPassword'}
+        - type: object
+          additionalProperties: false
+          required: [proof]
+          properties:
+            proof: {$ref: '#/components/schemas/GoogleProof'}
+      description: Send one confirmation. A Google delete proof requires the matching challenge cookie.
+    LanguageInput:
+      type: object
+      additionalProperties: false
+      required: [language]
+      properties:
+        language: {$ref: '#/components/schemas/Language'}
+    OutfitInput:
+      type: object
+      additionalProperties: false
+      properties:
+        avatar: {$ref: '#/components/schemas/AvatarInput'}
+        wardrobe:
+          anyOf:
+            - {$ref: '#/components/schemas/WardrobeInput'}
+            - {type: 'null'}
+      description: Omitting avatar resets the active outfit. Omission or null preserves the existing wardrobe for
+        a member.
+    PurchaseInput:
+      type: object
+      additionalProperties: false
+      required: [item]
+      properties:
+        item: {$ref: '#/components/schemas/ShopKey'}
+        expectedPrice:
+          anyOf:
+            - {type: integer, minimum: 0}
+            - {type: 'null'}
+      description: Send the accepted price to detect changes. Omission or null skips the comparison.
+    Purchase:
+      type: object
+      additionalProperties: false
+      required: [coins, inventory]
+      properties:
+        coins: {$ref: '#/components/schemas/CoinBalance'}
+        inventory: {$ref: '#/components/schemas/Inventory'}
+    PerkAckInput:
+      type: object
+      additionalProperties: false
+      required: [pendingPerks]
+      properties:
+        pendingPerks: {$ref: '#/components/schemas/PendingPerks'}
+    PerkClaimInput:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {$ref: '#/components/schemas/ClaimId'}
+    RecipientInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {$ref: '#/components/schemas/Recipient'}
+    ItemGiftInput:
+      type: object
+      additionalProperties: false
+      required: [name, item]
+      properties:
+        name: {$ref: '#/components/schemas/Recipient'}
+        item:
+          oneOf:
+            - {$ref: '#/components/schemas/GiftKey'}
+            - {$ref: '#/components/schemas/LegacyGiftKey'}
+    CoinGiftInput:
+      type: object
+      additionalProperties: false
+      required: [name, amount, requestId]
+      properties:
+        name: {$ref: '#/components/schemas/Recipient'}
+        amount: {type: integer, minimum: 1, maximum: 100000}
+        requestId:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{16,64}$
+          description: Reuse the same request ID, resolved recipient and amount for retries within 24 hours.
+    PrivateMessageInput:
+      type: object
+      additionalProperties: false
+      required: [name, text]
+      properties:
+        name: {$ref: '#/components/schemas/Recipient'}
+        text: {$ref: '#/components/schemas/MessageText'}
+    AnnouncementInput:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {$ref: '#/components/schemas/MessageText'}
+        includeGuests: {type: boolean, default: false}
+        live: {type: boolean, default: false}
+        deliveryUntil:
+          type: integer
+          minimum: 1
+          maximum: 8640000000000000
+          description: Future Unix milliseconds. Only valid on a live post. Omit for connected subscribers only.
+      allOf:
+        - if:
+            required: [deliveryUntil]
+          then:
+            required: [live]
+            properties:
+              live: {type: boolean, const: true}
+    WithdrawalInput:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          description: announcementKey from the administrator list. Keep it as a string.
+    ReadInput:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: integer, minimum: 1}
+    NoticeAckInput:
+      type: object
+      additionalProperties: false
+      required: [id, token]
+      properties:
+        id: {type: integer, minimum: 1}
+        token:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          writeOnly: true
+          description: The exact token returned with this popup.
+    ScoreSummary:
+      type: object
+      additionalProperties: false
+      required: [games, wins, losses, draws, totalScore, averageScore, bestScore, lowestScore]
+      properties:
+        games: {type: integer, minimum: 0}
+        wins: {type: integer, minimum: 0}
+        losses: {type: integer, minimum: 0}
+        draws: {type: integer, minimum: 0}
+        totalScore: {type: number}
+        averageScore: {type: number}
+        bestScore: {type: number}
+        lowestScore: {type: number}
+      description: Statistics for matches with known scores in this population. Score averages use games as the denominator.
+    Play:
+      type: object
+      additionalProperties: false
+      required: [openedSafe, mineHits, durationMs]
+      properties:
+        openedSafe: {type: integer, minimum: 0}
+        mineHits: {type: integer, minimum: 0}
+        durationMs: {type: integer, minimum: 0}
+    Match:
+      type: object
+      additionalProperties: false
+      required: [at, opponent, score, otherScore, outcome, reason]
+      properties:
+        level:
+          type: string
+          enum: [easy, normal, hard, expert, giant, mega]
+        roomType:
+          type: string
+          enum: [quick, create]
+        play: {$ref: '#/components/schemas/Play'}
+        gameMode:
+          type: string
+          enum: [normal, hardcore]
+        capacity: {type: integer, minimum: 2, maximum: 4}
+        botCount: {type: integer, minimum: 1, maximum: 3}
+        botLevel: {type: integer, minimum: 1, maximum: 10}
+        coinsEarned: {type: integer, minimum: 1}
+        at: {type: integer, minimum: 0}
+        opponent: {type: string}
+        score: {type: number}
+        otherScore: {type: number}
+        outcome:
+          type: string
+          enum: [win, loss, draw, '']
+        reason:
+          type: string
+          enum: [score, draw, mine, resign, disconnect, survival, bots, '']
+      description: Per-player history row. Old records can have a zero time, empty strings and missing dimensions.
+        Opponent names may be combined. Only use otherScore in a two-seat game.
+    Recent:
+      anyOf:
+        - type: array
+          items: {$ref: '#/components/schemas/Match'}
+          maxItems: 10
+          description: Newest first. Null is an empty result.
+        - {type: 'null'}
+    Breakdown:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/ScoreSummary'}
+      description: A breakdown counts one result per dimension. Older matches can have the key unknown.
+    AIStats:
+      type: object
+      additionalProperties: false
+      required: [scores, playGames, playTotals, recent]
+      properties:
+        scores: {$ref: '#/components/schemas/ScoreSummary'}
+        byRoomType:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys quick and create.
+        byGameMode:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys normal and hardcore.
+        byCapacity:
+          $ref: '#/components/schemas/Breakdown'
+          description: String keys 2, 3 and 4.
+        byLevel:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys are board preset names.
+        byOutcome:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys win, loss and draw.
+        bySetup:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys follow gameMode/capacity/level.
+        playGames:
+          type: integer
+          minimum: 0
+          description: Denominator for averages of tracked play details.
+        playTotals: {$ref: '#/components/schemas/Play'}
+        recent: {$ref: '#/components/schemas/Recent'}
+        byBotLevel:
+          $ref: '#/components/schemas/Breakdown'
+          description: Resolved level from 1 to 10 as a string.
+      description: Aggregates and history only for matches including bots.
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+        - accountId
+        - admin
+        - coins
+        - decorations
+        - shop
+        - achievements
+        - quickStreak
+        - bestQuickStreak
+        - wins
+        - losses
+        - draws
+        - bestScore
+        - scores
+        - playGames
+        - playTotals
+        - recent
+      properties:
+        accountId: {$ref: '#/components/schemas/AccountId'}
+        admin: {type: boolean}
+        coins: {$ref: '#/components/schemas/CoinBalance'}
+        decorations:
+          type: array
+          items: {$ref: '#/components/schemas/BackValue'}
+        shop:
+          type: array
+          items: {$ref: '#/components/schemas/ShopItem'}
+        inventory: {$ref: '#/components/schemas/Inventory'}
+        wardrobe: {$ref: '#/components/schemas/Wardrobe'}
+        achievements:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Achievement'}
+        pendingPerks: {$ref: '#/components/schemas/PendingPerks'}
+        perkConditions:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/PerkCondition'}
+        quickStreak: {type: integer, minimum: 0}
+        bestQuickStreak: {type: integer, minimum: 0}
+        wins: {type: integer, minimum: 0}
+        losses: {type: integer, minimum: 0}
+        draws: {type: integer, minimum: 0}
+        bestScore: {type: number}
+        scores: {$ref: '#/components/schemas/ScoreSummary'}
+        byRoomType:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys quick and create.
+        byGameMode:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys normal and hardcore.
+        byCapacity:
+          $ref: '#/components/schemas/Breakdown'
+          description: String keys 2, 3 and 4.
+        byLevel:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys are board preset names.
+        byOutcome:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys win, loss and draw.
+        bySetup:
+          $ref: '#/components/schemas/Breakdown'
+          description: Keys follow gameMode/capacity/level.
+        playGames:
+          type: integer
+          minimum: 0
+          description: Denominator for averages of tracked play details.
+        playTotals: {$ref: '#/components/schemas/Play'}
+        recent: {$ref: '#/components/schemas/Recent'}
+        ai: {$ref: '#/components/schemas/AIStats'}
+      description: Top-level standings and scores cover human competition only. Account history and currency are private
+        to this member.
+    DeliveredAnnouncement:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, text, announcement, announcementKey]
+      properties:
+        id: {type: integer, minimum: 1}
+        createdAt: {$ref: '#/components/schemas/TimeMs'}
+        text: {$ref: '#/components/schemas/MessageText'}
+        announcement: {type: boolean, const: true}
+        announcementKey: {type: string, minLength: 1}
+        live: {type: boolean, const: true}
+        deliveryUntil: {$ref: '#/components/schemas/TimeMs'}
+      dependentRequired:
+        deliveryUntil: [live]
+      description: A publication delivered to a private inbox or public feed. IDs are local to each delivery.
+    ManagedAnnouncement:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, text, announcement, announcementKey]
+      properties:
+        id: {type: integer, minimum: 1}
+        createdAt: {$ref: '#/components/schemas/TimeMs'}
+        text: {$ref: '#/components/schemas/MessageText'}
+        announcement: {type: boolean, const: true}
+        announcementKey: {type: string, minLength: 1}
+        live: {type: boolean, const: true}
+        deliveryUntil: {$ref: '#/components/schemas/TimeMs'}
+        includeGuests: {type: boolean, const: true}
+      dependentRequired:
+        deliveryUntil: [live]
+      description: Administrator publication record. Use announcementKey for removal.
+    InboxEntry:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [id, createdAt, item]
+          properties:
+            id: {type: integer, minimum: 1}
+            createdAt: {$ref: '#/components/schemas/TimeMs'}
+            item: {type: string, minLength: 1}
+        - type: object
+          additionalProperties: false
+          required: [id, createdAt, coins]
+          properties:
+            id: {type: integer, minimum: 1}
+            createdAt: {$ref: '#/components/schemas/TimeMs'}
+            coins: {type: integer, minimum: 1}
+        - type: object
+          additionalProperties: false
+          required: [id, createdAt, text]
+          properties:
+            id: {type: integer, minimum: 1}
+            createdAt: {$ref: '#/components/schemas/TimeMs'}
+            text: {$ref: '#/components/schemas/MessageText'}
+        - {$ref: '#/components/schemas/DeliveredAnnouncement'}
+      description: A single item gift, coin gift, private text or publication.
+    Inbox:
+      type: object
+      additionalProperties: false
+      required: [admin, entries, readThrough]
+      properties:
+        admin: {type: boolean}
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/InboxEntry'}
+          maxItems: 100
+        readThrough: {type: integer, minimum: 0}
+    Notice:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [entry, token, retryMs]
+          properties:
+            entry: {$ref: '#/components/schemas/InboxEntry'}
+            token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+            retryMs: {type: integer, const: 0}
+        - type: object
+          additionalProperties: false
+          required: [entry, token, retryMs]
+          properties:
+            entry: {type: 'null'}
+            token: {type: string, const: ''}
+            retryMs: {type: integer, minimum: 0, maximum: 30000}
+      description: A leased popup, an empty queue or an instruction to wait for the current lease to expire.
+    LobbyAnnouncement:
+      type: object
+      additionalProperties: false
+      required: [entry]
+      properties:
+        entry:
+          anyOf:
+            - {$ref: '#/components/schemas/DeliveredAnnouncement'}
+            - {type: 'null'}
+    Announcements:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/ManagedAnnouncement'}
+    InboxStatus:
+      type: object
+      additionalProperties: false
+      required: [latest, unread, pending]
+      properties:
+        latest: {type: integer, minimum: 0}
+        lastGift: {type: integer, minimum: 1}
+        unread: {type: integer, minimum: 0, maximum: 100}
+        pending: {type: boolean}
+        revision: {type: integer, minimum: 1}
+        accessChanged: {type: boolean, const: true}
+      description: One nonblank line of the member stream. If accessChanged is true, refresh the session before acting
+        on counters.
+    GuestEvent:
+      oneOf:
+        - {$ref: '#/components/schemas/Empty'}
+        - {$ref: '#/components/schemas/DeliveredAnnouncement'}
+        - type: object
+          additionalProperties: false
+          required: [removed]
+          properties:
+            removed: {type: string, minLength: 1}
+      description: Readiness, one public announcement or a deletion key.
+    RestrictionEvent:
+      type: object
+      additionalProperties: false
+      required: [accessChanged]
+      properties:
+        accessChanged: {type: boolean}
+      description: The initial false record confirms the watcher. True signals a required session refresh.
+    AccessChanged:
+      type: object
+      additionalProperties: false
+      required: [accessChanged]
+      properties:
+        accessChanged: {type: boolean, const: true}
+      description: Single JSON response instead of a subscription. Refresh the session before resubscribing.
+    ChatBlock:
+      type: object
+      additionalProperties: false
+      required: [id, name, guest, createdAt]
+      properties:
+        id: {type: string, minLength: 1}
+        name: {$ref: '#/components/schemas/Name'}
+        guest: {type: boolean}
+        createdAt: {$ref: '#/components/schemas/TimeMs'}
+    ChatBlocks:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          items: {$ref: '#/components/schemas/ChatBlock'}
+          maxItems: 100
+    BlockInput:
+      type: object
+      additionalProperties: false
+      required: [roomId, messageId]
+      properties:
+        roomId: {type: string, pattern: '^[A-Z0-9]{6}$'}
+        messageId: {type: integer, minimum: 1}
+    UnblockInput:
+      type: object
+      additionalProperties: false
+      required: [roomId, blockId]
+      properties:
+        roomId: {type: string, pattern: '^[A-Z0-9]{6}$'}
+        blockId: {type: string, minLength: 1}
+    ReportInput:
+      type: object
+      additionalProperties: false
+      required: [roomId, messageId, reason]
+      properties:
+        roomId: {type: string, pattern: '^[A-Z0-9]{6}$'}
+        messageId: {type: integer, minimum: 1}
+        reason: {$ref: '#/components/schemas/Reason'}
+        alsoBlock: {type: boolean, default: false}
+    Evidence:
+      type: object
+      additionalProperties: false
+      required: [id, playerId, name, text, sentAt]
+      properties:
+        id: {type: integer, minimum: 1}
+        playerId:
+          type: string
+          enum: [p1, p2, p3, p4]
+        name: {$ref: '#/components/schemas/Name'}
+        text: {type: string, minLength: 1, maxLength: 120}
+        sentAt: {$ref: '#/components/schemas/TimeMs'}
+    ReportId:
+      type: string
+      pattern: ^[a-f0-9]{64}$
+      description: Opaque report ID from the administrator list.
+    ChatReport:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - createdAt
+        - expiresAt
+        - roomId
+        - messageId
+        - reporterId
+        - reporterName
+        - reporterGuest
+        - targetId
+        - targetName
+        - targetGuest
+        - reason
+        - messages
+      properties:
+        id: {$ref: '#/components/schemas/ReportId'}
+        createdAt: {$ref: '#/components/schemas/TimeMs'}
+        expiresAt: {$ref: '#/components/schemas/TimeMs'}
+        roomId: {type: string, pattern: '^[A-Z0-9]{6}$'}
+        messageId: {type: integer, minimum: 1}
+        reporterId: {$ref: '#/components/schemas/AccountId'}
+        reporterName: {$ref: '#/components/schemas/Name'}
+        reporterGuest: {type: boolean}
+        targetId: {$ref: '#/components/schemas/AccountId'}
+        targetName: {$ref: '#/components/schemas/Name'}
+        targetGuest: {type: boolean}
+        reason:
+          type: string
+          maxLength: 200
+          description: Reporter reason. Empty after review.
+        messages:
+          type: array
+          items: {$ref: '#/components/schemas/Evidence'}
+          maxItems: 9
+          description: At most four earlier and four later visible messages from the selected author. After review,
+            retain at most the selected one.
+        reviewedAt: {$ref: '#/components/schemas/TimeMs'}
+        actionReason: {$ref: '#/components/schemas/Reason'}
+        muteUntil: {$ref: '#/components/schemas/TimeMs'}
+        suspendUntil: {$ref: '#/components/schemas/TimeMs'}
+        muteLiftedAt: {$ref: '#/components/schemas/TimeMs'}
+        suspendLiftedAt: {$ref: '#/components/schemas/TimeMs'}
+      allOf:
+        - if:
+            required: [reviewedAt]
+          then:
+            properties:
+              reason: {type: string, const: ''}
+              messages: {maxItems: 1}
+    Reports:
+      type: object
+      additionalProperties: false
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          items: {$ref: '#/components/schemas/ChatReport'}
+          maxItems: 100
+    ReviewedReport:
+      type: object
+      additionalProperties: false
+      required: [report]
+      properties:
+        report: {$ref: '#/components/schemas/ChatReport'}
+    ReviewInput:
+      type: object
+      additionalProperties: false
+      required: [id, muteMinutes, suspendMinutes]
+      properties:
+        id: {$ref: '#/components/schemas/ReportId'}
+        muteMinutes: {type: integer, minimum: 0, maximum: 525600}
+        suspendMinutes: {type: integer, minimum: 0, maximum: 525600}
+        permanent: {type: boolean, default: false}
+        actionReason:
+          anyOf:
+            - {type: string, const: ''}
+            - {$ref: '#/components/schemas/Reason'}
+      allOf:
+        - if:
+            properties:
+              permanent: {type: boolean, const: true}
+            required: [permanent]
+          then:
+            properties:
+              suspendMinutes: {type: integer, const: 0}
+      description: Both durations are required. Use two zeros for a dismissal unless permanent is true. A permanent
+        account suspension is unavailable for guests.
+    DeleteReportInput:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {$ref: '#/components/schemas/ReportId'}
+    ActiveRestriction:
+      type: object
+      additionalProperties: false
+      required: [targetId, targetName, targetGuest, version]
+      properties:
+        targetId: {$ref: '#/components/schemas/AccountId'}
+        targetName: {$ref: '#/components/schemas/Name'}
+        targetGuest: {type: boolean}
+        version:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: Opaque current administrator decision version.
+        muteUntil: {$ref: '#/components/schemas/TimeMs'}
+        suspendUntil: {$ref: '#/components/schemas/TimeMs'}
+      anyOf:
+        - required: [muteUntil]
+        - required: [suspendUntil]
+    Restrictions:
+      type: object
+      additionalProperties: false
+      required: [restrictions]
+      properties:
+        restrictions:
+          type: array
+          items: {$ref: '#/components/schemas/ActiveRestriction'}
+    LiftInput:
+      type: object
+      additionalProperties: false
+      required: [targetId, version]
+      properties:
+        targetId: {$ref: '#/components/schemas/AccountId'}
+        version:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: Opaque current administrator decision version.
+        mute: {type: boolean}
+        suspend: {type: boolean}
+      anyOf:
+        - required: [mute]
+          properties:
+            mute: {type: boolean, const: true}
+        - required: [suspend]
+          properties:
+            suspend: {type: boolean, const: true}
+      description: Select at least one current action and copy the exact version from the latest restriction list.

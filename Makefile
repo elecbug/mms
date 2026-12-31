@@ -1,4 +1,4 @@
-.PHONY: run test check fmt browser-test docker-up docker-down docker-build clean
+.PHONY: run test check fmt browser-test docs-check docker-up docker-down docker-build clean
 
 run:
 	go run ./cmd/server
@@ -16,6 +16,9 @@ check:
 
 browser-test:
 	node tests/browser.cjs
+
+docs-check:
+	python3 tests/docs.py
 
 fmt:
 	gofmt -w cmd internal web

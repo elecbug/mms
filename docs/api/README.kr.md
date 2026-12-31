@@ -6,6 +6,8 @@
 
 [접근 권한](#접근-권한) · [HTTP 목록](#http-목록) · [게임 소켓](#게임-소켓) · [상태 확인](#상태-확인) · [오류와 제한](errors.kr.md)
 
+[OpenAPI 3.1 명세](openapi.yaml)와 [WebSocket JSON 스키마](websocket.schema.json)를 내려받을 수 있습니다. [스키마 사용법](contracts.kr.md)에서 메시지 검증, 문서 검사와 결과 해석을 설명합니다.
+
 ## 시작하기
 
 | 작업 | 먼저 읽을 내용 | 다음 단계 |
