@@ -133,6 +133,8 @@ The server keeps pending reports for up to **30 days** from submission, even if 
 
 Resolving or deleting a report also removes the reported message from every player’s view in an active room. Other messages and the room’s expiration time stay unchanged.
 
+Two players can report the same line independently. Closing one leaves the [other report’s evidence](architecture/moderation.md#how-evidence-is-selected) in place until its own review, deletion or expiry.
+
 - **Delete report** removes the entire report. **Close without action** keeps a record of the decision. Both immediately erase the attached messages and the reporter’s reason.
 - Choose **Mute chat**, **Suspend account** or both. Set each timed restriction independently from one minute to 365 days. Restrictions start on confirmation. Guest restrictions end no later than the current session.
 - For members, **Suspend account → Permanent suspension** blocks all features after sign-in until an administrator lifts it.

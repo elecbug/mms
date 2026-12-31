@@ -224,6 +224,8 @@ Refresh the session on an [access event](streams.md), a rejected game connection
 
 ## Retention
 
+See [the data flow and worked examples](../architecture/moderation.md) for two reports on one line, overlapping sanctions and the records remaining after a lift.
+
 | Record | Lifetime and removal |
 | --- | --- |
 | Ordinary room message | Up to 48 hours per message, subject to earlier removal and the 30-message room limit. Stale messages are excluded even before a cleanup write. |
