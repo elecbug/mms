@@ -79,14 +79,18 @@ def pages():
     return {doc: MD.parse(read(doc)) for doc in docs}
 
 
+def companion(path):
+    if path.name.endswith(".kr.md"):
+        return path.with_name(path.name.removesuffix(".kr.md") + ".md")
+    return path.with_suffix(".kr.md")
+
+
 def check_links(docs):
-    anchors = {}
-    links = []
+    anchors, levels, links = {}, {}, []
     for path, tokens in docs.items():
-        peer = (path.with_name(path.name.removesuffix(".kr.md") + ".md")
-                if path.name.endswith(".kr.md") else path.with_suffix(".kr.md"))
-        require(peer in docs, f"missing language companion {peer}")
-        ids = set()
+        require(companion(path) in docs, f"missing language companion for {path}")
+        ids = []
+        levels[path] = []
         for i, token in enumerate(tokens):
             if token.type == "heading_open":
                 base = slug(tokens[i + 1].content)
@@ -95,30 +99,62 @@ def check_links(docs):
                 while identifier in ids:
                     n += 1
                     identifier = f"{base}-{n}"
-                ids.add(identifier)
+                ids.append(identifier)
+                levels[path].append(token.tag)
             for item in [token, *(token.children or [])]:
                 require(item.type != "s_open", f"unintended strikethrough in {path}")
                 if item.type in ("link_open", "image"):
-                    links.append((path, item.attrGet("href") or item.attrGet("src")))
+                    links.append((path, len(ids), item.attrGet("href") or item.attrGet("src")))
                 if item.type in ("html_block", "html_inline"):
-                    links.extend((path, url) for url in re.findall(r'(?:href|src)="([^"]+)"', item.content))
+                    links.extend((path, len(ids), url) for url in re.findall(r'(?:href|src)="([^"]+)"', item.content))
         anchors[path] = ids
+    for path in docs:
+        require(levels[path] == levels[companion(path)], f"heading structure differs in {path}")
+
+    # Match outgoing destinations within each section, allowing different
+    # sentence order. Map Korean destinations to their English counterparts.
     pictures = set()
+    destinations = {path: Counter() for path in docs}
     local = 0
-    for path, url in links:
+    for path, section, url in links:
         part = urlsplit(url)
         if part.scheme or part.netloc:
+            destinations[path][section, url] += 1
             continue
         local += 1
         target = (path.parent / unquote(part.path)).resolve() if part.path else path
         require(target.is_relative_to(ROOT) and target.exists(), f"{path} broken link {url}")
-        if part.fragment:
-            require(unquote(part.fragment) in anchors.get(target, ()), f"{path} unknown heading {url}")
-        if target.parent == ROOT / "docs/screenshots":
+        heading = unquote(part.fragment)
+        if heading:
+            require(heading in anchors.get(target, ()), f"{path} unknown heading {url}")
+        query = part.query
+        screenshot = target.parent == ROOT / "docs/screenshots"
+        if screenshot:
             pictures.add(target)
+        if path.name.endswith(".kr.md"):
+            if target in docs:
+                other = companion(target)
+                if heading:
+                    heading = anchors[other][anchors[target].index(heading)]
+                target = other
+            elif screenshot:
+                other = (target.with_name(target.name.replace(".en.", "."))
+                         if ".en." in target.name else target.with_suffix(".en" + target.suffix))
+                if other.exists():
+                    target = other
+            query = {"lang=ko": "lang=en", "lang=en": "lang=ko"}.get(query, query)
+        destinations[path][section, str(target.relative_to(ROOT)), query, heading] += 1
     gallery = {p for p in (ROOT / "docs/screenshots").iterdir() if p.is_file()}
     compare(pictures, gallery, "screenshot references")
+    for path, expected in destinations.items():
+        if path.name.endswith(".kr.md"):
+            continue
+        actual = destinations[companion(path)]
+        require(expected == actual,
+                f"{path} translated links missing {list((expected - actual).elements())} "
+                f"extra {list((actual - expected).elements())}")
     print(f"{len(docs)} pages, {local} local links, {len(pictures)} screenshots")
+    print(f"{sum(map(len, anchors.values())) // 2} paired headings and {len(links) // 2} paired links")
 
 
 def go_function(path, name):
@@ -578,7 +614,7 @@ def check_markdown_examples(api, ws, docs):
     for path, tokens in docs.items():
         if path.name.endswith(".kr.md"):
             continue
-        peer = path.with_suffix(".kr.md")
+        peer = companion(path)
         matching_examples(path, tokens, peer, docs[peer])
         endpoint = None
         for i, token in enumerate(tokens):
