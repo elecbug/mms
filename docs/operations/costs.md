@@ -113,6 +113,8 @@ The counters measure application calls. A shared room watch covers only viewers 
 
 The [open room search test](../../internal/game/action_reads_test.go) adds 33 missing room codes alongside one real opening. After a guest filled it, the next search requested 34 documents before cleanup and only the guest session after cleanup. This excludes the queue listing in both runs. Cleanup can write or delete each affected queue once in the original search, including a search with no match. A disconnected seat stays listed until its grace period ends. Both storage backends returned the same counts. This synthetic case measures repeated lookups, and production savings depend on the number of stale entries and searches.
 
+The [queue write test](../../internal/game/action_reads_test.go) fills a four-player public room, reconnects one player and then releases all four seats in order. Queue writes including deletes fell from 9 to 4 and document reads during the four exits from 8 to 6 on both backends. These figures exclude retries. A listing can also need renewal during a very long wait. In a file database with a simulated clock, 4,500 heartbeats at 20-second intervals kept one member discoverable for 25 hours with two queue renewals.
+
 ### State size and allocation
 
 | Synthetic input | Before | After |
@@ -129,7 +131,7 @@ Run the current counter checks and allocation benchmark from the repository root
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

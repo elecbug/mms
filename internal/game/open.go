@@ -22,8 +22,7 @@ type openQueues map[string]*queue
 
 // Keep the first valid reference to each room in its original position.
 // Only the index changes. A disconnected seat can still resume its room.
-func (qs openQueues) prune(keep map[string]string) openQueues {
-	changed := make(openQueues)
+func (qs openQueues) prune(keep map[string]string) {
 	for key, q := range qs {
 		retained := q.Codes[:0]
 		for _, code := range q.Codes {
@@ -34,10 +33,9 @@ func (qs openQueues) prune(keep map[string]string) openQueues {
 		}
 		if len(retained) == 0 || len(retained) != len(q.Codes) {
 			q.Codes = retained
-			changed[key] = q
+			q.dirty = true
 		}
 	}
-	return changed
 }
 
 func (qs openQueues) save(tx storage.Tx, now time.Time) error {
@@ -148,11 +146,11 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 				}
 			}
 		}
-		changed := queues.prune(keep)
+		queues.prune(keep)
 		if target == nil {
 			// Commit cleanup even on a miss. Returning a rule error here
 			// would roll back the writes and charge every search again.
-			return changed.save(tx, now)
+			return queues.save(tx, now)
 		}
 		id, err := target.join(now, session.Identity, connection, false)
 		if err != nil {
@@ -169,6 +167,11 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 		if from != nil {
 			source.expireChat(now)
 			source.disconnect(now, from.player(&source), true)
+			key := source.queueKey()
+			if queues[key] == nil {
+				queues[key] = new(queue)
+			}
+			queues[key].update(&source, now)
 			if len(source.Players) == 0 {
 				err = tx.Delete(rooms + source.ID)
 			} else {
@@ -177,18 +180,9 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 			if err != nil {
 				return err
 			}
-			key := source.queueKey()
-			q := queues[key]
-			if q == nil {
-				q = new(queue)
-			}
-			q.update(&source)
-			changed[key] = q
 		}
-		key := target.queueKey()
-		queues[key].update(target)
-		changed[key] = queues[key]
-		if err := changed.save(tx, now); err != nil {
+		queues[target.queueKey()].update(target, now)
+		if err := queues.save(tx, now); err != nil {
 			return err
 		}
 		return tx.Put(rooms+target.ID, target, now.Add(retention))

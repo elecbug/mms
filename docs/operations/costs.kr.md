@@ -113,6 +113,8 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 [열린 방 검색 테스트](../../internal/game/action_reads_test.go)는 실제 빈자리 하나와 존재하지 않는 방 코드 33개를 함께 넣습니다. 게스트가 마지막 자리를 채운 뒤 다음 검색에서 기존에는 문서 34개를 요청했고, 정리 기능을 적용한 뒤에는 게스트 세션 1개만 요청했습니다. 양쪽 모두 대기열 목록 조회를 제외한 수치입니다. 최초 검색은 매칭에 실패하더라도 정리가 필요한 대기열마다 한 번씩 쓰거나 삭제할 수 있습니다. 재접속 유예 중인 자리는 유지합니다. 두 저장소에서 같은 횟수를 확인했습니다. 오래된 항목을 반복해서 읽는 상황을 재현한 검사로, 실제 절감 규모는 오래된 항목 수와 검색 빈도에 따라 달라집니다.
 
+[대기열 쓰기 검사](../../internal/game/action_reads_test.go)에서는 4인 공개방을 채우고 한 명이 재접속한 뒤 네 명이 차례로 나갑니다. 두 저장소에서 삭제를 포함한 대기열 쓰기는 9회에서 4회로, 네 명의 퇴장에 필요한 문서 읽기는 8회에서 6회로 줄었습니다. 재시도는 제외한 수치입니다. 아주 오래 기다리면 대기열 갱신이 추가로 필요합니다. 파일 저장소에서 가상 시계로 20초마다 4,500번 연결을 확인했을 때 대기열은 2회만 갱신했고, 25시간 뒤에도 회원 한 명이 기다리던 방을 찾을 수 있었습니다.
+
 ### 상태 크기와 메모리 할당량
 
 | 모의 입력 | 변경 전 | 변경 후 |
@@ -129,7 +131,7 @@ WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱�
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

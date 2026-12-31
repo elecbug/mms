@@ -226,12 +226,16 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 
 // The small shared queue normally has at most one entry. Several rooms may
 // become available together when opponents leave before pressing Ready.
-type queue struct{ Codes []string }
+type queue struct {
+	Codes []string
+	dirty bool // Transaction-local. Only the room codes are stored.
+}
 
 func (q *queue) takeWaiting(tx storage.Tx, settings Settings, owner string, now time.Time) (*Room, error) {
 	for len(q.Codes) > 0 {
 		id := q.Codes[0]
 		if !validCode.MatchString(id) {
+			q.dirty = true
 			q.Codes = q.Codes[1:]
 			continue
 		}
@@ -247,13 +251,14 @@ func (q *queue) takeWaiting(tx storage.Tx, settings Settings, owner string, now 
 				}
 			}
 		}
+		q.dirty = true
 		q.Codes = q.Codes[1:]
 	}
 	return nil, nil
 }
 
 func (q queue) sync(tx storage.Tx, r *Room, now time.Time) error {
-	q.update(r)
+	q.update(r, now)
 	return q.save(tx, r.queueKey(), now)
 }
 
@@ -265,6 +270,7 @@ func syncWaiting(tx storage.Tx, r *Room, before Settings, now time.Time) error {
 		return err
 	}
 	if r.Settings != before {
+		r.QueueRenewAt = time.Time{}
 		key := before.queueKey()
 		found, err := tx.Get(key, &old)
 		if err != nil {
@@ -281,20 +287,37 @@ func syncWaiting(tx storage.Tx, r *Room, before Settings, now time.Time) error {
 }
 
 func (q *queue) remove(code string) {
+	n := len(q.Codes)
 	q.Codes = slices.DeleteFunc(q.Codes, func(id string) bool { return id == code })
+	q.dirty = q.dirty || len(q.Codes) != n
 }
 
-func (q *queue) update(r *Room) {
-	if len(r.Players) > 0 && len(r.Players) < r.Capacity {
-		if !slices.Contains(q.Codes, r.ID) {
-			q.Codes = append(q.Codes, r.ID)
-		}
-	} else {
+func (r *Room) needsListing() bool {
+	return r.Mode == "quick" && r.Phase == PhaseWaiting && len(r.Players) > 0 && len(r.Players) < r.Capacity
+}
+
+func (q *queue) update(r *Room, now time.Time) {
+	if !r.needsListing() {
+		r.QueueRenewAt = time.Time{}
 		q.remove(r.ID)
+		return
+	}
+	if !slices.Contains(q.Codes, r.ID) {
+		q.Codes = append(q.Codes, r.ID)
+		q.dirty = true
+	}
+	// A waiting room can outlive its original 24-hour listing. Renew it
+	// on an existing room update, including for old rooms without a date.
+	if q.dirty || !now.Before(r.QueueRenewAt) {
+		q.dirty = true
+		r.QueueRenewAt = now.Add(retention / 2)
 	}
 }
 
 func (q queue) save(tx storage.Tx, key string, now time.Time) error {
+	if !q.dirty {
+		return nil
+	}
 	if len(q.Codes) == 0 {
 		return tx.Delete(key)
 	}
@@ -390,7 +413,8 @@ func (l *Link) update(ctx context.Context, change roomChange) error {
 			return ErrReplaced
 		}
 		now := time.Now().UTC()
-		phase, seq, count, settings := r.Phase, r.Seq, len(r.Players), r.Settings
+		phase, seq, settings := r.Phase, r.Seq, r.Settings
+		listed := r.needsListing()
 		r.advance(now)
 		advanced = r.Seq != seq
 		switch {
@@ -417,8 +441,9 @@ func (l *Link) update(ctx context.Context, change roomChange) error {
 		if p.Connected {
 			p.Seen = now
 		}
+		renew := listed && !now.Before(r.QueueRenewAt)
 		if r.Mode == "quick" && r.Phase == PhaseWaiting &&
-			(phase != PhaseWaiting || settings != r.Settings || count != len(r.Players)) {
+			(renew || settings != r.Settings || listed != r.needsListing()) {
 			if err := syncWaiting(tx, &r, settings, now); err != nil {
 				return err
 			}

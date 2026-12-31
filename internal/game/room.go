@@ -36,6 +36,7 @@ type Room struct {
 	SettingsVersion uint64        `json:",omitempty"`
 	CountdownUntil  time.Time     `json:",omitzero"`
 	WaitingSince    time.Time     `json:",omitzero"`
+	QueueRenewAt    time.Time     `json:",omitzero"`
 	Roster          uint64        `json:",omitempty"`
 	BotInterval     time.Duration `json:",omitempty"`
 	Seq             uint64
@@ -281,7 +282,7 @@ func (r *Room) start(now time.Time) {
 	// change. Pick the current rules at the start of every new round.
 	r.ActionScoring = r.GameMode == Normal && r.Mode != "practice"
 	r.CountdownUntil, r.ReturnedBy = time.Time{}, ""
-	r.WaitingSince = time.Time{}
+	r.WaitingSince, r.QueueRenewAt = time.Time{}, time.Time{}
 	r.Phase, r.Result, r.Events = PhasePlaying, nil, nil
 	r.Started, r.LastAction, r.Finished = now, now, time.Time{}
 	r.resetPlayers()

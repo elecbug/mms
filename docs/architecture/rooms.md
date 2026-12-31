@@ -49,6 +49,8 @@ The three stored phases are `waiting`, `playing` and `ended`. The countdown shar
 3. A candidate needs a seat owned by this caller or a connected seat with an unexpired lease. Advance the chosen room's elapsed deadlines before joining. If no suitable candidate is found, allocate a new code.
 4. Commit the room and queue changes in the same transaction. A nonempty room with spare seats is listed once. Filling the last seat removes it. An empty queue document is deleted. A stale queue reference alone cannot authorize an admission.
 
+An ordinary change in occupancy leaves the queue untouched while the same room still has spare seats. The room records `QueueRenewAt` when it publishes a listing. After half the 24-hour lifetime, the next regular heartbeat or room change renews the entry. Older waiting rooms without this timestamp renew on their next update. This keeps a long wait discoverable without a scheduled job or a queue read on every heartbeat.
+
 This search does not sort candidates by score or AI level. A player already in a full room should use `resume` to recover their seat. That room will normally have left the public queue.
 
 ### Join an open room

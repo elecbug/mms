@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 type actionReadDB struct {
 	storage.DB
 	calls, documents int
+	queueWrites      int
 }
 
 type actionReadTx struct {
@@ -39,6 +41,132 @@ func (tx actionReadTx) GetAll(dst map[string]any) error {
 	tx.db.calls++
 	tx.db.documents += len(dst)
 	return tx.Tx.GetAll(dst)
+}
+
+func (tx actionReadTx) Put(key string, value any, expiresAt time.Time) error {
+	if strings.HasPrefix(key, "mms_queue/") {
+		tx.db.queueWrites++
+	}
+	return tx.Tx.Put(key, value, expiresAt)
+}
+
+func (tx actionReadTx) Delete(key string) error {
+	if strings.HasPrefix(key, "mms_queue/") {
+		tx.db.queueWrites++
+	}
+	return tx.Tx.Delete(key)
+}
+
+func TestPublicQueueWrites(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			var db actionReadDB
+			if backend == "firestore" {
+				db.DB, _ = emulatorClients(t)
+			} else {
+				db.DB = testDB(t)
+			}
+			ctx := t.Context()
+			service := account.New(&db, identity.Options())
+			m := NewManager(&db, DefaultConfig())
+			req := JoinRequest{Mode: "quick", Capacity: 4}
+			links := make([]*Link, req.Capacity)
+			for i := range links {
+				g, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+				must(t, err)
+				links[i], err = m.Connect(ctx, g.Session, req)
+				must(t, err)
+				if links[i].RoomID != links[0].RoomID {
+					t.Fatal("lost a room with free seats")
+				}
+			}
+			// A full room has no listing. Reconnecting must not issue a
+			// redundant delete or let the old socket remove the new seat.
+			first := links[0]
+			var err error
+			links[0], err = m.Connect(ctx, first.session, JoinRequest{Mode: "resume", Room: first.RoomID})
+			must(t, err)
+			if err := first.Disconnect(ctx, true); err != ErrReplaced {
+				t.Fatal("old connection took the new seat", err)
+			}
+			db.documents = 0
+			for i, link := range links {
+				must(t, link.Disconnect(ctx, true))
+				var q queue
+				found, err := db.Get(ctx, req.settings().queueKey(), &q)
+				must(t, err)
+				if found != (i < len(links)-1) || found && (len(q.Codes) != 1 || q.Codes[0] != first.RoomID) {
+					t.Fatalf("wrong queue after departure %d", i+1)
+				}
+			}
+			t.Logf("four joins, one resume and four exits: %d queue writes, %d exit reads", db.queueWrites, db.documents)
+			if db.queueWrites != 4 || db.documents != 6 {
+				t.Error("only listing changes should write the queue or read it on exit")
+			}
+		})
+	}
+}
+
+func TestPublicQueueRenewal(t *testing.T) {
+	ctx := t.Context()
+	db := &actionReadDB{DB: testDB(t)}
+	service := account.New(db, identity.Options())
+	manager := NewManager(db, DefaultConfig())
+	guest, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+	must(t, err)
+	req := JoinRequest{Mode: "quick", Capacity: 3}
+	link, err := manager.Connect(ctx, guest.Session, req)
+	must(t, err)
+	key := req.settings().queueKey()
+	now := time.Now()
+	for _, deadline := range []time.Time{{}, now.Add(-time.Minute)} {
+		// First an older room without a renewal date, then a room whose
+		// listing disappeared before the next regular heartbeat.
+		must(t, db.Run(ctx, func(tx storage.Tx) error {
+			var r Room
+			if _, err := tx.Get(rooms+link.RoomID, &r); err != nil {
+				return err
+			}
+			r.QueueRenewAt = deadline
+			if err := tx.Put(rooms+r.ID, &r, now.Add(retention)); err != nil {
+				return err
+			}
+			if deadline.IsZero() {
+				return tx.Put(key, queue{Codes: []string{r.ID}}, now.Add(time.Minute))
+			}
+			return tx.Delete(key)
+		}))
+		db.queueWrites = 0
+		must(t, link.Heartbeat(ctx))
+		must(t, link.Heartbeat(ctx))
+		if db.queueWrites != 1 {
+			t.Fatalf("expected one renewal across two heartbeats, got %d", db.queueWrites)
+		}
+		must(t, db.Run(ctx, func(tx storage.Tx) error {
+			var q queue
+			_, expiry, err := tx.GetWithExpiry(key, &q)
+			if err != nil {
+				return err
+			}
+			if len(q.Codes) != 1 || q.Codes[0] != link.RoomID || expiry.Before(now.Add(retention)) {
+				return errors.New("heartbeat did not renew the listing")
+			}
+			return nil
+		}))
+	}
+	// A second player still leaves a vacancy. Removing invalid entries
+	// in front of this room is the only reason to rewrite the list.
+	must(t, db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put(key, queue{Codes: []string{"bad", "000000", link.RoomID}}, now.Add(retention))
+	}))
+	next, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+	must(t, err)
+	_, err = manager.Connect(ctx, next.Session, req)
+	must(t, err)
+	var q queue
+	if _, err := db.Get(ctx, key, &q); err != nil || len(q.Codes) != 1 || q.Codes[0] != link.RoomID {
+		t.Fatal("normal search kept obsolete entries", err)
+	}
 }
 
 func TestActionReads(t *testing.T) {
