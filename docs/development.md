@@ -84,7 +84,7 @@ The server selects the [scoring rules](../internal/game/scoring.go) at the start
 
 Use the [API schemas and validation guide](api/contracts.md) for HTTP, NDJSON and WebSocket changes. After installing the optional documentation tools, run `make docs-check` to compare the sources, schemas, examples and both languages.
 
-With Go and Node.js, run `make docs-examples` to compare [the offline score calculator](tools/score.html?lang=en) with actual game rules and check [the illustrated bot deductions](architecture/bots.md#verification). This optional target runs JavaScript from the checkout. Run it on trusted source.
+With Go and Node.js, run `make docs-examples` to compare [the offline score calculator](tools/score.html?lang=en) with actual game rules, check [the illustrated bot deductions](architecture/bots.md#verification) and verify [openings and mine visibility](architecture/board.md#verification). This optional target runs JavaScript from the checkout. Run it on trusted source.
 
 ```bash
 make test                 # Go tests and offline deployment script tests

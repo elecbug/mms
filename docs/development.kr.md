@@ -82,7 +82,7 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 HTTP, NDJSON, WebSocket을 변경할 때는 [API 스키마 사용법](api/contracts.kr.md)을 참고하세요. 문서 검사 도구를 별도로 설치하고 `make docs-check`를 실행하면 코드, 명세, 예제와 양쪽 언어 문서를 대조합니다.
 
-Go와 Node.js가 있으면 `make docs-examples`를 실행해 [오프라인 계산기](tools/score.html?lang=ko)를 실제 게임 규칙과 대조하고 [AI 추론 예제](architecture/bots.kr.md#검증)를 검사할 수 있습니다. 이 선택 명령은 작업 사본의 JavaScript를 실행하므로 신뢰할 수 있는 소스에서 실행하세요.
+Go와 Node.js가 있으면 `make docs-examples`를 실행해 [오프라인 계산기](tools/score.html?lang=ko)를 실제 게임 규칙과 대조하고 [AI 추론 예제](architecture/bots.kr.md#검증)와 [판 생성과 지뢰 공개 범위](architecture/board.kr.md#검증)를 검사할 수 있습니다. 이 선택 명령은 작업 사본의 JavaScript를 실행하므로 신뢰할 수 있는 소스에서 실행하세요.
 
 ```bash
 make test                 # Go 테스트와 배포 스크립트의 오프라인 테스트
