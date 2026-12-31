@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 	"unicode/utf8"
 
@@ -15,6 +16,12 @@ type cloudDB struct{ client *firestore.Client }
 type cloudTx struct {
 	client *firestore.Client
 	tx     *firestore.Transaction
+}
+
+// IsCanceled distinguishes a caller that went away from a storage failure.
+// Firestore can return a gRPC status instead of the original context error.
+func IsCanceled(ctx context.Context, err error) bool {
+	return ctx.Err() == context.Canceled && (errors.Is(err, context.Canceled) || status.Code(err) == codes.Canceled)
 }
 
 func OpenFirestore(ctx context.Context, project, database string) (DB, error) {

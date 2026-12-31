@@ -55,7 +55,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		// Session discovery also allows a stale cookie on a signed-out page.
 		snapshot = &account.NotificationView{}
 	} else if err != nil {
-		apiError(w, err)
+		requestError(w, r, err)
 		return
 	} else if snapshot.Session.SuspendUntil == account.PermanentSuspension {
 		view = "locked"
@@ -73,7 +73,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 
 	key, err := s.cursors.load(ctx, s.db)
 	if err != nil {
-		apiError(w, err)
+		requestError(w, r, err)
 		return
 	}
 	audience := view + "/" + r.Header.Get(sessionHeader)
@@ -84,7 +84,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		// Count subscription starts, not every refresh, in the shared quota.
 		if after == nil {
 			if err := s.accounts.Limit(ctx, "inbox:"+session.ID, 60, time.Minute); err != nil {
-				apiError(w, err)
+				requestError(w, r, err)
 				return
 			}
 		}
@@ -101,7 +101,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		apiError(w, err)
+		requestError(w, r, err)
 		return
 	}
 	if id := snapshot.LobbyPostID; id != nil {

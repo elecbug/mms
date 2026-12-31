@@ -195,6 +195,14 @@ func jsonResponse(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// A hidden tab aborts outstanding polls. Only suppress the failure when
+// both the client request and the underlying operation were canceled.
+func requestError(w http.ResponseWriter, r *http.Request, err error) {
+	if !storage.IsCanceled(r.Context(), err) {
+		apiError(w, err)
+	}
+}
+
 func apiError(w http.ResponseWriter, err error) {
 	code, status := "invalid", http.StatusBadRequest
 	switch err {

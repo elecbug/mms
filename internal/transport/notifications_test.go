@@ -19,6 +19,8 @@ import (
 	"github.com/elecbug/mms/internal/game"
 	"github.com/elecbug/mms/internal/storage"
 	"github.com/elecbug/mms/tests/identity"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type observedNotifications struct {
@@ -101,6 +103,62 @@ func (d *notificationDB) GetAll(ctx context.Context, v map[string]any) error {
 func (d *notificationDB) Watch(ctx context.Context, path string, f func([]byte) error) error {
 	d.watches.Add(1)
 	return d.DB.Watch(ctx, path, f)
+}
+
+type interruptedLookup struct {
+	storage.DB
+	disconnect context.CancelFunc
+	err        error
+}
+
+func (d interruptedLookup) Get(context.Context, string, any) (bool, error) {
+	if d.disconnect != nil {
+		d.disconnect()
+	}
+	return false, d.err
+}
+
+func TestNotificationCancellation(t *testing.T) {
+	rpcCanceled := fmt.Errorf("read: %w", status.Error(codes.Canceled, "context canceled"))
+	for _, tc := range []struct {
+		name         string
+		err          error
+		disconnected bool
+		silent       bool
+	}{
+		{"browser closed", context.Canceled, true, true},
+		{"browser closed during RPC", rpcCanceled, true, true},
+		{"storage canceled", rpcCanceled, false, false},
+		{"operation canceled", context.Canceled, false, false},
+		{"deadline", context.DeadlineExceeded, true, false},
+		{"storage unavailable", status.Error(codes.Unavailable, "offline"), true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			db := interruptedLookup{err: tc.err}
+			if tc.disconnected {
+				db.disconnect = cancel
+			}
+			s := New(db, Options{Game: game.DefaultConfig(), Account: identity.Options()})
+			defer s.Shutdown(t.Context())
+			token := strings.Repeat("a", 43)
+			r := httptest.NewRequestWithContext(ctx, "POST", "https://example.org/api/notifications", strings.NewReader(`{"view":"member"}`))
+			r.Header.Set("Origin", "https://example.org")
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set(sessionHeader, sessionMarker(token))
+			r.AddCookie(&http.Cookie{Name: s.cookieName("session"), Value: token})
+			out := httptest.NewRecorder()
+			s.ServeHTTP(out, r)
+			if tc.silent {
+				if ctx.Err() != context.Canceled || out.Body.Len() != 0 || out.Header().Get("Content-Type") != "" {
+					t.Fatal("interrupted poll produced a response")
+				}
+			} else if out.Code != http.StatusServiceUnavailable || !strings.Contains(out.Body.String(), `"code":"server"`) {
+				t.Fatalf("unexpected response to storage failure: %d %s", out.Code, out.Body)
+			}
+		})
+	}
 }
 
 func TestNotificationSnapshots(t *testing.T) {

@@ -95,6 +95,8 @@ The cursor is opaque, lasts **45 seconds** and is bound to the current view and 
 | `429 limited` | New member subscriptions share 60 starts per minute per account with the member stream. Continue with a valid cursor while visible. |
 | `503 server` | Back off. A later check may need a new baseline. |
 
+A tab can abort its poll when it goes into the background. If the request and its storage operation are both canceled, the server skips writing a response and logging a failure. Timeouts and independent storage failures still follow the error path. [Cancellation tests](../../internal/transport/notifications_test.go) cover both Go and Firestore cancellation errors.
+
 This local probe opens two requests without a cookie and prints only counts. Run it against a [disposable server](../../README.md#quick-start). It never prints a cursor or notification body.
 
 ```python

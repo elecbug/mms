@@ -12,6 +12,7 @@ import (
 
 	"github.com/elecbug/mms/internal/account"
 	"github.com/elecbug/mms/internal/game"
+	"github.com/elecbug/mms/internal/storage"
 	"github.com/gorilla/websocket"
 	"golang.org/x/time/rate"
 )
@@ -42,7 +43,7 @@ func write(c *websocket.Conn, msg outgoing) error {
 	return c.WriteJSON(msg)
 }
 
-func report(c *websocket.Conn, err error, joining bool) bool {
+func report(ctx context.Context, c *websocket.Conn, err error, joining bool) bool {
 	var rule game.RuleError
 	msg := outgoing{Type: "error", Code: "rule", Error: err.Error()}
 	switch {
@@ -64,7 +65,7 @@ func report(c *websocket.Conn, err error, joining bool) bool {
 		if errors.Is(err, game.ErrNoOpenRoom) {
 			msg.Reason = "no_open_room"
 		}
-	case errors.Is(err, context.Canceled):
+	case storage.IsCanceled(ctx, err):
 		return false
 	default:
 		log.Printf("game connection: %v", err)
@@ -99,7 +100,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		return s.accounts.Limit(ctx, "join:"+session.ID, 40, time.Minute)
 	})
 	if err != nil {
-		apiError(w, err)
+		requestError(w, r, err)
 		return
 	}
 	s.mu.Lock()
@@ -132,7 +133,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		streamOptions
 	}
 	if err := c.ReadJSON(&req); err != nil || req.Type != "join" {
-		report(c, game.ErrRequest, true)
+		report(s.ctx, c, game.ErrRequest, true)
 		return
 	}
 	if req.SessionMarker != "" && req.SessionMarker != sessionMarker(token) {
@@ -146,7 +147,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		report(c, err, true)
+		report(s.ctx, c, err, true)
 		return
 	}
 	if link == nil {
@@ -372,7 +373,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 		case <-ctx.Done():
 			return false, nil
 		case err = <-failed:
-			report(c, err, false)
+			report(ctx, c, err, false)
 			return false, nil
 		case u := <-updates:
 			if lease != u.Lease || !seen.Equal(u.Seen) {
@@ -441,7 +442,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				return false, nil
 			}
 		}
-		if err != nil && !report(c, err, false) {
+		if err != nil && !report(ctx, c, err, false) {
 			return false, nil
 		}
 	}
