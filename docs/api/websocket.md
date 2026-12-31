@@ -11,7 +11,7 @@ One WebSocket controls one seat at a time. The server owns that seat, all timers
 1. Establish a [guest or member session](auth.md) on the same origin. Fetch [session information](http.md#get-apiauthsession). Do not connect while `suspendUntil` is active.
 2. Use `ws://localhost:8080/ws` for a default local HTTP server, or `wss://<host>/ws` for an HTTPS page. Use the exact host and port that issued the session cookie. No query parameters, bearer token or subprotocol are needed. An invitation URL is a link to `/?room=ABC234` in the web app.
 3. A browser supplies `Origin` and the session cookie on the upgrade. Other clients must set the same [HTTP origin](http.md#same-origin-checks), including the HTTP or HTTPS scheme. Send the session marker in the first message.
-4. After `101 Switching Protocols` send a text message with `type: "join"` within **10 seconds**. Stop on a terminal error. Wait for `welcome`, then a complete `state` before enabling game actions.
+4. After `101 Switching Protocols` send a text message with `type: "join"` within **10 seconds**. Stop on a terminal error. Wait for `welcome`, then a complete `state` before enabling game actions. A [guarded exit](#idle-solo-results) returns only `left`.
 
 | Stage | Limit or behavior |
 | --- | --- |
@@ -289,7 +289,7 @@ The built-in browser gives the first state 17 seconds. Its retry delay starts at
 
 Only a final snapshot with `soloResult: true` qualifies. This covers practice and a public match with one human and bots. Private invitations and any room with another human seat stay connected. Count disconnected and departed players too. A client receiving no flag keeps the connection open.
 
-After the result has been hidden for one minute, the browser closes the WebSocket without sending `leave`. If the connection drops earlier or the page enters the back/forward cache, the browser saves the result immediately. A hidden tab waits until it becomes visible before reconnecting, even after a reload with a saved result. On return, it sends the final `seq` as `resultSeq`. For example, a result at sequence 42 in room ABC234 uses the following message.
+After the result has been hidden for one minute, the browser closes the WebSocket without sending `leave`. If the connection drops earlier, the hidden page receives a `freeze` event or the page enters the back/forward cache, the browser saves the result immediately. A hidden tab waits until it becomes visible before reconnecting, even after a reload with a saved result. On return, it sends the final `seq` as `resultSeq`. For example, a result at sequence 42 in room ABC234 uses the following message.
 
 ```json
 {"type":"join","mode":"resume","room":"ABC234","resultSeq":42}
@@ -298,6 +298,24 @@ After the result has been hidden for one minute, the browser closes the WebSocke
 The same authenticated owner must still hold the seat. The server accepts the same connected version or exactly one later disconnected version, allowing the close and resume to cross in flight. If another tab took over or started a new round, return to the lobby. Do not retry without the guard. A successful `welcome` clears the saved sequence. Older servers may ignore this field during a rollback.
 
 The socket keeps its control pings while open. On these results a separate timer renews the ten-minute seat lease five minutes after the last committed activity. Session expiry and revocation still apply. A disconnected result is subject to the normal 24-hour room retention limit. Browser throttling can delay the close.
+
+### Idle solo results
+
+The same `soloResult` guard applies when a visible result receives no pointer press, key press or wheel input for two minutes. The board, score and controls remain on screen. Normal lobby notification checks continue. Keeping a visible result open for 12 more hours triggers a guarded refresh before the room expires. A hidden tab waits for visibility instead.
+
+A button on a disconnected result can include `resultAction` in the first `join`. Supply `mode: "resume"`, the room and a positive `resultSeq`. The server checks the session, owner and original result in the same transaction as the action. Other join modes and other actions cannot use this field.
+
+| `resultAction` | Applies to | Successful reply |
+| --- | --- | --- |
+| `ready` | Practice | `welcome`, then the new round's complete `state` |
+| `returnWaiting` | Public match with only AI opponents | `welcome`, then a full state for the reopened room. The room can match new players. |
+| `leave` | Either | `left` and close. The settled room is removed without sending the board. |
+
+```json
+{"type":"join","mode":"resume","room":"ABC234","resultSeq":42,"resultAction":"ready"}
+```
+
+A failed handshake can retry the same guarded request before `welcome`. If a server that supports `resultSeq` ignores `resultAction`, send the ordinary button action once when the first state still shows that same result. For an older server's `welcome` after a guarded exit, send an ordinary `leave`. A chat submission always uses a normal guarded resume and waits for the matching final state before sending text. Never place chat text in the join frame.
 
 ## Browser check
 

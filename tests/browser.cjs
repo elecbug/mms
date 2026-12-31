@@ -1948,6 +1948,87 @@ function setVisible(p,visible) {
   },visible);
 }
 
+async function idleResults(browser,base) {
+  for (const practice of [true,false]) {
+    const p = await open(browser,base,true,"en-US");
+    await p.clock.install();
+    const joins = [], actions = [], replies = [];
+    await p.routeWebSocket("**/ws",socket=>{
+      const frames = [];
+      replies.push(frames);
+      // Drop the first restart before it reaches the server.
+      const dropped = practice && replies.length === 2;
+      const server = dropped ? null : socket.connectToServer();
+      socket.onMessage(data=>{
+        const v = JSON.parse(data);
+        if (v.type === "join") {
+          joins.push([v.mode,!!v.resultSeq,v.resultAction]);
+          // Exercise the fallback on servers that ignore the new field.
+          if (!practice) delete v.resultAction;
+        } else actions.push(v.type);
+        if (dropped) return socket.close({code:1001,reason:"Network change"});
+        server.send(JSON.stringify(v));
+      });
+      server?.onMessage(data=>{
+        const v = JSON.parse(data);
+        frames.push(v.state?.phase || v.type);
+        socket.send(data);
+      });
+    });
+    const idle = async ()=>{
+      await p.clock.fastForward(121000);
+      assert.equal(await p.textContent("#connection"),"Viewing results");
+      assert.ok(await p.evaluate(()=>Number(sessionStorage.getItem("mms:resultSeq")) > 0));
+    };
+    if (practice) {
+      await p.click("#practice");
+      await p.click("#start");
+    } else {
+      await queue(p,"normal",2,"easy");
+      await acceptAI(p,1);
+    }
+    await p.waitForSelector("#resign");
+    await resign(p);
+    await p.waitForSelector("#result");
+    const prior = await p.textContent("#result-message");
+    await p.clock.fastForward(105000);
+    await p.keyboard.press("Shift");
+    await p.clock.fastForward(40000);
+    assert.ok(await p.isVisible("#connection.online"),"ignored activity while reading the score");
+    await idle();
+    assert.equal(await p.textContent("#result-message"),prior);
+    if (practice) {
+      await p.locator("#rematch").evaluate(button=>{for (let i=0;i<6;i++) button.click();});
+      await p.waitForSelector("#resign");
+      assert.deepEqual(joins.slice(1),[["resume",true,"ready"],["resume",true,"ready"]]);
+      assert.deepEqual(replies.at(-1),["welcome","playing"]);
+      assert.ok(!actions.includes("ready"));
+      await resign(p);
+      await p.waitForSelector("#result");
+      await idle();
+      await p.click("#back");
+      await p.waitForSelector("#lobby");
+      assert.deepEqual(joins.at(-1),["resume",true,"leave"]);
+      assert.deepEqual(replies.at(-1),["left"]);
+    } else {
+      if (await p.isHidden("#chat-input")) await p.click("#chat-toggle");
+      await p.fill("#chat-input","Still here");
+      await p.press("#chat-input","Enter");
+      await p.locator("#chat-log").getByText("Still here",{exact:true}).waitFor();
+      assert.equal(actions.filter(type=>type==="chat").length,1);
+      await idle();
+      await p.click("#return-waiting");
+      await p.waitForSelector("#ready");
+      assert.deepEqual(joins.at(-1),["resume",true,"returnWaiting"]);
+      assert.equal(actions.filter(type=>type==="returnWaiting").length,1);
+      await p.click("#leave");
+      await p.waitForSelector("#lobby");
+    }
+    await p.context().close();
+  }
+  console.log("PASS visible idle results, guarded restart retry, first chat, older server return and direct exit");
+}
+
 async function hiddenResults(browser,base) {
   const p = await open(browser,base,true);
   const sockets = [];
@@ -4564,6 +4645,7 @@ async function main() {
     await practice(b);
     await boardBaseline(browser,base);
     await hiddenResults(browser,base);
+    await idleResults(browser,base);
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);

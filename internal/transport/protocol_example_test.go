@@ -388,6 +388,10 @@ func (c *protocolClient) seat(mode string, options fields) *protocolSeat {
 	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true, "playerDeltas": true, "chatDeltas": true}
 	maps.Copy(join, options)
 	seat.write("Join", join)
+	if join["resultAction"] == "leave" {
+		seat.read("left")
+		return seat
+	}
 	seat.read("welcome")
 	seat.read("state")
 	return seat
@@ -656,7 +660,15 @@ func (p *protocolRun) additionalRooms(player, peer *protocolClient) {
 	if !result.state.SoloResult || result.state.ElapsedMs != practice.state.ElapsedMs {
 		t.Fatal("resumed a different result")
 	}
-	result.leave()
+	result.socket.Close()
+	restart := peer.seat("resume", fields{"room": result.state.RoomID, "resultSeq": result.state.Seq, "resultAction": "ready"})
+	if restart.state.Phase != "playing" || restart.state.Round != result.state.Round+1 || restart.state.Delta {
+		t.Fatal("restart did not start with the new full board")
+	}
+	restart.do("resign", nil)
+	restart.read("state")
+	restart.socket.Close()
+	peer.seat("resume", fields{"room": restart.state.RoomID, "resultSeq": restart.state.Seq, "resultAction": "leave"})
 }
 
 func (p *protocolRun) reviewExamples(admin, guest *protocolClient) {

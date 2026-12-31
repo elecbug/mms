@@ -430,8 +430,8 @@ export function render(state, id) {
   updateTime();
 }
 
-export function setConnection(message, online) {
-  if (!online) {
+export function setConnection(message, online, interactive = online) {
+  if (!interactive) {
     finishRoomAction();
     cancelAIPrompt();
     $("room-settings-dialog").close();
@@ -440,8 +440,8 @@ export function setConnection(message, online) {
   connection = message;
   text("connection", t(message));
   $("connection").classList.toggle("online", online);
-  $("arena").inert = $("waiting").inert = !online;
-  notice = online ? "" : message;
+  $("arena").inert = $("waiting").inert = !interactive;
+  notice = interactive ? "" : message;
   updateTime();
 }
 function updateTime() {

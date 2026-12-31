@@ -147,6 +147,11 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		report(c, err, true)
 		return
 	}
+	if link == nil {
+		// A guarded leave from a sleeping result already deleted the room.
+		_ = write(c, outgoing{Type: "left"})
+		return
+	}
 	left := false
 	defer func() {
 		// Departures on different instances can contend for the same room.

@@ -188,8 +188,7 @@ async function enter(request) {
   finally { connecting = false; $("lobby").inert = false; }
 }
 
-// Retain a finished solo game's version before a page suspension or
-// network loss. A newer tab might take the seat while this one is away.
+// A newer tab might take the seat while a solo result is offline.
 function suspendRoom() {
   if (resultSeq) {
     pausedSeq = resultSeq;
@@ -201,19 +200,40 @@ function suspendRoom() {
 function scheduleResultPause(seq) {
   clearTimeout(resultTimer);
   resultSeq = seq;
-  if (!document.hidden || !seq || leaving) return;
-  // The socket may already have closed and scheduled a reconnect.
-  if (socket?.readyState !== WebSocket.OPEN) return suspendRoom();
+  if (!seq || leaving) return;
+  // A hidden page may have already scheduled a reconnect.
+  if (socket?.readyState !== WebSocket.OPEN) {
+    if (document.hidden) suspendRoom();
+    return;
+  }
   resultTimer = setTimeout(() => {
-    if (document.hidden && !leaving) suspendRoom();
-  },60000);
+    if (leaving || resultSeq !== seq) return;
+    suspendRoom();
+    if (!document.hidden) {
+      setConnection("결과 보기",false,true);
+      // A visible page can outlast the 24-hour room retention period.
+      resultTimer = setTimeout(() => {
+        if (pausedSeq && roomId && !socket && !document.hidden) connect(resume(roomId));
+      },12*60*60*1000);
+    }
+  },document.hidden ? 60000 : 120000);
 }
+
+function readingResult() {
+  if (resultSeq && !document.hidden) scheduleResultPause(resultSeq);
+}
+for (const type of ["pointerdown","keydown","wheel"]) {
+  window.addEventListener(type,readingResult,{passive:true});
+}
+document.addEventListener("freeze",()=>{
+  if (resultSeq && document.hidden) suspendRoom();
+});
 
 function resume(room) {
   return {mode:"resume",room,resultSeq:pausedSeq};
 }
 
-function connect(request) {
+function connect(request, queued) {
   // A background reload can restore a result from session storage.
   if (request.resultSeq && document.hidden) return disconnect();
   clearTimeout(retryTimer);
@@ -233,7 +253,14 @@ function connect(request) {
     if (socket !== ws) return;
     const msg = JSON.parse(event.data);
     // A late welcome from a room switch must not restore a seat we left.
-    if (leaving && msg.type !== "left") return;
+    if (leaving && msg.type !== "left") {
+      // Older servers ignore resultAction and send a normal welcome.
+      if (msg.type === "welcome" && queued?.type === "leave") {
+        ws.send(JSON.stringify(queued));
+        queued = null;
+      }
+      return;
+    }
     if (lookup === request) {
       if (!$("match-dialog").open) return finishLookup("idle");
       if (msg.type === "error") {
@@ -294,6 +321,11 @@ function connect(request) {
       state = msg.state;
       render(state, playerId);
       scheduleResultPause(state.soloResult && state.phase === "ended" ? state.seq : undefined);
+      // A chat waits for the ordinary guarded resume. Older servers can
+      // also need the button action once, but only on the same result.
+      const action = queued;
+      queued = null;
+      if (action && resultSeq && state.roomId === action.roomId && state.round === action.round) send(action);
     } else if (msg.type === "left") {
       lobby();
     } else if (msg.type === "error") {
@@ -330,12 +362,25 @@ function connect(request) {
     }
     if (socket !== ws) return;
     const delay = Math.min(8000, 500 * 2 ** attempt++) + Math.random()*240;
-    retryTimer = setTimeout(() => connect(roomId ? resume(roomId) : request), delay);
+    retryTimer = setTimeout(() => {
+      // Keep the click through a failed handshake only while it is bound
+      // to the original result. A welcome clears pausedSeq.
+      if (queued && pausedSeq && pausedSeq === request.resultSeq) connect(request,queued);
+      else connect(roomId ? resume(roomId) : request);
+    },delay);
   };
 }
 
 function send(message) {
-  if (socket?.readyState !== WebSocket.OPEN || leaving) return false;
+  if (leaving) return false;
+  if (!socket && pausedSeq && state?.soloResult && !document.hidden &&
+      ["ready","returnWaiting","leave","chat"].includes(message.type)) {
+    const request = resume(roomId);
+    if (message.type !== "chat") request.resultAction = message.type;
+    connect(request,message);
+    return true;
+  }
+  if (socket?.readyState !== WebSocket.OPEN) return false;
   // A rematch or a return to matchmaking may already be in flight.
   if (resultSeq && ["ready","returnWaiting","leave"].includes(message.type)) scheduleResultPause();
   socket.send(JSON.stringify(message));

@@ -407,6 +407,7 @@ export const english = {
   "재접속 중": "Reconnecting",
   "퇴장 중": "Leaving",
   "연결됨": "Connected",
+  "결과 보기": "Viewing results",
   "입력 속도를 줄이고 다시 입장해 주세요.": "Too many actions. Slow down and rejoin.",
   "연결이 끊겨 재접속하고 있어요.": "Connection lost. Reconnecting…",
   "방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.": "Can't connect to the room. Try again shortly.",

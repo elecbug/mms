@@ -33,13 +33,14 @@ type Manager struct {
 func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db: db, config: cfg} }
 
 type JoinRequest struct {
-	Type      string `json:"type"`
-	Mode      string `json:"mode"`
-	Room      string `json:"room"`
-	ResultSeq uint64 `json:"resultSeq,omitempty"`
-	Level     string `json:"level"`
-	GameMode  string `json:"gameMode"`
-	Capacity  int    `json:"capacity"`
+	Type         string `json:"type"`
+	Mode         string `json:"mode"`
+	Room         string `json:"room"`
+	ResultSeq    uint64 `json:"resultSeq,omitempty"`
+	ResultAction string `json:"resultAction,omitempty"`
+	Level        string `json:"level"`
+	GameMode     string `json:"gameMode"`
+	Capacity     int    `json:"capacity"`
 }
 
 func (s Settings) valid(mode string) bool {
@@ -96,6 +97,8 @@ func code() string {
 	return string(b[:])
 }
 
+// Connect returns a live seat, except that leaving a suspended solo result
+// deletes the room in the same transaction and returns no link.
 func (m *Manager) Connect(ctx context.Context, session account.Session, req JoinRequest) (*Link, error) {
 	// Reject guest invitations before looking up the code so the response
 	// does not reveal whether a private room exists.
@@ -103,6 +106,10 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 		return nil, ErrPrivateSignIn
 	}
 	if req.ResultSeq != 0 && req.Mode != "resume" {
+		return nil, ErrRequest
+	}
+	if req.ResultAction != "" && (req.ResultSeq == 0 ||
+		(req.ResultAction != "ready" && req.ResultAction != "returnWaiting" && req.ResultAction != "leave")) {
 		return nil, ErrRequest
 	}
 	if req.Mode == "any" {
@@ -159,6 +166,10 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 				if err := r.checkResultResume(session.ID, req.ResultSeq); err != nil {
 					return err
 				}
+				// Only the sole human can leave this settled, unlisted room.
+				if req.ResultAction == "leave" {
+					return tx.Delete(key)
+				}
 			}
 		} else if req.Mode == "quick" {
 			var err error
@@ -199,6 +210,14 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 		if beforeJoin == PhasePlaying && r.Phase == PhaseEnded {
 			results = r.results()
 		}
+		if req.ResultAction != "" {
+			// The result version binds this click to the same owner and round.
+			// Use ordinary rules without first publishing the entire old board.
+			a := Action{Type: req.ResultAction, RoomID: r.ID, Phase: PhaseEnded, Round: r.Round, SettingsVersion: r.SettingsVersion}
+			if err := r.act(now, r.Players[id], a); err != nil {
+				return err
+			}
+		}
 		link.RoomID, link.PlayerID, link.joinedSeq = r.ID, id, r.Seq
 		if err := link.loadBlocks(tx, r); err != nil {
 			return err
@@ -220,6 +239,9 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 	})
 	if err != nil {
 		return nil, err
+	}
+	if req.ResultAction == "leave" {
+		return nil, nil
 	}
 	return link, nil
 }

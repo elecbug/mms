@@ -150,6 +150,8 @@ def counterexamples(api, ws, samples):
         ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
         ("join", {"room": "bad"}), ("resume", {"sessionMarker": "none"}),
         ("resume", {"resultSeq": 0}), ("quick", {"resultSeq": 2}),
+        ("resume", {"resultAction": "leave"}), ("resume", {"resultSeq": 1, "resultAction": "resign"}),
+        ("practice", {"resultAction": "ready"}),
         ("startAI", {"botLevel": 11}), ("settings", {"settingsVersion": -1}),
         ("reveal", {"x": 100}), ("chord", {"y": -1}), ("chat", {"text": "two\nlines"}),
         ("mark", {"state": "hit"}), ("returnWaiting", {"phase": "playing"}),

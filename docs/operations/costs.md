@@ -41,7 +41,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 [Cloud Run documents](https://docs.cloud.google.com/run/docs/troubleshooting) that an HTTP/1.1 disconnect can go unreported to the container. The previous client closed its stream when hidden, while the application could continue sending heartbeat lines until timeout. The server now stops all three legacy subscriptions after **30 seconds** in Cloud Run mode. Old tabs may still reconnect repeatedly. Reload them from the lobby.
 
-The current browser sends one short JSON request after each interval. A visible page checks every four seconds, then every 15 seconds after two minutes without pointer or keyboard input. Hiding the page stops checks. Resuming starts a fresh visit. [Game WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets) run separately. The browser closes that connection too after one minute on a [hidden solo result](../api/websocket.md#hidden-solo-results). A [presence refresh](../architecture/presence.md) can use the next notification request if it falls within four seconds of the 30-second heartbeat. A separate timer covers missed requests.
+The current browser sends one short JSON request after each interval. A visible page checks every four seconds, then every 15 seconds after two minutes without pointer or keyboard input. Hiding the page stops checks. Resuming starts a fresh visit. [Game WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets) run separately. The browser closes that connection too after one minute on a [hidden solo result](../api/websocket.md#hidden-solo-results) or two minutes without input on a [visible solo result](../api/websocket.md#idle-solo-results). A [presence refresh](../architecture/presence.md) can use the next notification request if it falls within four seconds of the 30-second heartbeat. A separate timer covers missed requests.
 
 | Steady conditions, one visible tab | Approximate checks per hour | Quiet member document reads per hour |
 | --- | ---: | ---: |
@@ -84,9 +84,11 @@ On separate file servers, compare `f74aefa` with `f821388` using mobile Chromium
 | Room writes while hidden | 12 | 1 |
 | Additional room writes on return | 0 | 1 |
 
-In a separate 335-second run with the result visible, room writes fell from 16 to 1. Both sockets stayed open throughout the test. This saves database work while the visible page still keeps the game connection active.
+In a separate 335-second run with the result visible, room writes fell from 16 to 1. That earlier comparison isolated the effect of the longer seat lease. Both versions kept the visible connection open.
 
-A short absence keeps a healthy socket open. If it drops while the result is hidden, the browser waits until the tab is visible to reconnect. Resuming a closed connection adds a handshake and reloads the final board. The room can expire after 24 hours without a write. The measured interval is time on one client connection. Other requests on that instance can still overlap the entire period.
+A short absence keeps a healthy socket open. If it drops while the result is hidden, the browser waits until the tab is visible to reconnect. A closed connection requires a new handshake. A plain resume reloads the final board. A guarded restart, return to the waiting room or explicit exit skips the previous board on a compatible server. For a short pause the extra handshake and disconnect write can outweigh the saved database work. The room can expire after 24 hours without a write. The measured interval is time on one client connection. Other requests on that instance can still overlap the entire period.
+
+A second test left four visible result screens untouched for 740 seconds on two local servers using the Firestore emulator. With `d1dfe0d`, all four sockets stayed open throughout. With the idle timer, the 100 × 100 practice player and the only human in a public game with bots each used less than 120 seconds of the shared observation window. The two humans in a separate match stayed connected throughout. The practice restart and the return to the public waiting room each delivered one new state on resume. This test measures individual sockets. The two human connections still covered the full window.
 
 ### Four-player traffic
 

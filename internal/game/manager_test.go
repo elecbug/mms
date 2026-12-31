@@ -169,6 +169,96 @@ func TestSoloResultResume(t *testing.T) {
 	}
 }
 
+func TestSoloResultActions(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			var a, b storage.DB
+			if backend == "firestore" {
+				a, b = emulatorClients(t)
+			} else {
+				a = testDB(t)
+				b = a
+			}
+			ctx := t.Context()
+			first, second := NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())
+			service := account.New(a, identity.Options())
+			owner, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+			must(t, err)
+			other, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+			must(t, err)
+			for _, tc := range []struct{ mode, action string }{
+				{"practice", "ready"}, {"quick", "returnWaiting"}, {"practice", "leave"}, {"quick", "leave"},
+			} {
+				link, err := first.Connect(ctx, owner.Session, JoinRequest{Mode: tc.mode})
+				must(t, err)
+				load := func() *Room {
+					t.Helper()
+					var r Room
+					found, err := a.Get(ctx, rooms+link.RoomID, &r)
+					must(t, err)
+					if !found {
+						t.Fatal("room disappeared")
+					}
+					return &r
+				}
+				if tc.mode == "quick" {
+					must(t, link.Act(ctx, botRequest(load())))
+					expireCountdown(t, link)
+				}
+				must(t, link.Act(ctx, Action{Type: "resign", Round: load().Round}))
+				final := load()
+				must(t, link.Disconnect(ctx, false))
+				req := JoinRequest{Mode: "resume", Room: link.RoomID, ResultSeq: final.Seq, ResultAction: tc.action}
+				if _, err := second.Connect(ctx, other.Session, req); err != ErrMissing {
+					t.Fatalf("another guest could act on %s: %v", tc.mode, err)
+				}
+				bad := req
+				bad.ResultSeq = 0
+				if _, err := second.Connect(ctx, owner.Session, bad); err != ErrRequest {
+					t.Fatal("accepted unguarded result action", err)
+				}
+				bad = req
+				bad.ResultAction = "resign"
+				if _, err := second.Connect(ctx, owner.Session, bad); err != ErrRequest {
+					t.Fatal("accepted unexpected result action", err)
+				}
+				resumed, err := second.Connect(ctx, owner.Session, req)
+				must(t, err)
+				if tc.action == "leave" {
+					var room Room
+					found, err := a.Get(ctx, rooms+link.RoomID, &room)
+					must(t, err)
+					if found || resumed != nil {
+						t.Fatal("left result still has a room or link")
+					}
+					continue
+				}
+				req.ResultAction = "leave"
+				if _, err := first.Connect(ctx, owner.Session, req); err != ErrReplaced {
+					t.Fatal("an older tab removed the new game", err)
+				}
+				next := load()
+				if tc.mode == "practice" {
+					if next.Phase != PhasePlaying || next.Round != final.Round+1 {
+						t.Fatal("practice failed to restart")
+					}
+				} else {
+					if next.Phase != PhaseWaiting || len(next.Players) != 1 || next.Round != final.Round {
+						t.Fatal("AI room failed to reopen")
+					}
+					peer, err := first.Connect(ctx, other.Session, JoinRequest{Mode: "quick"})
+					must(t, err)
+					if peer.RoomID != link.RoomID {
+						t.Fatal("the resumed room was missing from matchmaking")
+					}
+					must(t, peer.Disconnect(ctx, true))
+				}
+				must(t, resumed.Disconnect(ctx, true))
+			}
+		})
+	}
+}
+
 func TestReconnectAwardsSurvivorOnce(t *testing.T) {
 	ctx, db := t.Context(), testDB(t)
 	service := account.New(db, identity.Options())

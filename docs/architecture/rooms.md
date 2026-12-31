@@ -147,7 +147,7 @@ Control pings and storage renewals have separate timers. Waiting and playing sea
 
 **A finished game with a sole human** qualifies for a longer lease only in practice or public matches. Private codes can admit another player. Any second human seat keeps the ordinary lease, even after that player leaves. For an eligible result the server schedules the next renewal five minutes after the last committed activity. The ten-minute lease gives this renewal room to retry. Waiting and play immediately restore the normal lease.
 
-On a [hidden solo result](../api/websocket.md#hidden-solo-results) the browser closes the socket after one minute. It keeps the room code and last sequence in the tab. Reconnecting to this result checks the version in the same transaction as seat ownership. A stale tab cannot displace a new connection or interrupt a rematch. Disconnect and reconnect events on these final boards do not push moves out of the event history. Explicit exit still releases the seat.
+On a [hidden solo result](../api/websocket.md#hidden-solo-results) the browser closes the socket after one minute. A [visible solo result](../api/websocket.md#idle-solo-results) can also release its connection after two minutes without input. The browser keeps the room code and last sequence in the tab. Reconnecting to this result checks the version in the same transaction as seat ownership. A stale tab cannot displace a new connection or interrupt a rematch. Disconnect and reconnect events on these final boards do not push moves out of the event history. Explicit exit still releases the seat.
 
 ### What is recoverable
 
