@@ -134,6 +134,8 @@ See [all retention windows](../api/inbox.md#retention-and-capacity) and [subscri
 
 ### Verification
 
+Use the [long connection exercise](../operations/connections.md) to test a new lease, late arrival, expiry and the next publication with concurrent member and public streams.
+
 ```bash
 go test -count=1 -run 'TestTimedAnnouncements|TestTimedFeedRetention|TestLobbyPostKeepsPublicationOrder|TestFeedCursorIgnoresEarlierSessions' ./internal/account
 go test -count=1 -run 'TestInboxDeliveryAndRecovery|TestTimedAnnouncementExpiresWhileInboxFull|TestLiveAnnouncementWaitsForInboxSpace|TestRemovedLiveCannotReturn|TestRemoveClaimedAnnouncement' ./internal/account

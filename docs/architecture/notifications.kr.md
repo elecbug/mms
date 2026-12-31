@@ -134,6 +134,8 @@ sequenceDiagram
 
 ### 검증
 
+[장시간 연결 실습](../operations/connections.kr.md)에서 회원과 게스트의 실제 스트림을 동시에 열고 재선점, 늦은 접속, 마감과 다음 공지 전달을 확인할 수 있습니다.
+
 ```bash
 go test -count=1 -run 'TestTimedAnnouncements|TestTimedFeedRetention|TestLobbyPostKeepsPublicationOrder|TestFeedCursorIgnoresEarlierSessions' ./internal/account
 go test -count=1 -run 'TestInboxDeliveryAndRecovery|TestTimedAnnouncementExpiresWhileInboxFull|TestLiveAnnouncementWaitsForInboxSpace|TestRemovedLiveCannotReturn|TestRemoveClaimedAnnouncement' ./internal/account

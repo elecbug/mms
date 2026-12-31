@@ -162,6 +162,8 @@ The [HTTP server](../../cmd/server/main.go) sets a five-second header read limit
 
 ### Focused checks
 
+To exercise an uninterrupted process with sustained traffic, see [long-lived game and lobby connections](connections.md).
+
 Run these commands from the repository root. Transport tests need permission to listen on loopback.
 
 ```bash

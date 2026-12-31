@@ -84,6 +84,8 @@ The server selects the [scoring rules](../internal/game/scoring.go) at the start
 
 ## Development and testing
 
+The [long connection exercise](operations/connections.md) keeps a waiting room and two lobby subscriptions open through a real popup lease and an announcement deadline. Start with the one-minute example.
+
 Use the [API schemas and validation guide](api/contracts.md) for HTTP, NDJSON and WebSocket changes. After installing the optional documentation tools, run `make docs-check` to compare the sources, schemas, examples and both languages.
 
 With Go and Node.js, run `make docs-examples` to compare [the offline score calculator](tools/score.html?lang=en) with actual game rules, check [the illustrated bot deductions](architecture/bots.md#verification) and verify [openings and mine visibility](architecture/board.md#verification). It also runs [the history, wallet and two-device claim example](architecture/progress.md#verification). This optional target runs JavaScript from the checkout. Run it on trusted source.

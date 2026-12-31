@@ -177,3 +177,4 @@ for await (const event of readEvents(response)) {
 - [Stream writer and member status](../../internal/transport/inbox.go), [public watcher](../../internal/transport/guest_announcements.go) and [restriction stream](../../internal/transport/restriction_events.go)
 - [Browser subscriptions](../../web/inbox.js) and [restriction timers](../../web/restrictions.js)
 - [Inbox tests](../../internal/transport/inbox_test.go), [guest announcements](../../internal/transport/guest_announcement_test.go), [live deadlines](../../internal/transport/live_announcement_test.go) and [restriction changes](../../internal/transport/restriction_events_test.go)
+- [Real-time exercise for subscriptions, expiry and late connections](../operations/connections.md)

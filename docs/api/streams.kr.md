@@ -177,3 +177,4 @@ for await (const event of readEvents(response)) {
 - [스트림 전송과 회원 상태](../../internal/transport/inbox.go), [공개 공지 구독](../../internal/transport/guest_announcements.go), [제재 스트림](../../internal/transport/restriction_events.go)
 - [브라우저 구독](../../web/inbox.js), [제재 타이머](../../web/restrictions.js)
 - [메시지함 테스트](../../internal/transport/inbox_test.go), [게스트 공지](../../internal/transport/guest_announcement_test.go), [실시간 공지 기한](../../internal/transport/live_announcement_test.go), [제재 변경](../../internal/transport/restriction_events_test.go)
+- [실제 시간으로 구독, 마감과 재접속 검증](../operations/connections.kr.md)
