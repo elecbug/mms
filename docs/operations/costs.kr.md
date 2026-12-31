@@ -41,7 +41,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 [Cloud Run 문서](https://docs.cloud.google.com/run/docs/troubleshooting)에 따르면 HTTP/1.1 연결 종료가 컨테이너에 전달되지 않을 수 있습니다. 구버전 브라우저가 숨겨질 때 스트림을 닫아도 서버는 제한 시간까지 연결 유지 신호를 보낼 수 있었습니다. 이제 Cloud Run 모드에서 서버가 구버전 구독 세 종류를 각각 **30초** 뒤에 종료합니다. 구버전 탭이 계속 재연결할 수 있으니 로비에서 새로고침하세요.
 
-현재 브라우저는 한 번에 짧은 JSON 요청 하나를 보냅니다. 화면이 보일 때는 4초 간격으로 확인하고 포인터나 키보드 입력이 2분 동안 없으면 15초 간격으로 바뀝니다. 화면을 숨기면 멈추고 돌아오면 새 조회를 시작합니다. [게임 WebSocket](https://docs.cloud.google.com/run/docs/triggering/websockets), 채팅, 재연결과 접속 신호의 주기는 그대로입니다.
+현재 브라우저는 한 번에 짧은 JSON 요청 하나를 보냅니다. 화면이 보일 때는 4초 간격으로 확인하고 포인터나 키보드 입력이 2분 동안 없으면 15초 간격으로 바뀝니다. 화면을 숨기면 멈추고 돌아오면 새 조회를 시작합니다. [게임 WebSocket](https://docs.cloud.google.com/run/docs/triggering/websockets), 채팅과 재연결 주기는 그대로입니다. 30초마다 보내는 [접속 신호](../architecture/presence.kr.md)는 예정 시각부터 4초 안에 알림 조회가 있으면 해당 요청에 같이 보냅니다. 조회가 누락되는 경우에 대비해 별도 타이머를 둡니다.
 
 | 탭 하나의 상태가 유지될 때 | 시간당 예상 조회 | 변화가 없는 회원의 시간당 문서 읽기 |
 | --- | ---: | ---: |
@@ -49,7 +49,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 | 이미 유휴 상태 | 240 | 1,200 |
 | 계속 숨김 | 0 | 0 |
 
-지연, 재시도, 첫 조회와 별도 작업을 제외한 예상치입니다. [변화가 없는 회원 조회](../architecture/notifications.kr.md#화면이-보일-때-확인)는 저장소와 두 번 통신해 문서 5개를 읽습니다. 방문자는 보통 1개, 게스트는 2개를 읽습니다. 컴퓨팅 시간과 함께 [Firestore 읽기 요금](https://firebase.google.com/docs/firestore/pricing), 요청 수와 응답 시간도 비교하세요.
+지연, 재시도, 첫 조회와 별도 작업을 제외한 예상치입니다. [변화가 없는 회원 조회](../architecture/notifications.kr.md#화면이-보일-때-확인)는 문서 5개를 읽습니다. 서버가 경로를 처음 찾을 때는 저장소와 두 번 통신하고 경로를 기억하는 동안은 한 번만 통신합니다. 방문자는 보통 1개, 게스트는 2개를 읽습니다. 컴퓨팅 시간과 함께 [Firestore 읽기 요금](https://firebase.google.com/docs/firestore/pricing), 요청 수와 응답 시간도 비교하세요.
 
 **알림 전달 시 주의점**이 있습니다. 배너나 권한 변경은 다음 조회가 성공한 뒤 화면에 나타날 수 있습니다. 그 전에 화면을 떠나면 접속자 전용 실시간 공지를 놓칠 수 있습니다. 점검 안내는 여러 번 조회할 수 있게 여유를 두고 [마감이 있는 공지](../architecture/notifications.kr.md#점검-공지-예제)를 사용하세요. 비접속 회원에게도 전할 내용은 기본 공지를 사용합니다. 서버는 각 요청에서 계속 권한을 확인합니다.
 

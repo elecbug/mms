@@ -91,7 +91,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		reply.Inbox, next, err = s.accounts.MemberNotifications(ctx, snapshot, after)
 	} else {
 		var events []account.InboxEntry
-		events, next, err = s.accounts.GuestNotifications(ctx, after)
+		events, next, err = s.accounts.GuestNotifications(ctx, snapshot, after)
 		for _, event := range events {
 			if event.Removed != "" {
 				reply.Events = append(reply.Events, map[string]string{"removed": event.Removed})

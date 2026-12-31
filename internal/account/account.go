@@ -79,6 +79,7 @@ type Service struct {
 	db        storage.DB
 	options   Options
 	hashSlots chan struct{}
+	alerts    notificationHints
 	verify    func(context.Context, string, string) (*idtoken.Payload, error)
 }
 

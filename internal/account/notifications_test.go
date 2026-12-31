@@ -1,7 +1,9 @@
 package account
 
 import (
+	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
@@ -73,5 +75,123 @@ func TestNotificationFullInbox(t *testing.T) {
 	got, err := s.Inbox(ctx, reader.Session)
 	if err != nil || len(got.Entries) != inboxLimit || got.Entries[0].Text != "Retain" || got.Entries[1].Text != "Pending" {
 		t.Fatal("wrong live delivery after the mailbox freed space", err)
+	}
+}
+
+func TestNotificationPathsRevalidate(t *testing.T) {
+	ctx := t.Context()
+	s, admin, reader := announcementAccounts(t)
+	if err := s.SendMessage(ctx, admin.Token, reader.Session.Name, "private"); err != nil {
+		t.Fatal(err)
+	}
+	read := func(locked bool) {
+		t.Helper()
+		view, err := s.Notifications(ctx, reader.Token)
+		if err != nil || (view.Session.SuspendUntil == PermanentSuspension) != locked {
+			t.Fatal("stale access on notification check", err)
+		}
+		if locked {
+			if len(view.box.Entries) != 0 {
+				t.Fatal("retained an inbox while locked")
+			}
+			if _, _, err := s.MemberNotifications(ctx, view, nil); err != ErrSession {
+				t.Fatal("locked notification access", err)
+			}
+		} else if len(view.box.Entries) != 1 || view.box.Entries[0].Text != "private" {
+			t.Fatal("wrong inbox after rediscovery")
+		}
+	}
+	read(false)
+	for _, wrong := range []notificationPaths{
+		{},
+		admin.Session.notificationPaths(),
+		{owner: nameKey(reader.Session.Name), inbox: inboxKey(admin.Session.ID)},
+	} {
+		s.alerts.remember(reader.Session.key, wrong)
+		read(false)
+	}
+	report := fileComplaint(t, s, admin, reader, 1)
+	if _, err := s.ReviewReport(ctx, admin.Token, report.ID, ReportAction{Permanent: true, Reason: "spam"}); err != nil {
+		t.Fatal(err)
+	}
+	read(true)
+	read(true)
+	row := currentRestriction(t, s, admin, reader.Session.ID)
+	if err := s.LiftRestrictions(ctx, admin.Token, LiftRequest{TargetID: row.TargetID, Version: row.Version, Suspend: true}); err != nil {
+		t.Fatal(err)
+	}
+	read(false)
+	// Even a well-formed device record cannot outlive the owner's index.
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		var owner credential
+		key := nameKey(reader.Session.Name)
+		if _, err := tx.Get(key, &owner); err != nil {
+			return err
+		}
+		owner.SessionKeys = nil
+		return tx.Put(key, owner, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Notifications(ctx, reader.Token); err != ErrSession {
+		t.Fatal("revoked owner index bypassed", err)
+	}
+	if _, ok := s.alerts.lookup(reader.Session.key); ok {
+		t.Fatal("revoked session kept warm")
+	}
+}
+
+func TestNotificationHintBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var hints notificationHints
+		for i := range notificationHintLimit + 1 {
+			key := strconv.Itoa(i)
+			hints.lookup(key)
+			hints.remember(key, notificationPaths{})
+		}
+		if len(hints.paths) != notificationHintLimit {
+			t.Fatal("unexpected number of paths", len(hints.paths))
+		}
+		time.Sleep(time.Minute)
+		if _, ok := hints.lookup("0"); ok || len(hints.paths) != 0 {
+			t.Fatal("paths survived rotation")
+		}
+	})
+}
+
+func TestNotificationGuestRediscovery(t *testing.T) {
+	ctx := t.Context()
+	s := googleService(openTest(t))
+	guest, err := s.Authenticate(ctx, "guest", Input{Name: "Guest"}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	getGuest := func() {
+		t.Helper()
+		view, err := s.Notifications(ctx, guest.Token)
+		if err != nil || !view.Session.Guest || !view.Session.GuestIndexed || view.Session.ID != guest.Session.ID {
+			t.Fatal("guest session not restored", err)
+		}
+	}
+	getGuest()
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		if err := tx.Delete(guestIndexKey(guest.Session.ID)); err != nil {
+			return err
+		}
+		guest.Session.GuestIndexed = false
+		return tx.Put(guest.Session.key, guest.Session, guest.Session.ExpiresAt)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	getGuest()
+	// Exercise the application expiration check even before TTL deletes the record.
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		guest.Session.ExpiresAt = time.Now().Add(-time.Minute)
+		return tx.Put(guest.Session.key, guest.Session, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Notifications(ctx, guest.Token); err != ErrSession {
+		t.Fatal("expired guest received a notification view", err)
 	}
 }

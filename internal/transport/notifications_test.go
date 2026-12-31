@@ -67,10 +67,11 @@ func notify(t *testing.T, handler http.Handler, cookie *http.Cookie, in notifica
 
 type notificationDB struct {
 	storage.DB
-	transactions, batches, reads, watches, stats atomic.Int64
+	transactions, batches, singles, reads, watches, stats atomic.Int64
 }
 
 func (d *notificationDB) Get(ctx context.Context, key string, value any) (bool, error) {
+	d.singles.Add(1)
 	d.reads.Add(1)
 	if strings.HasPrefix(key, "mms_stats/") {
 		d.stats.Add(1)
@@ -151,18 +152,22 @@ func TestNotificationSnapshots(t *testing.T) {
 			if check(a, reader, &member).Inbox.Latest != 0 || check(a, nil, &public).Events != nil || check(b, guest, &named).Events != nil {
 				t.Fatal("past live announcement replayed")
 			}
-			// A quiet refresh on a different instance only reads data.
-			writes, batches := db.transactions.Load(), db.batches.Load()
+			// A different instance must discover the keys itself without writing.
+			writes := db.transactions.Load()
+			check(b, reader, &member)
+			check(a, guest, &named)
+			batches, singles := db.batches.Load(), db.singles.Load()
 			reads, stats := db.reads.Load(), db.stats.Load()
 			for range 4 {
 				check(b, reader, &member)
 				check(a, guest, &named)
 				check(b, nil, &public)
 			}
-			if db.transactions.Load() != writes || db.batches.Load() != batches+4 || db.watches.Load() != 0 {
+			t.Logf("12 quiet refreshes: %d single reads + %d batches, %d documents", db.singles.Load()-singles, db.batches.Load()-batches, db.reads.Load()-reads)
+			if db.transactions.Load() != writes || db.batches.Load() != batches+8 || db.singles.Load() != singles+4 || db.watches.Load() != 0 {
 				t.Fatal("idle check opened a watch, wrote shared state or missed a batch")
 			}
-			// Member 5 (two round trips), guest 2, signed-out visitor 1.
+			// One call per check. Member 5 documents, guest 2, visitor 1.
 			if db.reads.Load()-reads != 4*(5+2+1) || db.stats.Load() != stats {
 				t.Fatal("unexpected document reads on quiet checks")
 			}

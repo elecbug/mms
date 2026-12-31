@@ -41,7 +41,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 [Cloud Run documents](https://docs.cloud.google.com/run/docs/troubleshooting) that an HTTP/1.1 disconnect can go unreported to the container. The previous client closed its stream when hidden, while the application could continue sending heartbeat lines until timeout. The server now stops all three legacy subscriptions after **30 seconds** in Cloud Run mode. Old tabs may still reconnect repeatedly. Reload them from the lobby.
 
-The current browser sends one short JSON request after each interval. A visible page checks every four seconds, then every 15 seconds after two minutes without pointer or keyboard input. Hiding the page stops checks. Resuming starts a fresh visit. [Game WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets), chat, reconnects and the presence heartbeat retain their own schedules.
+The current browser sends one short JSON request after each interval. A visible page checks every four seconds, then every 15 seconds after two minutes without pointer or keyboard input. Hiding the page stops checks. Resuming starts a fresh visit. [Game WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets), chat and reconnects keep their own schedules. A [presence refresh](../architecture/presence.md) can use the next notification request if it falls within four seconds of the 30-second heartbeat. A separate timer covers missed requests.
 
 | Steady conditions, one visible tab | Approximate checks per hour | Quiet member document reads per hour |
 | --- | ---: | ---: |
@@ -49,7 +49,7 @@ The current browser sends one short JSON request after each interval. A visible 
 | Already idle throughout | 240 | 1,200 |
 | Hidden throughout | 0 | 0 |
 
-These estimates ignore latency, retries, first reads and extra actions. A [quiet member check](../architecture/notifications.md#visible-checks) reads five documents in two round trips. Visitor and guest checks usually read one and two documents respectively. Compare [Firestore read charges](https://firebase.google.com/docs/firestore/pricing), request counts and latency as well as compute time.
+These estimates ignore latency, retries, first reads and extra actions. A [quiet member check](../architecture/notifications.md#visible-checks) reads five documents. A server needs two storage calls to discover and read them, then one while the paths are known. Visitor and guest checks usually read one and two documents respectively. Compare [Firestore read charges](https://firebase.google.com/docs/firestore/pricing), request counts and latency as well as compute time.
 
 **Delivery trade-off.** A banner or access change can appear only after the next successful check. A page that leaves before checking again may miss a live post for current visitors. For maintenance, allow time for several checks with a [timed announcement](../architecture/notifications.md#a-timed-maintenance-example). Use a standard announcement to reach offline members. Server-side enforcement continues on requests.
 

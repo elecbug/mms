@@ -72,14 +72,16 @@ For a mailbox with entries 9, 8 and 5, `ReadThrough=5` and `ShownThrough=8` mean
 
 The [browser](../../web/inbox.js) makes one [short request](../api/notifications.md) at a time. It passes a view and the two displayed restriction deadlines. The [handler](../../internal/transport/notifications.go) compares them to the verified session. A mismatch or a permanent lock returns only an access signal. The session endpoint remains the source of the user's reasons and evidence.
 
-| Quiet continuation | Document reads | Calls to storage |
+| Quiet continuation | Document reads | Documents requested |
 | --- | --- | --- |
 | Visitor without a cookie | 1 | Public feed |
-| Established guest | 2 | Guest session, then public feed |
-| Member with lobby access | 5 | Session record, then one batch containing owner, inbox, standard head and feed |
-| Permanently locked member | 2 | Session record, then owner only |
+| Established guest | 2 | Guest session and public feed |
+| Member with lobby access | 5 | Session, owner, inbox, standard head and feed |
+| Permanently locked member | 2 | Session and owner |
 
 The [account reader](../../internal/account/notifications.go) checks device ownership and session expiry. It skips equipment and statistics. On a quiet continuation it opens no transaction or watch. The numbers exclude first checks, stale cookies, legacy guest upgrades, retries, published changes, claims and separate UI calls. Batching reduces round trips. Each requested document can still incur a read.
+
+A server that has not seen a session first reads the session to discover document paths. It keeps up to 512 sets of paths, indexed by hashed session key, and clears the table on the next lookup after a minute. A matching lookup batches the session and its related documents into a single storage call. The reader verifies expiration, paths, guest status and member device ownership using fresh data. A path change, lock transition or guest upgrade discards the batch and repeats discovery once. Revoked devices cannot read alerts. No credentials, authorization decisions or inbox contents enter this table.
 
 The first eligible check loads or creates a random key at `mms_announcements/cursor_key` in a transaction. Each process keeps the key in memory. A 45-second cursor authenticates a position and expiration with HMAC-SHA-256 scoped to the view and browser marker. Only the cookie determines identity. The key does not leave the server. A new process on the same database can verify the previous cursor. A fresh visit starts past untimed history.
 
