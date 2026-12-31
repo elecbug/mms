@@ -33,6 +33,8 @@ The browser includes `boardDeltas: true` on every join, including `resume`. This
 
 The browser also sets `eventDeltas: true` to reuse the end of its visible event list. This independent, optional boolean applies to every join mode. Older clients that omit it or set it to false receive full event lists. Only [`keepEvents`](state.md#events-and-chat) in a playing state tells you to keep any earlier events. Reset this list at every `welcome`.
 
+The browser requests `playerDeltas: true` on every join. This is also optional and independent. With [`partialPlayers`](state.md#applying-updates), a playing update contains complete entries for changed seats only. A new connection, room, round, roster or seat order starts with the full list. Waiting rooms, results and clients that omit this option always receive the full list.
+
 | `mode` | Access | Parameters | Effect |
 | --- | --- | --- | --- |
 | `quick` | Guest or member | Game settings | Match one public queue. Join an existing waiting room or create one. |

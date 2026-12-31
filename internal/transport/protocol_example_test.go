@@ -384,7 +384,7 @@ func (c *protocolClient) seat(mode string, options fields) *protocolSeat {
 	c.t.Cleanup(func() { conn.Close() })
 	c.connections++
 	seat := &protocolSeat{c.protocolRun, conn, c.connections, nil}
-	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true}
+	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true, "playerDeltas": true}
 	maps.Copy(join, options)
 	seat.write("Join", join)
 	seat.read("welcome")
@@ -436,7 +436,24 @@ func (s *protocolSeat) read(want string) outgoing {
 		s.t.Fatalf("wanted %s, got %s (code %s, reason %s)", want, msg.Type, msg.Code, msg.Reason)
 	}
 	s.records = append(s.records, fields{"socket": s.id, "kind": "ServerFrame", "body": json.RawMessage(data)})
+	if msg.Type == "welcome" {
+		s.state = nil
+	}
 	if msg.State != nil {
+		if msg.State.PartialPlayers {
+			if s.state == nil || s.state.Phase != game.PhasePlaying || s.state.Round != msg.State.Round || s.state.Roster != msg.State.Roster {
+				s.t.Fatal("player update without a baseline")
+			}
+			players := append([]game.Player(nil), s.state.Players...)
+			for _, change := range msg.State.Players {
+				for i, player := range players {
+					if change.ID == player.ID {
+						players[i] = change
+					}
+				}
+			}
+			msg.State.Players = players
+		}
 		s.state = msg.State
 	}
 	return msg

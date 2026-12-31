@@ -19,8 +19,9 @@ import (
 const writeWait = 5 * time.Second
 
 type streamOptions struct {
-	BoardDeltas bool `json:"boardDeltas"`
-	EventDeltas bool `json:"eventDeltas"`
+	BoardDeltas  bool `json:"boardDeltas"`
+	EventDeltas  bool `json:"eventDeltas"`
+	PlayerDeltas bool `json:"playerDeltas"`
 }
 
 type outgoing struct {
@@ -209,6 +210,49 @@ func (c *eventCursor) reduce(s *game.Snapshot) {
 	s.Events = s.Events[s.KeepEvents:]
 }
 
+// Keep the full visible list on this socket. Each outgoing snapshot owns
+// its player slice, so we can compact it in place after comparing seats.
+type playerCursor struct {
+	room    string
+	round   int
+	roster  uint64
+	players []game.Player
+}
+
+func samePlayer(a, b game.Player) bool {
+	// LastOpen is copied for every projection. Compare its value too.
+	if a.LastOpen != b.LastOpen {
+		if a.LastOpen == nil || b.LastOpen == nil || *a.LastOpen != *b.LastOpen {
+			return false
+		}
+		a.LastOpen, b.LastOpen = nil, nil
+	}
+	return a == b
+}
+
+func (c *playerCursor) reduce(s *game.Snapshot) {
+	if s.Phase != game.PhasePlaying {
+		*c = playerCursor{}
+		return
+	}
+	if c.room != s.RoomID || c.round != s.Round || c.roster != s.Roster ||
+		!slices.EqualFunc(c.players, s.Players, func(a, b game.Player) bool { return a.ID == b.ID }) {
+		c.room, c.round, c.roster = s.RoomID, s.Round, s.Roster
+		c.players = append(c.players[:0], s.Players...)
+		return
+	}
+	changed := s.Players[:0]
+	for i, player := range s.Players {
+		if !samePlayer(c.players[i], player) {
+			c.players[i] = player
+			changed = append(changed, player)
+		}
+	}
+	if len(changed) < len(c.players) {
+		s.PartialPlayers, s.Players = true, changed
+	}
+}
+
 func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action) {
 	defer close(out)
 	_ = c.SetReadDeadline(time.Now().Add(50 * time.Second))
@@ -263,6 +307,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	var tick func(context.Context) error
 	var seen time.Time
 	var events eventCursor
+	var players playerCursor
 	var chat []game.ChatMessage
 	var previousPhase, returnedBy string
 	for {
@@ -283,6 +328,9 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			if state := u.State; state != nil {
 				if opts.EventDeltas {
 					events.reduce(state)
+				}
+				if opts.PlayerDeltas {
+					players.reduce(state)
 				}
 				// Omit unchanged chat. Send an explicit [] on reconnect
 				// or when the only sender has left a waiting room.

@@ -2,7 +2,7 @@
 
 [API 목차](README.kr.md) · [English](state.md) · **한국어** · [WebSocket 동작](websocket.kr.md) · [채팅](moderation.kr.md) · [전적](profile.kr.md)
 
-서버는 연결된 플레이어마다 그 사람에게 공개할 상태를 따로 만듭니다. `state` 메시지는 특정 순번에서 볼 수 있는 최신 방 상태입니다. 대부분의 필드는 매번 전체가 전달됩니다. **`delta`는 게임판 배열에만 적용합니다. `keepEvents`는 이벤트를 재사용할 때 씁니다. 채팅은 별도의 생략 규칙을 따릅니다.** 플레이어 간에는 로컬에 저장한 상태를 공유하지 않습니다.
+서버는 연결된 플레이어마다 그 사람에게 공개할 상태를 따로 만듭니다. `state` 메시지는 특정 순번에서 볼 수 있는 최신 방 상태입니다. 대부분의 필드는 매번 전체가 전달됩니다. **`delta`는 게임판 배열에만 적용합니다. `partialPlayers`는 참가자 정보의 부분 갱신에, `keepEvents`는 이벤트를 재사용할 때 씁니다. 채팅은 별도의 생략 규칙을 따릅니다.** 플레이어 간에는 로컬에 저장한 상태를 공유하지 않습니다.
 
 [예제](#전체-프레임) · [방](#방-필드) · [참가자](#player) · [칸](#공개된-칸과-개인-표시) · [변경분 예제](#갱신-적용) · [시간](#시간과-점수) · [결과](#결과) · [이벤트](#이벤트와-채팅)
 
@@ -51,7 +51,7 @@
 | `width`, `height` | 정수 | 현재 게임판 크기입니다. 좌표 인덱스가 가로 크기에 의존하므로 진행 중인 판의 가로세로를 바꾸지 않습니다. |
 | `mineCount`, `safeTotal` | 정수 | 지뢰 수와 전체 안전한 칸 수입니다. `safeTotal = width × height − mineCount`입니다. |
 | `revealedSafe` | 정수 | 중립 칸을 포함해 지금까지 열린 공용 안전 칸 수입니다. 개인이 확인한 지뢰는 이 값에 더하지 않습니다. |
-| `players` | 배열 | 연결이 끊긴 사람, AI, 탈락자를 포함한 [사용 중인 자리](#player) 전체입니다. |
+| `players` | 배열 | 연결이 끊긴 사람, AI, 탈락자를 포함한 [사용 중인 자리](#player)입니다. `partialPlayers`가 있으면 변경된 자리만 들어옵니다. |
 | `revealed`, `marks` | 배열 | 현재 보이는 [칸 정보](#공개된-칸과-개인-표시)입니다. 각각 비어 있을 수 있습니다. 교체 전에 `delta`를 확인합니다. |
 | `cellBonus`, `scoreRate`, `scorePool` | 숫자 | 현재 [점수 규칙](#시간과-점수)과 상태를 생성한 시점의 공용 보너스입니다. |
 | `idleMs`, `idleMsLeft`, `elapsedMs` | 정수 | 설정한 자동 오픈 간격, 다음 자동 오픈까지 남은 시간, 라운드 경과 시간입니다. 모두 밀리초 단위입니다. |
@@ -67,6 +67,7 @@
 | `lastResult` | 대기방에서 본인에게만 주는 `outcome`, `score` 및 선택적인 `coinsEarned`가 든 정산 정보입니다. | 표시할 이전 결과가 없습니다. |
 | `coinsEarned` | 종료된 게임판에서 본인에게 지급된 양수 코인 수량입니다. | 이 필드로 안내되는 지급액이 없습니다. 총 잔액은 [전적](profile.kr.md)에서 확인합니다. |
 | `delta` | true이면 현재 연결과 라운드의 이전 판에 변경분을 적용합니다. | 이 메시지의 두 배열로 판을 다시 구성합니다. |
+| `partialPlayers` | 목록에 있는 자리만 `id`로 찾아 원래 위치에서 교체합니다. 빈 목록이면 모두 유지합니다. | 서버 순서대로 전체 목록을 교체합니다. |
 | `keepEvents` | 직전 화면에 보이던 이벤트 목록 끝에서 1–12건을 유지하고 `events`를 이어 붙입니다. | `events`가 비어 있어도 목록 전체를 교체합니다. |
 | `actionPoints`, `scoreLimit` | 현재 다인 일반전의 행동당 기본점수와 공용 대기 보너스 상한입니다. | 행동당 기본점수와 명시적 보너스 상한이 없습니다. 전달된 규칙을 적용합니다. |
 | `stunMsLeft` | 일반 모드에서 지뢰를 밟아 회복 중인 본인에게만 1밀리초부터 2,000밀리초까지 전달됩니다. | 이번 상태에는 행동 불능이 없습니다. |
@@ -142,16 +143,17 @@
 1. `welcome`을 받을 때마다 상태를 처리할 새 객체를 만듭니다. 방 코드가 같아도 사용자가 바뀌면 새 기준 상태가 필요합니다.
 2. 전체 판이면 두 칸 맵을 모두 비웁니다. 변경분이면 새로 보이는 칸만 추가하고 나열된 표시만 변경합니다. 빈 변경 배열은 게임판 변화가 없다는 뜻입니다. 표시된 칸이 열리면 같은 프레임에 표시 삭제와 칸 열기가 함께 올 수 있습니다.
 3. `chat`이 있으면 `[]`일 때도 교체합니다. 생략되면 일반적인 단계 전환에서도 보이던 채팅을 유지합니다. 다인 대전에 새로 연결하면 최초 대화가 명시적으로 전달됩니다.
-4. 이전 이벤트 목록 끝에서 `keepEvents` 수만큼만 남기고 `events`를 붙입니다. 생략하면 0건을 남깁니다. 참가자, 타이머와 기타 정보는 교체합니다. 행동 불능이나 결과 등 선택적인 필드가 사라질 수 있습니다.
-5. 기준 상태를 잃었으면 재연결해 전체 판을 받습니다. 서버가 실제 전달한 상태 사이의 변경을 계산하므로 `seq`의 번호가 건너뛰는 것은 정상입니다. 순번을 지정해 재생을 요청하는 기능은 없습니다.
+4. 이전 이벤트 목록 끝에서 `keepEvents` 수만큼만 남기고 `events`를 붙입니다. 생략하면 0건을 남깁니다.
+5. `partialPlayers: true`이면 목록에 있는 참가자의 외형과 나머지 정보를 통째로 바꿉니다. 빠진 선택 필드는 지우고 목록에 없는 자리는 유지합니다. 이 표시가 없으면 `players`로 명단 전체를 교체합니다. 타이머와 나머지 정보는 매번 새 값으로 바꿉니다. 행동 불능이나 결과 등 선택적인 필드가 사라질 수 있습니다.
+6. 기준 상태를 잃었으면 재연결해 전체 판을 받습니다. 서버가 실제 전달한 상태 사이의 변경을 계산하므로 `seq`의 번호가 건너뛰는 것은 정상입니다. 순번을 지정해 재생을 요청하는 기능은 없습니다.
 
-다음 JavaScript 예제는 메모리에서 계속 갱신하는 맵을 반환합니다. `welcome`마다 새로 만들고 `frame.state` 내부 객체만 전달합니다. 반환값의 `state`는 원본 스냅샷이며 `opened`, `marks`, `events`, `chat`은 변경을 모두 적용한 상태입니다. 테스트에서 이전 시점의 상태를 보관하려면 먼저 맵을 복사합니다.
+다음 JavaScript 예제는 메모리에서 계속 갱신하는 맵을 반환합니다. `welcome`마다 새로 만들고 `frame.state` 내부 객체만 전달합니다. 반환값의 `state`는 원본 스냅샷이며 `opened`, `marks`, `players`, `events`, `chat`은 변경을 모두 적용한 상태입니다. 테스트에서 이전 시점의 상태를 보관하려면 먼저 맵을 복사합니다.
 
 ```js
 function createRoomView() {
   const opened = new Map();
   const marks = new Map();
-  let previous, chat = [], events = [];
+  let previous, players = [], chat = [], events = [];
 
   return function apply(s) {
     if (previous && previous.roomId !== s.roomId) {
@@ -174,6 +176,20 @@ function createRoomView() {
       if (mark.state === "") marks.delete(index(mark));
       else marks.set(index(mark), mark.state);
     }
+    if (s.partialPlayers) {
+      if (s.phase !== "playing" || previous?.phase !== "playing" ||
+          previous.round !== s.round || previous.roster !== s.roster) {
+        throw new Error("missing player baseline");
+      }
+      const changed = new Map(s.players.map(p => [p.id, p]));
+      if (changed.size !== s.players.length ||
+          s.players.some(p => !players.some(old => old.id === p.id))) {
+        throw new Error("invalid seat update");
+      }
+      players = players.map(p => changed.get(p.id) ?? p);
+    } else {
+      players = s.players;
+    }
     const keep = s.keepEvents ?? 0;
     if (keep && (s.phase !== "playing" || previous?.phase !== "playing" ||
         previous.round !== s.round || !Number.isInteger(keep) || keep < 1 ||
@@ -183,7 +199,7 @@ function createRoomView() {
     events = keep ? events.slice(-keep).concat(s.events) : s.events;
     if (Array.isArray(s.chat)) chat = s.chat;
     previous = s;
-    return {state: s, opened, marks, events, chat};
+    return {state: s, opened, marks, players, events, chat};
   };
 }
 ```

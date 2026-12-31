@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -335,7 +336,8 @@ func TestSocketChat(t *testing.T) {
 func TestSmallBoardDeltas(t *testing.T) {
 	_, server := testServer(t, game.DefaultConfig())
 	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
-	for _, options := range []streamOptions{{}, {BoardDeltas: true}, {EventDeltas: true}, {BoardDeltas: true, EventDeltas: true}} {
+	for _, options := range []streamOptions{{}, {BoardDeltas: true}, {EventDeltas: true}, {PlayerDeltas: true},
+		{BoardDeltas: true, EventDeltas: true, PlayerDeltas: true}} {
 		optIn := options.BoardDeltas
 		c := dial(t, server, guest, server.URL, "", 101)
 		hello := map[string]any{"type": "join", "mode": "practice"}
@@ -345,12 +347,15 @@ func TestSmallBoardDeltas(t *testing.T) {
 		if options.EventDeltas {
 			hello["eventDeltas"] = true
 		}
+		if options.PlayerDeltas {
+			hello["playerDeltas"] = true
+		}
 		if err := c.WriteJSON(hello); err != nil {
 			t.Fatal(err)
 		}
 		welcome := message(t, c, "welcome")
 		s := message(t, c, "state").State
-		if s.Delta || len(s.Revealed) < 9 || s.Width*s.Height >= 1024 || s.KeepEvents != 0 || len(s.Events) != 1 {
+		if s.Delta || len(s.Revealed) < 9 || s.Width*s.Height >= 1024 || s.KeepEvents != 0 || len(s.Events) != 1 || s.PartialPlayers || len(s.Players) != 1 {
 			t.Fatal("expected initial full small board")
 		}
 		covered := make([]bool, s.Width*s.Height)
@@ -377,6 +382,13 @@ func TestSmallBoardDeltas(t *testing.T) {
 			} else if u.KeepEvents != 0 || !slices.Equal(u.Events, s.Events) {
 				t.Fatal("omitted events without negotiation")
 			}
+			if options.PlayerDeltas {
+				if !u.PartialPlayers || u.Players == nil || len(u.Players) > 0 {
+					t.Fatal("expected unchanged player on a mark")
+				}
+			} else if u.PartialPlayers || !slices.Equal(u.Players, s.Players) {
+				t.Fatal("omitted players without negotiation")
+			}
 			if !optIn && state == "" {
 				if len(u.Marks) != 0 {
 					t.Fatal("full board kept a removed mark")
@@ -392,7 +404,7 @@ func TestSmallBoardDeltas(t *testing.T) {
 				t.Fatal(err)
 			}
 			message(t, replacement, "welcome")
-			if restored := message(t, replacement, "state").State; restored.Delta || len(restored.Revealed) != len(s.Revealed) || restored.KeepEvents != 0 || len(restored.Events) == 0 {
+			if restored := message(t, replacement, "state").State; restored.Delta || len(restored.Revealed) != len(s.Revealed) || restored.KeepEvents != 0 || len(restored.Events) == 0 || restored.PartialPlayers || len(restored.Players) != 1 {
 				t.Fatal("new socket reused an old board baseline")
 			}
 			c = replacement
@@ -475,4 +487,99 @@ func TestVisibleEventUpdates(t *testing.T) {
 	check(frame, true)
 	frame.Events = []game.Event{}
 	check(frame, true)
+}
+
+func TestVisiblePlayerUpdates(t *testing.T) {
+	var cursor playerCursor
+	room := game.Snapshot{RoomID: "ABCDEF", Phase: game.PhasePlaying, Round: 1, Roster: 4, Seq: 1,
+		Players: []game.Player{{ID: "p1", Name: "Alpha"}, {ID: "p2", Name: "Beta"}, {ID: "p3", Name: "Gamma"}, {ID: "p4", Name: "Delta"}},
+		Mode:    "quick", Width: 16, Height: 16, MineCount: 45, SafeTotal: 211,
+		Revealed: []game.PublicCell{}, Marks: []game.PublicMark{}, Events: []game.Event{}}
+	for i := range room.Players {
+		room.Players[i].Connected = true
+	}
+	room.Capacity, room.Level, room.GameMode = 4, "hard", "normal"
+	var shown []game.Player
+	var before, after int
+	size := func(frame *game.Snapshot) int {
+		data, err := json.Marshal(outgoing{Type: "state", State: frame})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(data)
+	}
+	check := func(changed int) {
+		t.Helper()
+		frame := room
+		frame.Players = slices.Clone(room.Players)
+		for i, p := range frame.Players {
+			if p.LastOpen != nil {
+				open := *p.LastOpen
+				frame.Players[i].LastOpen = &open
+			}
+		}
+		before += size(&frame)
+		cursor.reduce(&frame)
+		after += size(&frame)
+		if frame.PartialPlayers != (changed >= 0) || frame.Players == nil || changed >= 0 && len(frame.Players) != changed {
+			t.Fatalf("unexpected player update at seq=%d, partial=%v, count=%d, want=%d", frame.Seq, frame.PartialPlayers, len(frame.Players), changed)
+		}
+		if frame.PartialPlayers {
+			for _, p := range frame.Players {
+				for i, prev := range shown {
+					if prev.ID == p.ID {
+						shown[i] = p
+					}
+				}
+			}
+		} else {
+			shown = slices.Clone(frame.Players)
+		}
+		if !reflect.DeepEqual(room.Players, shown) {
+			t.Fatal("lost a player change")
+		}
+	}
+	check(-1)
+	room.Delta = true
+	for i := range 100 {
+		room.Seq++
+		p := &room.Players[i%4]
+		p.Score += 11
+		p.SafeClicks++
+		p.OpenedSafe++
+		p.LastOpen = &game.SafeOpen{Seq: room.Seq, Index: i}
+		room.Revealed = []game.PublicCell{{X: i % 16, Y: i / 16, Value: 2, OpenedBy: p.ID}}
+		room.RevealedSafe++
+		check(1)
+	}
+	t.Logf("101 four-player frames: %d -> %d JSON bytes", before, after)
+	if after*3 >= before*2 {
+		t.Fatal("unchanged players still dominate frames")
+	}
+	check(0)
+	room.Players[1].GraceMsLeft = 3000
+	room.Players[2].MineHits = 1
+	check(2)
+	room.Players[1].GraceMsLeft = 0
+	room.Players[2].LastOpen = nil
+	room.Players[3].Avatar.Hat = "blue"
+	check(3)
+	room.Players[0].LastOpen.Seq++
+	check(1)
+	room.Players[0], room.Players[2] = room.Players[2], room.Players[0]
+	check(-1)
+	room.Players = room.Players[:3]
+	check(-1)
+	room.Roster++
+	check(-1)
+	room.Round++
+	check(-1)
+	room.RoomID = "GHIJKL"
+	check(-1)
+	room.Phase = game.PhaseEnded
+	check(-1)
+	room.Phase = game.PhaseWaiting
+	check(-1)
+	room.Phase = game.PhasePlaying
+	check(-1)
 }

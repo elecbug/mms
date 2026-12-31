@@ -193,10 +193,11 @@ function connect(request) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
   socket = ws;
-  let previousEvents = [];
+  let previous;
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
-    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker, boardDeltas:true, eventDeltas:true}));
+    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker,
+      boardDeltas:true, eventDeltas:true, playerDeltas:true}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -217,22 +218,27 @@ function connect(request) {
     }
     if (msg.type === "welcome") {
       waitingSearch();
-      previousEvents = [];
+      previous = null;
       roomId = msg.roomId;
       playerId = msg.playerId;
       setting("room",roomId,true);
     } else if (msg.type === "state") {
-      // Each welcome starts a new visible log. A missing baseline requires
-      // a fresh connection, just like a lost board snapshot.
-      const keep = msg.state.keepEvents;
-      if (keep) {
-        if (!Number.isInteger(keep) || keep < 1 || keep > previousEvents.length || keep + msg.state.events.length > 12) {
-          ws.close();
-          return;
-        }
-        msg.state.events = previousEvents.slice(-keep).concat(msg.state.events);
+      // A missing baseline requires a fresh connection. Never carry state
+      // across welcome messages, even on the same socket.
+      const next = msg.state, keep = next.keepEvents;
+      if ((keep || next.partialPlayers) && (previous?.phase !== "playing" || next.phase !== "playing" ||
+          previous.roomId !== next.roomId || previous.round !== next.round)) return ws.close();
+      if (next.partialPlayers) {
+        const changed = new Map(next.players.map(player => [player.id,player]));
+        if (previous.roster !== next.roster || changed.size !== next.players.length ||
+            next.players.some(player => !previous.players.some(p => p.id === player.id))) return ws.close();
+        next.players = previous.players.map(player => changed.get(player.id) ?? player);
       }
-      previousEvents = msg.state.events;
+      if (keep) {
+        if (!Number.isInteger(keep) || keep < 1 || keep > previous.events.length || keep + next.events.length > 12) return ws.close();
+        next.events = previous.events.slice(-keep).concat(next.events);
+      }
+      previous = next;
       clearTimeout(timeout);
       attempt = 0;
       setConnection("연결됨", true);

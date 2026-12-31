@@ -225,6 +225,7 @@ type Snapshot struct {
 	Width           int           `json:"width"`
 	Height          int           `json:"height"`
 	MineCount       int           `json:"mineCount"`
+	PartialPlayers  bool          `json:"partialPlayers,omitempty"`
 	Players         []Player      `json:"players"`
 	Revealed        []PublicCell  `json:"revealed"`
 	Marks           []PublicMark  `json:"marks"`

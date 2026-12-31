@@ -56,6 +56,11 @@
       "default": false,
       "description": "Allow keepEvents to reuse the last visible events from this connection and round. Independent of boardDeltas."
     },
+    "PlayerDeltas": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow partialPlayers for changed seats in the same playing roster on this connection. Independent of boardDeltas and eventDeltas."
+    },
     "SessionMarker": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -80,6 +85,7 @@
         "mode": {"type": "string", "const": "quick"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
+        "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -96,6 +102,7 @@
         "mode": {"type": "string", "const": "any"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
+        "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"}
       },
       "description": "Search existing public rooms without settings. An empty search ends the connection."
@@ -109,6 +116,7 @@
         "mode": {"type": "string", "const": "create"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
+        "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -125,6 +133,7 @@
         "mode": {"type": "string", "const": "join"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
+        "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -139,6 +148,7 @@
         "mode": {"type": "string", "const": "resume"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
+        "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -153,6 +163,7 @@
         "mode": {"type": "string", "const": "practice"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
+        "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "const": 1, "default": 1},
@@ -565,7 +576,7 @@
         "delta": {
           "type": "boolean",
           "const": true,
-          "description": "Only revealed and marks are incremental. Chat has its own omission rule."
+          "description": "This flag applies only to revealed and marks. Players, events and chat have separate update rules."
         },
         "seq": {"type": "integer", "minimum": 1},
         "roomId": {"$ref": "#/$defs/RoomId"},
@@ -576,7 +587,11 @@
         "width": {"type": "integer", "minimum": 4, "maximum": 100},
         "height": {"type": "integer", "minimum": 4, "maximum": 100},
         "mineCount": {"type": "integer", "minimum": 1, "maximum": 9990},
-        "players": {"type": "array", "items": {"$ref": "#/$defs/Player"}, "minItems": 1, "maxItems": 4},
+        "partialPlayers": {
+          "type": "boolean", "const": true,
+          "description": "Replace only listed seats by id, preserving their order. An empty array means no changes. If omitted replace the entire roster."
+        },
+        "players": {"type": "array", "items": {"$ref": "#/$defs/Player"}, "maxItems": 4},
         "revealed": {"type": "array", "items": {"$ref": "#/$defs/PublicCell"}, "maxItems": 10000},
         "marks": {"type": "array", "items": {"$ref": "#/$defs/PublicMark"}, "maxItems": 10000},
         "revealedSafe": {"type": "integer", "minimum": 0, "maximum": 9999},
@@ -599,8 +614,13 @@
           "description": "Replace all visible chat when present. An omitted array preserves the current conversation."
         }
       },
-      "description": "The current server projection for one viewer. Reset board, events and chat on welcome.",
+      "description": "The current server projection for one viewer. Reset board, players, events and chat on welcome.",
       "allOf": [
+        {
+          "if": {"required": ["partialPlayers"]},
+          "then": {"properties": {"phase": {"const": "playing"}, "players": {"maxItems": 3}}},
+          "else": {"properties": {"players": {"minItems": 1}}}
+        },
         {
           "if": {"properties": {"mode": {"type": "string", "const": "practice"}}, "required": ["mode"]},
           "then": {

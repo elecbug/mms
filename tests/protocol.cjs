@@ -6,7 +6,7 @@ const {frames, events} = JSON.parse(readFileSync(0,"utf8"));
 
 function checkStates() {
   const viewers = new Map();
-  let states = 0, deltas = 0, retained = 0, cleared = false, hit = false, switched = false;
+  let states = 0, deltas = 0, retained = 0, partial = 0, cleared = false, hit = false, switched = false;
   for (const {socket, body} of frames) {
     if (body.type === "welcome") {
       if (viewers.has(socket)) switched = true;
@@ -20,7 +20,18 @@ function checkStates() {
       deltas++;
       if (deltas === 1) assert.throws(() => createRoomView()(state), /missing board baseline/);
     }
-    const {opened, marks, chat, events} = viewer.apply(state);
+    const {opened, marks, players, chat, events} = viewer.apply(state);
+    assert.ok(players.some(player => player.id === viewer.seat));
+    if (state.partialPlayers) {
+      partial++;
+      assert.equal(state.phase, "playing");
+      assert.throws(() => createRoomView()({...state,delta:false}), /missing player baseline/);
+      assert.deepEqual(players.map(p => p.id),viewer.players.map(p => p.id));
+      for (const p of players) {
+        assert.equal(p, state.players.find(change => change.id === p.id) ?? viewer.players.find(old => old.id === p.id));
+      }
+    } else assert.equal(players,state.players);
+    viewer.players = players;
     assert.ok(Array.isArray(events) && events.length <= 12);
     if (state.keepEvents) {
       retained++;
@@ -56,7 +67,7 @@ function checkStates() {
     }
     assert.equal(viewer.apply(state), undefined, "Duplicate sequence applied twice");
   }
-  assert.ok(deltas > 0 && retained > 0 && cleared && hit && switched, "Expected a delta, retained events, chat reset, hit and room switch");
+  assert.ok(deltas > 0 && retained > 0 && partial > 0 && cleared && hit && switched, "Expected deltas, retained events and players, chat reset, hit and room switch");
   console.log(states+" state updates including "+deltas+" deltas applied with the guide");
 }
 

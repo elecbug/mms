@@ -2,7 +2,7 @@
 
 [API index](README.md) · **English** · [한국어](state.kr.md) · [WebSocket actions](websocket.md) · [Chat](moderation.md) · [Match history](profile.md)
 
-The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. `keepEvents` controls event reuse. Chat has its own omission rule.** Never share a local view between players.
+The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. `partialPlayers` selects player updates. `keepEvents` controls event reuse. Chat has its own omission rule.** Never share a local view between players.
 
 [Example](#complete-frame) · [Room](#room-fields) · [Players](#player) · [Tiles](#tiles-and-private-marks) · [Delta example](#applying-updates) · [Timing](#time-and-scoring) · [Results](#results) · [Events](#events-and-chat)
 
@@ -51,7 +51,7 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `width`, `height` | integers | Active dimensions. The coordinate index depends on width. Never transpose an in-progress board. |
 | `mineCount`, `safeTotal` | integers | Mines on the board and total safe tiles. `safeTotal = width × height − mineCount`. |
 | `revealedSafe` | integer | Number of shared safe tiles open so far, including neutral tiles. A private hit never increments it. |
-| `players` | array | Complete list of [occupied seats](#player) including disconnected players, bots and eliminated players. |
+| `players` | array | [Occupied seats](#player) including disconnected players, bots and eliminated players. With `partialPlayers`, only changed seats appear. |
 | `revealed`, `marks` | arrays | Visible [tile data](#tiles-and-private-marks). Each can be empty. Check `delta` before replacing. |
 | `cellBonus`, `scoreRate`, `scorePool` | numbers | Current [scoring rules](#time-and-scoring) and the shared bonus at projection time. |
 | `idleMs`, `idleMsLeft`, `elapsedMs` | integers | Configured idle interval, remaining idle time and round elapsed time, all in milliseconds. |
@@ -67,6 +67,7 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `lastResult` | Private receipt in the waiting room, with `outcome`, `score` and optional `coinsEarned`. | No prior receipt to show. |
 | `coinsEarned` | This viewer's positive match award on the ended board. | No amount is announced here. Check [profile](profile.md) for wallet totals. |
 | `delta` | When true, apply board changes to the previous board for this connection and round. | Rebuild both board arrays from this message. |
+| `partialPlayers` | Replace the listed seats by `id` in their existing positions. An empty list keeps every seat. | Replace the entire list in server order. |
 | `keepEvents` | Retain the last 1–12 entries of the previous visible log, then append `events`. | Replace the whole list with `events`, even if empty. |
 | `actionPoints`, `scoreLimit` | Base points per action and cap on the shared wait bonus in current multiplayer Normal rounds. | No action base or explicit bonus cap. Apply the supplied rules. |
 | `stunMsLeft` | Only for an active viewer recovering from a Normal mine hit, 1–2,000 ms. | No active stun in this projection. |
@@ -142,16 +143,17 @@ The first playing state of a connection, room or round contains the full **visib
 1. Create a fresh consumer on each `welcome`. A new viewer needs their own baseline, even if the room code is unchanged.
 2. With a full board, clear both tile maps. With a delta, add the newly visible tiles and update only the listed marks. Empty change arrays mean no board changes. A previously marked tile that opens can have a mark deletion and a reveal in the same frame.
 3. If `chat` appears, replace it, even for `[]`. Omission keeps previously displayed chat across ordinary phase changes. A new connection receives an explicit initial conversation for multiplayer.
-4. Retain only the event count given by `keepEvents`, or zero if absent, then append `events`. Replace players, timers and all other metadata. Optional fields such as a stun or result can disappear.
-5. If the client loses its baseline, reconnect for a full board. Gaps in `seq` alone are expected because the server computes changes between delivered projections. There is no replay request by sequence number.
+4. Retain only the event count given by `keepEvents`, or zero if absent, then append `events`.
+5. With `partialPlayers: true`, replace each listed player as a whole, including the avatar. Drop missing optional fields on that player. Keep unlisted seats. Otherwise use the full `players` list. Replace timers and all remaining metadata. Optional fields such as a stun or result can disappear.
+6. If the client loses its baseline, reconnect for a full board. Gaps in `seq` alone are expected because the server computes changes between delivered projections. There is no replay request by sequence number.
 
-The following in-memory JavaScript consumer returns live maps. Recreate it on every `welcome`. Pass only the inner `frame.state` object. The returned `state` remains the raw snapshot, while `opened`, `marks`, `events` and `chat` hold the materialized view. Copy the maps first if retaining earlier views for a test.
+The following in-memory JavaScript consumer returns live maps. Recreate it on every `welcome`. Pass only the inner `frame.state` object. The returned `state` remains the raw snapshot, while `opened`, `marks`, `players`, `events` and `chat` hold the materialized view. Copy the maps first if retaining earlier views for a test.
 
 ```js
 function createRoomView() {
   const opened = new Map();
   const marks = new Map();
-  let previous, chat = [], events = [];
+  let previous, players = [], chat = [], events = [];
 
   return function apply(s) {
     if (previous && previous.roomId !== s.roomId) {
@@ -174,6 +176,20 @@ function createRoomView() {
       if (mark.state === "") marks.delete(index(mark));
       else marks.set(index(mark), mark.state);
     }
+    if (s.partialPlayers) {
+      if (s.phase !== "playing" || previous?.phase !== "playing" ||
+          previous.round !== s.round || previous.roster !== s.roster) {
+        throw new Error("missing player baseline");
+      }
+      const changed = new Map(s.players.map(p => [p.id, p]));
+      if (changed.size !== s.players.length ||
+          s.players.some(p => !players.some(old => old.id === p.id))) {
+        throw new Error("invalid seat update");
+      }
+      players = players.map(p => changed.get(p.id) ?? p);
+    } else {
+      players = s.players;
+    }
     const keep = s.keepEvents ?? 0;
     if (keep && (s.phase !== "playing" || previous?.phase !== "playing" ||
         previous.round !== s.round || !Number.isInteger(keep) || keep < 1 ||
@@ -183,7 +199,7 @@ function createRoomView() {
     events = keep ? events.slice(-keep).concat(s.events) : s.events;
     if (Array.isArray(s.chat)) chat = s.chat;
     previous = s;
-    return {state: s, opened, marks, events, chat};
+    return {state: s, opened, marks, players, events, chat};
   };
 }
 ```

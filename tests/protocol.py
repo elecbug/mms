@@ -136,7 +136,8 @@ def counterexamples(api, ws, samples):
 
     frames = [r["body"] for r in samples if r.get("kind") == "ServerFrame"]
     for name, patch in [
-        ("quick", {"boardDeltas": "true"}), ("quick", {"eventDeltas": 1}), ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
+        ("quick", {"boardDeltas": "true"}), ("quick", {"eventDeltas": 1}), ("quick", {"playerDeltas": 1}),
+        ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
         ("join", {"room": "bad"}), ("resume", {"sessionMarker": "none"}),
         ("startAI", {"botLevel": 11}), ("settings", {"settingsVersion": -1}),
         ("reveal", {"x": 100}), ("chord", {"y": -1}), ("chat", {"text": "two\nlines"}),
@@ -150,6 +151,8 @@ def counterexamples(api, ws, samples):
         ("waiting", {"delta": True}), ("waiting", {"countdownMsLeft": 3001}),
         ("playing", {"stunMsLeft": 2001}), ("playing", {"mineLocations": []}),
         ("playing", {"keepEvents": 0}), ("playing", {"keepEvents": 13}),
+        ("playing", {"players": []}), ("playing", {"partialPlayers": False}),
+        ("waiting", {"partialPlayers": True}), ("ended", {"partialPlayers": True}),
         ("waiting", {"keepEvents": 1}), ("ended", {"keepEvents": 1}), ("ended", {"delta": True}),
     ]:
         state = next(f["state"] for f in frames if f["type"] == "state" and f["state"]["phase"] == phase)
