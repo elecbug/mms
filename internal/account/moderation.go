@@ -551,18 +551,18 @@ func CheckChat(tx storage.Tx, session Session) error {
 	return session.ReadForPlay(tx, "", nil, true)
 }
 
-// ReadForPlay checks this device in the same batch as the room. A member
+// ReadForPlay checks this device in the same batch as a room or queue. A member
 // chat also needs the owner's current mute and suspension. Use a fresh
 // destination and discard it on any error, including revoked access.
-func (s Session) ReadForPlay(tx storage.Tx, roomKey string, dst any, chat bool) error {
+func (s Session) ReadForPlay(tx storage.Tx, playKey string, dst any, chat bool) error {
 	if s.key == "" {
 		return ErrSession
 	}
 	var current Session
 	var member credential
 	read := map[string]any{s.key: &current}
-	if roomKey != "" {
-		read[roomKey] = dst
+	if playKey != "" {
+		read[playKey] = dst
 	}
 	if chat && !s.Guest {
 		read[nameKey(s.Name)] = &member

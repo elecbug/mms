@@ -127,20 +127,23 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 	}
 	link := &Link{connection: rand.Text(), session: session, manager: m}
 	err = m.db.Run(ctx, func(tx storage.Tx) error {
-		if err := session.Check(tx); err != nil {
-			return err
-		}
-		now := time.Now().UTC()
 		var r *Room
 		var q queue
+		var key string
+		var dst any
 		switch req.Mode {
 		case "join", "resume":
 			r = &Room{}
-			found, err := tx.Get(rooms+req.Room, r)
-			if err != nil {
-				return err
-			}
-			if !found || req.Mode == "join" && r.Mode != "create" {
+			key, dst = rooms+req.Room, r
+		case "quick":
+			key, dst = settings.queueKey(), &q
+		}
+		if err := session.ReadForPlay(tx, key, dst, false); err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		if r != nil {
+			if r.ID != req.Room || req.Mode == "join" && r.Mode != "create" {
 				return ErrMissing
 			}
 			// Old private rooms can still contain guest seats. A resume
@@ -148,9 +151,9 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 			if session.Guest && r.Mode == "create" {
 				return ErrMissing
 			}
-		case "quick":
+		} else if req.Mode == "quick" {
 			var err error
-			if r, q, err = takeWaiting(tx, settings, session.ID, now); err != nil {
+			if r, err = q.takeWaiting(tx, settings, session.ID, now); err != nil {
 				return err
 			}
 		}
@@ -216,28 +219,28 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 // become available together when opponents leave before pressing Ready.
 type queue struct{ Codes []string }
 
-func takeWaiting(tx storage.Tx, settings Settings, owner string, now time.Time) (*Room, queue, error) {
-	var q queue
-	if _, err := tx.Get(settings.queueKey(), &q); err != nil {
-		return nil, q, err
-	}
+func (q *queue) takeWaiting(tx storage.Tx, settings Settings, owner string, now time.Time) (*Room, error) {
 	for len(q.Codes) > 0 {
 		id := q.Codes[0]
+		if !validCode.MatchString(id) {
+			q.Codes = q.Codes[1:]
+			continue
+		}
 		var r Room
 		ok, err := tx.Get(rooms+id, &r)
 		if err != nil {
-			return nil, q, err
+			return nil, err
 		}
-		if ok && r.Mode == "quick" && r.Settings == settings && r.Phase == PhaseWaiting && len(r.Players) < r.Capacity {
+		if ok && r.ID == id && r.Mode == "quick" && r.Settings == settings && r.Phase == PhaseWaiting && len(r.Players) < r.Capacity {
 			for _, p := range r.Players {
 				if p.Owner == owner || p.Connected && now.Sub(p.Seen) < lease {
-					return &r, q, nil
+					return &r, nil
 				}
 			}
 		}
 		q.Codes = q.Codes[1:]
 	}
-	return nil, q, nil
+	return nil, nil
 }
 
 func (q queue) sync(tx storage.Tx, r *Room, now time.Time) error {

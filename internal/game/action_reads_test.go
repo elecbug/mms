@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -205,6 +206,99 @@ func TestScheduledRoomTick(t *testing.T) {
 			must(t, following.Tick(ctx))
 			if db.calls != 3 {
 				t.Fatal("a new deadline or an early no-op lost its next attempt")
+			}
+		})
+	}
+}
+
+func TestMatchSearchReads(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			var db actionReadDB
+			if backend == "firestore" {
+				db.DB, _ = emulatorClients(t)
+			} else {
+				db.DB = testDB(t)
+			}
+			ctx := t.Context()
+			accounts := account.New(&db, identity.Options())
+			manager := NewManager(&db, DefaultConfig())
+			guest := func() account.Session {
+				g, err := accounts.Authenticate(ctx, "guest", account.Input{}, "", "")
+				must(t, err)
+				return g.Session
+			}
+			readCount := func(label string, calls, documents int) {
+				t.Helper()
+				t.Logf("%s: %d Get/GetAll calls covering %d documents", label, db.calls, db.documents)
+				if db.calls != calls || db.documents != documents {
+					t.Errorf("want %d Get/GetAll calls covering %d documents", calls, documents)
+				}
+			}
+			// Different settings create twelve public rooms with a single seat taken.
+			var links []*Link
+			for _, mode := range []string{Normal, Hardcore} {
+				for _, level := range Levels {
+					session := guest()
+					db.calls, db.documents = 0, 0
+					link, err := manager.Connect(ctx, session, JoinRequest{Mode: "quick", GameMode: mode, Level: level})
+					must(t, err)
+					links = append(links, link)
+				}
+			}
+			readCount("new public room", 3, 4)
+			origin := links[0]
+			db.calls, db.documents = 0, 0
+			restored, err := manager.Connect(ctx, origin.session, JoinRequest{Mode: "resume", Room: origin.RoomID})
+			must(t, err)
+			readCount("resume", 3, 4)
+			user := guest()
+			db.calls, db.documents = 0, 0
+			chosen, err := manager.Connect(ctx, user, JoinRequest{Mode: "any"})
+			must(t, err)
+			readCount("search twelve rooms", 3, 14)
+			if chosen.RoomID != origin.RoomID {
+				t.Fatal("did not fill oldest room")
+			}
+			must(t, chosen.Disconnect(ctx, true))
+			db.calls, db.documents = 0, 0
+			switched, err := manager.SwitchOpen(ctx, restored)
+			must(t, err)
+			readCount("switch among eleven candidates", 3, 14)
+			if switched.RoomID != links[1].RoomID {
+				t.Fatal("did not select oldest other room")
+			}
+			// One real room after more than one batch of missing or invalid
+			// references. Its duplicate must neither cost a read nor win twice.
+			available := links[2]
+			var candidate Room
+			_, err = db.Get(ctx, rooms+available.RoomID, &candidate)
+			must(t, err)
+			must(t, db.Run(ctx, func(tx storage.Tx) error {
+				for _, mode := range []string{Normal, Hardcore} {
+					for _, level := range Levels {
+						settings := JoinRequest{Mode: "quick", GameMode: mode, Level: level}.settings()
+						if settings != candidate.Settings {
+							if err := tx.Delete(settings.queueKey()); err != nil {
+								return err
+							}
+						}
+					}
+				}
+				q := queue{Codes: []string{"", "invalid", "X/Y"}}
+				for i := range 33 {
+					q.Codes = append(q.Codes, fmt.Sprintf("0%05d", i))
+				}
+				q.Codes = append(q.Codes, available.RoomID, available.RoomID)
+				return tx.Put(candidate.queueKey(), q, time.Now().Add(retention))
+			}))
+			user = guest()
+			db.calls, db.documents = 0, 0
+			chosen, err = manager.Connect(ctx, user, JoinRequest{Mode: "any"})
+			must(t, err)
+			readCount("two batches with stale references", 4, 36)
+			if chosen.RoomID != available.RoomID {
+				t.Fatal("lost room at the end of the second batch")
 			}
 		})
 	}

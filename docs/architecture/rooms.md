@@ -44,7 +44,7 @@ The three stored phases are `waiting`, `playing` and `ended`. The countdown shar
 
 [Settings.queueKey](../../internal/game/manager.go) combines two rule sets, three capacities and six board presets. There are **36 possible queue keys**. For example, `mms_queue/normal-3-expert` and `mms_queue/hardcore-3-expert` never share their list of codes. The board key `normal` selects server-configured dimensions. It is independent of the rule named `normal`.
 
-1. Read the one queue for the requested settings. Its value is an ordered list of room codes. Several formerly full rooms can reopen in the same queue.
+1. Read the session and the one queue for the requested settings together. Its value is an ordered list of room codes. Several formerly full rooms can reopen in the same queue.
 2. Inspect candidates from the front. Check that each room still exists, is public, matches all three settings, is waiting and has fewer occupied seats than its capacity.
 3. A candidate needs a seat owned by this caller or a connected seat with an unexpired lease. Advance the chosen room's elapsed deadlines before joining. If no suitable candidate is found, allocate a new code.
 4. Commit the room and queue changes in the same transaction. A nonempty room with spare seats is listed once. Filling the last seat removes it. An empty queue document is deleted. A stale queue reference alone cannot authorize an admission.
@@ -54,6 +54,8 @@ This search does not sort candidates by score or AI level. A player already in a
 ### Join an open room
 
 [The cross-queue search](../../internal/game/open.go) reads the public queue collection and checks rooms referenced there. It skips the source room, invalid or mismatched entries, full rooms, non-waiting rooms, rooms with the same owner and rooms with no connected players. It advances candidates before counting connected seats. No wildcard queue is stored.
+
+The server reads each distinct valid candidate code once in groups of up to 32 per transaction attempt. It checks the stored room ID and queue membership and ranks candidates across **all** groups. Each search still reads the queue collection once. On a switch, the device session and source room share one read call. A [read-count test](../../internal/game/action_reads_test.go) checks duplicate codes and stale references. A retry can repeat the reads.
 
 A candidate needs a physical vacancy. Among eligible candidates the first ranking key is **capacity minus connected players**. The second is the earliest `WaitingSince`. A disconnected human in grace can still occupy a seat. The ranking therefore uses a different count from the room's occupied-seat check.
 

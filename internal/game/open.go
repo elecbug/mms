@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/elecbug/mms/internal/account"
@@ -22,23 +23,21 @@ func (m *Manager) SwitchOpen(ctx context.Context, from *Link) (*Link, error) {
 func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *Link) (*Link, error) {
 	link := &Link{connection: rand.Text(), session: session, manager: m}
 	err := m.db.Run(ctx, func(tx storage.Tx) error {
-		if err := session.Check(tx); err != nil {
-			return err
-		}
-		now := time.Now().UTC()
 		var source Room
 		if from != nil {
-			found, err := tx.Get(rooms+from.RoomID, &source)
-			if err != nil {
+			if err := session.ReadForPlay(tx, rooms+from.RoomID, &source, false); err != nil {
 				return err
 			}
-			if !found || from.player(&source) == nil {
+			if source.ID != from.RoomID || from.player(&source) == nil {
 				return ErrReplaced
 			}
 			if source.Mode != "quick" || source.Phase != PhaseWaiting || len(source.Players) >= source.Capacity {
 				return ErrRequest
 			}
+		} else if err := session.Check(tx); err != nil {
+			return err
 		}
+		now := time.Now().UTC()
 
 		// At most one document per combination of rules, capacity and board.
 		// Read only the queue collection, never scan active room documents.
@@ -47,9 +46,8 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 			return err
 		}
 		queues := make(map[string]*queue, len(raw))
-		var target *Room
-		var bestMissing int
-		var oldest time.Time
+		var codes []string
+		keys := make(map[string][]string)
 		for key, data := range raw {
 			q := new(queue)
 			if err := json.Unmarshal(data, q); err != nil {
@@ -60,12 +58,30 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 				if code == source.ID || !validCode.MatchString(code) {
 					continue
 				}
-				var r Room
-				ok, err := tx.Get(rooms+code, &r)
-				if err != nil {
-					return err
+				if keys[code] == nil {
+					codes = append(codes, code)
 				}
-				if !ok || r.Mode != "quick" || r.Phase != PhaseWaiting || key != r.queueKey() || len(r.Players) >= r.Capacity {
+				keys[code] = append(keys[code], key)
+			}
+		}
+		// A queue can contain many reopened rooms. Read each referenced
+		// document once, bounding the decoded room data held at a time.
+		var target *Room
+		var bestMissing int
+		var oldest time.Time
+		for group := range slices.Chunk(codes, 32) {
+			batch := make([]Room, len(group))
+			read := make(map[string]any, len(group))
+			for i, code := range group {
+				read[rooms+code] = &batch[i]
+			}
+			if err := tx.GetAll(read); err != nil {
+				return err
+			}
+			for i, code := range group {
+				r := &batch[i]
+				if r.ID != code || r.Mode != "quick" || r.Phase != PhaseWaiting ||
+					!slices.Contains(keys[code], r.queueKey()) || len(r.Players) >= r.Capacity {
 					continue
 				}
 				r.advance(now)
@@ -85,7 +101,7 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 				// vacancies before using waiting time as the tiebreaker.
 				missing := r.Capacity - active
 				if target == nil || missing < bestMissing || missing == bestMissing && r.WaitingSince.Before(oldest) {
-					target, bestMissing, oldest = &r, missing, r.WaitingSince
+					target, bestMissing, oldest = r, missing, r.WaitingSince
 				}
 			}
 		}
