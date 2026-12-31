@@ -98,6 +98,6 @@ Record the Git commit, backend, requested duration, race mode, first failed tran
 
 ## Scope and limits
 
-This exercises actual Go handlers, storage operations, change listeners and wall-clock deadlines with a small number of synthetic users. It measures continuity on loopback. It provides no throughput estimate or production availability guarantee. The [deployment helper](commands.md#full-deployment) requests a 3,600-second request timeout. A five-hour local connection does not demonstrate that any single hosted connection will last five hours.
+This exercises actual Go handlers, storage operations, change listeners and wall-clock deadlines with a small number of synthetic users. It measures continuity on loopback. It provides no throughput estimate or production availability guarantee. The [deployment helper](commands.md#full-deployment) requests a 3,600-second request timeout. On [Cloud Run, WebSockets are subject to the request timeout](https://docs.cloud.google.com/run/docs/triggering/websockets). Clients need to reconnect during a long session.
 
 Use [browser reconnection](../api/websocket.md#reconnect) for a network interruption, [restart recovery](configuration.md#restart-and-recovery) for process replacement and [browser tests](../development.md#development-and-testing) for the client UI. The timed test leaves the original connections open deliberately. Guest restriction changes use a [separate stream](../api/streams.md#get-apirestrictionsevents) covered by [targeted tests](../../internal/transport/restriction_events_test.go).

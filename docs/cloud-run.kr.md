@@ -16,6 +16,8 @@
 
 ## 1. 대상 확인과 준비
 
+`Services.GetService`에서 `UNAUTHENTICATED` 또는 `ACCESS_TOKEN_TYPE_UNSUPPORTED`가 발생하면 초기 설정이나 IAM 변경 전에 [자격 증명 진단](operations/credentials.kr.md#cloud-run이-자격-증명을-거부할-때)을 확인하세요.
+
 Google Cloud Shell에서 결제가 연결된 프로젝트를 선택하고 **이 저장소의 루트**에서 실행하세요. 기존 `.PROJECT_ID`가 있다면 먼저 내용을 확인하세요. 환경 변수 `PROJECT_ID`가 파일보다 우선합니다. 기본값을 바꾼다면 준비 단계부터 다음 배포까지 같은 값을 사용하세요.
 
 ```bash
@@ -219,7 +221,7 @@ gcloud auth configure-docker asia-northeast3-docker.pkg.dev
 
 Docker 인증을 설정한 사용자로 스크립트를 실행하세요. Linux에서 [`sudo docker`는 기본적으로 root의 인증 설정을 읽기 때문에](https://docs.cloud.google.com/artifact-registry/docs/docker/authentication#method-gcloud) `failed to fetch anonymous token: 403 Forbidden` 오류가 발생할 수 있습니다. 기본 로컬 소켓의 소유 그룹이 `docker`이고 접근 권한이 부족하면 스크립트가 sudo 암호를 요청할 수 있습니다. 이때 현재 사용자로 Docker를 실행하면서 이번 작업에만 `docker` 그룹 권한을 적용합니다. 계정의 그룹 소속과 Docker 설정은 변경하지 않습니다.
 
-빌드 전에 Buildx로 서비스의 `:latest` 이미지에 접근할 수 있는지 확인합니다. 최초 푸시라 태그가 아직 없으면 계속 진행합니다. 인증에 실패하면 현재 사용자로 위의 `gcloud auth` 명령 두 개를 다시 실행하세요. 조회에 성공해도 푸시가 거부된다면 해당 계정의 저장소 쓰기 권한을 확인하세요.
+빌드 전에 Buildx로 서비스의 `:latest` 이미지에 접근할 수 있는지 확인합니다. 최초 푸시라 태그가 아직 없으면 계속 진행합니다. 인증에 실패하면 자격 증명을 바꾸기 전에 [실제 CLI 계정과 레지스트리 인증 도우미](operations/credentials.kr.md)를 확인하세요. 다시 로그인해도 우선 적용 설정이 남을 수 있습니다. 조회에 성공해도 푸시가 거부된다면 해당 계정의 저장소 쓰기 권한을 확인하세요.
 
 `project`와 `update-deploy-local`은 `PROJECT_ID` 환경 변수, `.PROJECT_ID`, `.image` 순서로 프로젝트를 확인합니다. `.image`를 사용한다면 `asia-northeast3-docker.pkg.dev/YOUR_PROJECT_ID/cloud-run-source-deploy/multiminesweeper:latest`처럼 리전과 서비스가 일치하는 주소를 한 줄로 입력하세요. 이 파일들과 `.env`는 [Docker 빌드 대상](../.dockerignore)에서 제외됩니다.
 

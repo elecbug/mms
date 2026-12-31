@@ -139,6 +139,8 @@ These checks discard bodies. Confirm the [client version](../architecture/assets
 
 ## Where a failure leaves you
 
+For service authorization failures, a Docker socket error or a registry 403, first identify the [client and account that failed](credentials.md#failure-map).
+
 | Last completed step | What may already have changed | Next action |
 | --- | --- | --- |
 | Pull | Local branch and helper | Review the new commit and selected project before retrying. |
