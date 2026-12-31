@@ -25,7 +25,7 @@ gcloud config get-value project > .PROJECT_ID
 ./mms-cloudrun.sh files
 ```
 
-대상 프로젝트와 결제 상태, 소스 업로드 목록을 확인한 뒤 아래 명령을 실행합니다. `setup`은 API 활성화, 서비스 계정과 데이터베이스 생성, IAM 변경 및 TTL 설정 권한이 필요합니다. 프로젝트에 리소스가 생성되고 사용료가 발생할 수 있습니다.
+대상 프로젝트와 결제 상태, 소스 업로드 목록을 확인한 뒤 아래 명령을 실행합니다. 소스 빌드 전 [업로드 목록을 Go 빌드 입력과 대조](operations/packaging.kr.md#빠른-점검)하세요. `setup`은 API 활성화, 서비스 계정과 데이터베이스 생성, IAM 변경 및 TTL 설정 권한이 필요합니다. 프로젝트에 리소스가 생성되고 사용료가 발생할 수 있습니다.
 
 ```bash
 ./mms-cloudrun.sh setup

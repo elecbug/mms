@@ -25,7 +25,7 @@ gcloud config get-value project > .PROJECT_ID
 ./mms-cloudrun.sh files
 ```
 
-Check the project ID, billing status, and list of files to upload. The `setup` command requires permission to enable APIs, create service accounts and a database, change IAM bindings, and configure time-to-live (TTL) policies. It creates resources that may incur charges.
+Check the project ID, billing status and list of files to upload. [Compare the preview with Go's build inputs](operations/packaging.md#quick-checks) before a source build. The `setup` command requires permission to enable APIs, create service accounts and a database, change IAM bindings, and configure time-to-live (TTL) policies. It creates resources that may incur charges.
 
 ```bash
 ./mms-cloudrun.sh setup
