@@ -84,9 +84,11 @@ HTTP, NDJSON, WebSocket을 변경할 때는 [API 스키마 사용법](api/contra
 
 Go와 Node.js가 있으면 `make docs-examples`를 실행해 [오프라인 계산기](tools/score.html?lang=ko)를 실제 게임 규칙과 대조하고 [AI 추론 예제](architecture/bots.kr.md#검증)와 [판 생성과 지뢰 공개 범위](architecture/board.kr.md#검증)를 검사할 수 있습니다. 이 선택 명령은 작업 사본의 JavaScript를 실행하므로 신뢰할 수 있는 소스에서 실행하세요.
 
+`make test`는 Go 테스트와 배포 스크립트의 오프라인 테스트를 실행합니다. `make check`로 캐시 없이 다시 실행하면 `go vet`, 경쟁 상태 탐지, 셸 문법과 동작 검사, `git diff --check`도 포함합니다.
+
 ```bash
-make test                 # Go 테스트와 배포 스크립트의 오프라인 테스트
-make check                # go vet, race 검사, 배포 스크립트 및 diff 점검
+make test
+make check
 ```
 
 브라우저 테스트에는 Node.js와 Playwright의 Chromium이 필요합니다. 다음 명령은 테스트 도구를 임시 디렉터리에 설치하고 axe-core 접근성 검사도 함께 실행합니다.

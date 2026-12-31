@@ -53,7 +53,7 @@ When `invite` prompts you, enter eight characters using Latin letters and digits
 
 1. Configure the consent screen in Google Auth Platform and create an OAuth client of type **Web application**. If the app is in testing, add the Google accounts you plan to use as test users. See [Set up a Google web client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 2. Add `https://multiminesweeper.cloud.run` to the authorized JavaScript origins. To test the default Cloud Run URL, also add the HTTPS origin printed by `./mms-cloudrun.sh url`. For local development, use `http://localhost:8080`. Omit paths and query strings.
-3. Set the client ID and run the regular `deploy` command in the next section. You do not need a client secret.
+3. Replace `YOUR_WEB_CLIENT_ID` with the web client ID and run the regular `deploy` command in the next section. You do not need a client secret.
 
 ```bash
 export MMS_GOOGLE_CLIENT_ID='YOUR_WEB_CLIENT_ID'

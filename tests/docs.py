@@ -480,47 +480,62 @@ def check_markdown_json(api, ws, path, endpoint, token):
     validate_sample(api, {"anyOf": candidates}, obj, label)
 
 
+def matching_examples(path, tokens, peer, translated):
+    original = [t for t in tokens if t.type == "fence"]
+    other = [t for t in translated if t.type == "fence"]
+    require(len(original) == len(other), f"different example counts in {path} and {peer}")
+    for a, b in zip(original, other):
+        # Diagrams and board legends contain labels in the page language.
+        require(a.info == b.info and (a.info in {"mermaid", "text"} or a.content == b.content),
+                f"examples differ at {path}:{a.map[0]+1} and {peer}:{b.map[0]+1}")
+
+
+def check_syntax(token, label):
+    if token.info in {"bash", "sh", "js"}:
+        command = ["node", "--input-type=module", "--check"] if token.info == "js" else ["bash", "-n"]
+        result = subprocess.run(command, input=token.content, text=True, capture_output=True)
+        require(result.returncode == 0, f"{label} syntax error\n{result.stderr}")
+        # bash -n treats a quoted here document as data. Compile the Python
+        # comparison scripts as well, without running the embedded commands.
+        if token.info != "js":
+            opening = r"^python3 - <<'(\w+)'\n"
+            blocks = re.findall(opening + r"(.*?)^\1$", token.content, re.M | re.S)
+            require(len(blocks) == len(re.findall(opening, token.content, re.M)),
+                    f"{label} unclosed Python here document")
+            for _, source in blocks:
+                compile(source, label, "exec")
+    elif token.info == "python":
+        compile(token.content, label, "exec")
+
+
 def check_markdown_examples(api, ws, docs):
-    counts = Counter()
+    counts, others = Counter(), Counter()
     for path, tokens in docs.items():
-        if path.parent != API:
-            for token in tokens:
-                if token.type != "fence":
-                    continue
-                if token.info in ("bash", "sh"):
-                    subprocess.run(["bash", "-n"], input=token.content, text=True, check=True)
-                if token.info == "json":
-                    obj = json.loads(token.content, object_pairs_hook=distinct_entries)
-                    if path.name.startswith("development."):
-                        validate_sample(ws, ws, obj, path.name)
-            continue
         if path.name.endswith(".kr.md"):
             continue
         peer = path.with_suffix(".kr.md")
-
-        def examples(tokens):
-            return [(t.info, t.content) for t in tokens if t.type == "fence" and t.info != "mermaid"]
-
-        require(examples(tokens) == examples(docs[peer]), f"examples differ in {path} and {peer}")
+        matching_examples(path, tokens, peer, docs[peer])
         endpoint = None
         for i, token in enumerate(tokens):
             if token.type == "heading_open":
                 heading = tokens[i + 1].content
                 if re.match("^(GET|POST) /", heading):
                     endpoint = heading.split()
-            if token.type != "fence":
+            if token.type != "fence" or token.info in {"mermaid", "text"}:
                 continue
-            if token.info == "mermaid":
-                continue
-            counts[token.info] += 1
-            if token.info in ("http", "json", "ndjson"):
-                check_markdown_json(api, ws, path, endpoint, token)
-            if token.info in ("js", "bash"):
-                cmd = ["bash", "-n"] if token.info == "bash" else ["node", "--input-type=module", "--check"]
-                subprocess.run(cmd, input=token.content, text=True, check=True)
-            if token.info == "python":
-                compile(token.content, path.name, "exec")
-    print("Matching API examples in both languages, excluding diagram labels", dict(counts))
+            check_syntax(token, f"{path}:{token.map[0]+1}")
+            if path.parent == API:
+                counts[token.info] += 1
+                if token.info in {"http", "json", "ndjson"}:
+                    check_markdown_json(api, ws, path, endpoint, token)
+            else:
+                others[token.info] += 1
+                if token.info == "json":
+                    obj = json.loads(token.content, object_pairs_hook=distinct_entries)
+                    if path.name == "development.md":
+                        validate_sample(ws, ws, obj, path.name)
+    print("Matching API examples in both languages", dict(counts))
+    print("Matching examples in other guides", dict(others))
 
 
 def main():

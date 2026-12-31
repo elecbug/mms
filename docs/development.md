@@ -86,9 +86,11 @@ Use the [API schemas and validation guide](api/contracts.md) for HTTP, NDJSON an
 
 With Go and Node.js, run `make docs-examples` to compare [the offline score calculator](tools/score.html?lang=en) with actual game rules, check [the illustrated bot deductions](architecture/bots.md#verification) and verify [openings and mine visibility](architecture/board.md#verification). This optional target runs JavaScript from the checkout. Run it on trusted source.
 
+`make test` runs the Go suite and offline deployment helper tests. Use `make check` for a fresh run with `go vet`, race detection, shell syntax and behavior checks, and `git diff --check`.
+
 ```bash
-make test                 # Go tests and offline deployment script tests
-make check                # go vet, race detection, deployment script tests, and diff checks
+make test
+make check
 ```
 
 Browser tests require Node.js and Playwright's Chromium. These commands install the tools in a temporary directory and enable axe-core accessibility checks.

@@ -31,7 +31,7 @@ python3 tests/docs.py --require-openapi
 | Check | What to inspect |
 | --- | --- |
 | Local link, heading or screenshot | Verify the relative path, letter case and heading in the linked language. Keep screenshots under [docs/screenshots](../screenshots) and reference every image. |
-| Language companion or API example | Each English page needs a `.kr.md` peer. Keep the API payloads, scripts and their order identical. Translate surrounding explanations and diagram labels. |
+| Language companion or example | Each English page needs a `.kr.md` peer. Match the order and language tags of fenced code blocks across the entire documentation tree. Keep code and sample data identical. Translate explanations, diagram labels and plain-text board legends. |
 | Operation, heading or error code | Check [route registration](../../internal/transport/http.go), action dispatch and [error mapping](errors.md). Keep both API indexes and endpoint headings synchronized. |
 | JSON fields or message types | Inspect Go JSON tags, embedding, `omitempty` and `omitzero`. Check [outgoing frames](../../internal/transport/ws.go) and [player-visible types](../../internal/game/types.go). |
 | Catalog or bot level | Compare [client item IDs](../../web/cat-catalog.js), [server prices](../../internal/account/shop.go), the [inventory tables](inventory.md) and the session example's [AI table](../../internal/game/bots.go). |
@@ -41,7 +41,7 @@ python3 tests/docs.py --require-openapi
 
 The checker parses Markdown in the root and under `docs/`. It checks local links, heading anchors, screenshots and accidental strikethrough. It compares HTTP routes, selected public Go fields, message kinds, error codes and catalog entries with their documented forms. Source checks look for the repository's current Go declarations and dispatch patterns. A refactor can require changing these readers even if the protocol stays the same.
 
-The API example checks cover JSON payloads, NDJSON records, the HTTP error example, shell and JavaScript syntax, and Python compilation. To validate a shortened example the checker relaxes only the outer required-field list for the session scoring projection and restriction excerpt. It does not run pasted scripts, follow external links, render diagrams or simulate login. It imports the repository's item catalog using Node.js, so run it in a trusted checkout.
+Across the guides, the checker parses JSON and checks Bash, JavaScript and Python syntax. This includes the Python here documents in [the bundle comparison](../architecture/assets.md#local-comparison) and [dictionary check](../architecture/preferences.md#dictionary-check). The API pages also validate JSON payloads, NDJSON records and the HTTP error example against the contracts. To validate a shortened example the checker relaxes only the outer required-field list for the session scoring projection and restriction excerpt. It does not run pasted scripts, follow external links, render diagrams or simulate login. It imports the repository's item catalog using Node.js, so run it in a trusted checkout.
 
 ## HTTP operations
 

@@ -53,10 +53,10 @@ gcloud config get-value project > .PROJECT_ID
 
 1. Google Auth Platform에서 동의 화면을 구성하고 **웹 애플리케이션** OAuth 클라이언트를 만드세요. 앱이 테스트 상태라면 사용할 Google 계정을 테스트 사용자에 추가하세요. [Google 웹 클라이언트 설정](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 2. 승인된 JavaScript 원본에 `https://multiminesweeper.cloud.run`을 등록하세요. 기본 주소에서도 시험하려면 `./mms-cloudrun.sh url`이 출력한 HTTPS 원본을 추가합니다. 로컬에서는 `http://localhost:8080`을 사용합니다. 경로나 쿼리는 붙이지 않습니다.
-3. 클라이언트 ID를 설정하고 일반 `deploy`를 실행합니다. 클라이언트 보안 비밀은 필요 없습니다.
+3. `YOUR_WEB_CLIENT_ID`를 발급받은 웹 클라이언트 ID로 바꾸고 일반 `deploy`를 실행합니다. 클라이언트 보안 비밀은 필요 없습니다.
 
 ```bash
-export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
+export MMS_GOOGLE_CLIENT_ID='YOUR_WEB_CLIENT_ID'
 ```
 
 서버가 ID 토큰 서명, 발급자, 대상 클라이언트, 시간, 이메일 확인 여부 및 일회용 nonce를 검사합니다. 가입과 연결에는 Gmail 또는 Google이 관리하는 Workspace 계정이 필요합니다. Google 계정 식별자(`sub`)로 연결된 회원을 찾으며 이메일 주소로 기존 계정을 자동 연결하지 않습니다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
