@@ -2218,6 +2218,44 @@ async function aiMatches(a,b) {
   console.log("PASS AI selection, consent, countdown cancellation, guest result and new setup after return");
 }
 
+async function boardBaseline(browser,base) {
+  const p = await open(browser,base,false);
+  let connections = 0, safe, resize;
+  await p.exposeFunction("boardConnections",()=>connections);
+  await p.routeWebSocket("**/ws",socket=>{
+    const number = ++connections, server = socket.connectToServer();
+    server.onMessage(data=>{
+      const frame = JSON.parse(data), state = frame.state;
+      if (state?.phase !== "playing") return socket.send(data);
+      const send = changes => socket.send(JSON.stringify({...frame,state:{...state,...changes}}));
+      if (number === 1) {
+        safe = state.revealedSafe;
+        return send({delta:true,revealed:[]}); // No initial board on this socket.
+      }
+      socket.send(data);
+      if (number !== 2) return;
+      if (!state.delta) send({seq:state.seq-1,revealed:[]}); // A stale full state must not erase the board.
+      else resize = () => send({seq:state.seq+3,width:state.width+1});
+    });
+  });
+  await p.click("#practice");
+  await p.click("#start");
+  await p.waitForSelector(".cell.open");
+  await p.locator(".cell:not(.open)").first().click({button:"right"});
+  await p.waitForSelector(".cell.flag");
+  assert.equal(connections,2);
+  assert.equal(await p.locator(".cell.open").count(),safe);
+  resize();
+  await p.waitForFunction(async()=>await window.boardConnections()===3 && document.querySelector("#connection.online"));
+  assert.equal(await p.locator(".cell.open").count(),safe);
+  assert.equal(await p.locator(".cell.flag").count(),1);
+  await resign(p);
+  await p.click("#back");
+  await p.waitForSelector("#lobby");
+  await p.context().close();
+  console.log("PASS fresh board after missing or incompatible deltas, stale state ignored and flag restored");
+}
+
 async function pendingReady(browser,base) {
   const p = await open(browser,base,true,"en-US");
   let ready = 0, submit;
@@ -4394,6 +4432,7 @@ async function main() {
     await a.keyboard.press("Escape");
     await play(a,b,secondBase);
     await practice(b);
+    await boardBaseline(browser,base);
     await hiddenResults(browser,base);
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);

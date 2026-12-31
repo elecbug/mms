@@ -222,7 +222,7 @@ function connect(request) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
   socket = ws;
-  let previous;
+  let previous; // Undefined before welcome, null while waiting for the first full state.
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
     if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker,
@@ -258,8 +258,11 @@ function connect(request) {
       // A missing baseline requires a fresh connection. Never carry state
       // across welcome messages, even on the same socket.
       const next = msg.state, keep = next.keepEvents;
-      if ((keep || next.partialPlayers) && (previous?.phase !== "playing" || next.phase !== "playing" ||
-          previous.roomId !== next.roomId || previous.round !== next.round)) return ws.close();
+      if (previous === undefined || next.roomId !== roomId) return ws.close();
+      if (previous && next.seq <= previous.seq) return;
+      if ((next.delta || keep || next.partialPlayers) && (previous?.phase !== "playing" ||
+          next.phase !== "playing" || previous.round !== next.round)) return ws.close();
+      if (next.delta && (previous.width !== next.width || previous.height !== next.height)) return ws.close();
       if (next.partialPlayers) {
         const changed = new Map(next.players.map(player => [player.id,player]));
         if (previous.roster !== next.roster || changed.size !== next.players.length ||
