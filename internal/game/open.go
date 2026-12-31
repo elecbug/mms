@@ -96,7 +96,7 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 		if err != nil {
 			return err
 		}
-		link.RoomID, link.PlayerID = target.ID, id
+		link.RoomID, link.PlayerID, link.joinedSeq = target.ID, id, target.Seq
 		if err := link.loadBlocks(tx, target); err != nil {
 			return err
 		}

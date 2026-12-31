@@ -103,6 +103,8 @@
 | --- | --- |
 | 구독자마다 용량 1인 채널에 첫 신호를 넣고 등록합니다. 커밋한 쓰기가 새 읽기를 예약합니다. 읽는 쪽이 처리하기 전까지 여러 신호가 하나로 합쳐질 수 있습니다. | 프로세스별 문서 스냅샷 반복자가 관측한 값을 전달합니다. 없는 스냅샷과 만료한 문서는 값 없음으로 변환합니다. 구독을 끝낼 때 반복자도 정리합니다. |
 
+같은 게임 서버에서 한 방을 보는 연결은 [방 구독](../../internal/game/watch.go) 하나를 공유합니다. 서버는 각 변경을 한 번 해석한 뒤 연결마다 소유자와 연결 ID를 확인하고, 개인별 표시·지뢰·채팅·다음 타이머를 따로 계산합니다. 입장이나 재접속 직후에는 해당 변경 전의 상태를 건너뜁니다. 느린 수신자는 최신 상태로 따라잡으며 다른 연결의 전송을 막지 않습니다. 마지막 수신자가 떠나면 구독을 닫습니다. 한 방이 여러 서버에 걸쳐 있으면 해당 서버마다 방 구독이 하나씩 필요합니다.
+
 호출자가 떠나면 상위 컨텍스트를 취소합니다. 세션 무효화와 만료는 방 변경과 따로 감시합니다. [게임 스냅샷](../api/state.kr.md)은 현재 방을 수신자별로 구성한 값입니다. 짧은 조회와 [구버전 HTTP 구독](../api/streams.kr.md)은 메시지함 또는 계정 변경을 요약합니다. 두 방식 모두 영구적인 변경 이력으로 사용하기에 적합하지 않습니다.
 
 [접속자 캐시](../../internal/transport/presence.go)는 요청이 들어오면 프로세스마다 10초에 최대 한 번씩 익명 브라우저 키의 최신 시각을 병합합니다. 동기화할 때 90초 전 또는 그 이전인 값을 제외합니다. 동기화 사이에는 이전 집계가 표시될 수 있습니다. 오류도 다음 시도까지 캐시에 남아 HTTP 503이 발생할 수 있습니다. 화면의 동접자 수는 최근 활동 브라우저 식별자 기준의 추정치입니다.
@@ -135,7 +137,7 @@
 
 ```bash
 go test -count=1 -v ./internal/storage
-go test -count=1 -run 'TestPackedStorageCompatibility|TestModerationAtChatExpiry' ./internal/game
+go test -count=1 -run 'TestPackedStorageCompatibility|TestModerationAtChatExpiry|TestSharedRoomWatch|TestRoomWatchResumeAndPrivacy|TestSlowRoomViewer' ./internal/game
 go test -count=1 -run 'TestGoogleFirstAccount|TestRemoveLegacyAnnouncementAfterOfflineWindow|TestLiftSurvivesReportDeletion' ./internal/account
 ```
 

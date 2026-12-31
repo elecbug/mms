@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -12,8 +13,15 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	s := Snapshot{Settings: r.Settings, RoomID: r.ID, Roster: r.Roster, Mode: r.Mode, Seq: r.Seq, Phase: r.Phase, Round: r.Round,
 		Width: c.Width, Height: c.Height, MineCount: c.MineCount, SafeTotal: r.safeTotal(),
 		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRules: r.scoring(),
-		IdleMs: c.IdleAfter.Milliseconds(), Result: r.Result,
+		IdleMs:   c.IdleAfter.Milliseconds(),
 		Revealed: make([]PublicCell, 0, r.RevealedSafe), Marks: []PublicMark{}, Events: []Event{}}
+	// The committed room may be read by several connections at once. Keep
+	// every mutable part of the outgoing view private to its recipient.
+	if r.Result != nil {
+		result := *r.Result
+		result.TiedIDs = slices.Clone(result.TiedIDs)
+		s.Result = &result
+	}
 	if r.Phase == PhaseWaiting {
 		s.HostID, s.ReturnedBy, s.SettingsVersion = r.HostID, r.ReturnedBy, r.SettingsVersion
 		if !r.CountdownUntil.IsZero() {
@@ -38,6 +46,10 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	for _, id := range r.ids() {
 		if p := r.Players[id]; p != nil {
 			player := p.Player
+			if p.LastOpen != nil {
+				last := *p.LastOpen
+				player.LastOpen = &last
+			}
 			player.Outcome = r.outcome(id)
 			// Opponents can animate this cat without receiving a tile or stun timer.
 			player.MineHits = p.mineHits()
@@ -51,8 +63,9 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 	if p := r.Players[viewer]; p != nil {
 		marks = p.Marks
 		s.Chat = r.visibleChat(p, now)
-		if r.Phase == PhaseWaiting {
-			s.LastResult = p.LastResult
+		if r.Phase == PhaseWaiting && p.LastResult != nil {
+			last := *p.LastResult
+			s.LastResult = &last
 		} else if r.Phase == PhaseEnded && p.LastResult != nil {
 			s.CoinsEarned = p.LastResult.CoinsEarned
 		}

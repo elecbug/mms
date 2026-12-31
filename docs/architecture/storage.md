@@ -103,6 +103,8 @@ A `Watch` delivers the current value and committed changes. It can skip intermed
 | --- | --- |
 | Each observer registers a channel with capacity one and an initial signal. A committed write schedules a fresh read. Additional signals can collapse into one until the reader catches up. | A document snapshot iterator emits values as observed by each process. Missing snapshots and expired records are converted to a missing value. Stopping a subscription stops its iterator. |
 
+Connections viewing the same room on one game server share [one room watch](../../internal/game/watch.go). The server decodes each update once, checks the owner and connection ID separately for each viewer, then computes that viewer’s marks, mine visibility, chat and next deadline. New or resumed seats skip states older than their admission. A slow recipient catches up to the latest value without holding up other sockets. The final departure stops the watch. A room spanning multiple servers needs one room watch on each of those servers.
+
 Cancel the parent context when the caller goes away. Observe session revocation and expiry separately from room updates. The [game snapshot](../api/state.md) is a viewer-specific projection of the current room. Short checks and [older HTTP subscriptions](../api/streams.md) summarize mailbox or account changes. Neither should be used as a durable audit log.
 
 The [presence cache](../../internal/transport/presence.go) merges the newest timestamp for each anonymous browser key at most once per ten seconds per process, on demand. On a sync it discards values at or before the 90-second cutoff. Between syncs an instance can show an older count. A sync error is cached until the next attempt and can yield HTTP 503. The displayed figure is an estimate of recently active browser identities.
@@ -135,7 +137,7 @@ Run these from the repository root. Tests create temporary databases. The prefix
 
 ```bash
 go test -count=1 -v ./internal/storage
-go test -count=1 -run 'TestPackedStorageCompatibility|TestModerationAtChatExpiry' ./internal/game
+go test -count=1 -run 'TestPackedStorageCompatibility|TestModerationAtChatExpiry|TestSharedRoomWatch|TestRoomWatchResumeAndPrivacy|TestSlowRoomViewer' ./internal/game
 go test -count=1 -run 'TestGoogleFirstAccount|TestRemoveLegacyAnnouncementAfterOfflineWindow|TestLiftSurvivesReportDeletion' ./internal/account
 ```
 

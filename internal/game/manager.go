@@ -3,7 +3,6 @@ package game
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -27,6 +26,8 @@ type Manager struct {
 	db      storage.DB
 	config  Config
 	writers sync.Map // room ID -> completion channel of the current local update
+	watchMu sync.Mutex
+	feeds   map[string]*roomFeed
 }
 
 func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db: db, config: cfg} }
@@ -79,6 +80,7 @@ type Link struct {
 	RoomID     string
 	PlayerID   string
 	connection string
+	joinedSeq  uint64
 	session    account.Session
 	manager    *Manager
 }
@@ -185,7 +187,7 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 		if beforeJoin == PhasePlaying && r.Phase == PhaseEnded {
 			results = r.results()
 		}
-		link.RoomID, link.PlayerID = r.ID, id
+		link.RoomID, link.PlayerID, link.joinedSeq = r.ID, id, r.Seq
 		if err := link.loadBlocks(tx, r); err != nil {
 			return err
 		}
@@ -293,23 +295,6 @@ func (l *Link) player(r *Room) *seat {
 		return nil
 	}
 	return p
-}
-
-// Watch always projects the private room into this viewer's public state.
-func (l *Link) Watch(ctx context.Context, emit func(Snapshot, time.Time) error) error {
-	return l.manager.db.Watch(ctx, rooms+l.RoomID, func(data []byte) error {
-		if data == nil {
-			return ErrMissing
-		}
-		var r Room
-		if err := json.Unmarshal(data, &r); err != nil {
-			return err
-		}
-		if l.player(&r) == nil {
-			return ErrReplaced
-		}
-		return emit(r.snapshot(time.Now(), l.PlayerID), r.deadlineFor(l.PlayerID))
-	})
 }
 
 func (l *Link) Act(ctx context.Context, a Action) error {
