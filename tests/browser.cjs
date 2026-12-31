@@ -3916,28 +3916,48 @@ async function slowGuestLogin(browser,base) {
 // Advance the browser clock independently of the server. A mute can outlast
 // a suspension, and old evidence must leave the DOM even before a refresh.
 async function restrictionExpiry(browser,base) {
-  const p = await open(browser,base,true,"en-US");
+  const p = await preparePage(browser,base,true,"en-US");
   await p.clock.install();
-  // This fixture supplies a synthetic guest to a signed-out browser.
-  // Keep the server's real session state from replacing it between ticks.
-  await p.route("**/api/notifications", route => route.fulfill({json:{cursor:"x".repeat(64)}}));
+  const context = p.context(), other = await context.newPage();
+  other.setDefaultTimeout(8000);
   const started = Date.now()-3600000;
-  let stage = 0;
-  await p.route("**/api/auth/session",async route => {
+  let stage = -1;
+  function restrictions() {
+    const limits = {};
+    if (stage===0) limits.suspendUntil = started+60000;
+    if (stage===0 || stage===1) limits.muteUntil = started+120000;
+    return limits;
+  }
+  // Both tabs see the same synthetic guest. Only the public feed owner
+  // sees the initial change until it yields the Web Lock to the other tab.
+  await context.route("**/api/notifications",route=>{
+    const {muteUntil=0,suspendUntil=0} = restrictions();
+    const same = route.request().postDataJSON().restrictions === muteUntil+":"+suspendUntil;
+    return route.fulfill({json:same ? {cursor:"x".repeat(64)} : {accessChanged:true}});
+  });
+  await context.route("**/api/auth/session",async route => {
     const response = await route.fetch();
     const json = await response.json();
     const serverTime = started+stage*60000;
-    const limits = {};
-    if (stage < 1) limits.suspendUntil = started+60000;
-    if (stage < 2) limits.muteUntil = started+120000;
-    json.user = {name:"Visitor",guest:true,serverTime,...limits,restrictions:stage<2 ? [
+    const limits = restrictions();
+    json.user = {name:"Visitor",guest:true,serverTime,...limits,restrictions:limits.muteUntil ? [
       {reviewedAt:started,sentAt:started-2000,reason:"Moderator explanation",message:"Reported text",...limits}
     ] : []};
     await route.fulfill({response,json});
   });
-  await p.reload();
-  await p.waitForSelector("#restriction[open]");
-  assert.ok(await p.isDisabled("#quick"));
+  const shared = ()=>p.waitForFunction(async()=>{
+    const locks = await navigator.locks.query();
+    return locks.pending.some(lock=>lock.name==="mms-guest-announcements");
+  });
+  await Promise.all([p.waitForResponse("**/api/notifications"),p.goto(base)]);
+  await other.goto(base);
+  await shared();
+  stage = 0;
+  await p.clock.fastForward(4500);
+  for (const tab of [p,other]) {
+    await tab.waitForSelector("#restriction[open]");
+    assert.ok(await tab.isDisabled("#quick"));
+  }
   const advance = async () => {
     stage++;
     const fetched = p.waitForResponse("**/api/auth/session");
@@ -3951,6 +3971,8 @@ async function restrictionExpiry(browser,base) {
   assert.doesNotMatch(await p.innerText("#restriction"),/Suspension ends/);
   await advance();
   await p.waitForSelector("#restriction",{state:"hidden"});
+  await other.waitForSelector("#restriction",{state:"hidden"});
+  await shared();
   assert.ok(await p.isHidden("#restriction-banner") && await p.isEnabled("#chat-input"));
   assert.equal(await p.textContent("#restriction-details"),"");
   await p.context().close();

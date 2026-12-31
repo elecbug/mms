@@ -72,6 +72,7 @@ An unchanged permanent lock returns `{"accessChanged":false}`. There is no curso
 | Situation | Browser behavior |
 | --- | --- |
 | First visit or visible again | Start a fresh check immediately. A guest may wait for another tab to release the public Web Lock. |
+| Temporary guest restriction | Release the public lock or cancel a pending request for it. Each visible restricted tab checks its own access until the last restriction ends. The tabs then share the public feed again where Web Locks are available. |
 | Active page | Schedule the next check four seconds after the last one completed. Run only one at a time. |
 | Two minutes without pointer or key input | Space checks 15 seconds apart. Renewed interaction wakes the check. Reading or publishing can also trigger an earlier update. |
 | Hidden page or page exit | Stop timers and abandon the old cursor. Ignore late replies. On return, recheck timed posts and recent public withdrawals. |

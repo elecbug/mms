@@ -569,25 +569,30 @@ function interact() {
 window.addEventListener("pointerdown",interact,{passive:true});
 window.addEventListener("keydown",interact);
 
+// Unrestricted guests can share a public feed. Each restricted tab needs
+// its own access checks so it can notice a suspension ending early.
+function sharesFeed(state) {
+  return !state.member && state.view !== "locked" && state.limits === "0:0" && !!navigator.locks;
+}
+
 async function watch(state) {
   if (!current(state) || state.stopped || document.hidden || state.controller) return;
   clearTimeout(state.reconnect);
   const controller = state.controller = new AbortController();
   const valid = () => current(state) && state.controller === controller && !state.stopped && !document.hidden;
   async function poll() {
-    let cursor;
     while (valid()) {
       let delay;
       const restrictions = state.limits;
       try {
-        const result = await checkNotifications({view:state.view,restrictions,cursor},controller.signal);
+        const result = await checkNotifications({view:state.view,restrictions,cursor:state.cursor},controller.signal);
         if (!valid()) return;
         if (restrictions !== state.limits) continue;
         if (result.accessChanged) {
           window.dispatchEvent(new Event("mms-access-changed"));
         } else if (state.view !== "locked") {
           if (!result.cursor || (state.member && !result.inbox)) throw new Error();
-          cursor = result.cursor;
+          state.cursor = result.cursor;
           if (state.member) receive(state,result.inbox);
           else for (const event of result.events || []) receive(state,event);
         }
@@ -610,9 +615,7 @@ async function watch(state) {
     }
   }
   try {
-    // One visible guest tab displays public alerts. Restricted users must
-    // continue checking their own access even when another tab owns the lock.
-    if (!state.member && state.view !== "locked" && state.limits === "0:0" && navigator.locks) {
+    if (sharesFeed(state)) {
       await navigator.locks.request("mms-guest-announcements",{signal:controller.signal},poll);
     } else await poll();
   } catch { /* The page hid or the lock request was interrupted. */ }
@@ -626,16 +629,21 @@ async function watch(state) {
   }
 }
 
+function stopChecks(state) {
+  clearTimeout(state.reconnect);
+  state.controller?.abort();
+  state.wake?.();
+  state.controller = null;
+}
+
 function stop() {
   if (!active) return;
   active.stopped = true;
-  clearTimeout(active.reconnect);
+  stopChecks(active);
+  active.cursor = undefined;
   clearTimeout(active.postRetry);
   clearTimeout(active.retryTimer);
   active.retryTimer = null;
-  active.controller?.abort();
-  active.wake?.();
-  active.controller = null;
   if (!active.member) {
     // A queued alert may be withdrawn while hidden. Only resume timed
     // alerts that the server still delivers on reconnect.
@@ -678,8 +686,15 @@ export function setupInbox(view,limits) {
   const member = view === "member";
   if (active && active.view === view && current(active)) {
     if (active.limits !== limits) {
+      const shared = sharesFeed(active);
       active.limits = limits;
-      active.wake?.();
+      if (shared !== sharesFeed(active)) {
+        // Release a held lock or cancel a queued request. A tab returning
+        // to the shared feed must not replay another tab's public alerts.
+        stopChecks(active);
+        if (!shared) active.cursor = undefined;
+        watch(active);
+      } else active.wake?.();
     }
     return;
   }
