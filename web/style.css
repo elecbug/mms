@@ -1,3 +1,5 @@
+/* Keep url(./assets/...) in sync with the font preloads in index.html.
+   The embedded bundle gives both references the same per-file URL. */
 @font-face {
   font-family: Galmuri;
   src: url(./assets/Galmuri11.woff2) format("woff2");

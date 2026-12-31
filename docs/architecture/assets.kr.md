@@ -44,7 +44,7 @@
 1. [assets.go](../../web/assets.go)는 `index.html`, `google.html`, 최상위 JS와 CSS, `assets/` 아래에 지정한 WebP, WOFF2, SVG와 글꼴 라이선스 파일을 내장합니다. 로컬에서도 Go 빌드 시점에 포함합니다. 실행 중인 프로세스의 작업 폴더에 있는 파일을 바꿔도 제공하는 내용은 그대로입니다.
 2. 프로세스 초기화 때 `buildBundle`이 내장 파일을 상대 경로의 사전순으로 읽습니다. 각 항목의 상대 경로, 값이 0인 바이트 한 개, 십진수로 쓴 바이트 길이, 값이 0인 바이트 한 개와 정확한 원본 내용을 SHA-256에 넣습니다. 결과의 앞 16바이트를 소문자 16진수 32자로 표현합니다. 파일 수정 시각은 포함하지 않습니다.
 3. HTML도 URL을 바꾸기 **전**에 계산에 참여합니다. HTML 안에서 큰따옴표로 감싼 알려진 자산의 절대 경로를 `/static/<version>/` 아래로 바꿉니다. 일반 탐색 링크, 외부 주소와 `/google.html` 페이지 경로는 유지합니다. 문자열 그대로 치환하므로 작은따옴표를 사용한 새 경로나 JavaScript에서 직접 조합하는 경로는 별도로 처리해야 합니다.
-4. 브라우저의 ES 모듈은 같은 디렉터리의 파일을 상대 경로로 가져옵니다. CSS의 `url(...)`도 상대 경로입니다. [ui.js](../../web/ui.js)는 `import.meta.url`에서 이미지 기준 주소를 만듭니다. 시작 파일을 캐시해도 모듈, 스타일, 글꼴과 이미지가 같은 디렉터리를 사용합니다.
+4. 브라우저의 ES 모듈은 같은 디렉터리의 파일을 상대 경로로 가져옵니다. [ui.js](../../web/ui.js)는 `import.meta.url`에서 SVG 기준 주소를 만듭니다. WOFF2와 WebP의 버전은 각 파일 내용의 SHA-256 앞 16바이트로 정합니다. HTML의 글꼴 미리 읽기와 CSS의 `url(./assets/...)` 모두 같은 파일별 주소로 바꿉니다. 스크립트만 바뀐 릴리스에서 브라우저는 캐시의 글꼴과 로비 이미지를 재사용할 수 있습니다.
 5. [Dockerfile](../../Dockerfile)은 웹 소스를 빌드 단계로 복사합니다. [.dockerignore](../../.dockerignore)가 허용하는 입력을 나열하고 [.gcloudignore](../../.gcloudignore)가 해당 목록과 소스 디렉터리를 포함합니다. 파일 형식이나 하위 디렉터리를 추가하면 업로드 규칙과 Go 내장 규칙에 모두 포함하세요. 배포 전 [두 목록을 대조](../operations/packaging.kr.md#빠른-점검)할 수 있습니다.
 
 `web` 밖의 문서만 바꾸면 보통 클라이언트 버전이 그대로입니다. 서버 코드, 런타임 환경, Google 설정과 기능 제공 여부는 독립적으로 바뀔 수 있습니다. 클라이언트 버전은 웹 파일 내용을 식별하는 데 유용합니다. 서버 릴리스를 구분할 때는 Git 커밋과 컨테이너 다이제스트를 따로 사용합니다.
@@ -57,11 +57,14 @@
 | --- | ---: | --- |
 | `/`, `/index.html`, `/google.html` | 200 | `no-store` |
 | `/static/V/board.js` 또는 해당 릴리스에서 아는 자산 | 200 | `public, max-age=31536000, immutable` |
+| `/static/<파일 해시>/assets/` 아래의 해당 WOFF2 또는 WebP | 200 | `public, max-age=31536000, immutable` |
 | `/board.js` 또는 버전 없는 기존 자산 | 200 | `no-cache` |
 | 형식이 맞는 16진수 32자리 다른 버전 아래의 기존 파일 | 200 | `no-store` |
 | 잘못된 버전, 없는 파일, 정적 파일 경로 아래의 HTML 또는 내장 디렉터리 이름 | 404 | `no-cache` |
 | `/api/auth/session`과 다른 API, `/healthz` | 성공 시 200 | `no-store` |
 | `/livez` | 200 | `no-cache` |
+
+프로세스는 시작할 때 512바이트 이상인 내장 텍스트 파일의 gzip 사본을 만들고 더 작을 때만 보관합니다. 해당 응답에 `Vary: Accept-Encoding`을 붙이며 클라이언트가 gzip을 명시적으로 허용하고 원본을 더 선호하지 않을 때 압축본을 보냅니다. `Range` 요청은 원본 바이트 기준입니다. 이 처리는 공개 정적 파일과 HTML에만 적용합니다. API와 게임 데이터는 포함하지 않습니다.
 
 ### 여러 리비전이 응답하는 경우
 
@@ -124,11 +127,24 @@ for page, entry in [("/", "app.js"), ("/google.html", "google-button.js")]:
     _, html = get(page, 200, "no-store")
     if (prefix + entry).encode() not in html:
         raise SystemExit(f"Wrong entry in {page}")
+media = {}
+for name in files:
+    if name.endswith((".woff2", ".webp")):
+        original = (pathlib.Path("web") / name).read_bytes()
+        token = hashlib.sha256(original).hexdigest()[:32]
+        media[name] = f"/static/{token}/{name}"
+        _, body = get(media[name], 200, immutable)
+        if body != original:
+            raise SystemExit(f"Unexpected media bytes for {name}")
 for name in files:
     if name.endswith(".html"):
         continue
     _, body = get(prefix + name, 200, immutable)
-    if body != (pathlib.Path("web") / name).read_bytes():
+    expected = (pathlib.Path("web") / name).read_bytes()
+    if name.endswith(".css"):
+        for asset, path in media.items():
+            expected = expected.replace(f"url(./{asset})".encode(), f"url({path})".encode())
+    if body != expected:
         raise SystemExit(f"Unexpected bytes for {name}")
 other = ("1" if live[0] == "0" else "0") + live[1:]
 get(f"/static/{other}/board.js", 200, "no-store")
@@ -144,7 +160,7 @@ PY
 ## 릴리스 검사
 
 ```bash
-go test -count=1 ./web -run '^TestBundleVersion$'
+go test -count=1 ./web -run '^Test(BundleVersion|IndependentMediaVersions|CompressedAssets)$'
 go test -count=1 ./internal/transport -run 'Test(ClientAssetCaching|PublicBundleAndSession|GoogleButtonPolicy)'
 ```
 

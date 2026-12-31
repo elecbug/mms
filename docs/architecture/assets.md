@@ -44,7 +44,7 @@ This read-only console snippet prints just the entry path and the two version va
 1. [assets.go](../../web/assets.go) embeds `index.html`, `google.html`, top-level JS and CSS, and the listed WebP, WOFF2, SVG and font license files under `assets/`. A local server embeds them at Go build time. Editing files in the running process's working directory has no effect.
 2. At process initialization, `buildBundle` reads the embedded files in lexical path order. Each entry adds its relative path, a zero byte, decimal byte length, another zero byte and the exact file contents to SHA-256. The first 16 digest bytes become 32 lowercase hexadecimal characters. File modification times do not contribute.
 3. HTML participates **before** URL rewriting. Known double-quoted absolute asset paths in HTML are rewritten under `/static/<version>/`. Ordinary navigation, external links and the `/google.html` page retain their routes. This replacement is literal. A new single-quoted asset path or a hard-coded path assembled in JavaScript needs separate handling.
-4. Browser ES modules import neighbors relatively. CSS uses relative `url(...)` references. [ui.js](../../web/ui.js) derives the image base from `import.meta.url`. These choices keep modules, styles, fonts and images under one directory even when the entry is cached.
+4. Browser ES modules import neighbors relatively. [ui.js](../../web/ui.js) derives the SVG base from `import.meta.url`. Each WOFF2 and WebP uses the first 16 bytes of its own content SHA-256 as its version. HTML preloads and CSS `url(./assets/...)` references resolve to the same per-file URL. A script-only release lets a browser reuse cached fonts and the lobby image.
 5. [Dockerfile](../../Dockerfile) copies the web source into the build stage. [.dockerignore](../../.dockerignore) lists the permitted inputs and [.gcloudignore](../../.gcloudignore) includes that list and the source directories. A new file type or subdirectory must be included by both the upload and Go embed rules. [Compare the two lists](../operations/packaging.md#quick-checks) before publishing.
 
 A documentation-only edit outside `web` normally leaves the client version unchanged. Server code, runtime environment, Google configuration and feature availability can change independently. The version is useful for identifying the client bytes. Use the Git revision and container digest separately when identifying a server release.
@@ -57,11 +57,14 @@ The [outer handler](../../internal/transport/http.go) sets a default cache polic
 | --- | ---: | --- |
 | `/`, `/index.html`, `/google.html` | 200 | `no-store` |
 | `/static/V/board.js` or any known asset in that release | 200 | `public, max-age=31536000, immutable` |
+| Matching WOFF2 or WebP at `/static/<file hash>/assets/` | 200 | `public, max-age=31536000, immutable` |
 | `/board.js` or another unversioned known asset | 200 | `no-cache` |
 | Known file under another valid 32-hex version | 200 | `no-store` |
 | Invalid version, missing asset, HTML under a static prefix or embedded directory name | 404 | `no-cache` |
 | `/api/auth/session` and other APIs, `/healthz` | 200 on success | `no-store` |
 | `/livez` | 200 | `no-cache` |
+
+At startup the process prepares gzip copies of embedded text files of at least 512 bytes and retains only smaller results. These responses vary by `Accept-Encoding`. Clients that explicitly accept gzip and do not prefer identity receive the compressed bytes. `Range` requests use the original bytes. This applies only to public assets and HTML. API and game data stay outside this cache.
 
 ### When requests reach different revisions
 
@@ -124,11 +127,24 @@ for page, entry in [("/", "app.js"), ("/google.html", "google-button.js")]:
     _, html = get(page, 200, "no-store")
     if (prefix + entry).encode() not in html:
         raise SystemExit(f"Wrong entry in {page}")
+media = {}
+for name in files:
+    if name.endswith((".woff2", ".webp")):
+        original = (pathlib.Path("web") / name).read_bytes()
+        token = hashlib.sha256(original).hexdigest()[:32]
+        media[name] = f"/static/{token}/{name}"
+        _, body = get(media[name], 200, immutable)
+        if body != original:
+            raise SystemExit(f"Unexpected media bytes for {name}")
 for name in files:
     if name.endswith(".html"):
         continue
     _, body = get(prefix + name, 200, immutable)
-    if body != (pathlib.Path("web") / name).read_bytes():
+    expected = (pathlib.Path("web") / name).read_bytes()
+    if name.endswith(".css"):
+        for asset, path in media.items():
+            expected = expected.replace(f"url(./{asset})".encode(), f"url({path})".encode())
+    if body != expected:
         raise SystemExit(f"Unexpected bytes for {name}")
 other = ("1" if live[0] == "0" else "0") + live[1:]
 get(f"/static/{other}/board.js", 200, "no-store")
@@ -144,7 +160,7 @@ The check stops on a mismatched source version so the report cannot accidentally
 ## Release tests
 
 ```bash
-go test -count=1 ./web -run '^TestBundleVersion$'
+go test -count=1 ./web -run '^Test(BundleVersion|IndependentMediaVersions|CompressedAssets)$'
 go test -count=1 ./internal/transport -run 'Test(ClientAssetCaching|PublicBundleAndSession|GoogleButtonPolicy)'
 ```
 

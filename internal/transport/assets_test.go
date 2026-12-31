@@ -2,6 +2,8 @@ package transport
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,7 +36,7 @@ func TestClientAssetCaching(t *testing.T) {
 	}
 	prefix := "/static/" + version + "/"
 	for path, files := range map[string][]string{
-		"/":            {"app.js", "i18n.js", "controls.css", "assets/duel.webp", "assets/Galmuri11.woff2"},
+		"/":            {"app.js", "i18n.js", "controls.css", "assets/mine.svg"},
 		"/google.html": {"google-button.js", "google-button.css"},
 	} {
 		html := get(path, 200, "no-store").Body.String()
@@ -48,6 +50,17 @@ func TestClientAssetCaching(t *testing.T) {
 		}
 	}
 	const immutable = "public, max-age=31536000, immutable"
+	page := get("/", 200, "no-store").Body.String()
+	style := get(prefix+"style.css", 200, immutable).Body.String()
+	for _, file := range []string{"assets/Galmuri11.woff2", "assets/Galmuri11-Bold.woff2", "assets/duel.webp"} {
+		body := get("/"+file, 200, "no-cache").Body.Bytes()
+		sum := sha256.Sum256(body)
+		path := fmt.Sprintf("/static/%x/%s", sum[:16], file)
+		if !strings.Contains(page, `"`+path+`"`) || strings.HasSuffix(file, ".woff2") && !strings.Contains(style, "url("+path+")") ||
+			!bytes.Equal(get(path, 200, immutable).Body.Bytes(), body) {
+			t.Errorf("missing content-addressed media %s", file)
+		}
+	}
 	for _, name := range []string{"app.js", "board.js", "controls.css", "assets/flag.svg", "assets/Galmuri11.woff2", "google-button.js"} {
 		current := get(prefix+name, 200, immutable)
 		legacy := get("/"+name, 200, "no-cache")

@@ -1424,8 +1424,15 @@ async function swipeControls(browser, base) {
   const root = new URL(".",entry);
   assert.match(root.pathname,/^\/static\/[0-9a-f]{32}\/$/);
   const resources = await p.evaluate(()=>performance.getEntriesByType("resource").map(r=>r.name));
-  for (const name of ["controls.css","board.js","assets/Galmuri11-Bold.woff2"]) {
+  for (const name of ["controls.css","board.js"]) {
     assert.ok(resources.includes(new URL(name,root).href),name+" loaded outside the active release");
+  }
+  for (const name of ["Galmuri11-Bold.woff2","Galmuri11.woff2","duel.webp"]) {
+    const urls = resources.filter(url=>url.endsWith("/assets/"+name));
+    assert.equal(urls.length,1,name+" should load exactly once");
+    const path = new URL(urls[0]).pathname;
+    assert.match(path,/^\/static\/[0-9a-f]{32}\/assets\//);
+    assert.ok(!path.startsWith(root.pathname),name+" must survive a script-only release");
   }
   assert.ok(await p.isHidden("#client-update"));
   await p.tap("#practice");
