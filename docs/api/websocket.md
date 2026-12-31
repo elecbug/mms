@@ -234,7 +234,7 @@ Explicitly release a waiting seat or leave the current game. An active player fo
 {"type":"left"}
 ```
 
-Do not automatically resume after explicit exit. A lost connection without `leave` instead starts the [reconnection flow](#reconnect).
+The browser clears its saved room as soon as it sends `leave` and displays **Leaving**. A delayed state or `welcome` cannot restore the seat. The server allows up to eight seconds for cleanup, including time spent waiting for other players' departures. The browser returns to the lobby on `left`, a closed connection or a nine-second timeout. Only `left` confirms the commit. Do not automatically resume after explicit exit. A lost connection without `leave` starts the [reconnection flow](#reconnect).
 
 ### ping
 

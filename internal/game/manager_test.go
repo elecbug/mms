@@ -362,19 +362,21 @@ func TestConcurrentRoomDeparture(t *testing.T) {
 				b = a
 			}
 			service := account.New(a, identity.Options())
-			servers := []*Manager{NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())}
+			// Three independent room writers, with two seats on one instance.
+			servers := []*Manager{NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig()), NewManager(a, DefaultConfig())}
 			req := JoinRequest{Mode: "quick", Capacity: 4}
 			links := make([]*Link, req.Capacity)
 			for i := range links {
 				guest, err := service.Authenticate(t.Context(), "guest", account.Input{}, "", "")
 				must(t, err)
-				links[i], err = servers[i%2].Connect(t.Context(), guest.Session, req)
+				links[i], err = servers[i%len(servers)].Connect(t.Context(), guest.Session, req)
 				must(t, err)
 				if links[i].RoomID != links[0].RoomID {
 					t.Fatal("guests did not join the same room")
 				}
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			// Match the WebSocket operation budget, including local writer waits.
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
 			done := make(chan error, len(links))
 			for _, link := range links {

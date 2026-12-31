@@ -148,9 +148,11 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 	left := false
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		err := link.Disconnect(ctx, left)
+		// Departures on different instances can contend for the same room.
+		// Allow the usual game transaction budget even after the socket closes.
+		err := runWithTimeout(context.Background(), func(ctx context.Context) error {
+			return link.Disconnect(ctx, left)
+		})
 		if err != nil && err != game.ErrReplaced && err != game.ErrMissing {
 			log.Printf("release player: %v", err)
 		}

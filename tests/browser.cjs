@@ -2218,6 +2218,36 @@ async function aiMatches(a,b) {
   console.log("PASS AI selection, consent, countdown cancellation, guest result and new setup after return");
 }
 
+async function pendingDeparture(browser,base) {
+  const p = await open(browser,base,true,"en-US");
+  let connections = 0;
+  await p.clock.install();
+  // Let the server commit the real exit, but hold the acknowledgment
+  // and close frame while the browser suspends and restores the page.
+  await p.routeWebSocket("**/ws",socket=>{
+    connections++;
+    const server = socket.connectToServer();
+    server.onMessage(data=>{
+      if (JSON.parse(data).type !== "left") socket.send(data);
+    });
+    server.onClose(()=>{});
+  });
+  await queue(p,"normal",3);
+  await p.click("#leave");
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem("mms:room")),null);
+  await p.clock.fastForward(6200);
+  assert.equal(await p.innerText("#connection"),"Leaving");
+  assert.ok(await p.isVisible("#room"));
+  await p.evaluate(()=>{
+    window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+    window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+  });
+  await p.waitForSelector("#lobby");
+  assert.equal(connections,1,"restoring the page rejoined a room after explicit exit");
+  await p.context().close();
+  console.log("PASS late leave acknowledgment and page restoration without resuming a released seat");
+}
+
 async function interruptedSearch(browser, base) {
   const p = await open(browser,base,true,"en-US");
   const messages = [];
@@ -4307,6 +4337,7 @@ async function main() {
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);
+    await pendingDeparture(browser,base);
     await multi(browser,a,b,base,secondBase);
     await a.click("#quick");
     await audit(a,"public match choices");

@@ -231,6 +231,8 @@ function connect(request) {
   ws.onmessage = event => {
     if (socket !== ws) return;
     const msg = JSON.parse(event.data);
+    // A late welcome from a room switch must not restore a seat we left.
+    if (leaving && msg.type !== "left") return;
     if (lookup === request) {
       if (!$("match-dialog").open) return finishLookup("idle");
       if (msg.type === "error") {
@@ -368,8 +370,11 @@ async function leave() {
   }
   if (state && send({type:"leave"})) {
     leaving = true;
+    saveRoom(null);
+    setConnection("퇴장 중",false);
     const current = socket;
-    setTimeout(() => { if (current === socket && leaving) lobby(); }, 6000);
+    // Allow the eight-second release transaction to acknowledge the exit.
+    setTimeout(() => { if (current === socket && leaving) lobby(); }, 9000);
   } else lobby();
 }
 
@@ -408,6 +413,7 @@ $("client-update").onclick = () => {
 };
 window.addEventListener("pagehide", () => {
   if (lookup) finishLookup("idle");
+  else if (leaving) lobby(null,false);
   else suspendRoom();
 });
 window.addEventListener("pageshow", event => {
