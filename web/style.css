@@ -1,13 +1,28 @@
-/* The embedded bundle resolves each local font to the same URL as its HTML preload. */
+/* The UI faces cover both locales. Original Galmuri files remain available
+   for names and chat. Their ranges skip unsupported UI symbols and emoji. */
+@font-face {
+  font-family: "MMS Interface";
+  src: url(./assets/MMSInterface.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MMS Interface";
+  src: url(./assets/MMSInterface-Bold.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 @font-face {
   font-family: Galmuri;
   src: url(./assets/Galmuri11.woff2) format("woff2");
+  unicode-range: U+0000-2712, U+2714-FFFF;
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: Galmuri;
   src: url(./assets/Galmuri11-Bold.woff2) format("woff2");
+  unicode-range: U+0000-2211, U+2213-221D, U+221F-2712, U+2714-FFFF;
   font-weight: 700;
   font-display: swap;
 }
@@ -21,7 +36,7 @@
   --mint: #61edc4;
   --blue: #8fc8ff;
   --red: #ff92a8;
-  --pixel: Galmuri, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --pixel: "MMS Interface", Galmuri, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   font: 16px/1.6 var(--pixel);
   color: #f8f8ff;
   background: var(--page);

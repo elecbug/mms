@@ -1428,13 +1428,30 @@ async function swipeControls(browser, base) {
   assert.match(root.pathname,/^\/static\/[0-9a-f]{32}\/$/);
   const resources = await p.evaluate(()=>performance.getEntriesByType("resource").map(r=>r.name));
   for (const name of ["controls.css","board.js","i18n.js","en.js","avatar.js",
-      "assets/Galmuri11-Bold.woff2","assets/Galmuri11.woff2","assets/duel.webp"]) {
+      "assets/MMSInterface-Bold.woff2","assets/MMSInterface.woff2","assets/duel.webp"]) {
     const urls = resources.filter(url=>url.endsWith("/"+name));
     assert.equal(urls.length,1,name+" should load exactly once");
     const path = new URL(urls[0]).pathname;
     assert.match(path,/^\/static\/[0-9a-f]{32}\//);
     assert.ok(!path.startsWith(root.pathname),name+" must survive an entry-only release");
   }
+  assert.ok(!resources.some(url => url.includes("/assets/Galmuri11")), "full fonts loaded on first visit");
+  // An uncommon name can still use either weight of the full Korean font.
+  const fallback = await p.evaluate(async () => {
+    const sample = document.createElement("div");
+    for (const weight of ["400","700"]) {
+      const span = document.createElement("span");
+      span.style.fontWeight = weight;
+      span.textContent = "뷁쀍";
+      sample.append(span);
+    }
+    document.body.append(sample);
+    sample.getBoundingClientRect();
+    await document.fonts.ready;
+    sample.remove();
+    return [...document.fonts].filter(f => f.family === "Galmuri" && f.status === "loaded").map(f => f.weight).sort();
+  });
+  assert.deepEqual(fallback,["400","700"]);
   assert.ok(await p.isHidden("#client-update"));
   await p.tap("#practice");
   await p.check("#levels [value=mega]");

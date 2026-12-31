@@ -49,6 +49,20 @@ This read-only console snippet prints just the entry path and the two version va
 
 A documentation-only edit outside `web` normally leaves the client version unchanged. Server code, runtime environment, Google configuration and feature availability can change independently. The version is useful for identifying the client bytes. Use the Git revision and container digest separately when identifying a server release.
 
+## Font downloads
+
+The page preloads the two weights of **MMS Interface**, subsets of the bundled Galmuri11 fonts under the [SIL Open Font License](../../web/assets/LICENSE.txt). Both include the supported interface characters and common Korean syllables. The original files remain available to the browser for other characters in names and chat. Loading both originals as well as the subsets can cost more than loading only the originals. Each weight has its own cache entry.
+
+The repository includes the generated WOFF2 files. The server build does not run Python. After adding text, use a disposable Python environment at the repository root to [regenerate the subsets](../../web/subset_fonts.py) when needed.
+
+```sh
+python3 -m pip install 'fonttools[woff]==4.69.1' 'Brotli==1.2.1'
+python3 web/subset_fonts.py
+python3 web/subset_fonts.py --check
+```
+
+`--check` rebuilds in memory, compares the committed bytes and verifies character coverage, outlines, advances, layout metrics and license metadata. The [mobile browser test](../../tests/browser.cjs) checks the preload requests and triggers both original fonts with a rare name.
+
 ## HTTP caching
 
 The [outer handler](../../internal/transport/http.go) sets a default cache policy. The [bundle handler](../../web/assets.go) replaces it when serving a known resource. The table describes ordinary successful GETs and representative 404s. `V` is the exact current version.
