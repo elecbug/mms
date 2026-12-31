@@ -86,11 +86,38 @@ try {
   sessionChanges.onmessage = invalidateSession;
 } catch { /* Request markers still work where channels are unavailable. */ }
 
-export async function api(path, data, {keepalive = false, signal, onPresence} = {}) {
+// A response can replace the cookie before its body delivers the new
+// session marker. Keep background checks on the same side of that change.
+const sessionWrites = new Set([
+  "auth/guest","auth/login","auth/google","auth/signup","auth/setup",
+  "auth/logout","auth/password","auth/reset","auth/delete"
+]);
+const changed = () => new Error(t("계정이 변경됐어요. 다시 시도해 주세요."));
+let sessionWrite;
+export async function api(path, data, options = {}) {
+  if (path !== "presence") {
+    const current = revision;
+    while (sessionWrite) {
+      await sessionWrite;
+      // Never replay a request under a different account.
+      if (current !== revision || options.signal?.aborted) throw changed();
+    }
+  }
+  if (!sessionWrites.has(path)) return request(path,data,options);
+  let finish;
+  sessionWrite = new Promise(resolve=>{finish=resolve;});
+  try {
+    return await request(path,data,options);
+  } finally {
+    sessionWrite = null;
+    finish();
+  }
+}
+
+async function request(path, data, {keepalive = false, signal, onPresence}) {
   const options = {signal: AbortSignal.timeout(15000), keepalive};
   if (signal && AbortSignal.any) options.signal = AbortSignal.any([options.signal,signal]);
   const current = revision, session = path === "auth/session", tracked = path !== "presence";
-  const changed = () => new Error(t("계정이 변경됐어요. 다시 시도해 주세요."));
   if (data !== undefined) Object.assign(options, {
     method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data)
   });
@@ -103,6 +130,11 @@ export async function api(path, data, {keepalive = false, signal, onPresence} = 
   try { response = await fetch("/api/" + path, options); }
   catch { throw new Error(t("서버에 연결할 수 없어요. 네트워크를 확인해 주세요.")); }
   const result = await response.json().catch(() => ({}));
+  // A request already in flight can report a revoked old session while
+  // our own login is still completing. Check its revision afterwards.
+  if (tracked && !sessionWrites.has(path)) {
+    while (sessionWrite) await sessionWrite;
+  }
   if (signal?.aborted) throw changed();
   if (tracked) {
     const next = response.headers.get("X-MMS-Session");

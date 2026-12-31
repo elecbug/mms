@@ -86,6 +86,8 @@ Three independent checks protect a tab whose view is older than the cookies it w
 2. **Response ordering.** Each tracked request captures the browser's local account revision. When the session changes, the revision advances. A delayed response from an older revision is discarded. Within a revision, `loadSession` uses request numbers to stop a late session result replacing a newer applied one.
 3. **View cleanup.** The app uses `BroadcastChannel("mms-session")` when available. On invalidation it stops old inbox, perk and moderation work, closes account-related dialogs, retires Google prompts and clears private data from the page. The next session discovery establishes a fresh marker. The presence request remains independent.
 
+The browser can apply a new cookie before the app reads the marker in the response. During a sign-in, sign-out or other session change, the tab waits before sending another tracked request or processing a pending response. It discards work from the previous revision and resumes pending checks if the change fails without replacing the session. Other tabs still rely on the server's precondition and the change notification.
+
 For example, tab A starts saving an outfit and tab B signs out. A save arriving at the server after the cookie change can fail its precondition. A save committed before the change might already have updated the old member's record. The revision guard keeps that late result out of the new view. Re-read the intended account's profile before deciding whether another save is needed.
 
 ## Revocation and access

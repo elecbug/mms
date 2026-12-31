@@ -3806,6 +3806,57 @@ async function notificationPresence(browser,base) {
   console.log("PASS scheduled presence coalescing and older server fallback");
 }
 
+// The browser applies Set-Cookie before JavaScript finishes reading the
+// response. Force a scheduled poll and a session refresh into this gap.
+async function slowGuestLogin(browser,base) {
+  const p = await preparePage(browser,base,true);
+  await p.clock.install();
+  const step = await notificationSteps(p);
+  await step(()=>p.goto(base));
+  await p.evaluate(()=>{
+    const json = Response.prototype.json, fetch = window.fetch;
+    window.staleRequests = [];
+    window.fetch = async function(url,options) {
+      // Also let a check started before sign-in report the old session
+      // as revoked while the sign-in response is still pending.
+      if (url==="/api/auth/session" && !window.releaseCheck) {
+        await new Promise(resolve=>{window.releaseCheck=resolve;});
+        return new Response(JSON.stringify({code:"session"}),{status:401});
+      }
+      if (window.releaseGuest && (url==="/api/notifications" || url==="/api/auth/session")) {
+        window.staleRequests.push(url);
+      }
+      return fetch.call(this,url,options);
+    };
+    Response.prototype.json = async function(...args) {
+      const value = await json.apply(this,args);
+      if (this.url.endsWith("/api/auth/guest")) {
+        await new Promise(resolve=>{window.releaseGuest=resolve;});
+        window.releaseGuest = null;
+      }
+      return value;
+    };
+    window.addEventListener("mms-session-changed",()=>window.staleRequests.push("invalidated"));
+    window.dispatchEvent(new Event("mms-access-changed"));
+  });
+  await p.click("#practice");
+  await p.click("#start");
+  await p.waitForFunction(()=>!!window.releaseGuest);
+  await p.evaluate(()=>window.releaseCheck());
+  await p.clock.fastForward(4500);
+  await p.evaluate(()=>window.dispatchEvent(new Event("mms-access-changed")));
+  assert.deepEqual(await p.evaluate(()=>window.staleRequests),[],"sent the old marker with the new cookie");
+  const next = p.waitForRequest("**/api/notifications");
+  await p.evaluate(()=>window.releaseGuest());
+  assert.equal((await next).postDataJSON().view,"guest");
+  await p.waitForSelector("#resign");
+  await resign(p);
+  await p.click("#back");
+  await p.waitForSelector("#lobby");
+  await p.context().close();
+  console.log("PASS slow guest sign-in during notification and session refresh");
+}
+
 // Advance the browser clock independently of the server. A mute can outlast
 // a suspension, and old evidence must leave the DOM even before a refresh.
 async function restrictionExpiry(browser,base) {
@@ -4258,6 +4309,7 @@ async function main() {
     await restrictionExpiry(browser,base);
     await notificationSchedule(browser,base);
     await notificationPresence(browser,base);
+    await slowGuestLogin(browser,base);
     await audioSettings(browser,base);
     assert.deepEqual(errors,[]);
     console.log("PASS quick matchmaking, lobby widths, no page errors");
