@@ -215,6 +215,8 @@ Refresh cached lists and the current lobby post when `revision` changes, even if
 
 ## Implementation and tests
 
+See the [maintenance announcement timeline](../architecture/notifications.md#a-timed-maintenance-example) and [delivery diagnostics](../architecture/notifications.md#diagnostics) to trace a delayed, withdrawn or repeated popup.
+
 - [Inbox handlers](../../internal/transport/inbox.go), [leases and read cursors](../../internal/account/inbox.go) and [private delivery tests](../../internal/transport/inbox_test.go)
 - [Publication and subscription](../../internal/account/announcements.go), [withdrawal](../../internal/account/announcement_removal.go) and [browser inbox](../../web/inbox.js)
 - [Standard posts and deletion](../../internal/transport/announcement_test.go), [live deadlines](../../internal/transport/live_announcement_test.go) and [guest delivery](../../internal/transport/guest_announcement_test.go)

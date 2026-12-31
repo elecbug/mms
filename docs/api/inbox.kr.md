@@ -215,6 +215,8 @@
 
 ## 구현과 테스트
 
+지연, 삭제 또는 반복 표시된 팝업은 [점검 공지 예제](../architecture/notifications.kr.md#점검-공지-예제)와 [전달 문제 진단](../architecture/notifications.kr.md#문제-진단)에서 확인하세요.
+
 - [메시지함 요청 처리](../../internal/transport/inbox.go), [팝업 표시 권한과 읽음 위치](../../internal/account/inbox.go), [개인 발송 테스트](../../internal/transport/inbox_test.go)
 - [공지 발행과 구독](../../internal/account/announcements.go), [공지 삭제](../../internal/account/announcement_removal.go), [브라우저 메시지함](../../web/inbox.js)
 - [기본 공지와 삭제](../../internal/transport/announcement_test.go), [실시간 공지 마감](../../internal/transport/live_announcement_test.go), [게스트 전달](../../internal/transport/guest_announcement_test.go)

@@ -112,6 +112,8 @@ gcloud firestore fields ttls update expiresAt \
 
 ### 메시지함과 공지
 
+점검 안내의 수신 대상과 마감 시각을 정할 때는 [점검 공지 예제와 검증 절차](architecture/notifications.kr.md#점검-공지-예제)를 참고하세요.
+
 `mms_inbox`, `mms_announcements`, `mms_announcement_removals`에는 TTL을 설정하지 마세요. 회원별 메시지함에는 메시지 본문, 아이템 키 또는 코인 수량, 발송 시각, 알림 표시 및 읽음 상태를 최근 100개까지 저장합니다. 탈퇴 시 메시지함을 삭제합니다. 코인 선물 재시도 시 중복 지급을 막기 위해 `mms_attempts`에 발송 확인 기록을 24시간 보관합니다.
 
 실시간 공지를 보낼 때 `POST /api/auth/announcement` 요청에 `deliveryUntil`을 추가할 수 있습니다. `live: true`일 때만 사용할 수 있으며 미래 시각을 유닉스 시간(밀리초)으로 지정합니다. 생략하면 발송 당시 접속자에게만 전달합니다. 마감 시각이 되면 공지 전달과 알림 표시가 끝납니다. 이미 전달된 공지는 회원 메시지함에 최근 100개 보관 기준에 따라 남습니다.

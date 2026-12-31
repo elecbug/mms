@@ -114,6 +114,8 @@ The `mms_stats` collection stores each member’s score summary, last 10 matches
 
 ### Inbox and announcements
 
+To choose the right audience and delivery cutoff for maintenance, use the [timeline and verification steps](architecture/notifications.md#a-timed-maintenance-example).
+
 Leave TTL disabled on `mms_inbox`, `mms_announcements` and `mms_announcement_removals`. Each inbox stores the latest 100 entries with message text, item keys or coin amounts, timestamps and individual delivery and read status. Deleting an account removes its inbox. The server keeps coin gift receipts in `mms_attempts` for 24 hours to prevent duplicate credits on retries.
 
 For live announcements, `POST /api/auth/announcement` accepts an optional `deliveryUntil` value in Unix milliseconds. The server requires a future timestamp and `live: true`. Omit the deadline for delivery only to current connections. At the deadline, delivery and alerts stop. Already delivered entries remain in member inboxes under the usual 100-entry limit.
