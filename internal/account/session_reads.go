@@ -10,8 +10,8 @@ import (
 )
 
 // Paths are only a prediction for the next batch, never proof of access.
-// A guest has no owner and a permanently locked member needs no inbox.
-type sessionPaths struct{ owner, inbox string }
+// Guests and permanently locked members need no inbox or profile reads.
+type sessionPaths struct{ owner, inbox, stats string }
 
 func (s Session) sessionPaths() sessionPaths {
 	var p sessionPaths
@@ -19,6 +19,7 @@ func (s Session) sessionPaths() sessionPaths {
 		p.owner = nameKey(s.Name)
 		if s.SuspendUntil != PermanentSuspension {
 			p.inbox = inboxKey(s.ID)
+			p.stats = "mms_stats/" + s.ID
 		}
 	}
 	return p

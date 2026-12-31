@@ -11,6 +11,47 @@ import (
 	"github.com/elecbug/mms/internal/storage"
 )
 
+func TestMemberProfilePaths(t *testing.T) {
+	ctx := t.Context()
+	s, admin, reader := announcementAccounts(t)
+	seedPreviousGrant(t, s.db, reader.Session)
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		other := Stats{Coins: new(23), Wins: 81, Inventory: Inventory{"wins200": {GrantedAt: 1}}}
+		return tx.Put("mms_stats/"+admin.Session.ID, other, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, caller := range []Grant{reader, admin} {
+		session, profile, err := s.MemberProfile(ctx, caller.Token)
+		want, readErr := s.Stats(ctx, caller.Session)
+		if err != nil || readErr != nil || session.ID != caller.Session.ID || !reflect.DeepEqual(profile, want) {
+			t.Fatal("batched and direct profile disagreed", err, readErr)
+		}
+	}
+	wrong := reader.Session.sessionPaths()
+	wrong.stats = admin.Session.sessionPaths().stats
+	s.hints.remember(reader.Session.key, wrong)
+	_, profile, err := s.MemberProfile(ctx, reader.Token)
+	if err != nil || profile.Coins == nil || *profile.Coins != 100 || profile.Wins != 0 || len(profile.Inventory) != 0 {
+		t.Fatal("retained part of a discarded profile", err)
+	}
+	guest, err := s.Authenticate(ctx, "guest", Input{Name: "Guest"}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Delete(reader.Session.sessionPaths().stats)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.hints.remember(reader.Session.key, wrong)
+	for _, token := range []string{reader.Token, guest.Token} {
+		if session, stats, err := s.MemberProfile(ctx, token); err != ErrSession || session.ID != "" || stats.Coins != nil {
+			t.Fatal("returned data for missing profile or guest", err)
+		}
+	}
+}
+
 func TestAIStatsSeparateFromPlayerResults(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	// One more quick win would otherwise unlock both a streak and a win reward.

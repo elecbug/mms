@@ -96,7 +96,7 @@ A session cookie can remain present after its database record is gone. [SessionS
 
 `LobbyAccess` checks the same session, ownership and restrictions for lobby operations and returns no avatar. It skips the extra statistics lookup for equipped rewards. The profile response and wardrobe save each read the statistics they need. Sign-in status and game entry still verify the equipped avatar.
 
-[Session reads](../../internal/account/session_reads.go) share document paths with notification checks. When the same process has recently seen the session, one batch fetches both the device and the owning credential. Each call reads both documents again and checks expiry and the owner's device list. A path mismatch discards the batch and restarts from the session once. Some equipped items still require a separate statistics read.
+[Session reads](../../internal/account/session_reads.go) share document paths with notification checks. When the same process has recently seen the session, one batch fetches both the device and the owning credential. Each call reads both documents again and checks expiry and the owner's device list. A path mismatch discards the batch and restarts from the session once. The [member profile](../api/profile.md) adds its statistics document to that batch. If the paths change, the retry uses a fresh destination so fields from a discarded profile cannot survive. A missing profile denies the read. Only an authorized legacy record enters the migration transaction. Sign-in status and game entry may still need a separate statistics read to verify equipment.
 
 | Operation | Initiating browser | Other sessions of the same member |
 | --- | --- | --- |

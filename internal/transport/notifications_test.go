@@ -420,7 +420,11 @@ func TestLobbyAccessAvoidsEquipmentReads(t *testing.T) {
 		}
 		return body
 	}
+	beforeReads, beforeBatches, beforeSingles := db.reads.Load(), db.batches.Load(), db.singles.Load()
 	check("/api/profile", 1)
+	if db.reads.Load()-beforeReads != 3 || db.batches.Load()-beforeBatches != 1 || db.singles.Load() != beforeSingles {
+		t.Fatal("a warm profile should batch the session, owner and statistics")
+	}
 	check("/api/inbox", 0)
 	if !bytes.Contains(check("/api/auth/session", 1), []byte(`"head":"trophy"`)) {
 		t.Fatal("visible outfit was lost")

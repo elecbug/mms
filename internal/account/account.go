@@ -159,19 +159,26 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 // This access check omits the outfit. Use SessionStatus for display and
 // Session for game entry, both of which verify equipped rewards.
 func (s *Service) LobbyAccess(ctx context.Context, token string) (Session, error) {
-	session, err := s.sessionStatus(ctx, token, false)
-	if err == nil && session.SuspendUntil == PermanentSuspension {
+	return s.lobbyAccess(ctx, token, nil)
+}
+
+func (s *Service) lobbyAccess(ctx context.Context, token string, related func(sessionPaths, map[string]any)) (Session, error) {
+	session, owner, err := s.readSession(ctx, token, related)
+	if err != nil {
+		return Session{}, err
+	}
+	if owner != nil {
+		session.apply(*owner)
+	}
+	if session.SuspendUntil == PermanentSuspension {
 		return Session{}, ErrSuspended
 	}
-	return session, err
+	session.Avatar = Avatar{}
+	return session, nil
 }
 
 // SessionStatus authenticates a browser for its own sign-in status only.
 func (s *Service) SessionStatus(ctx context.Context, token string) (Session, error) {
-	return s.sessionStatus(ctx, token, true)
-}
-
-func (s *Service) sessionStatus(ctx context.Context, token string, withAvatar bool) (Session, error) {
 	session, owner, err := s.readSession(ctx, token, nil)
 	if err != nil {
 		return Session{}, err
@@ -179,17 +186,12 @@ func (s *Service) sessionStatus(ctx context.Context, token string, withAvatar bo
 	// Read account settings from their source so all devices, including
 	// sessions issued before account linking, see the current preferences.
 	if owner != nil {
-		if withAvatar {
-			if err := s.checkEquipment(owner, func(key string, dst any) (bool, error) {
-				return s.db.Get(ctx, key, dst)
-			}); err != nil {
-				return Session{}, err
-			}
+		if err := s.checkEquipment(owner, func(key string, dst any) (bool, error) {
+			return s.db.Get(ctx, key, dst)
+		}); err != nil {
+			return Session{}, err
 		}
 		session.apply(*owner)
-	}
-	if !withAvatar {
-		session.Avatar = Avatar{}
 	}
 	return session, nil
 }

@@ -125,6 +125,9 @@ func TestNotificationPathsRevalidate(t *testing.T) {
 	if _, err := s.LobbyAccess(ctx, reader.Token); err != ErrSuspended {
 		t.Fatal("a warm lookup bypassed permanent suspension", err)
 	}
+	if _, stats, err := s.MemberProfile(ctx, reader.Token); err != ErrSuspended || stats.Coins != nil {
+		t.Fatal("permanently suspended member received a profile", err)
+	}
 	if _, err := s.Session(ctx, reader.Token); err != ErrSession {
 		t.Fatal("a locked member could still join", err)
 	}
@@ -148,6 +151,10 @@ func TestNotificationPathsRevalidate(t *testing.T) {
 	}
 	if _, err := s.SessionStatus(ctx, reader.Token); err != ErrSession {
 		t.Fatal("revoked owner index bypassed by session status", err)
+	}
+	s.hints.remember(reader.Session.key, reader.Session.sessionPaths())
+	if _, stats, err := s.MemberProfile(ctx, reader.Token); err != ErrSession || stats.Coins != nil {
+		t.Fatal("revoked owner index bypassed by a profile read", err)
 	}
 	s.hints.remember(reader.Session.key, reader.Session.sessionPaths())
 	if _, err := s.Notifications(ctx, reader.Token); err != ErrSession {

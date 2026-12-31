@@ -320,12 +320,12 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	session, err := s.member(ctx, r)
+	session, stats, err := s.accounts.MemberProfile(ctx, s.cookie(r, "session"))
 	if err != nil {
-		apiError(w, err)
+		requestError(w, r, err)
 		return
 	}
-	s.sendProfile(ctx, w, session)
+	s.sendProfile(w, session, stats)
 }
 
 func (s *Server) claimPerk(w http.ResponseWriter, r *http.Request) {
@@ -345,15 +345,15 @@ func (s *Server) claimPerk(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
-	s.sendProfile(ctx, w, session)
-}
-
-func (s *Server) sendProfile(ctx context.Context, w http.ResponseWriter, session account.Session) {
 	stats, err := s.accounts.Stats(ctx, session)
 	if err != nil {
-		apiError(w, err)
+		requestError(w, r, err)
 		return
 	}
+	s.sendProfile(w, session, stats)
+}
+
+func (s *Server) sendProfile(w http.ResponseWriter, session account.Session, stats account.Stats) {
 	// Only the signed-in member sees their own stable ID and current role.
 	admin := s.accounts.IsAdmin(session.Identity)
 	jsonResponse(w, 200, struct {

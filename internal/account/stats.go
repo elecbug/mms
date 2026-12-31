@@ -252,6 +252,26 @@ func PlayerAverage(tx storage.Tx, id string) (float64, bool, error) {
 	return stats.Scores.AverageScore, stats.Scores.Games > 0, nil
 }
 
+// MemberProfile batches the profile with the current device and owner.
+// Never migrate or expose a predicted record before checking all paths.
+func (s *Service) MemberProfile(ctx context.Context, token string) (Session, Stats, error) {
+	var stats *Stats
+	session, err := s.lobbyAccess(ctx, token, func(paths sessionPaths, read map[string]any) {
+		stats = nil // A retry must not inherit fields from the discarded profile.
+		if paths.stats != "" {
+			read[paths.stats] = &stats
+		}
+	})
+	if err != nil {
+		return Session{}, Stats{}, err
+	}
+	if session.Guest || stats == nil {
+		return Session{}, Stats{}, ErrSession
+	}
+	result, err := s.prepareStats(ctx, session, *stats)
+	return session, result, err
+}
+
 func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	var stats Stats
 	if session.Guest {
@@ -263,12 +283,16 @@ func (s *Service) Stats(ctx context.Context, session Session) (Stats, error) {
 	} else if !found {
 		return Stats{}, ErrSession
 	}
+	return s.prepareStats(ctx, session, stats)
+}
+
+func (s *Service) prepareStats(ctx context.Context, session Session, stats Stats) (Stats, error) {
 	if stats.Coins == nil || stats.Achievements == nil {
 		// Save migrated grants and their original timestamps once. Re-read in
 		// the transaction so concurrent claims and games cannot be overwritten.
 		if err := s.db.Run(ctx, func(tx storage.Tx) error {
 			var err error
-			stats, err = updateCoins(tx, key, nil)
+			stats, err = updateCoins(tx, "mms_stats/"+session.ID, nil)
 			return err
 		}); err != nil {
 			return Stats{}, err
