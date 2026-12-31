@@ -61,6 +61,7 @@
 | CLI 인증 거부 또는 푸시 403 | [실패한 동작과 호출 계정 확인](operations/credentials.kr.md) |
 | 로비는 열리지만 게임이나 알림 실패 | [준비 상태 점검](operations/configuration.kr.md#상태-점검), [장시간 연결 실습](operations/connections.kr.md) |
 | 이용자에 비해 요금이 높을 때 | [Cloud Run 비용과 장시간 요청 진단](operations/costs.kr.md) |
+| 로컬 요청·저장소·게임판 비용 비교 | [측정 결과와 재현 명령](operations/measurements.kr.md) |
 | 서버 점검 준비 | [마감이 있는 공지](architecture/notifications.kr.md#점검-공지-예제), [재시작과 복구](operations/configuration.kr.md#재시작과-복구) |
 | 플레이어 대상 운영 | [관리자 선물](guide.kr.md#관리자와-선물), [신고 검토](guide.kr.md#관리자-신고-검토), [제재 해제](guide.kr.md#제재-해제) |
 

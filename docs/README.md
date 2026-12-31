@@ -61,6 +61,7 @@ Start with the [request map](architecture/README.md). Each topic links to the co
 | CLI refuses a credential or a push gets 403 | [Identify the failed operation and principal](operations/credentials.md) |
 | Lobby responds while a game or notification fails | [Readiness checks](operations/configuration.md#health-checks), [long connection exercise](operations/connections.md) |
 | Investigate a high bill with few players | [Cloud Run costs and long requests](operations/costs.md) |
+| Compare local request, storage and board costs | [Measurements and reproduction commands](operations/measurements.md) |
 | Plan maintenance | [Timed announcements](architecture/notifications.md#a-timed-maintenance-example), [restart recovery](operations/configuration.md#restart-and-recovery) |
 | Manage player-facing actions | [Administrator gifts](guide.md#admin-access-and-gifts), [report review](guide.md#reviewing-reports), [lifting restrictions](guide.md#lifting-restrictions) |
 
