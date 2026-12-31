@@ -106,7 +106,7 @@ For a chat workload, four guest players in a local Normal match on a 12 × 12 bo
 | --- | ---: | ---: |
 | [One room on one server](../../internal/game/watch_test.go), four viewers, initial state and 12 ready changes | 4 watches, 52 room document deliveries | 1 watch, 13 deliveries |
 | Four local timers observing the same countdown expiry, no retries | 4 transactions, 8 document reads | 1 transaction, 2 reads |
-| Join, toggle ready at 16 seconds, observe two control pings over 42 seconds | 4 room writes | 3 room writes |
+| Four idle seats on three servers for 190 seconds after joining, 36 control pings | 36 room writes, 72 transactional document reads, 108 room deliveries | 24 writes, 48 reads, 72 deliveries |
 | [Twelve quiet notification checks](../../internal/transport/notifications_test.go), four each for a visitor, guest and member after discovery | 20 read calls, 32 documents | 12 calls, 32 documents |
 | [Twelve tile opens and two chats](../../internal/game/action_reads_test.go), one message from a member and one from a guest | 29 read calls, 29 documents | 14 calls, 29 documents |
 | Search 12 public rooms, excluding one queue listing in both runs | 14 read calls, 14 documents | 3 calls, 14 documents |
@@ -120,6 +120,8 @@ The [open room search test](../../internal/game/action_reads_test.go) adds 33 mi
 The [queue write test](../../internal/game/action_reads_test.go) fills a four-player public room, reconnects one player and then releases all four seats in order. Queue writes including deletes fell from 9 to 4 and document reads during the four exits from 8 to 6 on both backends. These figures exclude retries. A listing can also need renewal during a very long wait. In a file database with a simulated clock, 4,500 heartbeats at 20-second intervals kept one member discoverable for 25 hours with two queue renewals.
 
 A separate Firestore emulator check connected four guest WebSockets to three local servers. From the final ready confirmation until all four sockets received the first playing state, the median document count across transaction attempts was 12 in 12 runs with simultaneous timers and 2 in 18 runs with [staggered fallback timers](../architecture/rooms.md). The median delay beyond the countdown shown to the last player fell from 2,767 ms to 32.5 ms. This isolates the start transition. It excludes the ready clicks and does not predict production latency.
+
+The [seat renewal check](../../internal/transport/ws_test.go) separates the 20-second control ping from the 30-second storage renewal. The 190-second comparison used four real WebSockets and three local servers sharing a Firestore emulator. An equivalent file-backed run with one server also went from 36 writes to 24. Neither backend sent a visible state during idle renewal. In a separate 100 × 100 practice round, a mark changed every 17 seconds. Both runs delivered 11 changes, while room writes went from 13 to 11. Waiting, playing and finished solo connections keep their existing lease and disconnect limits. Open connections can still occupy an instance.
 
 ### State size and allocation
 
@@ -138,7 +140,7 @@ Run the current counter checks and allocation benchmark from the repository root
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

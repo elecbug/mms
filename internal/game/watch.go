@@ -94,6 +94,7 @@ type RoomUpdate struct {
 	State    *Snapshot
 	Deadline time.Time
 	Seen     time.Time
+	Lease    time.Duration
 	Tick     func(context.Context) error
 }
 
@@ -127,6 +128,7 @@ func (l *Link) Watch(ctx context.Context, boardDeltas bool, emit func(RoomUpdate
 			u := RoomUpdate{
 				Deadline: r.deadlineFor(l.PlayerID),
 				Seen:     p.Seen,
+				Lease:    r.seatLease(),
 				Tick: func(ctx context.Context) error {
 					return l.update(ctx, roomChange{tick: tick})
 				},

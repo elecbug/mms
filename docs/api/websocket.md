@@ -20,7 +20,7 @@ One WebSocket controls one seat at a time. The server owns that seat, all timers
 | Client messages | One UTF-8 JSON object per text message. Maximum **2,048 bytes** per message, including the join. Use the exact case of names below. This limit does not cap outgoing boards. |
 | After join | Per-connection allowance of 15 messages per second with a burst of 25. The reader queues up to eight actions. Chat has [additional limits](moderation.md#room-chat). |
 | Processing | Up to eight seconds per bounded game operation. Five-second write deadline. Delivery, commit and reconnect can cross in flight. |
-| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. It normally refreshes the seat unless this connection already renewed it in the last ten seconds. [Solo results](#hidden-solo-results) have a longer renewal interval. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
+| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. A separate timer renews a waiting or playing seat 30 seconds after its last committed activity. [Solo results](#hidden-solo-results) have a longer renewal interval. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
 | Shutdown | A draining server attempts a close with code `1012` and text `restart`. A missing close frame is also possible. |
 
 The HTTP upgrade does not take a seat. The first successful `join` takes or restores one. Only the server chooses `playerId` from the session. A marker mismatch after the upgrade is a WebSocket `session` error.
@@ -297,7 +297,7 @@ After the result has been hidden for one minute, the browser closes the WebSocke
 
 The same authenticated owner must still hold the seat. The server accepts the same connected version or exactly one later disconnected version, allowing the close and resume to cross in flight. If another tab took over or started a new round, return to the lobby. Do not retry without the guard. A successful `welcome` clears the saved sequence. Older servers may ignore this field during a rollback.
 
-The socket keeps its control pings while open. On these results the first ping at least five minutes after a committed renewal refreshes the ten-minute seat lease. Session expiry and revocation still apply. A disconnected result is subject to the normal 24-hour room retention limit. Browser throttling can delay the close.
+The socket keeps its control pings while open. On these results a separate timer renews the ten-minute seat lease five minutes after the last committed activity. Session expiry and revocation still apply. A disconnected result is subject to the normal 24-hour room retention limit. Browser throttling can delay the close.
 
 ## Browser check
 

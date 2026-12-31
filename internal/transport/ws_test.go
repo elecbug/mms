@@ -498,24 +498,30 @@ func TestSmallBoardDeltas(t *testing.T) {
 	}
 }
 
-func TestHeartbeatDue(t *testing.T) {
+func TestHeartbeatDelay(t *testing.T) {
 	now := time.Now()
+	lease := time.Minute
 	for _, tc := range []struct {
-		age  time.Duration
-		want bool
+		age, want time.Duration
 	}{
-		{-time.Millisecond, true}, {0, false}, {10*time.Second - time.Millisecond, false},
-		{10 * time.Second, true}, {20 * time.Second, true}, {30 * time.Second, true},
+		{-time.Millisecond, time.Millisecond}, {0, 30 * time.Second},
+		{10 * time.Second, 20 * time.Second}, {20 * time.Second, 10 * time.Second},
+		{30 * time.Second, time.Millisecond}, {60 * time.Second, time.Millisecond},
 	} {
-		if heartbeatDue(now, now.Add(-tc.age), false) != tc.want {
-			t.Errorf("unexpected heartbeat decision for age %v", tc.age)
+		if got := heartbeatDelay(now, now.Add(-tc.age), time.Time{}, lease); got != tc.want {
+			t.Errorf("age %v, delay %v, want %v", tc.age, got, tc.want)
 		}
 	}
-	if !heartbeatDue(now, time.Time{}, false) || !heartbeatDue(now, time.Time{}, true) {
-		t.Fatal("missing committed state skipped a heartbeat")
+	if heartbeatDelay(now, time.Time{}, time.Time{}, lease) != time.Millisecond {
+		t.Fatal("missing committed state delayed a heartbeat")
 	}
-	if heartbeatDue(now, now.Add(-4*time.Minute), true) || !heartbeatDue(now, now.Add(-5*time.Minute), true) {
-		t.Fatal("solo results should renew at the next control ping after five minutes")
+	if heartbeatDelay(now, now.Add(-4*time.Minute), time.Time{}, game.SoloResultLease) != time.Minute {
+		t.Fatal("solo results should renew at five minutes")
+	}
+	last := now.Add(-2 * time.Second)
+	if heartbeatDelay(now, now.Add(-35*time.Second), last, lease) != 28*time.Second ||
+		heartbeatDelay(now, now.Add(-time.Second), last, lease) != 29*time.Second {
+		t.Fatal("an older observation overrode the most recent committed renewal")
 	}
 }
 

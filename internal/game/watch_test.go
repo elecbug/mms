@@ -273,13 +273,13 @@ func TestLeaseUpdatesSkipUnchangedBoard(t *testing.T) {
 		}()
 		db.send(t, r)
 		first := <-changes
-		if first.State == nil || !first.Deadline.Equal(a.Seen.Add(lease)) {
+		if first.State == nil || first.Lease != lease || !first.Deadline.Equal(a.Seen.Add(lease)) {
 			t.Fatal("missing first board or lease")
 		}
 		b.Seen = b.Seen.Add(time.Second)
 		db.send(t, r)
 		peer := <-changes
-		if peer.State != nil || !peer.Seen.Equal(a.Seen) {
+		if peer.State != nil || peer.Lease != lease || !peer.Seen.Equal(a.Seen) {
 			t.Fatal("peer heartbeat renewed our lease or rebuilt the board")
 		}
 		a.Seen = a.Seen.Add(2 * time.Second)

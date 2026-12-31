@@ -106,7 +106,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 | --- | ---: | ---: |
 | [같은 서버의 방 하나](../../internal/game/watch_test.go), 4명, 초기 상태와 준비 상태 변경 12회 | 구독 4개, 방 문서 전달 52회 | 구독 1개, 전달 13회 |
 | 같은 서버의 타이머 4개가 같은 카운트다운 만료를 관측하고 재시도 없음 | 트랜잭션 4회, 문서 읽기 8회 | 트랜잭션 1회, 읽기 2회 |
-| 입장 후 16초에 준비 상태를 바꾸고 42초 동안 연결 확인 신호 2회 관측 | 방 쓰기 4회 | 방 쓰기 3회 |
+| 서버 3대에서 4명 입장 이후 입력 없이 190초, 제어 핑 36회 | 방 쓰기 36회, 트랜잭션 문서 읽기 72회, 방 변경 수신 108회 | 쓰기 24회, 읽기 48회, 변경 수신 72회 |
 | [변경 없는 알림 조회 12회](../../internal/transport/notifications_test.go), 문서 경로를 확인한 방문자·게스트·회원 각 4회 | 읽기 호출 20회, 문서 32개 | 호출 12회, 문서 32개 |
 | [칸 열기 12회와 채팅 2회](../../internal/game/action_reads_test.go), 회원과 게스트 각 한 메시지 | 읽기 호출 29회, 문서 29개 | 호출 14회, 문서 29개 |
 | 공개방 12개 검색, 양쪽 모두 대기열 목록 조회 1회 제외 | 읽기 호출 14회, 문서 14개 | 호출 3회, 문서 14개 |
@@ -120,6 +120,8 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 [대기열 쓰기 검사](../../internal/game/action_reads_test.go)에서는 4인 공개방을 채우고 한 명이 재접속한 뒤 네 명이 차례로 나갑니다. 두 저장소에서 삭제를 포함한 대기열 쓰기는 9회에서 4회로, 네 명의 퇴장에 필요한 문서 읽기는 8회에서 6회로 줄었습니다. 재시도는 제외한 수치입니다. 아주 오래 기다리면 대기열 갱신이 추가로 필요합니다. 파일 저장소에서 가상 시계로 20초마다 4,500번 연결을 확인했을 때 대기열은 2회만 갱신했고, 25시간 뒤에도 회원 한 명이 기다리던 방을 찾을 수 있었습니다.
 
 별도 Firestore 에뮬레이터 검사에서는 게스트 네 명의 WebSocket을 로컬 서버 세 개에 나누어 연결했습니다. 마지막 준비 완료 확인부터 네 소켓이 모두 첫 플레이 상태를 받을 때까지 트랜잭션 재시도를 포함한 문서 읽기 횟수를 셌습니다. 동시에 타이머를 실행한 12회의 중앙값은 12개, [예비 타이머에 시차를 둔](../architecture/rooms.kr.md) 18회의 중앙값은 2개였습니다. 마지막 플레이어에게 표시된 카운트다운이 끝난 뒤의 지연 중앙값은 2,767ms에서 32.5ms로 줄었습니다. 게임 시작 처리만 측정해 준비 버튼 입력 시간은 제외했습니다. 실제 운영 환경의 지연 시간은 다를 수 있습니다.
+
+[자리 갱신 검사](../../internal/transport/ws_test.go)는 20초마다 보내는 제어 핑과 30초 간격의 저장소 갱신을 구분합니다. 190초 비교에는 Firestore 에뮬레이터를 공유하는 로컬 서버 3대와 실제 WebSocket 연결 4개를 사용했습니다. 서버 한 대와 파일 저장소를 쓴 비교에서도 쓰기가 36회에서 24회로 줄었습니다. 두 저장소 모두 대기 중 갱신할 때 추가 화면 상태를 보내지 않았습니다. 별도로 100 × 100 연습에서 17초 간격으로 표시를 바꾸자 두 경우 모두 변경 11회가 전달됐고 방 쓰기는 13회에서 11회로 줄었습니다. 대기, 경기, 혼자 보는 결과의 자리 유효 시간과 연결 끊김 기준은 유지됩니다. 열린 연결은 여전히 인스턴스를 사용할 수 있습니다.
 
 ### 상태 크기와 메모리 할당량
 
@@ -138,7 +140,7 @@ WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱�
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

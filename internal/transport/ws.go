@@ -180,16 +180,13 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 
 const pingInterval = 20 * time.Second
 
-// Only this connection's own committed activity can replace a renewal.
-// Keep sending every control ping. Renew regular seats within 30 seconds
-// and finished solo seats around the midpoint of their longer lease.
-func heartbeatDue(now, seen time.Time, soloResult bool) bool {
-	age := now.Sub(seen)
-	threshold := pingInterval / 2
-	if soloResult {
-		threshold = game.SoloResultLease / 2
+// Renew halfway through this seat's lease. A peer's update can arrive
+// after our write but before the watch has caught up to that commit.
+func heartbeatDelay(now, seen, lastWrite time.Time, lease time.Duration) time.Duration {
+	if seen.After(now) || seen.Before(lastWrite) {
+		seen = lastWrite
 	}
-	return age < 0 || age >= threshold
+	return max(time.Millisecond, seen.Add(lease/2).Sub(now))
 }
 
 // Compare the last two lists visible to this viewer. A missed update,
@@ -349,12 +346,15 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	defer func() { cancel(); watchers.Wait() }()
 	ping := time.NewTicker(pingInterval)
 	defer ping.Stop()
+	// Until the first snapshot arrives, keep the original renewal cadence.
+	renew := time.NewTimer(pingInterval)
+	defer renew.Stop()
 	timer := time.NewTimer(time.Minute)
 	timer.Stop()
 	defer timer.Stop()
 	var tick func(context.Context) error
-	var seen time.Time
-	var soloResult bool
+	var seen, lastWrite time.Time
+	var lease time.Duration
 	var events eventCursor
 	var players playerCursor
 	var chat chatCursor
@@ -367,14 +367,17 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			report(c, err, false)
 			return false, nil
 		case u := <-updates:
-			seen, tick = u.Seen, u.Tick
+			if lease != u.Lease || !seen.Equal(u.Seen) {
+				seen, lease = u.Seen, u.Lease
+				renew.Reset(heartbeatDelay(time.Now(), seen, lastWrite, lease))
+			}
+			tick = u.Tick
 			if u.Deadline.IsZero() {
 				timer.Stop()
 			} else {
 				timer.Reset(max(time.Millisecond, time.Until(u.Deadline)))
 			}
 			if state := u.State; state != nil {
-				soloResult = state.SoloResult
 				if opts.EventDeltas {
 					events.reduce(state)
 				}
@@ -417,12 +420,17 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			}
 		case <-timer.C:
 			err = runWithTimeout(ctx, tick)
+		case <-renew.C:
+			start := time.Now()
+			err = runWithTimeout(ctx, link.Heartbeat)
+			if err == nil {
+				lastWrite = start
+			}
+			// Fall back if the committed renewal never reaches the watch.
+			renew.Reset(pingInterval)
 		case <-ping.C:
 			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
 				return false, nil
-			}
-			if heartbeatDue(time.Now(), seen, soloResult) {
-				err = runWithTimeout(ctx, link.Heartbeat)
 			}
 		}
 		if err != nil && !report(c, err, false) {
