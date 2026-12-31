@@ -848,6 +848,16 @@ async function returnToWaiting(first, ...others) {
   }
 }
 
+async function startTogether(players) {
+  await Promise.all(players.map(p=>p.click("#ready")));
+  if (emulator) {
+    // Both servers can retry writes at readiness and again at the countdown
+    // deadline. Give each transition its own wait. A coalesced snapshot may
+    // already show the board by the time the last browser catches up.
+    await Promise.all(players.map(p=>p.waitForSelector("#countdown:visible, #tools:visible")));
+  }
+}
+
 async function changeSettings(p, mode, count, level) {
   await p.click("#room-settings");
   await p.waitForSelector("#room-settings-dialog");
@@ -1275,7 +1285,7 @@ async function play(a,b,secondBase) {
   await b.waitForSelector("#ready");
   assert.equal(await b.textContent("#invite-code"), code);
   assert.equal(await b.locator("#chat-log > div").count(),6);
-  await Promise.all([a,b].map(p=>p.click("#ready")));
+  await startTogether([a,b]);
   await a.waitForSelector("#tools");
   assert.equal(await a.locator("#chat-log > div").count(),6);
   assert.equal(await a.locator(".cell.flag").count(),0);
@@ -2321,7 +2331,7 @@ async function multi(browser,a,b,base,secondBase) {
   const group=[a,b,c,d];
   const code=await queue(a,"hardcore",4,"mega");
   for (const p of [b,c,d]) assert.equal(await queue(p,"hardcore",4,"mega"),code);
-  await Promise.all(group.map(p=>p.click("#ready")));
+  await startTogether(group);
   for (const p of group) {
     await p.waitForSelector("#players .p4");
     await p.waitForSelector(".cell.zero.start[data-i='5050']");
@@ -2406,8 +2416,8 @@ async function multi(browser,a,b,base,secondBase) {
   await d.waitForSelector("#result-title.win");
   await audit(d,"four-player result");
   await returnToWaiting(...group);
-  await Promise.all(group.map(p=>p.click("#ready")));
-  for(const p of group) await p.waitForSelector("#tools");
+  await startTogether(group);
+  await Promise.all(group.map(p=>p.waitForSelector("#tools")));
   await Promise.all(group.map(p=>p.click("#leave")));
   await Promise.all(group.map(p=>p.click("#confirm-submit")));
   for(const p of group) await p.waitForSelector("#lobby");
@@ -2575,10 +2585,8 @@ async function quickReward(browser, base, secondBase) {
   assert.equal(await queue(b,"normal",2),code);
   for (let n=1; n<=11; n++) {
     if(n>1) await returnToWaiting(a,b);
-    await Promise.all([a,b].map(async page=>{
-      await page.click("#ready");
-      await page.waitForSelector("#resign");
-    }));
+    await startTogether([a,b]);
+    await Promise.all([a,b].map(page=>page.waitForSelector("#resign")));
     if (n===1) await privateStun(a,b);
     await resign(n===11 ? a : b);
     await a.waitForSelector("#result-streak");
@@ -2741,8 +2749,8 @@ async function quickReward(browser, base, secondBase) {
   await queue(a,"normal",2,"mega");
   await queue(b,"normal",2,"mega");
   await b.waitForSelector("#seats "+colored);
+  await startTogether([a,b]);
   await Promise.all([a,b].map(async page=>{
-    await page.click("#ready");
     await page.waitForSelector("#resign");
     await defaultBoard(page,100);
   }));
