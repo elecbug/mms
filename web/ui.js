@@ -1,7 +1,10 @@
 import {t} from "./i18n.js";
 
 export const $ = id => document.getElementById(id);
-const clientRoot = new URL("./",import.meta.url);
+// Shared modules can outlive a release. Compare the server's release with
+// the entry point loaded by this document, even when ui.js was cached.
+const entry = document.querySelector('script[src$="/app.js"]');
+const clientRoot = new URL("./",entry?.src || import.meta.url);
 export const imageURL = name => new URL("assets/"+name+".svg",clientRoot).href;
 export function el(tag, text, className) {
   const node = document.createElement(tag);

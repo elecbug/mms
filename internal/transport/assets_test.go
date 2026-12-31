@@ -44,7 +44,13 @@ func TestClientAssetCaching(t *testing.T) {
 			t.Fatal("navigation was rewritten as an asset")
 		}
 		for _, file := range files {
-			if !strings.Contains(html, `"`+prefix+file+`"`) {
+			want := prefix + file
+			if file != "app.js" && file != "google-button.js" {
+				data := get("/"+file, 200, "no-cache").Body.Bytes()
+				sum := sha256.Sum256(data)
+				want = fmt.Sprintf("/static/%x/%s", sum[:16], file)
+			}
+			if !strings.Contains(html, `"`+want+`"`) {
 				t.Errorf("%s missing versioned %s", path, file)
 			}
 		}

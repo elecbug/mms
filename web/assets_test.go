@@ -3,9 +3,12 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -126,11 +129,82 @@ func TestCompressedAssets(t *testing.T) {
 			t.Fatal("range request lost its original byte offsets")
 		}
 	}
-	for name := range Client.media {
+	for name := range Client.assets {
+		if !strings.HasSuffix(name, ".woff2") && !strings.HasSuffix(name, ".webp") {
+			continue
+		}
 		w := fetch("GET", Client.path(name), "gzip", "")
 		if w.Header().Get("Content-Encoding") != "" || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") ||
 			!bytes.Equal(w.Body.Bytes(), Client.assets[name]) {
 			t.Fatalf("invalid representation of %s", name)
+		}
+	}
+}
+
+func TestDependencyVersions(t *testing.T) {
+	files := fstest.MapFS{
+		"index.html":       {Data: []byte(`<script src="/app.js"></script><link href="/leaf.js"><link href="/style.css">`)},
+		"app.js":           {Data: []byte("import \"./middle.js\";\nimport \"./independent.js\";")},
+		"middle.js":        {Data: []byte("export {value} from './leaf.js';")},
+		"leaf.js":          {Data: []byte("export const value=1;")},
+		"independent.js":   {Data: []byte("export const text='same';")},
+		"style.css":        {Data: []byte("body{background:url(./assets/stars.svg)}")},
+		"assets/stars.svg": {Data: []byte("<svg/>")},
+	}
+	before := buildBundle(files)
+	files["leaf.js"].Data = []byte("export const value=2;")
+	after := buildBundle(files)
+	for _, name := range []string{"leaf.js", "middle.js", "app.js"} {
+		if before.path(name) == after.path(name) {
+			t.Fatalf("stale %s after leaf edit", name)
+		}
+	}
+	for _, name := range []string{"independent.js", "style.css", "assets/stars.svg"} {
+		if before.path(name) != after.path(name) {
+			t.Fatalf("unrelated %s invalidated", name)
+		}
+	}
+	if !bytes.Contains(after.assets["app.js"], []byte(after.path("middle.js"))) ||
+		!bytes.Contains(after.assets["middle.js"], []byte(after.path("leaf.js"))) ||
+		!bytes.Contains(after.pages["index.html"], []byte(after.path("leaf.js"))) {
+		t.Fatal("import chain missed a dependency or preload")
+	}
+	files["assets/stars.svg"].Data = []byte("<svg>new</svg>")
+	svg := buildBundle(files)
+	if svg.path("style.css") == after.path("style.css") || !bytes.Contains(svg.assets["style.css"], []byte(svg.path("assets/stars.svg"))) {
+		t.Fatal("stylesheet did not follow a changed image")
+	}
+	files["leaf.js"].Data = []byte("import \"./middle.js\";")
+	cycle := buildBundle(files)
+	if !bytes.Contains(cycle.assets["leaf.js"], []byte(cycle.path("middle.js"))) ||
+		!bytes.Contains(cycle.assets["middle.js"], []byte(cycle.path("leaf.js"))) ||
+		cycle.path("leaf.js") != buildBundle(files).path("leaf.js") {
+		t.Fatal("inconsistent cycle resolution")
+	}
+}
+
+func TestEmbeddedAssetURLs(t *testing.T) {
+	relative := regexp.MustCompile(`["']\./[^"']+\.js["']|url\(\s*["']?\./`)
+	for name, data := range Client.assets {
+		version := Client.Version
+		if name != "app.js" && name != "google-button.js" {
+			sum := sha256.Sum256(data)
+			version = fmt.Sprintf("%x", sum[:16])
+		}
+		if Client.path(name) != "/static/"+version+"/"+name {
+			t.Errorf("wrong version for %s", name)
+		}
+		if (strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css")) && relative.Match(data) {
+			t.Errorf("unresolved local reference in %s", name)
+		}
+	}
+}
+
+func BenchmarkBuildBundle(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if buildBundle(Files).Version != Client.Version {
+			b.Fatal("inconsistent bundle version")
 		}
 	}
 }

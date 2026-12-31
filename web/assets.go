@@ -10,7 +10,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,16 +22,17 @@ import (
 //go:embed index.html google.html *.js *.css assets/*.webp assets/*.woff2 assets/*.svg assets/LICENSE.txt
 var Files embed.FS
 
-// All modules share one versioned directory so relative imports and CSS
-// references stay in the same release as the entry point.
+// The two entry scripts advertise the full release. Their dependencies
+// have content URLs that also account for each referenced file.
+var localReference = regexp.MustCompile(`(?m)^(?:import|export)[ \t][^"'\n]*["']\./[\w.-]+\.js["']|url\(\./[\w./-]+\)`)
 var Client = buildBundle(Files)
 
 type bundle struct {
-	Version string
-	pages   map[string][]byte
-	assets  map[string][]byte
-	media   map[string]string
-	gzipped map[string][]byte
+	Version  string
+	pages    map[string][]byte
+	assets   map[string][]byte
+	versions map[string]string
+	gzipped  map[string][]byte
 }
 
 func buildBundle(files fs.FS) *bundle {
@@ -56,26 +60,13 @@ func buildBundle(files fs.FS) *bundle {
 		panic(err)
 	}
 	b.Version = hex.EncodeToString(hash.Sum(nil)[:16])
-	// Reuse large, independent binaries across releases. Changing one font
-	// must invalidate both its preload and the URL used by the stylesheet.
-	b.media = make(map[string]string)
-	var css []string
-	for name, data := range b.assets {
-		if strings.HasSuffix(name, ".woff2") || strings.HasSuffix(name, ".webp") {
-			sum := sha256.Sum256(data)
-			b.media[name] = hex.EncodeToString(sum[:16])
-			css = append(css, "url(./"+name+")", "url("+b.path(name)+")")
-		}
-	}
-	styles := strings.NewReplacer(css...)
 	// Only rewrite references to known embedded assets. Navigation links
 	// and the separately sandboxed Google page keep their original paths.
+	b.versions = make(map[string]string)
 	var urls []string
-	for name, data := range b.assets {
+	for _, name := range slices.Sorted(maps.Keys(b.assets)) {
+		b.resolve(name)
 		urls = append(urls, `"/`+name+`"`, `"`+b.path(name)+`"`)
-		if strings.HasSuffix(name, ".css") {
-			b.assets[name] = []byte(styles.Replace(string(data)))
-		}
 	}
 	rewrite := strings.NewReplacer(urls...)
 	for name, page := range b.pages {
@@ -85,12 +76,54 @@ func buildBundle(files fs.FS) *bundle {
 	return b
 }
 
-func (b *bundle) path(name string) string {
-	version := b.media[name]
-	if version == "" {
-		version = b.Version
+// Resolve literal local imports and CSS URLs before hashing the served
+// bytes. A change therefore invalidates every importer, but independent
+// modules can stay in the browser cache. Walk roots in stable order so
+// even a cycle gets the same fallback URL in every process.
+func (b *bundle) resolve(name string) {
+	if v, ok := b.versions[name]; ok {
+		if v == "" {
+			// A back edge references a module still under construction.
+			b.versions[name] = b.Version
+		}
+		return
 	}
-	return "/static/" + version + "/" + name
+	b.versions[name] = ""
+	data := b.assets[name]
+	local := []byte("./")
+	if (strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js")) && bytes.Contains(data, local) {
+		rewrite := func(ref []byte) []byte {
+			i := bytes.Index(ref, local)
+			child := string(ref[i+2 : len(ref)-1])
+			if _, ok := b.assets[child]; !ok {
+				return ref
+			}
+			b.resolve(child)
+			return []byte(string(ref[:i]) + b.path(child) + string(ref[len(ref)-1:]))
+		}
+		// Most of the client is artwork, translations and game code. Only
+		// scan lines with a local path for import or CSS reference syntax.
+		var out bytes.Buffer
+		out.Grow(len(data))
+		for line := range bytes.Lines(data) {
+			if bytes.Contains(line, local) {
+				line = localReference.ReplaceAllFunc(line, rewrite)
+			}
+			out.Write(line)
+		}
+		data = out.Bytes()
+		b.assets[name] = data
+	}
+	if name == "app.js" || name == "google-button.js" {
+		b.versions[name] = b.Version
+	} else if b.versions[name] == "" {
+		sum := sha256.Sum256(data)
+		b.versions[name] = hex.EncodeToString(sum[:16])
+	}
+}
+
+func (b *bundle) path(name string) string {
+	return "/static/" + b.versions[name] + "/" + name
 }
 
 // Compress only the embedded public files, once per process. No API
@@ -101,7 +134,7 @@ func (b *bundle) compress() {
 	z, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
 	for _, files := range []map[string][]byte{b.pages, b.assets} {
 		for name, data := range files {
-			if len(data) < 512 || b.media[name] != "" {
+			if len(data) < 512 || strings.HasSuffix(name, ".woff2") || strings.HasSuffix(name, ".webp") {
 				continue
 			}
 			buf.Reset()
@@ -167,7 +200,7 @@ func (b *bundle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path, ok := strings.CutPrefix(name, "static/"); ok {
 		version, file, _ := strings.Cut(path, "/")
 		name = file
-		if version == b.Version || version != "" && version == b.media[name] {
+		if version == b.Version || version != "" && version == b.versions[name] {
 			policy = "public, max-age=31536000, immutable"
 		} else {
 			// Cloud Run can route a page and its assets to different revisions.

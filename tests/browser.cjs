@@ -541,9 +541,9 @@ async function checkCatIdle(page, selector, expected) {
 
 async function outfitLayers(page) {
   await page.evaluate(async () => {
-    const entry = document.querySelector('script[src$="/app.js"]').src;
-    const {avatar,liveAvatar} = await import(new URL("./avatar.js",entry));
-    const {parts} = await import(new URL("./cat-catalog.js",entry));
+    const modules = performance.getEntriesByType("resource");
+    const {avatar,liveAvatar} = await import(modules.find(r=>r.name.endsWith("/avatar.js")).name);
+    const {parts} = await import(modules.find(r=>r.name.endsWith("/cat-catalog.js")).name);
     const pixels = choice => {
       const cat = avatar({head:"bare",...choice});
       const image = cat.getContext("2d").getImageData(0,0,cat.width,cat.height);
@@ -1424,15 +1424,13 @@ async function swipeControls(browser, base) {
   const root = new URL(".",entry);
   assert.match(root.pathname,/^\/static\/[0-9a-f]{32}\/$/);
   const resources = await p.evaluate(()=>performance.getEntriesByType("resource").map(r=>r.name));
-  for (const name of ["controls.css","board.js"]) {
-    assert.ok(resources.includes(new URL(name,root).href),name+" loaded outside the active release");
-  }
-  for (const name of ["Galmuri11-Bold.woff2","Galmuri11.woff2","duel.webp"]) {
-    const urls = resources.filter(url=>url.endsWith("/assets/"+name));
+  for (const name of ["controls.css","board.js","i18n.js","en.js","avatar.js",
+      "assets/Galmuri11-Bold.woff2","assets/Galmuri11.woff2","assets/duel.webp"]) {
+    const urls = resources.filter(url=>url.endsWith("/"+name));
     assert.equal(urls.length,1,name+" should load exactly once");
     const path = new URL(urls[0]).pathname;
-    assert.match(path,/^\/static\/[0-9a-f]{32}\/assets\//);
-    assert.ok(!path.startsWith(root.pathname),name+" must survive a script-only release");
+    assert.match(path,/^\/static\/[0-9a-f]{32}\//);
+    assert.ok(!path.startsWith(root.pathname),name+" must survive an entry-only release");
   }
   assert.ok(await p.isHidden("#client-update"));
   await p.tap("#practice");
@@ -1636,7 +1634,7 @@ async function swipeControls(browser, base) {
 // depending on the random starting frontier or the speed of either player.
 async function boardSteps(p) {
   const result = await p.evaluate(async () => {
-    const {paintBoard} = await import(new URL("./board.js",document.querySelector('script[src$="/app.js"]').src));
+    const {paintBoard} = await import(performance.getEntriesByType("resource").find(r=>r.name.endsWith("/board.js")).name);
     document.getElementById("lobby").hidden = true;
     document.getElementById("room").hidden = document.getElementById("arena").hidden = false;
     const human = {id:"p1",avatar:{fur:"tortie",glasses:"shades"}}, bot = {id:"p2",bot:true};
@@ -1668,7 +1666,7 @@ async function boardSteps(p) {
 // elapsed time from an in-progress snapshot, including a nonzero combo.
 async function normalBonusCap(p) {
   const samples = await p.evaluate(async ()=>{
-    const {render,setConnection} = await import(new URL("./game.js",document.querySelector('script[src$="/app.js"]').src));
+    const {render,setConnection} = await import(performance.getEntriesByType("resource").find(r=>r.name.endsWith("/game.js")).name);
     const player = {id:"p1",name:"Cat",avatar:{},connected:true,score:10,combo:3,openedSafe:1};
     const now = performance.now();
     let elapsed = 0;
@@ -2002,7 +2000,7 @@ async function aiMatches(a,b) {
   await acceptAI(b,0);
   await checkRobots(b,1,2);
   assert.ok(await b.evaluate(async () => {
-    const {playerAvatar} = await import(new URL("./avatar.js",document.querySelector('script[src$="/app.js"]').src));
+    const {playerAvatar} = await import(performance.getEntriesByType("resource").find(r=>r.name.endsWith("/avatar.js")).name);
     const human = playerAvatar({id:"p2", name:"AI 1", avatar:{bot:true,fur:"robot",decoration:"robot"}});
     const bot = document.querySelector("#players .score.bot canvas");
     return human.dataset.decoration === "robot" && !human.dataset.character &&

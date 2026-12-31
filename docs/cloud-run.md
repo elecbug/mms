@@ -89,7 +89,7 @@ The administrator can wear any cosmetic without earning the associated achieveme
 
 The `deploy` command sends the current checkout to Cloud Build, which uses the [Dockerfile](../Dockerfile). The upload excludes the local database, `.env`, `.PROJECT_ID`, and test files. Deployment does not migrate existing local games or accounts to Firestore.
 
-The lobby and Google sign-in page load fresh HTML. Scripts and styles use the embedded bundle version in their URLs. Fonts and the WebP lobby image have individual URLs that change with each file’s contents, so browsers can reuse those files across releases.
+The lobby and Google sign-in page load fresh HTML. The entry scripts use the full embedded bundle version. Imported modules, styles, fonts and the lobby image use versions based on their contents and local dependencies. Updating one script lets the browser reuse unrelated files from the previous release.
 
 An open tab checks the version on session and presence requests. After an update, select **Reload to update** in the lobby. This keeps matches and open dialogs uninterrupted. Tabs opened before version checks were introduced need one normal reload.
 
