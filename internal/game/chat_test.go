@@ -41,7 +41,7 @@ func TestIndividualChatDeadlines(t *testing.T) {
 			t.Fatal("expiry must remove the due message and notify viewers exactly once")
 		}
 	}
-	if !r.deadline().Equal(r.Players["p2"].Seen.Add(lease)) {
+	if !r.deadlineFor("p1").Equal(r.Players["p2"].Seen.Add(lease)) {
 		t.Fatal("expiry left an obsolete chat deadline")
 	}
 }
@@ -57,11 +57,11 @@ func TestChatAcrossRounds(t *testing.T) {
 	}
 	readyAndStart(t, r, readyAt)
 	before := r.snapshot(start, a.ID)
-	due := r.deadline()
+	due := r.deadlineFor("p1")
 	a.Combo = 2
 	must(t, r.act(start.Add(3*time.Second), b, chat))
 	after := r.snapshot(start.Add(3*time.Second), a.ID)
-	if after.ScorePool != 30 || a.Combo != 2 || r.deadline() != due || !slices.Equal(before.Events, after.Events) ||
+	if after.ScorePool != 30 || a.Combo != 2 || r.deadlineFor("p1") != due || !slices.Equal(before.Events, after.Events) ||
 		!slices.Equal(before.Revealed, after.Revealed) || len(after.Chat) != 2 {
 		t.Fatal("chat affected game progress")
 	}

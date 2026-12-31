@@ -78,7 +78,7 @@ func TestReadyStartsMatch(t *testing.T) {
 		t.Fatal("started without opponent")
 	}
 	must(t, r.act(readyAt, p2, Action{Type: "ready"}))
-	if r.Phase != PhaseWaiting || !r.deadline().Equal(start) || len(r.Board) != 0 {
+	if r.Phase != PhaseWaiting || !r.deadlineFor("p1").Equal(start) || len(r.Board) != 0 {
 		t.Fatal("missing countdown or premature board generation")
 	}
 	r.advance(start)
@@ -352,7 +352,7 @@ func TestOverlappingReconnectWindows(t *testing.T) {
 			if r.Phase != PhasePlaying || p1.Eliminated != "disconnect" || p2.Eliminated != "" {
 				t.Fatal("the first timeout ended the other player's grace period")
 			}
-			if due := r.deadline(); !due.Equal(last) {
+			if due := r.deadlineFor("p1"); !due.Equal(last) {
 				t.Fatalf("expected the remaining player's deadline %v, got %v", last, due)
 			}
 			// A late player can spectate but cannot reclaim the board.

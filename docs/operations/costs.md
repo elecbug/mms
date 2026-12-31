@@ -115,6 +115,8 @@ The [open room search test](../../internal/game/action_reads_test.go) adds 33 mi
 
 The [queue write test](../../internal/game/action_reads_test.go) fills a four-player public room, reconnects one player and then releases all four seats in order. Queue writes including deletes fell from 9 to 4 and document reads during the four exits from 8 to 6 on both backends. These figures exclude retries. A listing can also need renewal during a very long wait. In a file database with a simulated clock, 4,500 heartbeats at 20-second intervals kept one member discoverable for 25 hours with two queue renewals.
 
+A separate Firestore emulator check connected four guest WebSockets to three local servers. From the final ready confirmation until all four sockets received the first playing state, the median document count across transaction attempts was 12 in 12 runs with simultaneous timers and 2 in 18 runs with [staggered fallback timers](../architecture/rooms.md). The median delay beyond the countdown shown to the last player fell from 2,767 ms to 32.5 ms. This isolates the start transition. It excludes the ready clicks and does not predict production latency.
+
 ### State size and allocation
 
 | Synthetic input | Before | After |
@@ -131,7 +133,7 @@ Run the current counter checks and allocation benchmark from the repository root
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

@@ -83,7 +83,7 @@ func TestSoloResultEligibility(t *testing.T) {
 	}
 	me := r.Players["p1"]
 	expires := me.Seen.Add(SoloResultLease)
-	if !r.deadline().Equal(expires) {
+	if !r.deadlineFor("p1").Equal(expires) {
 		t.Fatal("solo result scheduled an ordinary lease timer")
 	}
 	r.advance(expires.Add(-time.Millisecond))
@@ -91,7 +91,7 @@ func TestSoloResultEligibility(t *testing.T) {
 		t.Fatal("solo result expired early")
 	}
 	r.Mode = "create"
-	if r.snapshot(start, "p1").SoloResult || !r.deadline().Equal(me.Seen.Add(lease)) {
+	if r.snapshot(start, "p1").SoloResult || !r.deadlineFor("p1").Equal(me.Seen.Add(lease)) {
 		t.Fatal("an invitation code can admit another player")
 	}
 	r.Mode = "quick"

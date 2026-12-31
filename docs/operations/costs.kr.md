@@ -115,6 +115,8 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 [대기열 쓰기 검사](../../internal/game/action_reads_test.go)에서는 4인 공개방을 채우고 한 명이 재접속한 뒤 네 명이 차례로 나갑니다. 두 저장소에서 삭제를 포함한 대기열 쓰기는 9회에서 4회로, 네 명의 퇴장에 필요한 문서 읽기는 8회에서 6회로 줄었습니다. 재시도는 제외한 수치입니다. 아주 오래 기다리면 대기열 갱신이 추가로 필요합니다. 파일 저장소에서 가상 시계로 20초마다 4,500번 연결을 확인했을 때 대기열은 2회만 갱신했고, 25시간 뒤에도 회원 한 명이 기다리던 방을 찾을 수 있었습니다.
 
+별도 Firestore 에뮬레이터 검사에서는 게스트 네 명의 WebSocket을 로컬 서버 세 개에 나누어 연결했습니다. 마지막 준비 완료 확인부터 네 소켓이 모두 첫 플레이 상태를 받을 때까지 트랜잭션 재시도를 포함한 문서 읽기 횟수를 셌습니다. 동시에 타이머를 실행한 12회의 중앙값은 12개, [예비 타이머에 시차를 둔](../architecture/rooms.kr.md) 18회의 중앙값은 2개였습니다. 마지막 플레이어에게 표시된 카운트다운이 끝난 뒤의 지연 중앙값은 2,767ms에서 32.5ms로 줄었습니다. 게임 시작 처리만 측정해 준비 버튼 입력 시간은 제외했습니다. 실제 운영 환경의 지연 시간은 다를 수 있습니다.
+
 ### 상태 크기와 메모리 할당량
 
 | 모의 입력 | 변경 전 | 변경 후 |
@@ -131,7 +133,7 @@ WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱�
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

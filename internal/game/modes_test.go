@@ -211,9 +211,9 @@ func TestNormalMineStun(t *testing.T) {
 	knownBoard(r, 0, 143)
 	r.open(1, "start")
 	p := r.Players["p1"]
-	due := r.deadline()
+	due := r.deadlineFor("p1")
 	must(t, r.act(start, p, cellAction(r, "reveal", 0)))
-	if r.snapshot(start, "p1").StunMsLeft != 2000 || r.deadline() != due {
+	if r.snapshot(start, "p1").StunMsLeft != 2000 || r.deadlineFor("p1") != due {
 		t.Fatal("expected a two-second stun without a room timer")
 	}
 	other, err := json.Marshal(r.snapshot(start, "p2"))

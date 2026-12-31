@@ -692,13 +692,36 @@ func (r *Room) autoRevealEnabled() bool {
 	return r.Phase == PhasePlaying && r.PendingDisconnect == nil && r.Config.IdleAfter > 0
 }
 
-// No per-room ticker is kept after the last connection closes.
-func (r *Room) deadline() time.Time {
+// Give the first connected human's server time to commit a shared game
+// transition before another server attempts the same write. Every room
+// update replaces the fallback timers. The game clock itself stays shared.
+const transitionFallback = 250 * time.Millisecond
+
+func (r *Room) deadlineFor(viewer string) time.Time {
+	var ahead int
+	for _, id := range seatIDs {
+		if id == viewer {
+			break
+		}
+		if p := r.Players[id]; p != nil && !p.Bot && p.Connected {
+			ahead++
+		}
+	}
 	next := r.CountdownUntil
-	validFor := r.seatLease()
 	if r.autoRevealEnabled() {
 		next = r.LastAction.Add(r.Config.IdleAfter)
 	}
+	if !next.IsZero() {
+		next = next.Add(time.Duration(ahead) * transitionFallback)
+	}
+	if bot := r.nextBot(); bot != nil {
+		due := bot.NextMove.Add(time.Duration(ahead) * time.Second)
+		if next.IsZero() || due.Before(next) {
+			next = due
+		}
+	}
+	// Never postpone chat expiry, seat leases or disconnect grace.
+	validFor := r.seatLease()
 	for _, m := range r.Chat {
 		if due := m.expiresAt(); next.IsZero() || due.Before(next) {
 			next = due

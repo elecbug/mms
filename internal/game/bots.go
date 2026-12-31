@@ -230,30 +230,6 @@ func (r *Room) nextBot() *seat {
 	return next
 }
 
-// Let one connected human's server wake for the bot move. Other servers
-// keep a staggered fallback if the first instance drops out. The next
-// committed room update replaces all of these timers.
-func (r *Room) deadlineFor(viewer string) time.Time {
-	next := r.deadline()
-	bot := r.nextBot()
-	if bot == nil {
-		return next
-	}
-	due := bot.NextMove
-	for _, id := range r.ids() {
-		if id == viewer {
-			break
-		}
-		if p := r.Players[id]; !p.Bot && p.Connected {
-			due = due.Add(time.Second)
-		}
-	}
-	if next.IsZero() || due.Before(next) {
-		return due
-	}
-	return next
-}
-
 func (r *Room) playBot(now time.Time) {
 	p := r.nextBot()
 	if p == nil || now.Before(p.NextMove) {

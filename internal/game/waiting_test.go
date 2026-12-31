@@ -14,6 +14,44 @@ func settingsAction(r *Room, settings Settings) Action {
 		Roster: r.Roster, SettingsVersion: r.SettingsVersion, Settings: &settings}
 }
 
+func TestRoomTransitionFallback(t *testing.T) {
+	r := pair(t)
+	for _, p := range r.Players {
+		must(t, r.ready(readyAt, p, true))
+	}
+	first, backup := r.deadlineFor("p1"), r.deadlineFor("p2")
+	if !first.Equal(start) || backup.Sub(first) != transitionFallback ||
+		r.snapshot(readyAt, "p1").CountdownMsLeft != r.snapshot(readyAt, "p2").CountdownMsLeft {
+		t.Fatal("the countdown must be shared even when the timers are staggered")
+	}
+	// A chat message can expire between the two timers. Both connections
+	// must still be able to remove the transcript at the original deadline.
+	expiry := first.Add(100 * time.Millisecond)
+	r.Chat = []ChatMessage{{SentAt: expiry.Add(-chatTTL).UnixMilli()}}
+	if !r.deadlineFor("p2").Equal(expiry) {
+		t.Fatal("backup timer delayed chat expiry")
+	}
+	r.Chat = nil
+	// No timer fired on the first server. A peer starts the game once.
+	r.advance(backup)
+	r.advance(backup)
+	if r.Phase != PhasePlaying || r.Round != 1 {
+		t.Fatal("backup did not start exactly one round")
+	}
+
+	r = table(t, Hardcore, 4)
+	r.disconnect(start, r.Players["p1"], false)
+	r.Players["p2"].Bot = true
+	due := r.LastAction.Add(r.Config.IdleAfter)
+	if !r.deadlineFor("p3").Equal(due) || !r.deadlineFor("p4").Equal(due.Add(transitionFallback)) {
+		t.Fatal("a disconnected player or bot delayed the first auto reveal")
+	}
+	r.Players["p1"].DisconnectedAt = due.Add(100 * time.Millisecond).Add(-r.Config.DisconnectGrace)
+	if !r.deadlineFor("p4").Equal(due.Add(100 * time.Millisecond)) {
+		t.Fatal("backup timer delayed disconnect grace")
+	}
+}
+
 func TestCountdownIsSharedAndCancellable(t *testing.T) {
 	r := pair(t)
 	for _, p := range r.Players {
@@ -30,7 +68,7 @@ func TestCountdownIsSharedAndCancellable(t *testing.T) {
 			room.advance(now)
 			s := room.snapshot(now, p.ID)
 			if s.CountdownMsLeft != left || s.ElapsedMs != 0 || s.ScorePool != 0 || s.IdleMsLeft != 0 ||
-				s.Round != 0 || len(s.Revealed) != 0 || !room.deadline().Equal(start) {
+				s.Round != 0 || len(s.Revealed) != 0 || !room.deadlineFor("p1").Equal(start) {
 				t.Fatal("incorrect countdown snapshot", left, s)
 			}
 		}

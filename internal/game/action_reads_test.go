@@ -263,7 +263,8 @@ func TestScheduledRoomTick(t *testing.T) {
 				if r.CountdownUntil.IsZero() {
 					return errors.New("missing countdown")
 				}
-				r.CountdownUntil = time.Now()
+				// All fallback timers should already be due in this test.
+				r.CountdownUntil = time.Now().Add(-time.Second)
 				return tx.Put(key, &r, time.Now().Add(retention))
 			}))
 
