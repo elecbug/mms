@@ -120,6 +120,8 @@ The last required confirmation saves `CountdownUntil = now + 3 seconds`. All pro
 
 [Room.advance](../../internal/game/room.go) handles overdue seat transitions before starting the round. It enters `playing` once, increments `round`, sets start and action times, resets scores, marks and readiness, generates the board, opens the center and schedules bots. A second timer observing the committed room cannot start that round again. A cancel needs to reach the server before the deadline. An action that arrives after a phase transition can be ignored or rejected. Check the next state before offering another action.
 
+Several sockets can wake for the same countdown, automatic reveal or other deadline. Sockets on one server that received the same [room update](../../internal/game/watch.go) share the result of a committed transition. After the local writer commits it, late timers for that update skip the database. An early check with no change, an invalid session or a failed transaction leaves another socket free to try. New room deliveries get independent timers. Other servers continue to arbitrate through the database. [TestScheduledRoomTick](../../internal/game/action_reads_test.go) covers a revoked first caller and three concurrent attempts.
+
 ## Connection loss and leaving
 
 ### Four clocks to distinguish

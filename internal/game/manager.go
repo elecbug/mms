@@ -297,16 +297,24 @@ func (l *Link) player(r *Room) *seat {
 	return p
 }
 
-func (l *Link) Act(ctx context.Context, a Action) error {
-	return l.update(ctx, &a, false, false, false)
-}
-func (l *Link) Tick(ctx context.Context) error      { return l.update(ctx, nil, false, false, false) }
-func (l *Link) Heartbeat(ctx context.Context) error { return l.update(ctx, nil, true, false, false) }
-func (l *Link) Disconnect(ctx context.Context, leave bool) error {
-	return l.update(ctx, nil, false, true, leave)
+type roomChange struct {
+	action                       *Action
+	tick                         *roomTick
+	heartbeat, disconnect, leave bool
 }
 
-func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, leave bool) error {
+func (l *Link) Act(ctx context.Context, a Action) error {
+	return l.update(ctx, roomChange{action: &a})
+}
+func (l *Link) Tick(ctx context.Context) error { return l.update(ctx, roomChange{}) }
+func (l *Link) Heartbeat(ctx context.Context) error {
+	return l.update(ctx, roomChange{heartbeat: true})
+}
+func (l *Link) Disconnect(ctx context.Context, leave bool) error {
+	return l.update(ctx, roomChange{disconnect: true, leave: leave})
+}
+
+func (l *Link) update(ctx context.Context, change roomChange) error {
 	// Avoid competing transactions for the same room on this instance. In
 	// particular, simultaneous departures can otherwise all read the room
 	// and then time out trying to write it. Other rooms proceed independently.
@@ -328,12 +336,19 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 		}
 	}
 	defer func() { writers.Delete(l.RoomID); close(done) }()
+	// Timers can all fire before the watch delivers a new room. Suppress
+	// only a timer for the same publication after a successful transition.
+	if change.tick != nil && change.tick.applied {
+		return nil
+	}
+	a := change.action
+	var advanced bool
 	var actionErr error
 	err := l.manager.db.Run(ctx, func(tx storage.Tx) error {
 		actionErr = nil
 		var r Room
 		key := rooms + l.RoomID
-		if disconnect {
+		if change.disconnect {
 			// A revoked device still needs to release its own connection.
 			if _, err := tx.Get(key, &r); err != nil {
 				return err
@@ -351,11 +366,12 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 		now := time.Now().UTC()
 		phase, seq, count, settings := r.Phase, r.Seq, len(r.Players), r.Settings
 		r.advance(now)
+		advanced = r.Seq != seq
 		switch {
 		case !p.Connected:
 			actionErr = ErrReplaced
-		case disconnect:
-			r.disconnect(now, p, leave)
+		case change.disconnect:
+			r.disconnect(now, p, change.leave)
 		case a != nil && a.Type == "settings":
 			actionErr = r.changeSettings(now, p, *a, l.manager.config)
 		case a != nil && a.Type == "startAI":
@@ -369,7 +385,7 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 		case a != nil && (phase == r.Phase || a.Type == "chat"):
 			actionErr = r.act(now, p, *a)
 		}
-		if r.Seq == seq && !heartbeat {
+		if r.Seq == seq && !change.heartbeat {
 			return nil
 		}
 		if p.Connected {
@@ -394,6 +410,9 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 	})
 	if err != nil {
 		return err
+	}
+	if change.tick != nil && advanced {
+		change.tick.applied = true
 	}
 	return actionErr
 }

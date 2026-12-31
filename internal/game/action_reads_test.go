@@ -2,6 +2,8 @@ package game
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -94,6 +96,116 @@ func TestActionReads(t *testing.T) {
 				t.Fatal("revoked chat", err)
 			}
 			must(t, a.Disconnect(ctx, false))
+		})
+	}
+}
+
+func TestScheduledRoomTick(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			var db actionReadDB
+			if backend == "firestore" {
+				db.DB, _ = emulatorClients(t)
+			} else {
+				db.DB = testDB(t)
+			}
+			s := account.New(&db, identity.Options())
+			m := NewManager(&db, DefaultConfig())
+			var links [4]*Link
+			var first string
+			for i := range links {
+				guest, err := s.Authenticate(ctx, "guest", account.Input{}, "", "")
+				must(t, err)
+				if i == 0 {
+					first = guest.Token
+				}
+				links[i], err = m.Connect(ctx, guest.Session, JoinRequest{Mode: "quick", Capacity: len(links)})
+				must(t, err)
+				must(t, links[i].Act(ctx, Action{Type: "ready"}))
+			}
+			key := rooms + links[0].RoomID
+			must(t, db.Run(ctx, func(tx storage.Tx) error {
+				var r Room
+				if _, err := tx.Get(key, &r); err != nil {
+					return err
+				}
+				if r.CountdownUntil.IsZero() {
+					return errors.New("missing countdown")
+				}
+				r.CountdownUntil = time.Now()
+				return tx.Put(key, &r, time.Now().Add(retention))
+			}))
+
+			var watchers sync.WaitGroup
+			defer func() { cancel(); watchers.Wait() }()
+			var updates [4]chan RoomUpdate
+			next := func(i int) RoomUpdate {
+				t.Helper()
+				select {
+				case u := <-updates[i]:
+					return u
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+					return RoomUpdate{}
+				}
+			}
+			var ticks [4]func(context.Context) error
+			for i, link := range links {
+				updates[i] = make(chan RoomUpdate, 1)
+				watchers.Go(func() {
+					_ = link.Watch(ctx, func(u RoomUpdate) error {
+						select {
+						case updates[i] <- u:
+							return nil
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					})
+				})
+				u := next(i)
+				if u.State == nil || u.State.Phase != PhaseWaiting || u.Deadline.After(time.Now()) || u.Tick == nil {
+					t.Fatal("no due countdown")
+				}
+				ticks[i] = u.Tick
+			}
+			// A revoked first caller cannot advance the match or block a peer.
+			must(t, s.Logout(ctx, first))
+			if err := ticks[0](ctx); err != account.ErrSession {
+				t.Fatal("unexpected first attempt", err)
+			}
+			db.calls, db.documents = 0, 0
+			result := make(chan error, len(ticks)-1)
+			for _, tick := range ticks[1:] {
+				go func() { result <- tick(ctx) }()
+			}
+			for range ticks[1:] {
+				must(t, <-result)
+			}
+			if db.calls != 1 || db.documents != 2 {
+				t.Fatalf("duplicate deadline reads: %d calls, %d documents", db.calls, db.documents)
+			}
+			var following RoomUpdate
+			for i := range links {
+				u := next(i)
+				following = u
+				if u.State == nil || u.State.Phase != PhasePlaying || u.State.Round != 1 {
+					t.Fatal("expected one committed start")
+				}
+			}
+			// This stale timer was queued before the new snapshot arrived.
+			must(t, ticks[1](ctx))
+			if db.calls != 1 {
+				t.Fatal("obsolete timer opened another transaction")
+			}
+			// The next version has a fresh timer. An early call with no
+			// transition must also leave it available for a later attempt.
+			must(t, following.Tick(ctx))
+			must(t, following.Tick(ctx))
+			if db.calls != 3 {
+				t.Fatal("a new deadline or an early no-op lost its next attempt")
+			}
 		})
 	}
 }

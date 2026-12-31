@@ -12,6 +12,7 @@ import (
 type roomFeed struct {
 	viewers int
 	current *Room
+	tick    *roomTick
 	changed chan struct{}
 	err     error
 	cancel  context.CancelFunc
@@ -62,6 +63,7 @@ func (m *Manager) watchRoom(ctx context.Context, id string, f *roomFeed) {
 		}
 		m.watchMu.Lock()
 		f.current = &r
+		f.tick = &roomTick{}
 		close(f.changed)
 		f.changed = make(chan struct{})
 		m.watchMu.Unlock()
@@ -81,12 +83,18 @@ func (m *Manager) watchRoom(ctx context.Context, id string, f *roomFeed) {
 	m.watchMu.Unlock()
 }
 
+// Local timers from one published room share this flag. Only the current
+// room writer may inspect or change it (see Link.update). A failed attempt
+// leaves it clear so another connection can advance the same deadline.
+type roomTick struct{ applied bool }
+
 // RoomUpdate is internal to the server. Only State goes to the browser.
 // Lease renewals move deadlines without changing the public sequence.
 type RoomUpdate struct {
 	State    *Snapshot
 	Deadline time.Time
 	Seen     time.Time
+	Tick     func(context.Context) error
 }
 
 // Watch projects a separate public snapshot and deadline for this connection.
@@ -102,7 +110,7 @@ func (l *Link) Watch(ctx context.Context, emit func(RoomUpdate) error) error {
 	first := true
 	for {
 		m.watchMu.Lock()
-		r, changed, err := f.current, f.changed, f.err
+		r, tick, changed, err := f.current, f.tick, f.changed, f.err
 		m.watchMu.Unlock()
 		if err != nil {
 			return err
@@ -114,7 +122,13 @@ func (l *Link) Watch(ctx context.Context, emit func(RoomUpdate) error) error {
 			if p == nil {
 				return ErrReplaced
 			}
-			u := RoomUpdate{Deadline: r.deadlineFor(l.PlayerID), Seen: p.Seen}
+			u := RoomUpdate{
+				Deadline: r.deadlineFor(l.PlayerID),
+				Seen:     p.Seen,
+				Tick: func(ctx context.Context) error {
+					return l.update(ctx, roomChange{tick: tick})
+				},
+			}
 			if first || seq != r.Seq {
 				s := r.snapshot(time.Now(), l.PlayerID)
 				u.State = &s

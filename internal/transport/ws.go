@@ -276,7 +276,9 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	ping := time.NewTicker(pingInterval)
 	defer ping.Stop()
 	timer := time.NewTimer(time.Minute)
+	timer.Stop()
 	defer timer.Stop()
+	var tick func(context.Context) error
 	var seen time.Time
 	var cursor boardCursor
 	var chat []game.ChatMessage
@@ -290,7 +292,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			report(c, err, false)
 			return false, nil
 		case u := <-updates:
-			seen = u.Seen
+			seen, tick = u.Seen, u.Tick
 			if u.Deadline.IsZero() {
 				timer.Stop()
 			} else {
@@ -348,7 +350,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				err = game.ErrRequest
 			}
 		case <-timer.C:
-			err = runWithTimeout(ctx, link.Tick)
+			err = runWithTimeout(ctx, tick)
 		case <-ping.C:
 			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
 				return false, nil
