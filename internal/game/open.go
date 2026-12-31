@@ -18,11 +18,44 @@ func (m *Manager) SwitchOpen(ctx context.Context, from *Link) (*Link, error) {
 	return m.joinOpen(ctx, from.session, from)
 }
 
+type openQueues map[string]*queue
+
+// Keep the first valid reference to each room in its original position.
+// Only the index changes. A disconnected seat can still resume its room.
+func (qs openQueues) prune(keep map[string]string) openQueues {
+	changed := make(openQueues)
+	for key, q := range qs {
+		retained := q.Codes[:0]
+		for _, code := range q.Codes {
+			if keep[code] == key {
+				retained = append(retained, code)
+				delete(keep, code)
+			}
+		}
+		if len(retained) == 0 || len(retained) != len(q.Codes) {
+			q.Codes = retained
+			changed[key] = q
+		}
+	}
+	return changed
+}
+
+func (qs openQueues) save(tx storage.Tx, now time.Time) error {
+	for key, q := range qs {
+		if err := q.save(tx, key, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Only an explicit "any" request can inspect other quick queues. There is
 // no wildcard queue, and private invitations are never candidates.
 func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *Link) (*Link, error) {
-	link := &Link{connection: rand.Text(), session: session, manager: m}
+	connection := rand.Text()
+	var link *Link
 	err := m.db.Run(ctx, func(tx storage.Tx) error {
+		link = nil // A retried transaction may no longer find the same vacancy.
 		var source Room
 		if from != nil {
 			if err := session.ReadForPlay(tx, rooms+from.RoomID, &source, false); err != nil {
@@ -45,7 +78,7 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 		if err != nil {
 			return err
 		}
-		queues := make(map[string]*queue, len(raw))
+		queues := make(openQueues, len(raw))
 		var codes []string
 		keys := make(map[string][]string)
 		for key, data := range raw {
@@ -69,6 +102,10 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 		var target *Room
 		var bestMissing int
 		var oldest time.Time
+		keep := make(map[string]string, len(codes))
+		if from != nil {
+			keep[source.ID] = source.queueKey()
+		}
 		for group := range slices.Chunk(codes, 32) {
 			batch := make([]Room, len(group))
 			read := make(map[string]any, len(group))
@@ -85,6 +122,12 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 					continue
 				}
 				r.advance(now)
+				if r.Phase != PhaseWaiting || len(r.Players) == 0 {
+					continue
+				}
+				// An owner's own room and seats still in grace are temporarily
+				// ineligible for this search, but belong in the queue.
+				keep[code] = r.queueKey()
 				active, alreadyHere := 0, false
 				for _, seat := range r.Players {
 					if seat.Owner == session.ID {
@@ -105,13 +148,17 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 				}
 			}
 		}
+		changed := queues.prune(keep)
 		if target == nil {
-			return ErrNoOpenRoom
+			// Commit cleanup even on a miss. Returning a rule error here
+			// would roll back the writes and charge every search again.
+			return changed.save(tx, now)
 		}
-		id, err := target.join(now, session.Identity, link.connection, false)
+		id, err := target.join(now, session.Identity, connection, false)
 		if err != nil {
 			return err
 		}
+		link = &Link{connection: connection, session: session, manager: m}
 		link.RoomID, link.PlayerID, link.joinedSeq = target.ID, id, target.Seq
 		if err := link.loadBlocks(tx, target); err != nil {
 			return err
@@ -136,19 +183,21 @@ func (m *Manager) joinOpen(ctx context.Context, session account.Session, from *L
 				q = new(queue)
 			}
 			q.update(&source)
-			if key != target.queueKey() {
-				if err := q.save(tx, key, now); err != nil {
-					return err
-				}
-			}
+			changed[key] = q
 		}
-		if err := queues[target.queueKey()].sync(tx, target, now); err != nil {
+		key := target.queueKey()
+		queues[key].update(target)
+		changed[key] = queues[key]
+		if err := changed.save(tx, now); err != nil {
 			return err
 		}
 		return tx.Put(rooms+target.ID, target, now.Add(retention))
 	})
 	if err != nil {
 		return nil, err
+	}
+	if link == nil {
+		return nil, ErrNoOpenRoom
 	}
 	return link, nil
 }

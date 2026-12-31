@@ -63,8 +63,26 @@ func TestOpenMatch(t *testing.T) {
 			q := JoinRequest{Mode: "quick", GameMode: Hardcore, Level: "giant", Capacity: 3}
 			host := join(left, q)
 			must(t, host.Act(ctx, Action{Type: "ready"}))
+			// A failed switch can clear obsolete references without moving
+			// the player, removing their listing or exposing a private room.
+			key := q.settings().queueKey()
+			wrong := JoinRequest{Mode: "quick"}.settings().queueKey()
+			must(t, a.Run(ctx, func(tx storage.Tx) error {
+				exp := time.Now().Add(retention)
+				if err := tx.Put(wrong, queue{Codes: []string{host.RoomID}}, exp); err != nil {
+					return err
+				}
+				return tx.Put(key, queue{Codes: []string{host.RoomID, private.RoomID, host.RoomID}}, exp)
+			}))
 			if _, err := left.SwitchOpen(ctx, host); err != ErrNoOpenRoom {
 				t.Fatal(err)
+			}
+			var kept queue
+			if ok, err := b.Get(ctx, wrong, &kept); err != nil || ok {
+				t.Fatal("stale queue survived the switch", err)
+			}
+			if _, err := b.Get(ctx, key, &kept); err != nil || len(kept.Codes) != 1 || kept.Codes[0] != host.RoomID {
+				t.Fatal("incorrect listing after failed switch", err)
 			}
 			if r := load(host.RoomID); len(r.Players) != 1 || !r.Players[host.PlayerID].Ready {
 				t.Fatal("no match lost the original seat")
@@ -143,9 +161,17 @@ func TestOpenRoomPriority(t *testing.T) {
 		t.Fatal("ignored a later room that could start immediately")
 	}
 
+	// Filling a vacancy and emptying the source can update the same key.
+	must(t, second[1].Disconnect(ctx, true))
+	moved, err := server.SwitchOpen(ctx, first[0])
+	must(t, err)
+	var remaining queue
+	if found, err := db.Get(ctx, q.settings().queueKey(), &remaining); err != nil || found || moved.RoomID != second[0].RoomID {
+		t.Fatal("same-queue transfer left a stale listing", err)
+	}
+
 	// An older waiting room stays older even when its initial join
 	// drops out of the rolling event history.
-	must(t, first[0].Disconnect(ctx, true))
 	older := join(JoinRequest{Mode: "quick"})
 	newer := join(JoinRequest{Mode: "quick", GameMode: Hardcore})
 	for i := range 14 {

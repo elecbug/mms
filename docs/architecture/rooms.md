@@ -57,6 +57,8 @@ This search does not sort candidates by score or AI level. A player already in a
 
 The server reads each distinct valid candidate code once in groups of up to 32 per transaction attempt. It checks the stored room ID and queue membership and ranks candidates across **all** groups. Each search still reads the queue collection once. On a switch, the device session and source room share one read call. A [read-count test](../../internal/game/action_reads_test.go) checks duplicate codes and stale references. A retry can repeat the reads.
 
+The same transaction removes invalid, duplicate and obsolete queue entries, even when the search returns `no_open_room`. It preserves the order of valid entries, including the searcher's own room and rooms with a seat still in the reconnect grace period. Once the last seat expires, the next search drops the listing. Index cleanup leaves the underlying room and any failed switch's original seat and ready state intact.
+
 A candidate needs a physical vacancy. Among eligible candidates the first ranking key is **capacity minus connected players**. The second is the earliest `WaitingSince`. A disconnected human in grace can still occupy a seat. The ranking therefore uses a different count from the room's occupied-seat check.
 
 | Room | Capacity | Occupied | Connected | Waiting since | Outcome for a new player |

@@ -300,6 +300,33 @@ func TestMatchSearchReads(t *testing.T) {
 			if chosen.RoomID != available.RoomID {
 				t.Fatal("lost room at the end of the second batch")
 			}
+			empty := func(label string, reads int) {
+				t.Helper()
+				db.calls, db.documents = 0, 0
+				if _, err := manager.Connect(ctx, user, JoinRequest{Mode: "any"}); err != ErrNoOpenRoom {
+					t.Fatalf("%s: %v", label, err)
+				}
+				readCount(label, reads, reads)
+			}
+			empty("after filling the last vacancy", 1)
+
+			// Closing the last tab preserves a seat during the grace period.
+			// No connected client will advance this room once grace ends.
+			must(t, chosen.Disconnect(ctx, true))
+			must(t, available.Disconnect(ctx, false))
+			empty("last seat in grace", 2)
+			empty("still in grace", 2)
+			must(t, db.Run(ctx, func(tx storage.Tx) error {
+				key := rooms + available.RoomID
+				var room Room
+				if _, err := tx.Get(key, &room); err != nil {
+					return err
+				}
+				room.Players[available.PlayerID].DisconnectedAt = time.Now().Add(-room.Config.DisconnectGrace - time.Second)
+				return tx.Put(key, &room, time.Now().Add(retention))
+			}))
+			empty("first search after grace", 2)
+			empty("repeat after grace", 1)
 		})
 	}
 }

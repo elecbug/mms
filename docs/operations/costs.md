@@ -111,6 +111,8 @@ The counters measure application calls. A shared room watch covers only viewers 
 
 [Finished public rooms](../../internal/game/manager.go) no longer need a fresh 24-hour storage period after the last human explicitly leaves. That transaction deletes the room in place of rewriting it for later expiry. A temporary disconnect preserves the room. Match history, wallet updates and [filed reports](../api/moderation.md#retention) survive the deletion. The cleanup applies to new exits and does not scan older rooms. In a separate emulator check, three humans left a finished 100 × 100 public game simultaneously on two servers. The previous version kept a 15,729-byte JSON room for another 24 hours. The updated version left no room document in five repeats. This example measures application data before Firestore overhead.
 
+The [open room search test](../../internal/game/action_reads_test.go) adds 33 missing room codes alongside one real opening. After a guest filled it, the next search requested 34 documents before cleanup and only the guest session after cleanup. This excludes the queue listing in both runs. Cleanup can write or delete each affected queue once in the original search, including a search with no match. A disconnected seat stays listed until its grace period ends. Both storage backends returned the same counts. This synthetic case measures repeated lookups, and production savings depend on the number of stale entries and searches.
+
 ### State size and allocation
 
 | Synthetic input | Before | After |
