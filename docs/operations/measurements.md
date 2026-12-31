@@ -153,6 +153,18 @@ The first two rows isolate the path sharing in `773fbd4`. The other rows compare
 
 A separate race-enabled run made 20 pairs of simultaneous saves from two devices on one service with known owner paths. Language and outfit changes both persisted. [Serializing local updates](../architecture/accounts.md#revocation-and-access) reduced transaction attempts from 60 to 40 and document reads across attempts from 141 to 100. Median time per pair went from 2,394 to 13 ms. In a different test with three services concurrently changing language, saving an outfit and sending a message, all 26 groups completed but the median remained about 2.4 seconds. These timings depend on emulator retries.
 
+### Lobby achievements
+
+A member returning to the lobby needs [badge counts and cards](../api/profile.md#lobby-achievement-summary). We used the same HTTP handler with a temporary file and a Firestore emulator. Each fixture issued 100 GETs with a known session path. The established member had ten human and ten AI wins in public Normal matches. Each row compares the full profile and the summary for the same account. Bytes include the final JSON newline and exclude headers.
+
+| Member state | Full profile, bytes | Lobby summary, bytes |
+| --- | ---: | ---: |
+| New | 2,642 | 20 |
+| Twenty games with notices outstanding | 14,034 | 367 |
+| Same games after acknowledging cards | 13,965 | 117 |
+
+The [profile reader](../../internal/account/stats.go) at `87fb578` batched session, owner and stats. Compared with `57cb756`, read calls per 100 requests fell from 200 to 100. Both versions read 300 documents. The summary reduces HTTP bytes and leaves these document counts unchanged. A cold session lookup or a legacy profile migration may require additional reads.
+
 ## State size and allocation
 
 | Synthetic input | Before | After |

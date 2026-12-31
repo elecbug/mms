@@ -3218,9 +3218,13 @@ async function quickReward(browser, base, secondBase) {
       await audit(a,"quick streak prize");
     }
   }
+  const summary = a.waitForResponse(response => response.url() === base+"/api/profile?view=perks");
   const receipt = a.waitForResponse("**/api/perks/ack");
   await Promise.all([a,b].map(async page=>{await page.click("#back");await page.waitForSelector("#lobby")}));
   await a.waitForSelector('#perk-unlocks [data-perk="detector"]');
+  const badges = await (await summary).json();
+  assert.deepEqual(Object.keys(badges).sort(),["achievements","pendingPerks","perkConditions"]);
+  assert.equal(badges.pendingPerks.detector,badges.achievements.detector.earnedAt);
   assert.ok((await receipt).ok());
   assert.ok(await b.isHidden("#perk-notice"));
   for (const id of ["quick10","wins1000","detector"]) {
@@ -3230,6 +3234,7 @@ async function quickReward(browser, base, secondBase) {
   assert.equal(profile.pendingPerks,undefined);
   assert.equal(await a.textContent("#achievement-count"),"3");
   const condition = profile.perkConditions.detector;
+  assert.deepEqual(badges.perkConditions.detector,condition);
   const card = '#perk-unlocks [data-perk="detector"]';
   assert.equal(await a.textContent(card+" .unlock-condition"),condition.ko);
   await audit(a,"lobby unlocks from multiple rounds");

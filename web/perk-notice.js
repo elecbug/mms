@@ -51,7 +51,8 @@ function visible(state) {
 async function refresh(state) {
   if (!visible(state)) return;
   state.dirty = false;
-  const profile = await api("profile");
+  // Older servers return the full profile with the same achievement fields.
+  const profile = await api("profile?view=perks");
   if (lobby !== state) return;
   if (!visible(state)) {
     state.dirty = true;

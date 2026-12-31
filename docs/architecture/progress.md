@@ -75,7 +75,7 @@ sequenceDiagram
     participant A as Device A
     participant B as Device B
     G->>S: Commit result, achievement and notice
-    A->>S: Read own profile in a visible lobby
+    A->>S: Read achievement summary in a visible lobby
     S-->>A: Earned row and original notice time
     A->>S: Acknowledge the exact notice time
     S-->>A: Notice cleared, reward still available
@@ -85,7 +85,7 @@ sequenceDiagram
     S-->>A: Current profile without a second payment
 ```
 
-[perk-notice.js](../../web/perk-notice.js) checks the active session marker, lobby visibility, tab visibility and open dialogs before presenting a card. It checks again after loading the profile. Browsers with Web Locks serialize this read and acknowledgment across participating tabs. A local map remembers the last displayed timestamp per reward. A failed refresh schedules another check after ten seconds. Separate devices can still race to show a notice. The server serializes the claim on the profile.
+[perk-notice.js](../../web/perk-notice.js) checks the active session marker, lobby visibility, tab visibility and open dialogs before presenting a card. It checks again after loading the [achievement summary](../api/profile.md#lobby-achievement-summary). Browsers with Web Locks serialize this read and acknowledgment across participating tabs. A local map remembers the last displayed timestamp per reward. A failed refresh schedules another check after ten seconds. Separate devices can still race to show a notice. The server serializes the claim on the profile.
 
 [achievements.js](../../web/achievements.js) shows earned rows with outstanding rewards first and newest first within each group. It holds the order steady while the dialog stays open. A new achievement can be appended while claiming another. The selected row gains focus after a successful claim. The badge counts unclaimed achievements even when all cards were dismissed. Closing or acknowledging a card never spends that claim.
 

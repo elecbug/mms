@@ -361,6 +361,7 @@ def check_shapes(api, ws):
     shape(defs["Avatar"], "internal/account/avatar.go", "Avatar")
     schemas = api["components"]["schemas"]
     shape(schemas["PublicUser"], "internal/transport/http.go", "publicUser")
+    shape(schemas["PerkSummary"], "internal/transport/http.go", "perkSummary")
     for file, names in [
         ("stats", ["Play", "ScoreSummary", "Match"]),
         ("moderation", ["RestrictionNotice"]),

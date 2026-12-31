@@ -6,9 +6,19 @@
 
 **Access** — The current member, including a temporarily suspended member. Supply the session cookie and [session marker](http.md#session-markers). No request body, account selector or paging parameter is needed. This endpoint returns only the caller's profile.
 
-**Success** — A single JSON object with account, equipment, balances, achievements and statistics at the top level. [Claiming an achievement](inventory.md#post-apiperksclaim) returns the same shape. The current name, language and equipped avatar come from [session discovery](http.md#get-apiauthsession).
+**Default response** — A single JSON object with account, equipment, balances, achievements and statistics at the top level. [Claiming an achievement](inventory.md#post-apiperksclaim) returns the same shape. The current name, language and equipped avatar come from [session discovery](http.md#get-apiauthsession).
 
 **Typical errors** — `401 session` for guests or invalid sessions, `403 suspended` for a permanent suspension, `409 session_changed` for a stale marker and `503 server` on storage failure.
+
+### Lobby achievement summary
+
+`GET /api/profile?view=perks` uses the same session checks and the same migration rules as the full profile. The [lobby](../architecture/progress.md) uses this smaller response for the badge and the cards that appear after a match or gift. A new member receives `{"achievements":{}}`.
+
+- `achievements` includes earned rows, even after the card is dismissed. Count rows without `claimedAt` for the badge.
+- `pendingPerks` lists notices awaiting [acknowledgment](inventory.md#post-apiperksack). It is absent when there are none.
+- `perkConditions` is available only while there are pending notices and the member has discovered conditions. Use the full profile when opening the achievement list.
+
+The summary omits the account ID, wallet, match history, wardrobe and shop. Older servers can ignore the query and return the full profile. Clients should read just the three fields above. Omit the query to request a full profile from any version.
 
 ### What a new member sees
 

@@ -135,7 +135,10 @@ func (c *protocolClient) start(key string, overrides fields, want int, restricti
 			c.t.Fatalf("unexpected cookie policy at %s", key)
 		}
 	}
-	record := fields{"method": method, "path": path, "status": want, "headers": headers, "media": media, "cookies": len(res.Cookies())}
+	record := fields{"method": method, "path": req.URL.Path, "status": want, "headers": headers, "media": media, "cookies": len(res.Cookies())}
+	if req.URL.RawQuery != "" {
+		record["query"] = req.URL.Query()
+	}
 	if data != nil {
 		record["input"] = json.RawMessage(data)
 		record["example"] = key
@@ -280,10 +283,12 @@ func TestDocumentedProtocol(t *testing.T) {
 	}
 	const wing = "decoration:robot"
 	before := as[account.Stats](t, player.get("/api/profile"))
+	player.get("/api/profile?view=perks")
 	if before.PendingPerks[wing] != at || before.Coins == nil {
 		t.Fatal("missing reward notice after settlement")
 	}
 	player.post("/api/perks/ack", fields{"pendingPerks": fields{wing: at}})
+	player.get("/api/profile?view=perks")
 	after := as[account.Stats](t, player.post("/api/perks/claim", fields{"id": wing}))
 	if after.Inventory[wing].GrantedAt == 0 || after.Coins == nil || *after.Coins != *before.Coins+5 {
 		t.Fatal("claim did not grant both the item and coins")

@@ -670,8 +670,9 @@ paths:
     get:
       tags: ['Profile, outfits and rewards']
       summary: Read human and AI results, balances, inventory and achievements
-      description: The account comes from the session. Human and AI match statistics are separate. The example shows
-        a new profile with a shortened shop list.
+      description: The account comes from the session. Human and AI match statistics are separate.
+        By default this returns Profile. Use view=perks for the lobby badge and notification cards.
+        Older servers ignore the query and return a full profile.
       operationId: getProfile
       x-access: Member
       externalDocs:
@@ -682,14 +683,21 @@ paths:
         - {SessionSecure: []}
       parameters:
         - {$ref: '#/components/parameters/SessionMarker'}
+        - name: view
+          in: query
+          description: Omit to receive the full profile. Only perks selects the smaller response.
+          schema: {type: string, enum: [perks]}
       responses:
         '200':
-          description: Private profile. The example omits additional shop offers.
+          description: Private profile or achievement summary. The full example omits additional shop offers.
           headers:
             Cache-Control: {$ref: '#/components/headers/NoStore'}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Profile'}
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/Profile'}
+                  - {$ref: '#/components/schemas/PerkSummary'}
               example:
                 accountId: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
                 admin: false
@@ -3438,6 +3446,22 @@ components:
           $ref: '#/components/schemas/Breakdown'
           description: Resolved level from 1 to 10 as a string.
       description: Aggregates and history only for matches including bots.
+    PerkSummary:
+      description: Earned achievements and outstanding lobby notices. Translated conditions are only included
+        when a card needs to be shown and the member has unlocked condition text.
+      type: object
+      additionalProperties: false
+      required: [achievements]
+      properties:
+        achievements:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Achievement'}
+        pendingPerks: {$ref: '#/components/schemas/PendingPerks'}
+        perkConditions:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/PerkCondition'}
+      dependentRequired:
+        perkConditions: [pendingPerks]
     Profile:
       type: object
       additionalProperties: false

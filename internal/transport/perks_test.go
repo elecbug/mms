@@ -1,9 +1,11 @@
 package transport
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"net/http"
+	"reflect"
 	"testing"
 
 	"github.com/elecbug/mms/internal/account"
@@ -16,6 +18,9 @@ func TestPrivatePerkNotices(t *testing.T) {
 	_, member := signup(t, server, "Sky", "test-password", nil)
 	_, other := signup(t, server, "Rain", "test-password", nil)
 	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
+	const summary = "/api/profile?view=perks"
+	request(t, server, summary, "", nil, 401)
+	request(t, server, summary, "", guest, 401)
 	owner, err := s.accounts.Session(t.Context(), member.Value)
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +44,20 @@ func TestPrivatePerkNotices(t *testing.T) {
 		}
 		if profile.HighestWing != 0 || profile.QuickBoards != nil || !maps.Equal(profile.PendingPerks, want) || profile.Achievements == nil {
 			t.Fatal("wrong lobby notices", profile.PendingPerks)
+		}
+		small, _ := request(t, server, summary, "", cookie, 200)
+		var lobby perkSummary
+		decoder := json.NewDecoder(bytes.NewReader(small))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&lobby); err != nil || len(small) >= len(data) {
+			t.Fatal("expected a smaller, achievement-only response", err)
+		}
+		expected := perkSummary{Achievements: profile.Achievements, PendingPerks: profile.PendingPerks}
+		if len(want) > 0 {
+			expected.PerkConditions = profile.PerkConditions
+		}
+		if !reflect.DeepEqual(lobby, expected) {
+			t.Fatal("lobby and profile disagree on claims, badges or card conditions")
 		}
 		if cookie != member {
 			if len(profile.PerkConditions) != 0 || len(profile.Achievements) != 0 {

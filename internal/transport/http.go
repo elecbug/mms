@@ -314,6 +314,12 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, "ok\n")
 }
 
+type perkSummary struct {
+	Achievements   map[string]account.Achievement `json:"achievements"`
+	PendingPerks   map[string]int64               `json:"pendingPerks,omitempty"`
+	PerkConditions map[string]map[string]string   `json:"perkConditions,omitempty"`
+}
+
 func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	if !s.sessionMatches(w, r) {
 		return
@@ -323,6 +329,16 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	session, stats, err := s.accounts.MemberProfile(ctx, s.cookie(r, "session"))
 	if err != nil {
 		requestError(w, r, err)
+		return
+	}
+	if r.URL.Query().Get("view") == "perks" {
+		// The badge also needs unclaimed achievements after the one-time
+		// cards are dismissed. Only the cards need translated conditions.
+		reply := perkSummary{Achievements: stats.Achievements, PendingPerks: stats.PendingPerks}
+		if len(reply.PendingPerks) != 0 {
+			reply.PerkConditions = stats.PerkConditions()
+		}
+		jsonResponse(w, http.StatusOK, reply)
 		return
 	}
 	s.sendProfile(w, session, stats)

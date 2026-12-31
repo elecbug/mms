@@ -73,6 +73,14 @@ def http(api, records):
             metrics["events"] += 1
         else:
             check(api, media["schema"], item["body"], label + " response")
+            if path == "/api/profile" and status == "200":
+                query = item.get("query", {})
+                require(query in ({}, {"view": ["perks"]}), label + " unexpected query")
+                if query:
+                    view = next(p for p in op["parameters"] if p.get("in") == "query" and p["name"] == "view")
+                    check(api, view["schema"], query["view"][0], label + " view")
+                shape = "PerkSummary" if query else "Profile"
+                check(api, api["components"]["schemas"][shape], item["body"], label + " " + shape)
             metrics["responses"] += 1
         if status == "200":
             success.add((method, path))
