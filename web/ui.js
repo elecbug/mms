@@ -92,6 +92,11 @@ try {
   sessionChanges.onmessage = invalidateSession;
 } catch { /* Request markers still work where channels are unavailable. */ }
 
+let clockOffset = 0;
+export function serverNow() {
+  return Date.now() + clockOffset;
+}
+
 // A response can replace the cookie before its body delivers the new
 // session marker. Keep background checks on the same side of that change.
 const sessionWrites = new Set([
@@ -135,6 +140,9 @@ async function request(path, data, {keepalive = false, signal, onPresence}) {
   let response;
   try { response = await fetch("/api/" + path, options); }
   catch { throw new Error(t("서버에 연결할 수 없어요. 네트워크를 확인해 주세요.")); }
+  // The session response is never cached. Sample its Date header before
+  // reading the body or waiting for another login to complete.
+  const offset = session ? Date.parse(response.headers.get("Date")) - Date.now() : NaN;
   const result = await response.json().catch(() => ({}));
   // A request already in flight can report a revoked old session while
   // our own login is still completing. Check its revision afterwards.
@@ -164,6 +172,8 @@ async function request(path, data, {keepalive = false, signal, onPresence}) {
     error.status = response.status;
     throw error;
   }
+  // HTTP dates only carry whole seconds.
+  if (Number.isFinite(offset)) clockOffset = Math.abs(offset) > 1000 ? offset : 0;
   // Check existing session and presence responses, including after a phone
   // resumes a suspended tab. The update button lives only in the lobby.
   const version = response.headers.get("X-MMS-Client-Version");

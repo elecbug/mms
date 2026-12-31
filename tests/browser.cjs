@@ -2256,6 +2256,47 @@ async function boardBaseline(browser,base) {
   console.log("PASS fresh board after missing or incompatible deltas, stale state ignored and flag restored");
 }
 
+async function chatExpiry(browser,base,secondBase) {
+  const a = await open(browser,base,false), b = await preparePage(browser,secondBase,true);
+  // The receiving phone's clock is days ahead. Only age the two chat
+  // timestamps on that socket, leaving the server's cleanup timer untouched.
+  await b.clock.install({time:new Date(Date.now()+3*86400000)});
+  await b.routeWebSocket("**/ws",socket=>{
+    const server = socket.connectToServer();
+    server.onMessage(data=>{
+      const frame = JSON.parse(data);
+      for (const row of frame.state?.chat || []) {
+        row.sentAt -= 48*3600000 - (row.text === "First" ? 60000 : 120000);
+      }
+      socket.send(JSON.stringify(frame));
+    });
+  });
+  await b.goto(secondBase);
+  await queue(a,"normal",3);
+  await queue(b,"normal",3);
+  for (const text of ["First","Second"]) {
+    await a.fill("#chat-input",text);
+    await a.press("#chat-input","Enter");
+    await b.locator("#chat-log").getByText(text,{exact:true}).waitFor();
+  }
+  await b.locator("#chat-log .chat-options").first().click();
+  assert.equal(await b.textContent("#chat-original"),"First");
+  await b.clock.fastForward(65000);
+  await b.waitForSelector("#chat-options",{state:"hidden"});
+  assert.equal(await b.textContent("#chat-original"),"");
+  assert.deepEqual(await b.locator("#chat-log bdi:last-child").allTextContents(),["Second"]);
+  await b.clock.fastForward(65000);
+  assert.equal(await b.locator("#chat-log > div").count(),0);
+  assert.ok(await b.isVisible("#chat-empty"));
+  assert.equal(await b.textContent("#chat-unread"),"");
+  for (const p of [b,a]) {
+    await p.click("#leave");
+    await p.waitForSelector("#lobby");
+    await p.context().close();
+  }
+  console.log("PASS per-line chat expiry and report dismissal without cleanup frames on a fast device clock");
+}
+
 async function pendingReady(browser,base) {
   const p = await open(browser,base,true,"en-US");
   let ready = 0, submit;
@@ -3320,6 +3361,17 @@ async function announcement(admin, member, browser, secondBase) {
   await member.click("#mail");
   await member.waitForSelector("#inbox-list li[data-live]");
   assert.equal(await member.locator("#inbox-list li[data-live]").filter({hasText:timed}).count(),1);
+  // The same timed post must appear and leave the lobby on both clocks.
+  for (const shift of [-86400000,86400000]) {
+    const guest = await preparePage(browser,secondBase,true);
+    await guest.clock.install({time:new Date(Date.now()+shift)});
+    await guest.goto(secondBase);
+    await guest.waitForSelector("#mail-alert[data-live]");
+    assert.equal(await guest.textContent("#lobby-notice-text"),timed);
+    await guest.clock.fastForward(11*60000);
+    await guest.waitForSelector("#lobby-notice[data-live]",{state:"hidden"});
+    await guest.context().close();
+  }
   console.log("PASS live deadline validation, late arrivals, one alert and persistent lobby notice");
 
   // The same broadcast has different inbox IDs for its author and recipient.
@@ -4437,6 +4489,7 @@ async function main() {
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);
+    await chatExpiry(browser,base,secondBase);
     await pendingReady(browser,base);
     await pendingDeparture(browser,base);
     await multi(browser,a,b,base,secondBase);

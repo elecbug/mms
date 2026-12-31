@@ -3,7 +3,7 @@ import {coinLabel, language, t} from "./i18n.js";
 import {icon} from "./icons.js";
 import {checkNotifications, planPresence} from "./presence.js";
 import {recipientCheck} from "./recipient.js";
-import {$, api, confirmAction, el, picture, sessionMarker, setting, show} from "./ui.js";
+import {$, api, confirmAction, el, picture, serverNow, sessionMarker, setting, show} from "./ui.js";
 
 const inbox = $("inbox"), list = $("inbox-list"), banner = $("mail-alert");
 const management = $("announcements");
@@ -15,7 +15,7 @@ const resetLookup = recipientCheck("message");
 let active;
 const current = state => active === state && state.marker === sessionMarker;
 const announcementKind = entry => entry.live ? "실시간 공지" : "기본 공지";
-const expired = entry => entry?.deliveryUntil && entry.deliveryUntil <= Date.now();
+const expired = entry => entry?.deliveryUntil && entry.deliveryUntil <= serverNow();
 
 function formatDeadline(ms) {
   return new Date(ms).toLocaleString(language,{
@@ -59,7 +59,7 @@ function setPost(state,entry) {
       state.posts = state.posts.filter(post => !expired(post));
       setPost(state,state.posts.at(-1));
     }
-  },Math.min(2147483647,entry.deliveryUntil-Date.now()));
+  },Math.min(2147483647,entry.deliveryUntil-serverNow()));
 }
 function showPost(entry) {
   if (!entry) return;
@@ -309,7 +309,7 @@ function deliveryTime() {
   if (!deadline.value) return 0;
   const date = new Date(deadline.value);
   // A nonexistent local time during a clock change must not silently shift.
-  return date.getTime() > Date.now() && localMinute(date) === deadline.value ? date.getTime() : NaN;
+  return date.getTime() > serverNow() && localMinute(date) === deadline.value ? date.getTime() : NaN;
 }
 function updateForm() {
   const announce = !direct.checked;
@@ -347,7 +347,7 @@ $("clear-deadline").onclick = () => {
 };
 $("message-compose").onclick = () => {
   form.reset();
-  deadline.min = localMinute(new Date());
+  deadline.min = localMinute(new Date(serverNow()));
   $("message-deadline-zone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
   updateForm();
   show("compose");
@@ -463,7 +463,7 @@ function display(state, entry) {
   positionBanner();
   banner.hidden = false;
   render(banner,entry,true);
-  state.dismissTimer = setTimeout(dismiss,entry.deliveryUntil ? Math.min(7000,entry.deliveryUntil-Date.now()) : 7000);
+  state.dismissTimer = setTimeout(dismiss,entry.deliveryUntil ? Math.min(7000,entry.deliveryUntil-serverNow()) : 7000);
 }
 
 // A pending popup can be claimed before the next counter refresh. Bring

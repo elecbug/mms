@@ -58,6 +58,8 @@ The WebSocket also has [transport limits](../api/websocket.md). The HTTP report,
 | A later frame omits `chat` | Keep the visible list. An explicit `chat: []` removes all rows. For clients requesting `chatDeltas`, `keepChat` retains exactly that many trailing visible rows before appending new ones. Otherwise a supplied array replaces the visible history. |
 | A visible row disappears | [The browser](../../web/chat-actions.js) clears the selected original text and closes an idle report dialog for that row. An in-flight request can still complete or fail. |
 
+The browser also schedules one timer for the earliest visible chat deadline and checks again when a page returns. If a cleanup frame is delayed or the connection drops, expired rows, bubbles, unread badges and the selected original text disappear locally. The socket retains its comparison baseline until the next chat update or disconnect. Local expiry sends no request and has no effect on the retention of a filed report.
+
 [Chat rendering](../../web/chat.js) reuses existing message nodes and inserts restored rows in order. A line can generate a 4.5-second speech bubble when it is the latest line for that seat and newer than the previously rendered sequence. Loading history does not replay old bubbles. The unread badge counts other players' visible lines newer than the local read position. Reading advances when the transcript is expanded, at the bottom and at least 75% in view. This position is independent of the member's [inbox](notifications.md).
 
 ## How evidence is selected

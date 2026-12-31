@@ -162,6 +162,8 @@ If a tab closes before display, another tab can claim the same item after lease 
 
 ## GET /api/announcements/latest
 
+The browser checks announcement deadlines and visible chat expiry against the clock from the latest successful session response. It uses the HTTP `Date` header to adjust differences greater than one second and keeps local time if no sample is available. The server decides whether a post can still be delivered.
+
 **Access** — Member with lobby access. No parameters. This returns the newest eligible post **delivered to this member** without marking it read.
 
 ```json
