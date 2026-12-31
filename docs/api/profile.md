@@ -73,6 +73,8 @@ The server records the results of a completed round together with its wallet mut
 
 ## Three different denominators
 
+The [two-device walkthrough](../architecture/progress.md#one-account-on-two-devices) traces these fields, the displayed win rate and wallet changes for one member.
+
 | Quantity | Fields | Use |
 | --- | --- | --- |
 | Lifetime human results | Top-level `wins + losses + draws` and `bestScore` | All-time win rate and personal record. Older accounts can have more results than scores. |

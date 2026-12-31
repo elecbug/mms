@@ -21,6 +21,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Trace chat evidence or resolve overlapping restrictions | [Chat and enforcement](moderation.md) | [Reports and restriction actions](../api/moderation.md), [review controls](../guide.md#reviewing-reports) |
 | Check queue selection, AI consent and recovery | [Matchmaking and rooms](rooms.md) | [Waiting actions](../api/websocket.md#waiting-room), [player guide](../guide.md#waiting-room-and-next-match) |
 | Calculate a score or explain a payout | [Scores and settlement](scoring.md) | [Offline calculator](../tools/score.html?lang=en), [profile fields](../api/profile.md#which-games-count) |
+| Trace progress, gifts and simultaneous claims | [History and achievements](progress.md) | [Worked account example](progress.md#one-account-on-two-devices), [inventory API](../api/inventory.md) |
 | Explain an AI click or a pause | [Robot decisions and scheduling](bots.md) | [Level picker](../guide.md#play-with-ai), [AI consent](../api/websocket.md#startai) |
 | Investigate a desynchronized board | [Board and visibility](board.md), [room writes](storage.md#transactions-and-retries) | [State reconstruction](../api/state.md#applying-updates) |
 | Debug touch, keyboard or zoom | [Board controls and rendering](controls.md) | [Player controls](../guide.md#boards-and-controls), [step animation](../api/state.md#safe-step-animation) |

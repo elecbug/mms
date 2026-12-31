@@ -44,6 +44,8 @@
 
 ### 업적과 수령 기록
 
+[선물과 동시 수령 예제](architecture/progress.kr.md#한-계정과-두-기기)에서 먼저 선물받은 트로피의 지급 기록과 5코인을 두 기기가 어떻게 공유하는지 확인하세요.
+
 [업적 처리 코드](../internal/account/achievements.go)는 `Stats.Achievements`에 위 표의 보상 ID와 누적 점수 날개 ID인 `decoration:robot`, `decoration:demon`, `decoration:angel`을 키로 사용합니다. `earnedAt`은 달성 시각이며 `claimedAt`이 없으면 아직 보상을 받지 않은 상태입니다. 로비 알림을 확인해도 수령 상태는 바뀌지 않습니다.
 
 클라이언트는 `POST /api/perks/claim`에 `{"id":"wins100"}`과 같이 보상 ID를 보냅니다. `ClaimPerk`는 로그인한 회원의 업적을 확인한 뒤 `claimedAt`, 코인 잔액, `Stats.Inventory`를 한 트랜잭션에서 갱신합니다. 응답은 갱신한 프로필입니다. 같은 요청을 재시도해도 보상은 한 번만 지급됩니다. 기존 회원이 이전에 달성한 업적은 추가 코인 없이 수령 완료로 처리합니다. 선물이나 관리자 권한만으로는 업적이 기록되지 않습니다.

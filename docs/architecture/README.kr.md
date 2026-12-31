@@ -21,6 +21,7 @@ MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 
 | 채팅 증거 추적과 중복 제재 처리 | [채팅과 제재](moderation.kr.md) | [신고와 제재 API](../api/moderation.kr.md), [검토 화면](../guide.kr.md#관리자-신고-검토) |
 | 대기열 선택과 AI 동의, 복귀 확인 | [매칭과 방](rooms.kr.md) | [대기방 동작](../api/websocket.kr.md#대기방), [게임 가이드](../guide.kr.md#대기방과-다음-대전) |
 | 점수 계산과 코인 지급 확인 | [점수와 정산](scoring.kr.md) | [오프라인 계산기](../tools/score.html?lang=ko), [프로필 필드](../api/profile.kr.md#경기-집계-기준) |
+| 전적, 지급 및 두 기기의 동시 수령 추적 | [경기 기록과 업적](progress.kr.md) | [단계별 예제](progress.kr.md#한-계정과-두-기기), [아이템 API](../api/inventory.kr.md) |
 | AI의 클릭이나 대기 이유 확인 | [로봇의 판단과 행동 시각](bots.kr.md) | [단계 선택](../guide.kr.md#ai와-시작), [AI 동의](../api/websocket.kr.md#startai) |
 | 게임판 동기화 오류 조사 | [게임판과 공개 범위](board.kr.md), [방 저장](storage.kr.md#트랜잭션과-재시도) | [상태 복원](../api/state.kr.md#갱신-적용) |
 | 터치, 키보드와 확대 동작 조사 | [게임판 조작과 렌더링](controls.kr.md) | [게임 조작법](../guide.kr.md#보드와-조작), [발자국](../api/state.kr.md#안전한-칸을-밟는-동작) |

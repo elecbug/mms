@@ -21,7 +21,7 @@ docs-check:
 	python3 tests/docs.py
 
 docs-examples:
-	go test -tags=mmsdocs -count=1 -v ./internal/game -run '^TestDocumented'
+	go test -tags=mmsdocs -count=1 -v -run '^TestDocumented' ./internal/game ./internal/account
 
 docs-preview:
 	python3 docs/tools/preview.py

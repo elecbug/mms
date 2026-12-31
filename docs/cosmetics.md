@@ -44,6 +44,8 @@ The four win rewards occupy separate slots. The Golden laurel and the Gold #1 tr
 
 ### How claims are stored
 
+The [two-device example](architecture/progress.md#one-account-on-two-devices) shows what happens when two sessions claim the same trophy after a gift.
+
 The [achievement service](../internal/account/achievements.go) records progress in `Stats.Achievements`. The keys are the reward IDs above and `decoration:robot`, `decoration:demon` and `decoration:angel` for score-based wings. `earnedAt` records when the player qualified. A missing `claimedAt` marks an outstanding reward. Acknowledging a lobby notice leaves these fields unchanged.
 
 The client sends a reward ID such as `{"id":"wins100"}` to `POST /api/perks/claim`. `ClaimPerk` verifies the signed-in member’s achievement and updates `claimedAt`, the coin balance and `Stats.Inventory` in one transaction. The response contains the updated profile. Retrying cannot credit a second reward. The server marks previously earned rewards on older profiles as claimed with zero bonus coins. Gifts and administrator access alone create no achievements.
