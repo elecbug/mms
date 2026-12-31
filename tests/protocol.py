@@ -50,6 +50,15 @@ def http(api, records):
         require(status in op["responses"], label + " undocumented status")
         response = resolve(api, op["responses"][status])
         for name, header in response.get("headers", {}).items():
+            if name == "X-MMS-Lobby-Post":
+                inbox = item["body"].get("inbox") or {}
+                present = name in item["headers"]
+                if not inbox.get("latest"):
+                    require(not present, label + " unexpected lobby hint")
+                elif inbox["pending"] or not item["input"].get("cursor"):
+                    require(present, label + " missing member lobby hint")
+                if not present:
+                    continue
             # The client's cookie jar consumes all Set-Cookie fields locally.
             if name == "Set-Cookie":
                 require(item["cookies"] > 0, label + " missing Set-Cookie")

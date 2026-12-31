@@ -124,7 +124,7 @@ func (c *protocolClient) start(key string, overrides fields, want int, restricti
 		c.marker = marker
 	}
 	headers := map[string]string{}
-	for _, h := range []string{"Cache-Control", sessionHeader, "X-MMS-Client-Version", "X-MMS-Online"} {
+	for _, h := range []string{"Cache-Control", sessionHeader, "X-MMS-Client-Version", "X-MMS-Online", "X-MMS-Lobby-Post"} {
 		if value := res.Header.Get(h); value != "" {
 			headers[h] = value
 		}
