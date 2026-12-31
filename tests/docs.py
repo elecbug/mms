@@ -206,6 +206,36 @@ def check_storage():
     print(f"{len(names)} storage collections and {len(groups)} deployment TTL groups")
 
 
+def check_commands():
+    script = read("mms-cloudrun.sh")
+    usage = re.search(r"^Usage: .*?\n(.*?)\n\n", script, re.M | re.S)
+    require(usage, "missing deployment helper usage")
+    commands = []
+    for line in usage[1].splitlines():
+        label = re.split(r" {2,}", line.strip(), maxsplit=1)[0]
+        commands.extend(label.split(" | "))
+    accepted = re.search(r'case "\$cmd" in\n(.*?)\nesac', script, re.S)
+    require(accepted, "missing deployment command dispatch")
+    names = set()
+    for options in re.findall(r"^  ([\w|-]+)\)", accepted[1], re.M):
+        names.update(options.split("|"))
+    compare(names - {"help", "-h", "--help", "_deploy-updated"},
+            {row.split()[0] for row in commands}, "deployment helper usage")
+    paths = re.search(r"for path in ([\w/ ]+); do\s+status=.*?--max-time (\d+).*?== (\d+)", script, re.S)
+    profile = re.search(r'--max-time (\d+).*?"\$base(/api/profile)"\)"\s+\[\[ "\$status" == (\d+)', script)
+    require(paths and profile, "could not read deployment checks")
+    probes = [(path, paths[3], paths[2]) for path in paths[1].split()]
+    probes.append((profile[2], profile[3], profile[1]))
+    for lang in ("", ".kr"):
+        guide = read(f"docs/operations/commands{lang}.md")
+        rows = re.findall(r"^\| `([a-z][a-z-]*(?: (?:--[a-z-]+|\[[a-z]+\]))?)` \|", guide, re.M)
+        compare(rows, commands, "deployment command reference" + lang)
+        require(len(rows) == len(set(rows)), "duplicate command in deployment reference" + lang)
+        actual = re.findall(r"^\| `GET ([\w/]+)` \| (\d+) \| (\d+) s \|$", guide, re.M)
+        require(actual == probes, f"deployment probes{lang} expected {probes}, got {actual}")
+    print(f"{len(commands)} deployment command forms and {len(probes)} HTTP probes")
+
+
 def check_errors(api):
     http = "internal/transport/http.go"
     codes = re.findall(r'code(?:, status)? :?= "(\w+)"(?:, http.Status(\w+))?', go_function(http, "apiError"))
@@ -548,6 +578,7 @@ def main():
     check_links(docs)
     check_routes(api, docs)
     check_storage()
+    check_commands()
     check_errors(api)
     check_shapes(api, ws)
     check_catalog(api)
