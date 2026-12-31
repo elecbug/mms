@@ -70,6 +70,8 @@ For the first two rows, use a fresh Chromium profile for each build pair, wait f
 
 For the fourth row, advance a visitor’s browser clock through two minutes at the normal interval and two at the idle interval. Both runs completed 39 notification checks. Eight later presence refreshes shared those checks. Hiding the page for another three minutes produced zero additional requests to either endpoint.
 
+With the first visible check also carrying the count, the same four-minute run completed 39 requests, including all nine counts. A separate mobile Chromium run compared `bf11b8c` with the combined first check. On opening the page and returning to it eight times, the visitor made nine session and nine notification requests in both runs. Separate presence requests fell from nine to zero, bringing the three endpoints from 27 requests to 18. A [one-second fallback](../architecture/presence.md) covers a slow check or a tab without the announcement lock. These comparisons use a browser clock advanced by the test driver.
+
 ### Finished practice games
 
 On separate file servers, compare `f74aefa` with `f821388` using mobile Chromium and real clocks. A guest resigned in practice. For the hidden case the driver set `document.hidden` and dispatched `visibilitychange`. It counted room commits, measured socket lifetimes and checked the same scorecard, event history, clock and rematch after the observation period.

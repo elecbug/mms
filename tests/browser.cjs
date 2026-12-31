@@ -1637,6 +1637,7 @@ async function swipeControls(browser, base) {
   };
   await p.route("**/api/presence",newer);
   await p.route("**/api/auth/session",newer);
+  await p.route("**/api/notifications",newer);
   await p.evaluate(()=>window.dispatchEvent(new Event("online")));
   await p.waitForFunction(()=>!document.getElementById("client-update").hidden);
   assert.ok(await p.isHidden("#client-update") && await p.isVisible("#board"));
@@ -1645,6 +1646,7 @@ async function swipeControls(browser, base) {
   await p.waitForSelector("#client-update");
   await p.unroute("**/api/presence",newer);
   await p.unroute("**/api/auth/session",newer);
+  await p.unroute("**/api/notifications",newer);
   await Promise.all([p.waitForEvent("load"),p.tap("#client-update")]);
   await p.waitForSelector("#online");
   assert.ok(await p.isHidden("#client-update"));
@@ -1931,6 +1933,13 @@ async function acceptAI(p, level, locked = false) {
   await p.click("#confirm-submit");
 }
 
+function setVisible(p,visible) {
+  return p.evaluate(value=>{
+    Object.defineProperty(document,"hidden",{configurable:true,value:!value});
+    document.dispatchEvent(new Event("visibilitychange"));
+  },visible);
+}
+
 async function hiddenResults(browser,base) {
   const p = await open(browser,base,true);
   const sockets = [];
@@ -1944,16 +1953,12 @@ async function hiddenResults(browser,base) {
     };
   });
   await p.clock.install();
-  const visible = value=>p.evaluate(value=>{
-    Object.defineProperty(document,"hidden",{configurable:true,value:!value});
-    document.dispatchEvent(new Event("visibilitychange"));
-  },value);
   const result = ()=>p.evaluate(()=>["invite-code","result-title","result-message","events","clock"]
     .map(id=>document.getElementById(id).textContent));
   const pause = async ()=>{
     const ws = sockets.at(-1);
     const closed = ws.waitForEvent("close",{timeout:8000});
-    await visible(false);
+    await setVisible(p,false);
     await p.clock.fastForward(61000);
     await closed;
     assert.ok(await p.evaluate(()=>Number(sessionStorage.getItem("mms:resultSeq")) > 0));
@@ -1967,30 +1972,30 @@ async function hiddenResults(browser,base) {
       await p.click("#start");
     } else {
       await queue(p,"normal",2,"easy");
-      await visible(false);
+      await setVisible(p,false);
       await p.clock.fastForward(65000);
       assert.ok(!sockets.at(-1).isClosed(),"closed the waiting room");
-      await visible(true);
+      await setVisible(p,true);
       await acceptAI(p,1);
     }
     await p.waitForSelector("#resign");
     if (mode==="practice") {
-      await visible(false);
+      await setVisible(p,false);
       await p.clock.fastForward(65000);
       assert.ok(!sockets.at(-1).isClosed(),"closed a running game");
-      await visible(true);
+      await setVisible(p,true);
     }
     await resign(p);
     await p.waitForSelector("#result");
     const prior = await result();
     const count = sockets.length;
-    await visible(false);
+    await setVisible(p,false);
     await p.clock.fastForward(55000);
-    await visible(true);
+    await setVisible(p,true);
     await p.clock.fastForward(10000);
     assert.ok(!sockets.at(-1).isClosed() && sockets.length===count,"short visit replaced a socket");
     await pause();
-    await visible(true);
+    await setVisible(p,true);
     await p.waitForSelector("#connection.online");
     assert.equal(sockets.length,count+1);
     assert.deepEqual(await result(),prior);
@@ -1998,7 +2003,7 @@ async function hiddenResults(browser,base) {
     if (mode==="practice") {
       // Lose the socket before the one-minute timer and let the browser
       // reload this background tab. Neither event should reopen the seat.
-      await visible(false);
+      await setVisible(p,false);
       await Promise.all([
         sockets.at(-1).waitForEvent("close",{timeout:8000}),
         p.evaluate(()=>window.gameConnection.close())
@@ -2010,7 +2015,7 @@ async function hiddenResults(browser,base) {
       await p.waitForSelector("#room");
       await p.clock.fastForward(10000);
       assert.equal(sockets.length,count+1,"hidden result reconnected after loss or reload");
-      await visible(true);
+      await setVisible(p,true);
       await p.waitForSelector("#connection.online");
       assert.equal(sockets.length,count+2);
       assert.deepEqual(await result(),prior);
@@ -2025,7 +2030,7 @@ async function hiddenResults(browser,base) {
       await other.goto(base);
       await other.click("#rematch",{timeout:8000});
       await other.waitForSelector("#resign",{timeout:8000});
-      await visible(true);
+      await setVisible(p,true);
       await p.waitForSelector("#lobby");
       await resign(other);
       await other.click("#back");
@@ -3928,10 +3933,6 @@ async function notificationSchedule(browser,base) {
       return real.call(this,url,init);
     };
   });
-  const visible = value=>p.evaluate(value=>{
-    Object.defineProperty(document,"hidden",{configurable:true,value:!value});
-    document.dispatchEvent(new Event("visibilitychange"));
-  },value);
   const checks = ()=>p.evaluate(()=>window.checks);
   const step = await notificationSteps(p);
   await step(()=>p.goto(base));
@@ -3942,10 +3943,10 @@ async function notificationSchedule(browser,base) {
   assert.equal((await checks()).length,3,"inactive page continued checking at full speed");
   await step(()=>p.clock.fastForward(7500));
   await step(()=>p.keyboard.press("Shift"));
-  await visible(false);
+  await setVisible(p,false);
   await p.clock.fastForward(180000);
   assert.equal((await checks()).length,5,"hidden page still polling");
-  await step(()=>visible(true));
+  await step(()=>setVisible(p,true));
   assert.deepEqual((await checks()).at(-1),{view:"visitor",continuation:false});
   await step(()=>p.clock.fastForward(4500));
   assert.equal((await checks()).length,7);
@@ -3974,19 +3975,47 @@ async function notificationPresence(browser,base) {
     return route.continue({headers});
   });
   const step = await notificationSteps(p);
-  await Promise.all([p.waitForResponse("**/api/presence"),step(()=>p.goto(base))]);
-  // Let the first visit set the schedule before advancing simulated time.
+  const first = await step(()=>p.goto(base));
+  assert.match(first["x-mms-online"],/^[1-9][0-9]*$/);
   await p.waitForSelector("#online");
+  assert.deepEqual([direct,merged],[0,1],"first visit sent two heartbeats");
   let headers;
   for (let i=0;i<8;i++) headers = await step(()=>p.clock.fastForward(4000));
   assert.match(headers["x-mms-online"],/^[1-9][0-9]*$/);
   assert.ok(headers["x-mms-client-version"]);
-  assert.deepEqual([direct,merged],[1,1],"separate heartbeat sent alongside a scheduled check");
+  assert.deepEqual([direct,merged],[0,2],"separate heartbeat sent alongside a scheduled check");
   oldServer = true;
   for (let i=0;i<6;i++) await step(()=>p.clock.fastForward(4000));
   const [fallback] = await Promise.all([p.waitForResponse("**/api/presence"),step(()=>p.clock.fastForward(4000))]);
   assert.ok(fallback.ok());
-  assert.deepEqual([direct,merged],[2,2],"missing fallback when the hint is ignored");
+  assert.deepEqual([direct,merged],[1,3],"missing fallback when the hint is ignored");
+  oldServer = false;
+  await setVisible(p,false);
+  await p.clock.fastForward(120000);
+  assert.deepEqual([direct,merged],[1,3],"heartbeat in a hidden tab");
+  const back = await step(()=>setVisible(p,true));
+  assert.match(back["x-mms-online"],/^[1-9][0-9]*$/);
+  await p.clock.fastForward(1500);
+  assert.deepEqual([direct,merged],[1,4],"duplicate count on returning to the tab");
+  // A slow notification check must not mask a newer standalone count.
+  await setVisible(p,false);
+  let release;
+  const held = new Promise(resolve=>{ release = resolve; });
+  await p.route("**/api/notifications",async route=>{
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({response,headers:{...response.headers(),"x-mms-online":"9099"}});
+  },{times:1});
+  const sent = p.waitForRequest("**/api/notifications");
+  const delayed = step(()=>setVisible(p,true));
+  await sent;
+  const [independent] = await Promise.all([p.waitForResponse("**/api/presence"),p.clock.fastForward(1100)]);
+  assert.ok(independent.ok());
+  release();
+  await delayed;
+  await p.clock.fastForward(1500);
+  assert.equal(direct,2);
+  assert.doesNotMatch(await p.innerText("#online-count"),/9,?099/);
   await p.context().close();
   console.log("PASS scheduled presence coalescing and older server fallback");
 }

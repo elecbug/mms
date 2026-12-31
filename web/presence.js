@@ -2,13 +2,14 @@ import {$, api} from "./ui.js";
 import {language, t} from "./i18n.js";
 
 const interval = 30000;
-let online, timer, due, pending = false;
+let online, timer, due, checking, pending = false;
 function display() {
   $("online").hidden = !online;
   if (online) $("online-count").textContent = t("약 {n}명 접속 중", {n:online.toLocaleString(language)});
 }
 
 function finish(count, combined = false) {
+  clearTimeout(timer);
   pending = false;
   online = count;
   display();
@@ -20,11 +21,23 @@ function finish(count, combined = false) {
   if (!document.hidden) timer = setTimeout(refresh,due - now);
 }
 
-// A foreground visit always works independently, including in tabs where
-// another page holds the public announcement lock.
+// Let the first visible notification check carry the count. Tabs waiting
+// for another page's announcement lock still get a count independently.
+function visit() {
+  clearTimeout(timer);
+  if (document.hidden) {
+    checking = null;
+    return;
+  }
+  if (pending) return;
+  due = Date.now();
+  timer = setTimeout(refresh,1000);
+}
+
 async function refresh() {
   clearTimeout(timer);
   if (document.hidden || pending) return;
+  checking = null;
   pending = true;
   try {
     finish((await api("presence", {})).online);
@@ -44,24 +57,25 @@ export function planPresence(delay) {
 }
 
 export async function checkNotifications(data, signal) {
-  if (pending || !due || Date.now() < due || document.hidden) return api("notifications",data,{signal});
-  pending = true;
-  clearTimeout(timer);
+  if (pending || checking || !due || Date.now() < due || document.hidden) return api("notifications",data,{signal});
+  // Keep the fallback timer running. A delayed notification reply must
+  // never overwrite a newer independent count or restart its timer.
+  const request = checking = {};
   let count;
   try {
     return await api("notifications",data,{signal,onPresence:value=>{ count = Number(value); }});
   } finally {
-    if (Number.isSafeInteger(count) && count > 0) finish(count,true);
-    else {
+    if (checking === request) {
+      checking = null;
       // Older revisions return no count. Keep the original endpoint usable.
-      pending = false;
-      refresh();
+      if (Number.isSafeInteger(count) && count > 0) finish(count,true);
+      else refresh();
     }
   }
 }
 
 window.addEventListener("mms-language", display);
-document.addEventListener("visibilitychange", refresh);
-window.addEventListener("online", refresh);
-window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
-refresh();
+document.addEventListener("visibilitychange", visit);
+window.addEventListener("online", visit);
+window.addEventListener("pageshow", event => { if (event.persisted) visit(); });
+visit();
