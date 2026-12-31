@@ -48,6 +48,19 @@ A second comparison used `5cb9ed5` and `0b585b7`, two local servers and one Fire
 
 These are single browser observations including Playwright overhead. The active board stayed connected. [Returning to an idle practice board](../api/websocket.md#idle-practice-on-screen) adds a handshake and a full board. Short notification checks can still run while visible. The three concurrent connection durations overlap, so their sum cannot represent instance time.
 
+### Two simultaneous practice boards
+
+Two Chromium guests placed one flag each. The test simulated hiding the 8 × 8 board and kept the 100 × 100 board visible without input. We measured each configuration once for 900 seconds per revision (`b8d398c` → `94dbc6b`) using the Firestore emulator. The guests used either the same local server or one server each.
+
+| Servers | Socket sum (s) | Merged sockets (s) | Merged requests (s) | Requests |
+| --- | ---: | ---: | ---: | ---: |
+| Shared | 1,800.0 → 358.8 | 900.0 → 298.8 | 900.0 → 298.9 | 84 → 84 |
+| Separate | 1,800.0 → 358.8 | 1,800.0 → 358.8 | 1,800.0 → 358.9 | 84 → 84 |
+
+The window began about 1.2 seconds after the last flag. All four runs counted two sockets and 82 notification checks. The [overlap calculation](costs.md#measure-overlap-locally) uses local HTTP handler start and end times clipped to the observation window. We merged intervals on each server before adding the totals. On a shared server, the shorter connection ran entirely inside the longer one. The last two columns also include short requests such as notification checks.
+
+After the window each guest changed their own flag to a question mark in the original round and left explicitly. The figures exclude reconnection on return, infrastructure overhead and any other traffic on a live instance.
+
 ## Finished practice games
 
 On separate file servers, compare `f74aefa` with `f821388` using mobile Chromium and real clocks. A guest resigned in practice. For the hidden case the driver set `document.hidden` and dispatched `visibilitychange`. It counted room commits, measured socket lifetimes and checked the same scorecard, event history, clock and rematch after the observation period.
