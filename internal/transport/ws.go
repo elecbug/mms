@@ -22,6 +22,7 @@ type streamOptions struct {
 	BoardDeltas  bool `json:"boardDeltas"`
 	EventDeltas  bool `json:"eventDeltas"`
 	PlayerDeltas bool `json:"playerDeltas"`
+	ChatDeltas   bool `json:"chatDeltas"`
 }
 
 type outgoing struct {
@@ -193,6 +194,15 @@ func heartbeatDue(now, seen time.Time, soloResult bool) bool {
 
 // Compare the last two lists visible to this viewer. A missed update,
 // private hit or rolling window can drop several earlier events at once.
+func retainedTail[T comparable](previous, next []T) int {
+	for n := min(len(previous), len(next)); n > 0; n-- {
+		if slices.Equal(previous[len(previous)-n:], next[:n]) {
+			return n
+		}
+	}
+	return 0
+}
+
 type eventCursor struct {
 	room  string
 	round int
@@ -205,15 +215,47 @@ func (c *eventCursor) reduce(s *game.Snapshot) {
 		return
 	}
 	if c.room == s.RoomID && c.round == s.Round {
-		for n := min(len(c.tail), len(s.Events)); n > 0; n-- {
-			if slices.Equal(c.tail[len(c.tail)-n:], s.Events[:n]) {
-				s.KeepEvents = n
-				break
-			}
-		}
+		s.KeepEvents = retainedTail(c.tail, s.Events)
 	}
 	c.room, c.round, c.tail = s.RoomID, s.Round, s.Events
 	s.Events = s.Events[s.KeepEvents:]
+}
+
+type chatCursor struct {
+	room, phase, returnedBy string
+	roster                  uint64
+	round                   int
+	tail                    []game.ChatMessage
+}
+
+// Compare only this connection's filtered rows. Reopening a waiting room
+// can reset the displayed chat while a player is still reading results.
+// Always send a full list on entry and an explicit [] when it clears.
+func (c *chatCursor) reduce(s *game.Snapshot, deltas bool) {
+	if s.Mode == "practice" {
+		return
+	}
+	previous := c.tail
+	if c.room != s.RoomID || s.Phase == game.PhaseWaiting && (c.phase != s.Phase || c.returnedBy != s.ReturnedBy) {
+		previous = nil
+	}
+	sameView := c.roster == s.Roster && c.phase == s.Phase && c.round == s.Round
+	c.room, c.phase, c.returnedBy = s.RoomID, s.Phase, s.ReturnedBy
+	c.roster, c.round = s.Roster, s.Round
+	if previous != nil && slices.Equal(previous, s.Chat) {
+		s.Chat = nil
+		return
+	}
+	if s.Chat == nil {
+		s.Chat = []game.ChatMessage{}
+	}
+	c.tail = s.Chat
+	if deltas && sameView {
+		if n := retainedTail(previous, s.Chat); n > 0 && n < len(s.Chat) {
+			s.KeepChat = n
+			s.Chat = s.Chat[n:]
+		}
+	}
 }
 
 // Keep the full visible list on this socket. Each outgoing snapshot owns
@@ -315,8 +357,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	var soloResult bool
 	var events eventCursor
 	var players playerCursor
-	var chat []game.ChatMessage
-	var previousPhase, returnedBy string
+	var chat chatCursor
 	for {
 		var err error
 		select {
@@ -340,22 +381,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				if opts.PlayerDeltas {
 					players.reduce(state)
 				}
-				// Omit unchanged chat. Send an explicit [] on reconnect
-				// or when the only sender has left a waiting room.
-				// A reopened waiting room may be rendered after the local
-				// result screen. Give it a complete chat history on entry.
-				if state.Phase == game.PhaseWaiting && (previousPhase != game.PhaseWaiting || returnedBy != state.ReturnedBy) {
-					chat = nil
-				}
-				previousPhase, returnedBy = state.Phase, state.ReturnedBy
-				if chat != nil && slices.Equal(chat, state.Chat) {
-					state.Chat = nil
-				} else if state.Mode != "practice" {
-					if state.Chat == nil {
-						state.Chat = []game.ChatMessage{}
-					}
-					chat = state.Chat
-				}
+				chat.reduce(state, opts.ChatDeltas)
 				if write(c, outgoing{Type: "state", State: state}) != nil {
 					return false, nil
 				}

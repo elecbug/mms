@@ -61,6 +61,11 @@
       "default": false,
       "description": "Allow partialPlayers for changed seats in the same playing roster on this connection. Independent of boardDeltas and eventDeltas."
     },
+    "ChatDeltas": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow keepChat to reuse the end of this connection's visible conversation. Independent of board, event and player updates."
+    },
     "SessionMarker": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -86,6 +91,7 @@
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
+        "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -103,6 +109,7 @@
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
+        "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"}
       },
       "description": "Search existing public rooms without settings. An empty search ends the connection."
@@ -117,6 +124,7 @@
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
+        "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -134,6 +142,7 @@
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
+        "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -153,6 +162,7 @@
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
+        "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -168,6 +178,7 @@
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
+        "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "const": 1, "default": 1},
@@ -615,15 +626,23 @@
           "description": "Keep this many entries from the end of the last reconstructed event list before appending events. Without it replace the entire list."
         },
         "events": {"type": "array", "items": {"$ref": "#/$defs/Event"}, "maxItems": 12},
+        "keepChat": {
+          "type": "integer", "minimum": 1, "maximum": 29,
+          "description": "Keep this many rows from the end of the last reconstructed conversation, then append chat. The total cannot exceed 30."
+        },
         "chat": {
           "type": "array",
           "items": {"$ref": "#/$defs/ChatMessage"},
           "maxItems": 30,
-          "description": "Replace all visible chat when present. An omitted array preserves the current conversation."
+          "description": "Replace visible chat unless keepChat is present. An omitted array preserves the current conversation. An empty array clears it."
         }
       },
       "description": "The current server projection for one viewer. Reset board, players, events and chat on welcome.",
       "allOf": [
+        {
+          "if": {"required": ["keepChat"]},
+          "then": {"required": ["chat"], "properties": {"chat": {"minItems": 1, "maxItems": 29}}}
+        },
         {
           "if": {"required": ["soloResult"]},
           "then": {

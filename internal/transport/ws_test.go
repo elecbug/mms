@@ -305,7 +305,14 @@ func TestSocketChat(t *testing.T) {
 	if greeting.Chat[0] != want {
 		t.Fatalf("forged sender or altered text: %+v", greeting.Chat)
 	}
-	b, _ := join(t, server, bob, "quick", "")
+	joinBob := func(mode, room string) *websocket.Conn {
+		t.Helper()
+		c := dial(t, server, bob, server.URL, "", 101)
+		send(t, c, `{"type":"join","mode":"`+mode+`","room":"`+room+`","gameMode":"hardcore","chatDeltas":true}`)
+		message(t, c, "welcome")
+		return c
+	}
+	b := joinBob("quick", "")
 	if s := message(t, b, "state").State; s.Chat == nil || len(s.Chat) != 0 {
 		t.Fatal("new participant saw chat before joining")
 	}
@@ -313,17 +320,25 @@ func TestSocketChat(t *testing.T) {
 		t.Fatal("resent unchanged chat on player join")
 	}
 	send(t, a, `{"type":"chat","roomId":"`+w.RoomID+`","text":"welcome"}`)
-	if s := message(t, b, "state").State; len(s.Chat) != 1 || s.Chat[0].Text != "welcome" {
+	if s := message(t, b, "state").State; s.KeepChat != 0 || len(s.Chat) != 1 || s.Chat[0].Text != "welcome" {
 		t.Fatal("participant did not see new chat")
 	} else {
 		want = s.Chat[0]
 	}
 	message(t, a, "state")
+	send(t, a, `{"type":"chat","roomId":"`+w.RoomID+`","text":"ready?"}`)
+	if s := message(t, a, "state").State; s.KeepChat != 0 || len(s.Chat) != 3 {
+		t.Fatal("legacy client lost the full conversation")
+	}
+	update := message(t, b, "state").State
+	if update.KeepChat != 1 || len(update.Chat) != 1 || update.Chat[0].Text != "ready?" {
+		t.Fatal("expected only the new line after the visible greeting")
+	}
 	b.Close()
 	message(t, a, "state")
-	b, _ = join(t, server, bob, "resume", w.RoomID)
-	if s := message(t, b, "state").State; len(s.Chat) != 1 || s.Chat[0] != want {
-		t.Fatal("resume did not replay chat")
+	b = joinBob("resume", w.RoomID)
+	if s := message(t, b, "state").State; s.KeepChat != 0 || !slices.Equal(s.Chat, []game.ChatMessage{want, update.Chat[0]}) {
+		t.Fatal("resume did not restore exactly the two visible lines")
 	}
 	message(t, a, "state")
 	send(t, a, `{"type":"leave"}`)
@@ -331,6 +346,75 @@ func TestSocketChat(t *testing.T) {
 	if s := message(t, b, "state").State; s.Chat == nil || len(s.Chat) != 0 {
 		t.Fatal("waiting room did not clear a departed player's messages")
 	}
+}
+
+func TestVisibleChatUpdates(t *testing.T) {
+	var current, legacy chatCursor
+	var shown []game.ChatMessage
+	var before, after int
+	s := game.Snapshot{RoomID: "ABC123", Mode: "quick", Phase: game.PhaseWaiting, Roster: 2}
+	check := func(want []game.ChatMessage, keep int) {
+		t.Helper()
+		s.Seq++
+		s.Chat = slices.Clone(want)
+		full, delta := s, s
+		legacy.reduce(&full, false)
+		current.reduce(&delta, true)
+		if full.KeepChat != 0 || delta.KeepChat != keep || keep > len(shown) {
+			t.Fatal("unexpected number of reused rows", delta.KeepChat, keep)
+		}
+		if (full.Chat == nil) != (delta.Chat == nil) || full.Chat != nil && !slices.Equal(full.Chat, want) {
+			t.Fatal("changed legacy chat or inconsistent omission")
+		}
+		if delta.Chat != nil {
+			shown = append(slices.Clone(shown[len(shown)-keep:]), delta.Chat...)
+		}
+		if !slices.Equal(shown, want) {
+			t.Fatal("reconstructed chat differs from the viewer's filtered list", s.Seq)
+		}
+		size := func(snapshot game.Snapshot) int {
+			data, err := json.Marshal(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(data)
+		}
+		before += size(full)
+		after += size(delta)
+	}
+	check(nil, 0)
+	var rows []game.ChatMessage
+	for i := range 50 {
+		rows = append(rows, game.ChatMessage{ID: uint64(3*i + 1), SentAt: 1800000000000 + int64(i)*2000,
+			PlayerID: "p1", Name: "Alice", Text: "같이 한 칸씩 열어 볼까요?"})
+		if len(rows) > 30 {
+			rows = rows[1:]
+		}
+		check(rows, len(rows)-1)
+	}
+	t.Logf("50 chat updates and initial snapshot, legacy %d bytes, negotiated %d bytes", before, after)
+	if after*2 >= before {
+		t.Fatal("expected fewer than half the encoded bytes")
+	}
+	check(rows, 0) // Unchanged.
+	check(rows[1:29], 0)
+	check(rows[5:30], 24)                                   // Expiry and append were coalesced.
+	check(append(slices.Clone(rows[5:9]), rows[10:]...), 0) // Block a sender in the middle.
+	check(rows[5:], 0)                                      // Unblock.
+	check(nil, 0)
+	check(rows[:2], 0)
+	s.Roster++
+	check(rows[:3], 0)
+	s.Phase, s.Round = game.PhasePlaying, 1
+	check(rows[:4], 0)
+	check(rows[:5], 4)
+	s.Phase = game.PhaseEnded
+	check(rows[:6], 0)
+	check(rows[:7], 6)
+	s.Phase, s.ReturnedBy = game.PhaseWaiting, "p1"
+	check(rows[:8], 0)
+	s.RoomID = "DEF456"
+	check(rows[:9], 0)
 }
 
 func TestSmallBoardDeltas(t *testing.T) {

@@ -242,6 +242,7 @@ type Snapshot struct {
 	SoloResult      bool          `json:"soloResult,omitempty"`
 	KeepEvents      int           `json:"keepEvents,omitempty"`
 	Events          []Event       `json:"events"`
+	KeepChat        int           `json:"keepChat,omitempty"`
 	Chat            []ChatMessage `json:"chat,omitzero"`
 }
 

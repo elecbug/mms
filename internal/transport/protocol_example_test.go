@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -384,7 +385,7 @@ func (c *protocolClient) seat(mode string, options fields) *protocolSeat {
 	c.t.Cleanup(func() { conn.Close() })
 	c.connections++
 	seat := &protocolSeat{c.protocolRun, conn, c.connections, nil}
-	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true, "playerDeltas": true}
+	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true, "playerDeltas": true, "chatDeltas": true}
 	maps.Copy(join, options)
 	seat.write("Join", join)
 	seat.read("welcome")
@@ -440,6 +441,14 @@ func (s *protocolSeat) read(want string) outgoing {
 		s.state = nil
 	}
 	if msg.State != nil {
+		if n := msg.State.KeepChat; n > 0 {
+			if s.state == nil || n > len(s.state.Chat) || len(msg.State.Chat) == 0 || n+len(msg.State.Chat) > 30 {
+				s.t.Fatal("chat update without a baseline")
+			}
+			msg.State.Chat = append(slices.Clone(s.state.Chat[len(s.state.Chat)-n:]), msg.State.Chat...)
+		} else if msg.State.Chat == nil && s.state != nil {
+			msg.State.Chat = s.state.Chat
+		}
 		if msg.State.PartialPlayers {
 			if s.state == nil || s.state.Phase != game.PhasePlaying || s.state.Round != msg.State.Round || s.state.Roster != msg.State.Roster {
 				s.t.Fatal("player update without a baseline")
@@ -499,6 +508,9 @@ func (p *protocolRun) playExamples(server *Server, player, guest, peer *protocol
 	a.do("chat", fields{"text": "Sample line"})
 	both()
 	chat := b.state.Chat
+	if b.state.KeepChat != 1 || len(chat) != 2 || chat[0] != line {
+		t.Fatal("expected one retained row after the unblock")
+	}
 	player.post("/api/chat/report", fields{"roomId": room, "messageId": chat[len(chat)-1].ID})
 	both() // The example also blocks the reported player.
 	a.do("ready", fields{"ready": true})

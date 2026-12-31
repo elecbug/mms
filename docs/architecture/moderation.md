@@ -55,7 +55,7 @@ The WebSocket also has [transport limits](../api/websocket.md). The HTTP report,
 | Player explicitly returns the group to waiting | Keep messages of seats still in the group. A new opponent entering the reopened group clears its prior conversation. |
 | Waiting seat is released | Remove that author's rows. A replacement starts with a new boundary even when it inherits the seat number. |
 | Reporter blocks a sender | Rebuild that viewer's list in the current room. Other viewers keep their own lists. An unblock can restore eligible prior lines in order. |
-| A later frame omits `chat` | Keep the visible list. An explicit `chat: []` removes all rows. A supplied nonempty array replaces the visible history. |
+| A later frame omits `chat` | Keep the visible list. An explicit `chat: []` removes all rows. For clients requesting `chatDeltas`, `keepChat` retains exactly that many trailing visible rows before appending new ones. Otherwise a supplied array replaces the visible history. |
 | A visible row disappears | [The browser](../../web/chat-actions.js) clears the selected original text and closes an idle report dialog for that row. An in-flight request can still complete or fail. |
 
 [Chat rendering](../../web/chat.js) reuses existing message nodes and inserts restored rows in order. A line can generate a 4.5-second speech bubble when it is the latest line for that seat and newer than the previously rendered sequence. Loading history does not replay old bubbles. The unread badge counts other players' visible lines newer than the local read position. Reading advances when the transcript is expanded, at the bottom and at least 75% in view. This position is independent of the member's [inbox](notifications.md).

@@ -96,6 +96,8 @@ Compare `c47490d` with `e6ffcec` on a local file server. Four signed-in test cli
 
 Each message includes the trailing newline. The totals exclude handshakes, headers, client input, waiting and final results. The largest board already used incremental board updates in the earlier version. The new client also requests incremental player and event updates. Actual traffic varies with the moves, layout and chat.
 
+For a chat workload, four guest players in a local Normal match on a 12 × 12 board sent 40 short messages in rotation, 510 ms apart. Two sockets requested `chatDeltas` and two omitted it. All requested the other three update options. The 40 state messages totalled 104,261 and 104,274 bytes for the two original clients and 24,326 and 24,327 bytes for the others. All four reconstructed the same conversation after each message, including the ten updates beyond the 30-row limit. This comparison measures game JSON during chat, with no tile moves. It does not estimate a change in billed instance time.
+
 ### Server activity
 
 | Controlled experiment | Before | After |
@@ -125,6 +127,7 @@ A separate Firestore emulator check connected four guest WebSockets to three loc
 | 101 practice updates, 15 visible cells then 100 single opens, no events | 6,565 transmitted cells | 115 cells |
 | [101 two-player updates](../../internal/transport/ws_test.go) with a new event each time, JSON bytes | 198,408 | 80,869 |
 | 101 four-player updates with 100 alternating moves, JSON bytes | 119,994 | 65,268 |
+| Initial waiting snapshot and 50 chat updates with a 30-row window, JSON bytes | 134,245 | 24,238 |
 | [100 × 100 board](../../internal/game/snapshot_test.go), one more cell after 6,000 opened, bytes allocated per viewer update | 249,072 | 1,936 |
 
 The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last row measures Go allocations on Linux/amd64. It cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
@@ -133,7 +136,7 @@ Run the current counter checks and allocation benchmark from the repository root
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

@@ -6,7 +6,7 @@ const {frames, events} = JSON.parse(readFileSync(0,"utf8"));
 
 function checkStates() {
   const viewers = new Map();
-  let states = 0, deltas = 0, retained = 0, partial = 0, cleared = false, hit = false, switched = false;
+  let states = 0, deltas = 0, retained = 0, partial = 0, appended = 0, cleared = false, hit = false, switched = false;
   for (const {socket, body} of frames) {
     if (body.type === "welcome") {
       if (viewers.has(socket)) switched = true;
@@ -42,11 +42,17 @@ function checkStates() {
       if (event.type === "hit") assert.equal(event.playerId, viewer.seat, "Private hit retained by peer");
     }
     states++;
-    if (state.chat) {
+    if (state.keepChat) {
+      appended++;
+      assert.throws(() => createRoomView()(state), /missing chat baseline/);
+      assert.ok(state.keepChat <= viewer.chat.length && state.chat.length > 0);
+      viewer.chat = viewer.chat.slice(-state.keepChat).concat(state.chat);
+      assert.ok(viewer.chat.length <= 30);
+    } else if (state.chat) {
       if (viewer.chat.length && !state.chat.length) cleared = true;
       viewer.chat = state.chat;
     }
-    assert.ok(JSON.stringify(chat) === JSON.stringify(viewer.chat), "Chat replacement mismatch");
+    assert.ok(JSON.stringify(chat) === JSON.stringify(viewer.chat), "Chat reconstruction mismatch");
     let mines = 0;
     for (const [index, cell] of opened) {
       assert.equal(index, cell.y * state.width + cell.x);
@@ -67,6 +73,7 @@ function checkStates() {
     }
     assert.equal(viewer.apply(state), undefined, "Duplicate sequence applied twice");
   }
+  assert.ok(appended > 0, "Expected a chat append");
   assert.ok(deltas > 0 && retained > 0 && partial > 0 && cleared && hit && switched, "Expected deltas, retained events and players, chat reset, hit and room switch");
   console.log(states+" state updates including "+deltas+" deltas applied with the guide");
 }

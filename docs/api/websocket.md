@@ -35,6 +35,8 @@ The browser also sets `eventDeltas: true` to reuse the end of its visible event 
 
 The browser requests `playerDeltas: true` on every join. This is also optional and independent. With [`partialPlayers`](state.md#applying-updates), a playing update contains complete entries for changed seats only. A new connection, room, round, roster or seat order starts with the full list. Waiting rooms, results and clients that omit this option always receive the full list.
 
+The browser also requests `chatDeltas: true`. This optional flag lets the server send [`keepChat`](state.md#applying-updates) with only the appended rows. The server first filters the conversation for this seat. A new connection or `welcome` always starts with the complete visible multiplayer chat. Clients that omit the flag receive a complete list on every change.
+
 | `mode` | Access | Parameters | Effect |
 | --- | --- | --- | --- |
 | `quick` | Guest or member | Game settings | Match one public queue. Join an existing waiting room or create one. |

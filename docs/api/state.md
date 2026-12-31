@@ -2,7 +2,7 @@
 
 [API index](README.md) · **English** · [한국어](state.kr.md) · [WebSocket actions](websocket.md) · [Chat](moderation.md) · [Match history](profile.md)
 
-The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. `partialPlayers` selects player updates. `keepEvents` controls event reuse. Chat has its own omission rule.** Never share a local view between players.
+The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. `partialPlayers` selects player updates. `keepEvents` controls event reuse. `keepChat` controls reuse of visible chat rows.** Never share a local view between players.
 
 [Example](#complete-frame) · [Room](#room-fields) · [Players](#player) · [Tiles](#tiles-and-private-marks) · [Delta example](#applying-updates) · [Timing](#time-and-scoring) · [Results](#results) · [Events](#events-and-chat)
 
@@ -73,7 +73,8 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `stunMsLeft` | Only for an active viewer recovering from a Normal mine hit, 1–2,000 ms. | No active stun in this projection. |
 | `result` | Shared [final outcome](#results). | No shared result in the current phase. |
 | `soloResult` | True when the browser can close a [hidden solo result](websocket.md#hidden-solo-results) and resume with `resultSeq`. | Keep the game connection open. |
-| `chat` | Complete ordered conversation visible to the viewer, including an explicit `[]` to clear. | Keep the previous conversation for this connection. In practice keep it empty. |
+| `chat` | Ordered visible rows. An explicit `[]` clears the conversation. Check `keepChat` before replacing the list. | Keep the previous conversation on this connection. In practice keep it empty. |
+| `keepChat` | Retain this many rows from the end of the previous visible conversation and append `chat`. | If `chat` is present, use it as a full replacement. |
 
 ## Player
 
@@ -143,7 +144,7 @@ The first playing state of a connection, room or round contains the full **visib
 
 1. Create a fresh consumer on each `welcome`. A new viewer needs their own baseline, even if the room code is unchanged.
 2. With a full board, clear both tile maps. With a delta, add the newly visible tiles and update only the listed marks. Empty change arrays mean no board changes. A previously marked tile that opens can have a mark deletion and a reveal in the same frame.
-3. If `chat` appears, replace it, even for `[]`. Omission keeps previously displayed chat across ordinary phase changes. A new connection receives an explicit initial conversation for multiplayer.
+3. A new multiplayer connection receives the full visible chat. An omitted `chat` keeps it. When `keepChat` appears, take the last 1 to 29 rows from the previous conversation and append the nonempty `chat` array. Otherwise replace the conversation with the supplied array, including `[]`.
 4. Retain only the event count given by `keepEvents`, or zero if absent, then append `events`.
 5. With `partialPlayers: true`, replace each listed player as a whole, including the avatar. Drop missing optional fields on that player. Keep unlisted seats. Otherwise use the full `players` list. Replace timers and all remaining metadata. Optional fields such as a stun or result can disappear.
 6. If the client loses its baseline, reconnect for a full board. Gaps in `seq` alone are expected because the server computes changes between delivered projections. There is no replay request by sequence number.
@@ -198,7 +199,18 @@ function createRoomView() {
       throw new Error("missing event baseline");
     }
     events = keep ? events.slice(-keep).concat(s.events) : s.events;
-    if (Array.isArray(s.chat)) chat = s.chat;
+    if (s.keepChat !== undefined) {
+      const n = s.keepChat;
+      if (!previous || previous.phase !== s.phase || previous.round !== s.round ||
+          previous.roster !== s.roster || !Number.isInteger(n) || n < 1 ||
+          n > chat.length || !Array.isArray(s.chat) || !s.chat.length ||
+          n + s.chat.length > 30 || s.chat[0].id <= chat.at(-1).id) {
+        throw new Error("missing chat baseline");
+      }
+      chat = chat.slice(-n).concat(s.chat);
+    } else if (Array.isArray(s.chat)) {
+      chat = s.chat;
+    }
     previous = s;
     return {state: s, opened, marks, players, events, chat};
   };
@@ -278,7 +290,9 @@ With `eventDeltas: true`, a playing frame can carry `keepEvents` independently o
 | `hit` | Normal mine penalty visible to the affected player only, with negative `points`. |
 | `mine`, `resign`, `end` | Elimination or settlement. The last elimination can lead directly to `end`. |
 
-`chat` is independent of `events`. Each row has an integer `id`, a send time `sentAt` in Unix milliseconds, and `playerId`, `name` and `text`. Use `id` with `roomId` for blocks and reports. Reconcile the complete array because expiry, departure, moderation or a block can remove earlier rows. See [chat scope and retention](moderation.md#room-chat).
+`chat` is independent of `events`. Each row has an integer `id`, a send time `sentAt` in Unix milliseconds, and `playerId`, `name` and `text`. Use `id` with `roomId` for blocks and reports. Reconcile the reconstructed list because expiry, departure, moderation or a block can remove earlier rows. See [chat scope and retention](moderation.md#room-chat).
+
+With `chatDeltas: true`, a change from rows 1 through 30 to rows 2 through 31 can send `keepChat: 29` with just row 31. The retained rows always come from the end of **this viewer’s** previous list. The combined list has at most 30 rows. A block or deletion in the middle normally requires a full replacement. Check for `keepChat` in waiting, playing and ended states. Reject an append across a change of connection, room, phase, round or roster.
 
 ## Implementation and tests
 

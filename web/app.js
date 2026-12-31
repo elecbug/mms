@@ -223,10 +223,11 @@ function connect(request) {
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
   socket = ws;
   let previous; // Undefined before welcome, null while waiting for the first full state.
+  let chat;
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
     if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker,
-      boardDeltas:true, eventDeltas:true, playerDeltas:true}));
+      boardDeltas:true, eventDeltas:true, playerDeltas:true, chatDeltas:true}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -250,6 +251,7 @@ function connect(request) {
     if (msg.type === "welcome") {
       waitingSearch();
       previous = null;
+      chat = null;
       roomId = msg.roomId;
       playerId = msg.playerId;
       pausedSeq = undefined;
@@ -273,6 +275,15 @@ function connect(request) {
         if (!Number.isInteger(keep) || keep < 1 || keep > previous.events.length || keep + next.events.length > 12) return ws.close();
         next.events = previous.events.slice(-keep).concat(next.events);
       }
+      if (next.keepChat !== undefined) {
+        const count = next.keepChat;
+        if (!previous || previous.phase !== next.phase || previous.round !== next.round || previous.roster !== next.roster ||
+            !chat || !Number.isInteger(count) || count < 1 || count > chat.length || !Array.isArray(next.chat) ||
+            !next.chat.length || count + next.chat.length > 30 || next.chat[0].id <= chat.at(-1).id) return ws.close();
+        next.chat = chat.slice(-count).concat(next.chat);
+      }
+      // Unchanged frames omit chat, including during board moves.
+      if (Array.isArray(next.chat)) chat = next.chat;
       previous = next;
       clearTimeout(timeout);
       attempt = 0;

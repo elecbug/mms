@@ -140,7 +140,7 @@ assert not reply.is_valid({"type": "join", "mode": "any"})
 | `Join` | First text message, one of six modes | Keep the current session marker. Supply the required room code or settings. Wait for the confirmed seat. |
 | `Action` | Later requests, including `any` as a waiting-room switch | Use the latest room, round, phase, roster and settings version required for that action. Bound coordinates to this board. |
 | `ServerFrame` | Every JSON reply including initial errors | Wait for `welcome` and a full state. Refresh the model if a reconnect or room switch changes the baseline. |
-| `Snapshot` | Only the nested `state` property | Merge board and mark deltas. Replace a present chat array, including `[]`. Handle omitted chat as described in [state updates](state.md#applying-updates). |
+| `Snapshot` | Only the nested `state` property | Merge board and mark deltas. Apply `keepChat` before appending rows. Handle replacement, clearing and omission as described in [state updates](state.md#applying-updates). |
 
 A valid `mark` message can still target an open cell. A valid reply cannot establish whether the viewer was entitled to each field. Test two independent sessions when checking mine visibility, personal flags, hidden private data and the chat cutoff for late arrivals.
 

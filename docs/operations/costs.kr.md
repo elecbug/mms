@@ -96,6 +96,8 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 메시지 끝의 줄바꿈까지 포함했습니다. 연결 수립, 헤더, 클라이언트 입력, 대기방과 최종 결과는 제외했습니다. 가장 큰 게임판은 이전 버전도 변경된 칸만 전송했습니다. 새 클라이언트는 참가자와 이벤트 목록도 변경분만 요청합니다. 실제 전송량은 행동, 지뢰 배치와 채팅에 따라 달라집니다.
 
+채팅 전송량은 로컬 12 × 12 일반 모드에서 게스트 4명이 510밀리초 간격으로 돌아가며 짧은 메시지 40개를 보낼 때 측정했습니다. 두 연결만 `chatDeltas`를 요청하고, 나머지 세 가지 갱신 옵션은 네 연결 모두 요청했습니다. 상태 메시지 40개의 합은 기존 방식에서 각각 104,261바이트와 104,274바이트, 새 방식에서 24,326바이트와 24,327바이트였습니다. 30개 제한 이후의 열 번을 포함해 매번 네 명의 복원된 대화가 일치했습니다. 칸을 열지 않고 채팅하는 동안의 게임 JSON 전송량을 비교한 값입니다. 이 수치만으로 인스턴스 과금 시간 변화를 추정할 수 없습니다.
+
 ### 서버 작업량
 
 | 실험 조건 | 변경 전 | 변경 후 |
@@ -125,6 +127,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 | 연습 상태 101회, 처음 15칸이 보인 뒤 100번 한 칸씩 열기, 이벤트 없음 | 누적 전송 6,565칸 | 115칸 |
 | [2인 상태 101회](../../internal/transport/ws_test.go), 매번 새 이벤트 한 건, JSON 바이트 | 198,408 | 80,869 |
 | 4인 상태 101회, 100번 번갈아 행동, JSON 바이트 | 119,994 | 65,268 |
+| 대기방 첫 상태와 채팅 갱신 50회, 최대 30개 유지, JSON 바이트 | 134,245 | 24,238 |
 | [100 × 100 게임판](../../internal/game/snapshot_test.go)에서 6,000칸을 연 뒤 한 칸 더 열 때 한 명의 화면 갱신을 위해 할당한 바이트 | 249,072 | 1,936 |
 
 WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱신-적용)을 따로 비교했습니다. 프레임과 전송 계층의 부가 데이터는 제외합니다. 마지막 행은 Linux/amd64에서 측정한 Go 메모리 할당량입니다. 이 값으로 상주 메모리나 인스턴스 할당 시간을 예측할 수 없습니다. 게임 연결이 열려 있으면 Cloud Run 인스턴스가 계속 활성 상태에 있을 수 있습니다.
@@ -133,7 +136,7 @@ WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱�
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates)$'
 go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
 ```
 

@@ -137,6 +137,7 @@ def counterexamples(api, ws, samples):
     frames = [r["body"] for r in samples if r.get("kind") == "ServerFrame"]
     for name, patch in [
         ("quick", {"boardDeltas": "true"}), ("quick", {"eventDeltas": 1}), ("quick", {"playerDeltas": 1}),
+        ("quick", {"chatDeltas": 1}),
         ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
         ("join", {"room": "bad"}), ("resume", {"sessionMarker": "none"}),
         ("resume", {"resultSeq": 0}), ("quick", {"resultSeq": 2}),
@@ -152,6 +153,8 @@ def counterexamples(api, ws, samples):
         ("waiting", {"delta": True}), ("waiting", {"countdownMsLeft": 3001}),
         ("playing", {"stunMsLeft": 2001}), ("playing", {"mineLocations": []}),
         ("playing", {"keepEvents": 0}), ("playing", {"keepEvents": 13}),
+        ("waiting", {"keepChat": 0}), ("waiting", {"keepChat": 30}),
+        ("waiting", {"keepChat": 1, "chat": []}), ("playing", {"keepChat": 1, "chat": None}),
         ("playing", {"players": []}), ("playing", {"partialPlayers": False}),
         ("waiting", {"partialPlayers": True}), ("ended", {"partialPlayers": True}),
         ("playing", {"soloResult": True}), ("waiting", {"soloResult": True}),
