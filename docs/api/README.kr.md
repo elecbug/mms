@@ -142,10 +142,10 @@ Go의 공통 경로에서 처리하는 동작까지 개별 경로로 풀면 **GE
 
 ## 상태 확인
 
-| 요청 | 의미 |
-| --- | --- |
-| [`GET /livez`](http.kr.md#get-livez) | 프로세스가 HTTP 요청에 응답할 수 있습니다. |
-| [`GET /healthz`](http.kr.md#get-healthz) | 프로세스가 설정한 저장소에도 접근할 수 있습니다. |
+| 요청 | 접근 권한 | 의미 |
+| --- | --- | --- |
+| [`GET /livez`](http.kr.md#get-livez) | 공개 | 프로세스가 HTTP 요청에 응답할 수 있습니다. |
+| [`GET /healthz`](http.kr.md#get-healthz) | 공개 | 프로세스가 설정한 저장소에도 접근할 수 있습니다. |
 
 ## 명세 유지 관리
 

@@ -1784,7 +1784,12 @@ paths:
     get:
       tags: [Health checks]
       summary: Check whether the HTTP process is responding
+      description: Checks the HTTP process without a storage read.
       operationId: getLiveness
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./http.md#get-livez
       security: []
       responses:
         '200':
@@ -1802,7 +1807,12 @@ paths:
     get:
       tags: [Health checks]
       summary: Check HTTP and storage readiness
+      description: Checks shutdown state and storage access. An absent probe document is acceptable.
       operationId: getReadiness
+      x-access: Public
+      externalDocs:
+        description: Request and response details
+        url: ./http.md#get-healthz
       security: []
       responses:
         '200':

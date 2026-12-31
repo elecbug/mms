@@ -10,6 +10,11 @@ except ModuleNotFoundError as exc:
 
 ROOT = Path(__file__).resolve().parents[2]
 MD = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+ACCESS_KO = {
+    "Public": "공개", "Public stream": "공개 구독", "Lobby": "로비", "Session": "세션",
+    "Member": "회원", "Player": "플레이어", "Room seat": "방 참가자", "Admin": "관리자",
+    "By intent": "용도별", "Challenge": "인증 요청", "Proof": "인증 증명", "Member + proof": "회원 + 증명",
+}
 
 
 def read(path):

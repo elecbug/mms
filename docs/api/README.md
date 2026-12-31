@@ -142,10 +142,10 @@ Start with [GET /ws](websocket.md#get-ws). Use one [join](websocket.md#join) fol
 
 ## Health checks
 
-| Request | Meaning |
-| --- | --- |
-| [`GET /livez`](http.md#get-livez) | Process can serve HTTP. |
-| [`GET /healthz`](http.md#get-healthz) | Process can also reach configured storage. |
+| Request | Access | Meaning |
+| --- | --- | --- |
+| [`GET /livez`](http.md#get-livez) | Public | Process can serve HTTP. |
+| [`GET /healthz`](http.md#get-healthz) | Public | Process can also reach configured storage. |
 
 ## Maintaining this reference
 

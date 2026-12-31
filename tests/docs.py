@@ -18,7 +18,7 @@ except ModuleNotFoundError as exc:
     raise SystemExit(f"{exc}. See docs/api/contracts.md for the documentation test dependencies.") from exc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs/tools"))
-from mmsdocs import MD, ROOT, companion, heading_ids, pages, read, slug
+from mmsdocs import ACCESS_KO, MD, ROOT, companion, heading_ids, pages, read, slug
 
 API = ROOT / "docs/api"
 
@@ -168,22 +168,31 @@ def routes_from_code():
 def check_routes(api, docs):
     expected = routes_from_code()
     expected.remove("GET /ws")
-    documented = set()
+    documented = {}
     ids = set()
     for path, item in api["paths"].items():
         for verb, op in item.items():
             endpoint = verb.upper() + " " + path
-            documented.add(endpoint)
             require(op["operationId"] not in ids, f"duplicate operationId for {path}")
             ids.add(op["operationId"])
-            if path.startswith("/api/"):
-                target = urlsplit(op["externalDocs"]["url"])
-                english = read(API / target.path)
-                require(target.fragment == slug(endpoint) and f"## {endpoint}\n" in english,
-                        f"{endpoint} incorrect externalDocs link")
+            target = urlsplit(op["externalDocs"]["url"])
+            guide = (API / target.path).resolve()
+            require(guide.parent == API and guide in docs
+                    and target.geturl() == f"./{guide.name}#{slug(endpoint)}"
+                    and f"## {endpoint}\n" in read(guide), f"{endpoint} incorrect externalDocs link")
+            access = op.get("x-access")
+            require(access in ACCESS_KO, f"{endpoint} unknown access label {access}")
+            documented[endpoint] = (guide, target.fragment, access)
     compare(documented, expected, "OpenAPI operations")
     for lang in ("", ".kr"):
         index = read(API / f"README{lang}.md")
+        rows = re.findall(r"^\| \[`((?:GET|POST) /[a-z0-9/-]+)`\]\(([^)]+)\) \| ([^|]+) \|", index, re.M)
+        compare([name for name, _, _ in rows], expected, "HTTP access rows" + lang)
+        for name, link, role in rows:
+            guide, fragment, access = documented[name]
+            file = companion(guide) if lang else guide
+            require(link == f"{file.name}#{fragment}", f"{name} incorrect documentation target{lang}")
+            require(role == (ACCESS_KO[access] if lang else access), f"{name} wrong access label{lang}")
         listed = re.findall(r"\[`?((?:GET|POST) /[a-z0-9/-]+)`?\]\(", index)
         headings = []
         for path in docs:
