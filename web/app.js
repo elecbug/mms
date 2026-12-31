@@ -193,9 +193,10 @@ function connect(request) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
   socket = ws;
+  let previousEvents = [];
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
-    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker, boardDeltas:true}));
+    if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker, boardDeltas:true, eventDeltas:true}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -216,10 +217,22 @@ function connect(request) {
     }
     if (msg.type === "welcome") {
       waitingSearch();
+      previousEvents = [];
       roomId = msg.roomId;
       playerId = msg.playerId;
       setting("room",roomId,true);
     } else if (msg.type === "state") {
+      // Each welcome starts a new visible log. A missing baseline requires
+      // a fresh connection, just like a lost board snapshot.
+      const keep = msg.state.keepEvents;
+      if (keep) {
+        if (!Number.isInteger(keep) || keep < 1 || keep > previousEvents.length || keep + msg.state.events.length > 12) {
+          ws.close();
+          return;
+        }
+        msg.state.events = previousEvents.slice(-keep).concat(msg.state.events);
+      }
+      previousEvents = msg.state.events;
       clearTimeout(timeout);
       attempt = 0;
       setConnection("연결됨", true);

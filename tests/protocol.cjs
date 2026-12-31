@@ -6,7 +6,7 @@ const {frames, events} = JSON.parse(readFileSync(0,"utf8"));
 
 function checkStates() {
   const viewers = new Map();
-  let states = 0, deltas = 0, cleared = false, hit = false, switched = false;
+  let states = 0, deltas = 0, retained = 0, cleared = false, hit = false, switched = false;
   for (const {socket, body} of frames) {
     if (body.type === "welcome") {
       if (viewers.has(socket)) switched = true;
@@ -20,7 +20,16 @@ function checkStates() {
       deltas++;
       if (deltas === 1) assert.throws(() => createRoomView()(state), /missing board baseline/);
     }
-    const {opened, marks, chat} = viewer.apply(state);
+    const {opened, marks, chat, events} = viewer.apply(state);
+    assert.ok(Array.isArray(events) && events.length <= 12);
+    if (state.keepEvents) {
+      retained++;
+      assert.equal(events.length, state.keepEvents + state.events.length);
+      assert.equal(state.phase, "playing");
+    }
+    for (const event of events) {
+      if (event.type === "hit") assert.equal(event.playerId, viewer.seat, "Private hit retained by peer");
+    }
     states++;
     if (state.chat) {
       if (viewer.chat.length && !state.chat.length) cleared = true;
@@ -47,7 +56,7 @@ function checkStates() {
     }
     assert.equal(viewer.apply(state), undefined, "Duplicate sequence applied twice");
   }
-  assert.ok(deltas > 0 && cleared && hit && switched, "Expected a delta, chat reset, hit and room switch");
+  assert.ok(deltas > 0 && retained > 0 && cleared && hit && switched, "Expected a delta, retained events, chat reset, hit and room switch");
   console.log(states+" state updates including "+deltas+" deltas applied with the guide");
 }
 

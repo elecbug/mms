@@ -18,6 +18,11 @@ import (
 
 const writeWait = 5 * time.Second
 
+type streamOptions struct {
+	BoardDeltas bool `json:"boardDeltas"`
+	EventDeltas bool `json:"eventDeltas"`
+}
+
 type outgoing struct {
 	Type     string         `json:"type"`
 	PlayerID string         `json:"playerId,omitempty"`
@@ -120,7 +125,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		game.JoinRequest
 		SessionMarker string `json:"sessionMarker"`
-		BoardDeltas   bool   `json:"boardDeltas"`
+		streamOptions
 	}
 	if err := c.ReadJSON(&req); err != nil || req.Type != "join" {
 		report(c, game.ErrRequest, true)
@@ -161,7 +166,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var next *game.Link
-		left, next = s.play(c, link, session, actions, req.BoardDeltas)
+		left, next = s.play(c, link, session, actions, req.streamOptions)
 		if next == nil {
 			return
 		}
@@ -177,6 +182,31 @@ const pingInterval = 20 * time.Second
 func heartbeatDue(now, seen time.Time) bool {
 	age := now.Sub(seen)
 	return age < 0 || age >= pingInterval/2
+}
+
+// Compare the last two lists visible to this viewer. A missed update,
+// private hit or rolling window can drop several earlier events at once.
+type eventCursor struct {
+	room  string
+	round int
+	tail  []game.Event
+}
+
+func (c *eventCursor) reduce(s *game.Snapshot) {
+	if s.Phase != game.PhasePlaying {
+		*c = eventCursor{}
+		return
+	}
+	if c.room == s.RoomID && c.round == s.Round {
+		for n := min(len(c.tail), len(s.Events)); n > 0; n-- {
+			if slices.Equal(c.tail[len(c.tail)-n:], s.Events[:n]) {
+				s.KeepEvents = n
+				break
+			}
+		}
+	}
+	c.room, c.round, c.tail = s.RoomID, s.Round, s.Events
+	s.Events = s.Events[s.KeepEvents:]
 }
 
 func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action) {
@@ -208,14 +238,14 @@ func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action)
 // Use one JSON writer, a bounded reader and a cancellable snapshot stream.
 // A slow client can only block its own connection. The server schedules the
 // next real deadline instead of polling Firestore every frame.
-func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session, actions <-chan game.Action, boardDeltas bool) (bool, *game.Link) {
+func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session, actions <-chan game.Action, opts streamOptions) (bool, *game.Link) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	updates := make(chan game.RoomUpdate, 1)
 	failed := make(chan error, 2)
 	var watchers sync.WaitGroup
 	watchers.Go(func() { failed <- session.WatchRevocation(ctx, s.db) })
 	watchers.Go(func() {
-		failed <- link.Watch(ctx, boardDeltas, func(u game.RoomUpdate) error {
+		failed <- link.Watch(ctx, opts.BoardDeltas, func(u game.RoomUpdate) error {
 			select {
 			case updates <- u:
 				return nil
@@ -232,6 +262,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	defer timer.Stop()
 	var tick func(context.Context) error
 	var seen time.Time
+	var events eventCursor
 	var chat []game.ChatMessage
 	var previousPhase, returnedBy string
 	for {
@@ -250,6 +281,9 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				timer.Reset(max(time.Millisecond, time.Until(u.Deadline)))
 			}
 			if state := u.State; state != nil {
+				if opts.EventDeltas {
+					events.reduce(state)
+				}
 				// Omit unchanged chat. Send an explicit [] on reconnect
 				// or when the only sender has left a waiting room.
 				// A reopened waiting room may be rendered after the local

@@ -384,7 +384,7 @@ func (c *protocolClient) seat(mode string, options fields) *protocolSeat {
 	c.t.Cleanup(func() { conn.Close() })
 	c.connections++
 	seat := &protocolSeat{c.protocolRun, conn, c.connections, nil}
-	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true}
+	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true}
 	maps.Copy(join, options)
 	seat.write("Join", join)
 	seat.read("welcome")

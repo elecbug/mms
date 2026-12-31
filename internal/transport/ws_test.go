@@ -2,10 +2,12 @@ package transport
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -333,18 +335,22 @@ func TestSocketChat(t *testing.T) {
 func TestSmallBoardDeltas(t *testing.T) {
 	_, server := testServer(t, game.DefaultConfig())
 	_, guest := request(t, server, "/api/auth/guest", "{}", nil, 200)
-	for _, optIn := range []bool{false, true} {
+	for _, options := range []streamOptions{{}, {BoardDeltas: true}, {EventDeltas: true}, {BoardDeltas: true, EventDeltas: true}} {
+		optIn := options.BoardDeltas
 		c := dial(t, server, guest, server.URL, "", 101)
 		hello := map[string]any{"type": "join", "mode": "practice"}
 		if optIn {
 			hello["boardDeltas"] = true
+		}
+		if options.EventDeltas {
+			hello["eventDeltas"] = true
 		}
 		if err := c.WriteJSON(hello); err != nil {
 			t.Fatal(err)
 		}
 		welcome := message(t, c, "welcome")
 		s := message(t, c, "state").State
-		if s.Delta || len(s.Revealed) < 9 || s.Width*s.Height >= 1024 {
+		if s.Delta || len(s.Revealed) < 9 || s.Width*s.Height >= 1024 || s.KeepEvents != 0 || len(s.Events) != 1 {
 			t.Fatal("expected initial full small board")
 		}
 		covered := make([]bool, s.Width*s.Height)
@@ -364,6 +370,13 @@ func TestSmallBoardDeltas(t *testing.T) {
 			if u.Delta != optIn || u.RevealedSafe != s.RevealedSafe || optIn && len(u.Revealed) != 0 || !optIn && len(u.Revealed) != len(s.Revealed) {
 				t.Fatalf("wrong board update for opt-in %t", optIn)
 			}
+			if options.EventDeltas {
+				if u.KeepEvents != len(s.Events) || u.Events == nil || len(u.Events) != 0 {
+					t.Fatal("expected an empty event append and retained start")
+				}
+			} else if u.KeepEvents != 0 || !slices.Equal(u.Events, s.Events) {
+				t.Fatal("omitted events without negotiation")
+			}
 			if !optIn && state == "" {
 				if len(u.Marks) != 0 {
 					t.Fatal("full board kept a removed mark")
@@ -379,7 +392,7 @@ func TestSmallBoardDeltas(t *testing.T) {
 				t.Fatal(err)
 			}
 			message(t, replacement, "welcome")
-			if restored := message(t, replacement, "state").State; restored.Delta || len(restored.Revealed) != len(s.Revealed) {
+			if restored := message(t, replacement, "state").State; restored.Delta || len(restored.Revealed) != len(s.Revealed) || restored.KeepEvents != 0 || len(restored.Events) == 0 {
 				t.Fatal("new socket reused an old board baseline")
 			}
 			c = replacement
@@ -405,4 +418,61 @@ func TestHeartbeatDue(t *testing.T) {
 	if !heartbeatDue(now, time.Time{}) {
 		t.Fatal("missing committed state skipped a heartbeat")
 	}
+}
+
+func TestVisibleEventUpdates(t *testing.T) {
+	var cursor eventCursor
+	var shown []game.Event
+	before, after := 0, 0
+	check := func(state game.Snapshot, wantFull bool) {
+		t.Helper()
+		wanted := slices.Clone(state.Events)
+		size := func() int {
+			data, err := json.Marshal(outgoing{Type: "state", State: &state})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(data)
+		}
+		before += size()
+		cursor.reduce(&state)
+		after += size()
+		if state.KeepEvents > len(shown) || wantFull && state.KeepEvents != 0 {
+			t.Fatal("invalid previous event count", state.KeepEvents)
+		}
+		shown = append(slices.Clone(shown[len(shown)-state.KeepEvents:]), state.Events...)
+		if !slices.Equal(shown, wanted) {
+			t.Fatalf("event mismatch at sequence %d", state.Seq)
+		}
+	}
+	frame := game.Snapshot{RoomID: "ABC123", Round: 1, Phase: game.PhasePlaying, Width: 12, Height: 12, Mode: "quick",
+		Players: []game.Player{{ID: "p1", Name: "Alice", Connected: true}, {ID: "p2", Name: "Bob", Connected: true}},
+		Marks:   []game.PublicMark{}, Revealed: []game.PublicCell{}}
+	for i := range 101 {
+		frame.Seq = uint64(i + 1)
+		e := game.Event{AtUnixMs: 1800000000000 + int64(i)*400, PlayerID: "p1", Type: "reveal", Message: "Alice · 1칸  +10.0", Tiles: 1, Points: 10}
+		frame.Events = append(frame.Events, e)
+		if len(frame.Events) > 12 {
+			frame.Events = frame.Events[1:]
+		}
+		check(frame, i == 0)
+	}
+	t.Logf("101 two-player event frames: %d -> %d JSON bytes", before, after)
+	if after >= before/2 {
+		t.Fatal("repeated event tail still dominates frames")
+	}
+	// Simulate coalesced turns with a private hit filtered out and no
+	// publicly visible event appended. The old prefix must still drop.
+	frame.Events = frame.Events[3:]
+	check(frame, false)
+	frame.Round++
+	check(frame, true)
+	frame.RoomID = "XYZ789"
+	check(frame, true)
+	frame.Phase = game.PhaseEnded
+	check(frame, true)
+	frame.Phase = game.PhasePlaying
+	check(frame, true)
+	frame.Events = []game.Event{}
+	check(frame, true)
 }

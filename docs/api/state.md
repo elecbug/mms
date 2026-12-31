@@ -2,7 +2,7 @@
 
 [API index](README.md) · **English** · [한국어](state.kr.md) · [WebSocket actions](websocket.md) · [Chat](moderation.md) · [Match history](profile.md)
 
-The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. Chat has a separate omission rule.** Never share a local view between players.
+The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. `keepEvents` controls event reuse. Chat has its own omission rule.** Never share a local view between players.
 
 [Example](#complete-frame) · [Room](#room-fields) · [Players](#player) · [Tiles](#tiles-and-private-marks) · [Delta example](#applying-updates) · [Timing](#time-and-scoring) · [Results](#results) · [Events](#events-and-chat)
 
@@ -55,7 +55,7 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `revealed`, `marks` | arrays | Visible [tile data](#tiles-and-private-marks). Each can be empty. Check `delta` before replacing. |
 | `cellBonus`, `scoreRate`, `scorePool` | numbers | Current [scoring rules](#time-and-scoring) and the shared bonus at projection time. |
 | `idleMs`, `idleMsLeft`, `elapsedMs` | integers | Configured idle interval, remaining idle time and round elapsed time, all in milliseconds. |
-| `events` | array | Recent [visible events](#events-and-chat). Replace the list even when empty. |
+| `events` | array | Recent [visible events](#events-and-chat). Check `keepEvents` before replacing the list. |
 
 ### Optional room fields
 
@@ -67,6 +67,7 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `lastResult` | Private receipt in the waiting room, with `outcome`, `score` and optional `coinsEarned`. | No prior receipt to show. |
 | `coinsEarned` | This viewer's positive match award on the ended board. | No amount is announced here. Check [profile](profile.md) for wallet totals. |
 | `delta` | When true, apply board changes to the previous board for this connection and round. | Rebuild both board arrays from this message. |
+| `keepEvents` | Retain the last 1–12 entries of the previous visible log, then append `events`. | Replace the whole list with `events`, even if empty. |
 | `actionPoints`, `scoreLimit` | Base points per action and cap on the shared wait bonus in current multiplayer Normal rounds. | No action base or explicit bonus cap. Apply the supplied rules. |
 | `stunMsLeft` | Only for an active viewer recovering from a Normal mine hit, 1–2,000 ms. | No active stun in this projection. |
 | `result` | Shared [final outcome](#results). | No shared result in the current phase. |
@@ -141,16 +142,16 @@ The first playing state of a connection, room or round contains the full **visib
 1. Create a fresh consumer on each `welcome`. A new viewer needs their own baseline, even if the room code is unchanged.
 2. With a full board, clear both tile maps. With a delta, add the newly visible tiles and update only the listed marks. Empty change arrays mean no board changes. A previously marked tile that opens can have a mark deletion and a reveal in the same frame.
 3. If `chat` appears, replace it, even for `[]`. Omission keeps previously displayed chat across ordinary phase changes. A new connection receives an explicit initial conversation for multiplayer.
-4. Replace players, event log, timers and all other metadata with the new frame. Optional fields such as a stun or result can disappear.
+4. Retain only the event count given by `keepEvents`, or zero if absent, then append `events`. Replace players, timers and all other metadata. Optional fields such as a stun or result can disappear.
 5. If the client loses its baseline, reconnect for a full board. Gaps in `seq` alone are expected because the server computes changes between delivered projections. There is no replay request by sequence number.
 
-The following in-memory JavaScript consumer returns live maps. Recreate it on every `welcome`. Pass only the inner `frame.state` object. The returned `state` remains the raw snapshot, while `opened`, `marks` and `chat` hold the materialized view. Copy the maps first if retaining earlier views for a test.
+The following in-memory JavaScript consumer returns live maps. Recreate it on every `welcome`. Pass only the inner `frame.state` object. The returned `state` remains the raw snapshot, while `opened`, `marks`, `events` and `chat` hold the materialized view. Copy the maps first if retaining earlier views for a test.
 
 ```js
 function createRoomView() {
   const opened = new Map();
   const marks = new Map();
-  let previous, chat = [];
+  let previous, chat = [], events = [];
 
   return function apply(s) {
     if (previous && previous.roomId !== s.roomId) {
@@ -173,9 +174,16 @@ function createRoomView() {
       if (mark.state === "") marks.delete(index(mark));
       else marks.set(index(mark), mark.state);
     }
+    const keep = s.keepEvents ?? 0;
+    if (keep && (s.phase !== "playing" || previous?.phase !== "playing" ||
+        previous.round !== s.round || !Number.isInteger(keep) || keep < 1 ||
+        keep > events.length || keep + s.events.length > 12)) {
+      throw new Error("missing event baseline");
+    }
+    events = keep ? events.slice(-keep).concat(s.events) : s.events;
     if (Array.isArray(s.chat)) chat = s.chat;
     previous = s;
-    return {state: s, opened, marks, chat};
+    return {state: s, opened, marks, events, chat};
   };
 }
 ```
@@ -240,7 +248,9 @@ Returning to `waiting` removes `result`, `revealed` contents and previous-round 
 
 ## Events and chat
 
-`events` is a replaceable tail of up to 12 room events, filtered per viewer. Each entry has `atUnixMs`, `type` and `message`. Optional fields are `playerId`, `tiles` and `points`. Names and text are display data. The event string can be Korean. Use structured fields for game logic.
+The reconstructed list contains up to 12 recent room events, filtered per viewer. Each entry has `atUnixMs`, `type` and `message`. Optional fields are `playerId`, `tiles` and `points`. Names and text are display data. The event string can be Korean. Use structured fields for game logic.
+
+With `eventDeltas: true`, a playing frame can carry `keepEvents` independently of `delta`. Suppose the previous visible log was A, B, C. With `keepEvents: 2` and a new event D, display B, C, D. An empty array with that count displays B, C. With no count the array replaces the full list. The server compares only this viewer's last delivered log and current visible log. A private hit can cause an older event to drop off another player's list without appending a visible event. A new socket, room, round or non-playing state always receives a complete list.
 
 | Types | Use |
 | --- | --- |

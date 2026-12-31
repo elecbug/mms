@@ -2,7 +2,7 @@
 
 [API 목차](README.kr.md) · [English](state.md) · **한국어** · [WebSocket 동작](websocket.kr.md) · [채팅](moderation.kr.md) · [전적](profile.kr.md)
 
-서버는 연결된 플레이어마다 그 사람에게 공개할 상태를 따로 만듭니다. `state` 메시지는 특정 순번에서 볼 수 있는 최신 방 상태입니다. 대부분의 필드는 매번 전체가 전달됩니다. **`delta`는 게임판 배열에만 적용합니다. 채팅은 별도의 생략 규칙을 따릅니다.** 플레이어 간에는 로컬에 저장한 상태를 공유하지 않습니다.
+서버는 연결된 플레이어마다 그 사람에게 공개할 상태를 따로 만듭니다. `state` 메시지는 특정 순번에서 볼 수 있는 최신 방 상태입니다. 대부분의 필드는 매번 전체가 전달됩니다. **`delta`는 게임판 배열에만 적용합니다. `keepEvents`는 이벤트를 재사용할 때 씁니다. 채팅은 별도의 생략 규칙을 따릅니다.** 플레이어 간에는 로컬에 저장한 상태를 공유하지 않습니다.
 
 [예제](#전체-프레임) · [방](#방-필드) · [참가자](#player) · [칸](#공개된-칸과-개인-표시) · [변경분 예제](#갱신-적용) · [시간](#시간과-점수) · [결과](#결과) · [이벤트](#이벤트와-채팅)
 
@@ -55,7 +55,7 @@
 | `revealed`, `marks` | 배열 | 현재 보이는 [칸 정보](#공개된-칸과-개인-표시)입니다. 각각 비어 있을 수 있습니다. 교체 전에 `delta`를 확인합니다. |
 | `cellBonus`, `scoreRate`, `scorePool` | 숫자 | 현재 [점수 규칙](#시간과-점수)과 상태를 생성한 시점의 공용 보너스입니다. |
 | `idleMs`, `idleMsLeft`, `elapsedMs` | 정수 | 설정한 자동 오픈 간격, 다음 자동 오픈까지 남은 시간, 라운드 경과 시간입니다. 모두 밀리초 단위입니다. |
-| `events` | 배열 | 최근 [볼 수 있는 이벤트](#이벤트와-채팅)입니다. 빈 배열이어도 목록을 교체합니다. |
+| `events` | 배열 | 최근 [볼 수 있는 이벤트](#이벤트와-채팅)입니다. 목록을 교체하기 전에 `keepEvents`를 확인합니다. |
 
 ### 선택적 방 필드
 
@@ -67,6 +67,7 @@
 | `lastResult` | 대기방에서 본인에게만 주는 `outcome`, `score` 및 선택적인 `coinsEarned`가 든 정산 정보입니다. | 표시할 이전 결과가 없습니다. |
 | `coinsEarned` | 종료된 게임판에서 본인에게 지급된 양수 코인 수량입니다. | 이 필드로 안내되는 지급액이 없습니다. 총 잔액은 [전적](profile.kr.md)에서 확인합니다. |
 | `delta` | true이면 현재 연결과 라운드의 이전 판에 변경분을 적용합니다. | 이 메시지의 두 배열로 판을 다시 구성합니다. |
+| `keepEvents` | 직전 화면에 보이던 이벤트 목록 끝에서 1–12건을 유지하고 `events`를 이어 붙입니다. | `events`가 비어 있어도 목록 전체를 교체합니다. |
 | `actionPoints`, `scoreLimit` | 현재 다인 일반전의 행동당 기본점수와 공용 대기 보너스 상한입니다. | 행동당 기본점수와 명시적 보너스 상한이 없습니다. 전달된 규칙을 적용합니다. |
 | `stunMsLeft` | 일반 모드에서 지뢰를 밟아 회복 중인 본인에게만 1밀리초부터 2,000밀리초까지 전달됩니다. | 이번 상태에는 행동 불능이 없습니다. |
 | `result` | 공유 [최종 결과](#결과)입니다. | 현재 단계에는 공유 결과가 없습니다. |
@@ -141,16 +142,16 @@
 1. `welcome`을 받을 때마다 상태를 처리할 새 객체를 만듭니다. 방 코드가 같아도 사용자가 바뀌면 새 기준 상태가 필요합니다.
 2. 전체 판이면 두 칸 맵을 모두 비웁니다. 변경분이면 새로 보이는 칸만 추가하고 나열된 표시만 변경합니다. 빈 변경 배열은 게임판 변화가 없다는 뜻입니다. 표시된 칸이 열리면 같은 프레임에 표시 삭제와 칸 열기가 함께 올 수 있습니다.
 3. `chat`이 있으면 `[]`일 때도 교체합니다. 생략되면 일반적인 단계 전환에서도 보이던 채팅을 유지합니다. 다인 대전에 새로 연결하면 최초 대화가 명시적으로 전달됩니다.
-4. 참가자, 이벤트, 타이머 및 기타 정보는 새 프레임으로 교체합니다. 행동 불능이나 결과 등 선택적인 필드가 사라질 수 있습니다.
+4. 이전 이벤트 목록 끝에서 `keepEvents` 수만큼만 남기고 `events`를 붙입니다. 생략하면 0건을 남깁니다. 참가자, 타이머와 기타 정보는 교체합니다. 행동 불능이나 결과 등 선택적인 필드가 사라질 수 있습니다.
 5. 기준 상태를 잃었으면 재연결해 전체 판을 받습니다. 서버가 실제 전달한 상태 사이의 변경을 계산하므로 `seq`의 번호가 건너뛰는 것은 정상입니다. 순번을 지정해 재생을 요청하는 기능은 없습니다.
 
-다음 JavaScript 예제는 메모리에서 계속 갱신하는 맵을 반환합니다. `welcome`마다 새로 만들고 `frame.state` 내부 객체만 전달합니다. 반환값의 `state`는 원본 스냅샷이며 `opened`, `marks`, `chat`은 변경을 모두 적용한 상태입니다. 테스트에서 이전 시점의 상태를 보관하려면 먼저 맵을 복사합니다.
+다음 JavaScript 예제는 메모리에서 계속 갱신하는 맵을 반환합니다. `welcome`마다 새로 만들고 `frame.state` 내부 객체만 전달합니다. 반환값의 `state`는 원본 스냅샷이며 `opened`, `marks`, `events`, `chat`은 변경을 모두 적용한 상태입니다. 테스트에서 이전 시점의 상태를 보관하려면 먼저 맵을 복사합니다.
 
 ```js
 function createRoomView() {
   const opened = new Map();
   const marks = new Map();
-  let previous, chat = [];
+  let previous, chat = [], events = [];
 
   return function apply(s) {
     if (previous && previous.roomId !== s.roomId) {
@@ -173,9 +174,16 @@ function createRoomView() {
       if (mark.state === "") marks.delete(index(mark));
       else marks.set(index(mark), mark.state);
     }
+    const keep = s.keepEvents ?? 0;
+    if (keep && (s.phase !== "playing" || previous?.phase !== "playing" ||
+        previous.round !== s.round || !Number.isInteger(keep) || keep < 1 ||
+        keep > events.length || keep + s.events.length > 12)) {
+      throw new Error("missing event baseline");
+    }
+    events = keep ? events.slice(-keep).concat(s.events) : s.events;
     if (Array.isArray(s.chat)) chat = s.chat;
     previous = s;
-    return {state: s, opened, marks, chat};
+    return {state: s, opened, marks, events, chat};
   };
 }
 ```
@@ -240,7 +248,9 @@ function createRoomView() {
 
 ## 이벤트와 채팅
 
-`events`는 방의 최근 이벤트 최대 12개를 사용자별로 필터링한 목록입니다. 매번 교체합니다. 각 행에는 `atUnixMs`, `type`, `message`가 있으며 `playerId`, `tiles`, `points`는 생략될 수 있습니다. 이름과 문구는 화면 표시용입니다. 이벤트 문구가 한국어일 수 있습니다. 게임 로직에는 구조화된 필드를 사용합니다.
+복원한 목록에는 방의 최근 이벤트 중 해당 사용자에게 보이는 항목이 최대 12개 있습니다. 각 행에는 `atUnixMs`, `type`, `message`가 있으며 `playerId`, `tiles`, `points`는 생략될 수 있습니다. 이름과 문구는 화면 표시용입니다. 이벤트 문구가 한국어일 수 있습니다. 게임 로직에는 구조화된 필드를 사용합니다.
+
+`eventDeltas: true`로 입장하면 경기 중 `delta`와 독립적으로 `keepEvents`를 받을 수 있습니다. 직전 목록이 A, B, C일 때 `keepEvents: 2`와 새 이벤트 D를 받으면 B, C, D를 표시합니다. 같은 유지 개수와 빈 배열을 받으면 B, C만 남습니다. 유지 개수가 없으면 배열 전체로 교체합니다. 서버는 해당 사용자에게 직전에 전달한 목록과 현재 공개 가능한 목록을 비교합니다. 비공개 지뢰 피격으로 상대방 화면에는 새 이벤트가 추가되지 않은 채 오래된 항목만 밀려날 수 있습니다. 새 소켓, 방, 라운드의 첫 상태와 경기 외 단계에는 항상 전체 목록이 옵니다.
 
 | 종류 | 용도 |
 | --- | --- |

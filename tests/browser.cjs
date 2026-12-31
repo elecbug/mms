@@ -135,7 +135,9 @@ async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
     // A notification check can overlap replacement of the local server.
     if (interruptedChecks.get(p)===e.location().url &&
         /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING)/.test(e.text())) return;
-    errors.push(e.text());
+    const url = e.location().url;
+    const endpoint = url.startsWith(base+"/api/") ? new URL(url).pathname+" " : "";
+    errors.push(endpoint+e.text());
   });
   await p.goto(base);
   await p.evaluate(() => document.fonts.ready);
@@ -1385,6 +1387,7 @@ async function practice(p) {
     await p.waitForSelector(target+".open");
     await p.waitForSelector("#stun",{state:"hidden"});
     assert.equal(await top(),initial,"revealing a cell shifted the grid");
+    assert.equal(await p.locator("#events li").count(),k+2,"lost the previous visible event tail");
   }
   await resign(p);
   await p.click("#back");
@@ -2116,7 +2119,7 @@ async function interruptedSearch(browser, base) {
   assert.ok(await p.isEnabled("#join-any"));
   const sessionMarker = messages[0].sessionMarker;
   assert.ok(sessionMarker && sessionMarker !== "none");
-  const search = {type:"join",mode:"any",boardDeltas:true,sessionMarker:true};
+  const search = {type:"join",mode:"any",boardDeltas:true,eventDeltas:true,sessionMarker:true};
   assert.deepEqual(messages.map(({sessionMarker:marker,...message}) =>
     marker === undefined ? message : {...message,sessionMarker:marker === sessionMarker}
   ),[search,{type:"leave"},search]);

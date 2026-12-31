@@ -236,6 +236,7 @@ type Snapshot struct {
 	IdleMs          int64         `json:"idleMs"`
 	ElapsedMs       int64         `json:"elapsedMs"`
 	Result          *Result       `json:"result,omitempty"`
+	KeepEvents      int           `json:"keepEvents,omitempty"`
 	Events          []Event       `json:"events"`
 	Chat            []ChatMessage `json:"chat,omitzero"`
 }

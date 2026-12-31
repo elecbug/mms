@@ -31,6 +31,8 @@ Use `type: "join"` exactly once per connection. `mode` selects an entry route. `
 
 The browser includes `boardDeltas: true` on every join, including `resume`. This optional boolean enables incremental board updates on small boards too. Omission or `false` preserves the original 1,024-tile threshold. The setting follows this socket through a room switch. Each new `welcome` still requires a fresh board. Older servers can ignore the field. Check the actual `state.delta` flag.
 
+The browser also sets `eventDeltas: true` to reuse the end of its visible event list. This independent, optional boolean applies to every join mode. Older clients that omit it or set it to false receive full event lists. Only [`keepEvents`](state.md#events-and-chat) in a playing state tells you to keep any earlier events. Reset this list at every `welcome`.
+
 | `mode` | Access | Parameters | Effect |
 | --- | --- | --- | --- |
 | `quick` | Guest or member | Game settings | Match one public queue. Join an existing waiting room or create one. |
@@ -91,7 +93,7 @@ Start practice.
 {"type":"welcome","roomId":"ABC234","playerId":"p2"}
 ```
 
-Record both identifiers. `p1` through `p4` are room-local seats. The same identifier in another room can mean someone else. A two-player room can retain a higher-numbered seat after shrinking. Find the viewer in `state.players` by `id`. A new `welcome` can arrive on this same socket after `any`. Reset the previous board, chat, disabled controls, timers, and cached actions before rendering the destination.
+Record both identifiers. `p1` through `p4` are room-local seats. The same identifier in another room can mean someone else. A two-player room can retain a higher-numbered seat after shrinking. Find the viewer in `state.players` by `id`. A new `welcome` can arrive on this same socket after `any`. Reset the previous board, events, chat, disabled controls, timers, and cached actions before rendering the destination.
 
 ### state
 
@@ -272,7 +274,7 @@ The rate limiter can send close code `1008` with text `rate limit`. Reduce input
 
 1. Stop handling callbacks from obsolete sockets. Keep the last confirmed room and account marker. Never transfer pending user input to a different room or account.
 2. If the connection failed after `welcome`, reconnect with `mode: "resume"` and `room`. A resumed seat invalidates the old connection. If the session changed, reload session information first.
-3. Discard cached delta and chat state and wait for the new complete snapshot. Treat the new `welcome` as authoritative even if the local seat appears unchanged.
+3. Discard cached board, events and chat and wait for the new complete snapshot. Treat the new `welcome` as authoritative even if the local seat appears unchanged.
 4. If the server confirms the room is unavailable, return to the lobby. Do not silently create a different game. Do not loop on a rejected join, changed session, replacement or explicit exit.
 
 The default disconnect grace is 30 seconds, configurable through `DISCONNECT_GRACE`. An unresponsive instance can leave a seat until its 60-second lease expires, then grace applies. A waiting seat can be released, while a current player can lose by disconnect. A sole disconnected survivor may have to return before their own deadline to win. A game with no connected survivor can end as `abandoned`. Expiry and game transitions are evaluated on server activity.

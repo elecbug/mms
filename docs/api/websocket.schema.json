@@ -51,6 +51,11 @@
       "default": false,
       "description": "Opt into delta updates below 1,024 tiles. Larger boards already use deltas. Always inspect state.delta."
     },
+    "EventDeltas": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow keepEvents to reuse the last visible events from this connection and round. Independent of boardDeltas."
+    },
     "SessionMarker": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -74,6 +79,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "quick"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -89,6 +95,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "any"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"}
       },
       "description": "Search existing public rooms without settings. An empty search ends the connection."
@@ -101,6 +108,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "create"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "minimum": 2, "maximum": 4, "default": 2},
@@ -116,6 +124,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "join"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -129,6 +138,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "resume"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "room": {"$ref": "#/$defs/RoomId"}
       },
@@ -142,6 +152,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "practice"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "sessionMarker": {"$ref": "#/$defs/SessionMarker"},
         "gameMode": {"$ref": "#/$defs/GameMode", "default": "normal"},
         "capacity": {"type": "integer", "const": 1, "default": 1},
@@ -576,6 +587,10 @@
         "idleMs": {"type": "integer", "minimum": 0},
         "elapsedMs": {"type": "integer", "minimum": 0},
         "result": {"$ref": "#/$defs/Result"},
+        "keepEvents": {
+          "type": "integer", "minimum": 1, "maximum": 12,
+          "description": "Keep this many entries from the end of the last reconstructed event list before appending events. Without it replace the entire list."
+        },
         "events": {"type": "array", "items": {"$ref": "#/$defs/Event"}, "maxItems": 12},
         "chat": {
           "type": "array",
@@ -584,7 +599,7 @@
           "description": "Replace all visible chat when present. An omitted array preserves the current conversation."
         }
       },
-      "description": "The current server projection for one viewer. Start a new board and chat consumer on welcome.",
+      "description": "The current server projection for one viewer. Reset board, events and chat on welcome.",
       "allOf": [
         {
           "if": {"properties": {"mode": {"type": "string", "const": "practice"}}, "required": ["mode"]},
@@ -614,6 +629,7 @@
             "not": {
               "anyOf": [
                 {"required": ["delta"]},
+                {"required": ["keepEvents"]},
                 {"required": ["result"]},
                 {"required": ["stunMsLeft"]},
                 {"required": ["coinsEarned"]}
@@ -648,6 +664,7 @@
             "not": {
               "anyOf": [
                 {"required": ["delta"]},
+                {"required": ["keepEvents"]},
                 {"required": ["stunMsLeft"]},
                 {"required": ["lastResult"]},
                 {"required": ["hostId"]},
