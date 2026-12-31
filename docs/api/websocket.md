@@ -97,6 +97,8 @@ A frame has `type: "state"` and a `state` object. Read the [complete example, fi
 
 ## Waiting room
 
+For queue priority, a seat transfer, overlapping grace periods and host changes, follow the [room lifecycle](../architecture/rooms.md).
+
 Ordinary multiplayer flow progresses through `waiting`, `playing` and `ended`. During the three-second countdown the phase remains `waiting`. Only the server starts the new round and increments `round`. A client may render 3, 2 and 1 using `countdownMsLeft`. Do not send board input until `playing` arrives.
 
 | Context from the latest state | Used for |
