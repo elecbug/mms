@@ -3979,6 +3979,31 @@ async function notificationSchedule(browser,base) {
   console.log("PASS finite notification checks, idle backoff, hidden pause and fresh foreground cursor");
 }
 
+async function idlePresence(browser,base) {
+  const p = await preparePage(browser,base,true);
+  const at = Date.now();
+  await p.clock.install({time:new Date(at)});
+  await p.clock.pauseAt(new Date(at+5000));
+  let direct = 0, merged = 0;
+  p.on("request",request=>{
+    if (request.url() === base+"/api/presence") direct++;
+    if (request.url() === base+"/api/notifications" && request.headers()["x-mms-presence"] === "1") merged++;
+  });
+  const step = await notificationSteps(p);
+  await step(()=>p.goto(base));
+  // Let each check start 250 ms late. Once idle, two checks still suffice
+  // to carry the next count, even after accumulated drift exceeds 4 seconds.
+  for (let i=0;i<29;i++) await step(()=>p.clock.fastForward(4250));
+  const active = merged;
+  for (let i=0;i<24;i++) await step(()=>p.clock.fastForward(15250));
+  assert.deepEqual([direct,merged-active],[0,12],"idle heartbeat drifted off the notification schedule");
+  await step(()=>p.keyboard.press("Shift"));
+  for (let i=0;i<8;i++) await step(()=>p.clock.fastForward(4000));
+  assert.deepEqual([direct,merged-active],[0,13],"an active tab kept the idle cadence");
+  await p.context().close();
+  console.log("PASS idle counts remain paired with delayed notification checks and wake on input");
+}
+
 async function notificationPresence(browser,base) {
   const p = await preparePage(browser,base,true);
   const at = Date.now();
@@ -4573,6 +4598,7 @@ async function main() {
     await restrictionExpiry(browser,base);
     await notificationSchedule(browser,base);
     await notificationPresence(browser,base);
+    await idlePresence(browser,base);
     await slowGuestLogin(browser,base);
     await audioSettings(browser,base);
     assert.deepEqual(errors,[]);

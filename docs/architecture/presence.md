@@ -18,7 +18,9 @@ A player who sees “about 20 online” may still wait for an opponent. The coun
 | The last visible tab is hidden or closed | Regular heartbeats stop. No immediate subtraction is sent. A later merge removes the entry once its timestamp is old enough. |
 | A browser stops retaining the cookie | A later request can get a different key while an older one is still counted. |
 
-[The browser](../../web/presence.js) requests the count with its first visible notification check, including when returning to a tab. After that, it aims for a 30-second interval. A check scheduled within four seconds after the heartbeat is due can carry `X-MMS-Presence: 1` and receive `X-MMS-Online`. A combined success preserves the original cadence within four seconds.
+[The browser](../../web/presence.js) requests the count with its first visible notification check, including when returning to a tab. After that, it aims for a 30-second interval. A check scheduled within four seconds after the heartbeat is due can carry `X-MMS-Presence: 1` and receive `X-MMS-Online`. During active use each combined success stays within four seconds of the original schedule.
+
+After two minutes without input, notification checks slow to 15 seconds. The browser starts a new 30-second interval from each combined reply so network delays do not add up across intervals. If the next idle check would miss the four-second window, a separate heartbeat can use those four seconds to bring the schedules back together. Notification delivery keeps its own timer.
 
 A separate `POST /api/presence` runs if a count is still missing one second after the first visit or a planned check. This also covers a tab waiting for the public announcement lock and a slow notification response. A missing header, an older server or a failed check can trigger the fallback sooner. A late combined reply cannot overwrite a newer independent count. A failed independent count hides the estimate. A hidden page cancels its scheduled request. Restoring a page or regaining connectivity can start a new check.
 

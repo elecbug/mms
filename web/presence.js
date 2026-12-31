@@ -1,8 +1,8 @@
 import {$, api} from "./ui.js";
 import {language, t} from "./i18n.js";
 
-const interval = 30000;
-let online, timer, due, checking, pending = false;
+const interval = 30000, slack = 4000;
+let online, timer, due, checking, pending = false, idle = false;
 function display() {
   $("online").hidden = !online;
   if (online) $("online-count").textContent = t("약 {n}명 접속 중", {n:online.toLocaleString(language)});
@@ -13,17 +13,18 @@ function finish(count, combined = false) {
   pending = false;
   online = count;
   display();
-  // Anchor combined checks to the original heartbeat cadence. Otherwise
-  // each four-second poll can push the next count farther out of phase
-  // with the two 15-second checks on an idle page.
+  // Active checks can stick to the original 30-second cadence. At idle,
+  // count two 15-second checks from the last reply so network delays do
+  // not accumulate until every heartbeat needs a separate request.
   const now = Date.now();
-  due = (combined ? Math.max(due,now - 4000) : now) + interval;
+  due = (combined && !idle ? Math.max(due,now - slack) : now) + interval;
   if (!document.hidden) timer = setTimeout(refresh,due - now);
 }
 
 // Let the first visible notification check carry the count. Tabs waiting
 // for another page's announcement lock still get a count independently.
 function visit() {
+  idle = false;
   clearTimeout(timer);
   if (document.hidden) {
     checking = null;
@@ -50,10 +51,14 @@ async function refresh() {
 // the heartbeat, let it carry the count. Keep a bounded fallback timer in
 // case the notification loop stops, changes audience or loses the lock.
 export function planPresence(delay) {
+  idle = delay > slack;
+  if (pending || document.hidden || !due) return;
   const until = due - Date.now();
-  if (pending || document.hidden || !due || delay < until || delay > until + 4000) return;
+  if (delay < until || until <= 0) return;
   clearTimeout(timer);
-  timer = setTimeout(refresh,delay + 1000);
+  // If the idle schedule missed the window, use the same bounded slack
+  // for the standalone request. Later checks can then line up again.
+  timer = setTimeout(refresh,delay <= until + slack ? delay + 1000 : until + slack);
 }
 
 export async function checkNotifications(data, signal, onHeaders) {
