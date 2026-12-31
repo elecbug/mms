@@ -41,7 +41,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 [Cloud Run documents](https://docs.cloud.google.com/run/docs/troubleshooting) that an HTTP/1.1 disconnect can go unreported to the container. The previous client closed its stream when hidden, while the application could continue sending heartbeat lines until timeout. The server now stops all three legacy subscriptions after **30 seconds** in Cloud Run mode. Old tabs may still reconnect repeatedly. Reload them from the lobby.
 
-The current browser sends one short JSON request after each interval. A visible page checks every four seconds, then every 15 seconds after two minutes without pointer or keyboard input. Hiding the page stops checks. Resuming starts a fresh visit. [Game WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets), chat and reconnects keep their own schedules. A [presence refresh](../architecture/presence.md) can use the next notification request if it falls within four seconds of the 30-second heartbeat. A separate timer covers missed requests.
+The current browser sends one short JSON request after each interval. A visible page checks every four seconds, then every 15 seconds after two minutes without pointer or keyboard input. Hiding the page stops checks. Resuming starts a fresh visit. [Game WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets) run separately. The browser closes that connection too after one minute on a [hidden solo result](../api/websocket.md#hidden-solo-results). A [presence refresh](../architecture/presence.md) can use the next notification request if it falls within four seconds of the 30-second heartbeat. A separate timer covers missed requests.
 
 | Steady conditions, one visible tab | Approximate checks per hour | Quiet member document reads per hour |
 | --- | ---: | ---: |
@@ -55,20 +55,46 @@ These estimates ignore latency, retries, first reads and extra actions. A [quiet
 
 ## Local measurements
 
-These are separate experiments. Each row isolates one kind of work. Adding the percentages or applying them to a bill would misstate the savings. The browser comparison used `c47490d` and `8f28cce` on loopback. The server tests used temporary files and a local Firestore emulator. No live project was needed.
+These are separate experiments. Each row isolates one kind of work. Adding the percentages or applying them to a bill would misstate the savings. On loopback the lobby asset comparison used `c47490d` and `f821388`. The notification comparison used `c47490d` and `8f28cce`. The server tests used temporary files and a local Firestore emulator. No live project was needed.
 
 ### Browser traffic
 
 | Scenario | Before | After |
 | --- | ---: | ---: |
-| First visit to the Korean lobby | 53 requests, 1,523,242 bytes | 53 requests, 547,504 bytes |
-| Return after changing only a comment in `app.js` | 53 requests, 1,523,266 bytes | 2 requests, 27,638 bytes |
+| First visit to the Korean lobby | 53 requests, 1,523,242 bytes | 53 requests, 547,936 bytes |
+| Return after changing only a comment in `app.js` | 53 requests, 1,523,266 bytes | 2 requests, 28,072 bytes |
 | Two preloaded font weights, included above | 671,368 bytes | 93,564 bytes |
 | Notifications and presence over four visible minutes | 48 requests | 40 requests |
 
 For the first two rows, use a fresh Chromium profile for each build pair, wait for the fonts and lobby image, then reopen the same origin with its cache intact after replacing the server. Sum `encodedBodySize` for same-origin navigation and resources with positive `transferSize`, excluding `/api/`. This counts body bytes without headers. The two remaining requests after the entry-only change were the HTML and entry module. Other edits also reload affected importers. [Asset preparation](../architecture/assets.md#http-caching) adds some startup work and retains compressed bytes in memory. Rare characters can prompt additional [font downloads](../architecture/assets.md#font-downloads).
 
 For the fourth row, advance a visitor’s browser clock through two minutes at the normal interval and two at the idle interval. Both runs completed 39 notification checks. Eight later presence refreshes shared those checks. Hiding the page for another three minutes produced zero additional requests to either endpoint.
+
+### Finished practice games
+
+On separate file servers, compare `f74aefa` with `f821388` using mobile Chromium and real clocks. A guest resigned in practice. For the hidden case the driver set `document.hidden` and dispatched `visibilitychange`. It counted room commits, measured socket lifetimes and checked the same scorecard, event history, clock and rematch after the observation period.
+
+| Four minutes hidden | Before | After |
+| --- | ---: | ---: |
+| WebSocket time within the observation window | 240.034 s | 60.007 s |
+| Room writes while hidden | 12 | 1 |
+| Additional room writes on return | 0 | 1 |
+
+In a separate 335-second run with the result visible, room writes fell from 16 to 1. Both sockets stayed open throughout the test. This saves database work while the visible page still keeps the game connection active.
+
+A short absence keeps the socket open. Resuming a longer absence adds a handshake and reloads the final board. The room can expire after 24 hours without a write. The measured interval is time on one client connection. Other requests on that instance can still overlap the entire period.
+
+### Four-player traffic
+
+Compare `c47490d` with `e6ffcec` on a local file server. Four signed-in test clients played Normal public matches. In temporary copies, five identical mine layouts per size came from matching seeds. Players took turns in groups of three clicks, opening 80 numbered safe cells individually per game. Each row totals the first playing state and 80 updates for all four sockets across five games, or 1,620 messages.
+
+| Board | Before, JSON bytes | After, JSON bytes | Reduction |
+| --- | ---: | ---: | ---: |
+| 16 × 16 | 10,174,797 | 1,478,488 | 85.47% |
+| 16 × 30 | 10,113,625 | 1,480,623 | 85.36% |
+| 100 × 100 | 4,094,307 | 1,485,629 | 63.71% |
+
+Each message includes the trailing newline. The totals exclude handshakes, headers, client input, waiting and final results. The largest board already used incremental board updates in the earlier version. The new client also requests incremental player and event updates. Actual traffic varies with the moves, layout and chat.
 
 ### Server activity
 
