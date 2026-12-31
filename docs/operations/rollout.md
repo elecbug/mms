@@ -105,6 +105,8 @@ A [traffic allocation](https://docs.cloud.google.com/run/docs/rollouts-rollbacks
 
 ## Check a rollback candidate
 
+If the incident includes bad writes, review [backups and data recovery](recovery.md) as well. Routing traffic to a known revision can leave the affected records in place.
+
 **Read only.** Choose a specific previously tested revision of this service from the release record. Set `ROLLBACK_REVISION` in the current shell to its full name. The first command below lists names and requires an exact match. The second inspects its generation, readiness and resolved image.
 
 ```bash

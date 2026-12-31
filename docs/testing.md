@@ -40,6 +40,7 @@ Use Go 1.26 or newer per [go.mod](../go.mod), Bash, Make and Git. Prepare a C co
 | `make docs-browser-test` | Browser checks of the score and cat tools through a private preview | Python 3 and the browser tools. Starts the preview on its own port. |
 | `make docs-manual-test` | Build an offline copy and exercise the reader | Python with markdown-it-py and browser tools. `MMS_DIAGRAMS=1` adds the [Mermaid dependency](manual.md#build-a-copy). |
 | `python3 tests/source_upload.py --build` | [Source upload manifest](../tests/source_upload.py) and Go build of those files in a new directory | Requires local gcloud CLI, Go and Git. This step does not build a Docker image or deploy. |
+| `python3 tests/file_recovery.py` | [Restore an isolated file](operations/recovery.md#rehearse-a-file-restore) and check independent writes | Python 3.10+, Go modules in the local cache, Unix signals and loopback. Accepts no database path. |
 
 For an isolated **file** baseline with the optional [Python](api/contracts.md#run-the-checks) and [browser dependencies](development.md#development-and-testing) already installed, use a subshell. Keep `NODE_PATH` and `PYTHONPATH` if the tools are in temporary directories. The following stops at the first failed command.
 

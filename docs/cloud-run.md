@@ -192,6 +192,8 @@ done
 
 [Record the serving revisions and digests](operations/rollout.md) before updating. The guide also covers a failed rollout and verification after a traffic change.
 
+[Inventory Firestore recovery options](operations/recovery.md#inspect-firestore-recovery-options) before a migration. The `setup` command does not configure scheduled backups or point-in-time recovery.
+
 | Task | Command |
 | --- | --- |
 | Deploy the current source and keep the service configuration | `./mms-cloudrun.sh deploy --source-only` |

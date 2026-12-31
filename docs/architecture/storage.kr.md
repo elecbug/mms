@@ -128,6 +128,8 @@
 
 ## 검증
 
+임시 서버로 [종료 후 파일 복구 실습](../operations/recovery.kr.md#파일-복구-실습)을 실행해 보세요. 잘못된 파일에서도 [상태 점검](../operations/configuration.kr.md#상태-점검)이 성공할 수 있습니다.
+
 저장소 루트에서 아래 명령을 실행합니다. 테스트는 임시 DB를 만듭니다. `FIRESTORE_EMULATOR_HOST`를 로컬 에뮬레이터로 지정하면 접두사 테스트의 Firestore 분기도 실행합니다.
 
 ```bash

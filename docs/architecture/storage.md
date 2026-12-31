@@ -128,6 +128,8 @@ Version 1 stores the opener table in the order empty, `start`, `auto`, `p1` thro
 
 ## Verification
 
+[Rehearse a stopped copy](../operations/recovery.md#rehearse-a-file-restore) with a temporary server. A [successful health probe](../operations/configuration.md#health-checks) can also occur with the wrong file.
+
 Run these from the repository root. Tests create temporary databases. The prefix test also has a Firestore branch when `FIRESTORE_EMULATOR_HOST` points to a local emulator.
 
 ```bash

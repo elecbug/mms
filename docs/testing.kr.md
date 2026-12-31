@@ -40,6 +40,7 @@
 | `make docs-browser-test` | 로컬 미리 보기 서버에서 점수와 고양이 도구를 브라우저로 검사 | Python 3와 브라우저 도구가 필요합니다. 전용 포트에서 미리 보기를 자동 실행합니다. |
 | `make docs-manual-test` | 오프라인 문서 생성과 열람 기능 확인 | Python과 markdown-it-py, 브라우저 도구가 필요합니다. `MMS_DIAGRAMS=1`에는 [Mermaid](manual.kr.md#문서-모음-만들기)도 준비합니다. |
 | `python3 tests/source_upload.py --build` | [소스 업로드 목록](../tests/source_upload.py)과 해당 파일로 구성한 새 디렉터리에서의 Go 빌드 | 로컬 gcloud CLI, Go와 Git이 필요합니다. Docker 이미지 빌드와 배포는 실행하지 않습니다. |
+| `python3 tests/file_recovery.py` | [별도 파일 복구](operations/recovery.kr.md#파일-복구-실습)와 독립된 쓰기 확인 | Python 3.10 이상, 로컬 캐시의 Go 모듈, 유닉스 신호와 루프백이 필요합니다. DB 경로를 입력받지 않습니다. |
 
 선택 사항인 [Python](api/contracts.kr.md#검사-실행)과 [브라우저 의존성](development.kr.md#개발과-검증)을 준비했다면 서브셸에서 **파일 저장소**를 기준으로 검사할 수 있습니다. 도구를 임시 디렉터리에 설치했다면 `NODE_PATH`와 `PYTHONPATH`를 유지하세요. 아래 명령은 첫 실패에서 멈춥니다.
 

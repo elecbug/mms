@@ -190,6 +190,8 @@ done
 
 업데이트 전에 [현재 트래픽을 받는 리비전과 다이제스트](operations/rollout.kr.md)를 기록하세요. 이 가이드에는 릴리스 실패 시 대응과 트래픽 변경 후 검증 방법도 있습니다.
 
+데이터를 이전하기 전에 [Firestore 복구 수단](operations/recovery.kr.md#firestore-복구-수단-조회)을 조회하세요. `setup`은 예약 백업이나 시점 복구를 설정하지 않습니다.
+
 | 작업 | 명령 |
 | --- | --- |
 | 현재 소스만 배포하고 기존 설정 유지 | `./mms-cloudrun.sh deploy --source-only` |
