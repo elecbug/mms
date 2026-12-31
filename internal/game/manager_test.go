@@ -82,7 +82,7 @@ func TestSoloResultEligibility(t *testing.T) {
 		t.Fatal("finished public match against a bot kept its socket")
 	}
 	me := r.Players["p1"]
-	expires := me.Seen.Add(SoloResultLease)
+	expires := me.Seen.Add(SoloLease)
 	if !r.deadlineFor("p1").Equal(expires) {
 		t.Fatal("solo result scheduled an ordinary lease timer")
 	}
@@ -106,6 +106,129 @@ func TestSoloResultEligibility(t *testing.T) {
 	r.advance(expires)
 	if me.Connected || !me.DisconnectedAt.Equal(expires) {
 		t.Fatal("a crashed result connection did not expire")
+	}
+}
+
+func TestPracticeDisconnectPolicy(t *testing.T) {
+	for _, optIn := range []bool{false, true} {
+		r := newRoom("ABCD12", "practice", Settings{Hardcore, 1, "normal"}, DefaultConfig())
+		id, err := r.join(start, account.Identity{ID: "owner"}, "socket", false)
+		must(t, err)
+		duration := lease
+		if optIn {
+			r.PracticeVersion = r.Seq
+			duration = SoloLease
+		}
+		if !r.deadlineFor(id).Equal(start.Add(duration)) {
+			t.Fatal("wrong practice renewal deadline")
+		}
+		r.advance(start.Add(duration))
+		if r.Players[id].Connected || r.deadlineFor(id).IsZero() != optIn {
+			t.Fatal("wrong practice disconnection deadline")
+		}
+		r.advance(start.Add(time.Hour))
+		if (r.Phase == PhasePlaying) != optIn {
+			t.Fatal("practice disconnection changed the wrong game")
+		}
+	}
+	for _, mode := range []string{"create", "quick"} {
+		r := table(t, Normal, 2)
+		r.Mode, r.PracticeVersion = mode, r.Seq
+		if r.snapshot(start, "p1").PracticeVersion != 0 || r.canPause() || r.seatLease() != lease {
+			t.Fatal("practice option leaked into multiplayer")
+		}
+	}
+}
+
+func TestPracticeResume(t *testing.T) {
+	for _, backend := range []string{"file", "firestore"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := t.Context()
+			var a, b storage.DB
+			if backend == "firestore" {
+				a, b = emulatorClients(t)
+			} else {
+				a = testDB(t)
+				b = a
+			}
+			service := account.New(a, identity.Options())
+			owner, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+			must(t, err)
+			other, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+			must(t, err)
+			first, second := NewManager(a, DefaultConfig()), NewManager(b, DefaultConfig())
+			for _, invalid := range []JoinRequest{
+				{Mode: "quick", KeepPractice: true},
+				{Mode: "practice", KeepPractice: true, PracticeVersion: 1},
+				{Mode: "resume", Room: "ABCD12", PracticeVersion: 1},
+				{Mode: "resume", Room: "ABCD12", KeepPractice: true, PracticeVersion: 1, ResultSeq: 1},
+			} {
+				if _, err := first.Connect(ctx, owner.Session, invalid); err != ErrRequest {
+					t.Fatalf("accepted incompatible practice options: %v", err)
+				}
+			}
+			for _, closed := range []bool{false, true} {
+				link, err := first.Connect(ctx, owner.Session, JoinRequest{Mode: "practice", KeepPractice: true})
+				must(t, err)
+				key := rooms + link.RoomID
+				load := func() *Room {
+					t.Helper()
+					var r Room
+					ok, err := a.Get(ctx, key, &r)
+					must(t, err)
+					if !ok {
+						t.Fatal("practice room missing")
+					}
+					return &r
+				}
+				before := load()
+				version := before.snapshot(time.Now(), link.PlayerID).PracticeVersion
+				if version == 0 {
+					t.Fatal("missing practice version")
+				}
+				mark := cellAction(before, "mark", slices.IndexFunc(before.Board, func(c Cell) bool { return c.Mine }))
+				mark.State = MarkQuestion
+				must(t, link.Act(ctx, mark))
+				if closed {
+					must(t, link.Disconnect(ctx, false))
+				}
+				// Simulate both a clean close and a worker that disappeared
+				// without writing a disconnect. Keep the original room expiry.
+				must(t, a.Run(ctx, func(tx storage.Tx) error {
+					var r Room
+					if _, err := tx.Get(key, &r); err != nil {
+						return err
+					}
+					p := r.Players[link.PlayerID]
+					p.Seen = p.Seen.Add(-time.Hour)
+					if closed {
+						p.DisconnectedAt = p.DisconnectedAt.Add(-time.Hour)
+					}
+					r.Started = r.Started.Add(-time.Hour)
+					return tx.Put(key, &r, time.Now().Add(retention))
+				}))
+				req := JoinRequest{Mode: "resume", Room: link.RoomID, KeepPractice: true, PracticeVersion: version}
+				if _, err := second.Connect(ctx, other.Session, req); err != ErrMissing {
+					t.Fatalf("another player used the version: %v", err)
+				}
+				resumed, err := second.Connect(ctx, owner.Session, req)
+				must(t, err)
+				s := load().snapshot(time.Now(), link.PlayerID)
+				if s.PracticeVersion <= version || s.Phase != PhasePlaying || s.Round != before.Round ||
+					s.ElapsedMs < time.Hour.Milliseconds() || !slices.Equal(s.Events, before.Events) ||
+					len(s.Marks) != 1 || s.Marks[0].State != MarkQuestion ||
+					!slices.Equal(s.Revealed, before.snapshot(time.Now(), link.PlayerID).Revealed) {
+					t.Fatal("resuming changed the practice board, time, marks or events")
+				}
+				if _, err := first.Connect(ctx, owner.Session, req); err != ErrReplaced {
+					t.Fatalf("old tab reclaimed a newer practice session: %v", err)
+				}
+				must(t, resumed.Disconnect(ctx, true))
+				if ok, err := a.Get(ctx, key, &Room{}); ok || err != nil {
+					t.Fatal("explicit practice exit did not delete the room")
+				}
+			}
+		})
 	}
 }
 

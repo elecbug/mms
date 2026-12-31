@@ -74,6 +74,12 @@ With the first visible check also carrying the count, the same four-minute run c
 
 In a separate 56-second run with two local servers and the Firestore emulator, a mobile Chromium member received eight private messages, one gift and two announcements. One post expired, the member reloaded, and the other post was withdrawn. The [mailbox ID hint](../api/notifications.md) reduced `GET /api/announcements/latest` calls from 14 to 5. Both runs made 14 notification checks and acknowledged all 11 popups. These counts exclude other requests. The hint adds one response header on eligible checks and uses the mailbox already loaded for that request.
 
+### Hidden practice in progress
+
+On two local servers sharing the Firestore emulator, Chromium opened three practice games and placed a flag in each. The test set `document.hidden` on the 8 × 8 and 100 × 100 tabs, dispatched `visibilitychange` and left the 16 × 30 tab visible. All three sockets stayed open for the 335-second observation with `f353571`. With [resumable practice](../api/websocket.md#hidden-practice) each hidden socket stayed open for 60 seconds and the visible tab remained connected. Both returning tabs received a full board with the same round, flags, visible cell count and event history. Elapsed time included the absence.
+
+This saves connection time only when a tab stays hidden long enough. Returning requires a new handshake, a seat write and a complete visible board. Other requests can keep the same instance busy throughout.
+
 ### Finished practice games
 
 On separate file servers, compare `f74aefa` with `f821388` using mobile Chromium and real clocks. A guest resigned in practice. For the hidden case the driver set `document.hidden` and dispatched `visibilitychange`. It counted room commits, measured socket lifetimes and checked the same scorecard, event history, clock and rematch after the observation period.
@@ -136,7 +142,7 @@ The [queue write test](../../internal/game/action_reads_test.go) fills a four-pl
 
 A separate Firestore emulator check connected four guest WebSockets to three local servers. From the final ready confirmation until all four sockets received the first playing state, the median document count across transaction attempts was 12 in 12 runs with simultaneous timers and 2 in 18 runs with [staggered fallback timers](../architecture/rooms.md). The median delay beyond the countdown shown to the last player fell from 2,767 ms to 32.5 ms. This isolates the start transition. It excludes the ready clicks and does not predict production latency.
 
-The [seat renewal check](../../internal/transport/ws_test.go) separates the 20-second control ping from the 30-second storage renewal. The 190-second comparison used four real WebSockets and three local servers sharing a Firestore emulator. An equivalent file-backed run with one server also went from 36 writes to 24. Neither backend sent a visible state during idle renewal. In a separate 100 × 100 practice round, a mark changed every 17 seconds. Both runs delivered 11 changes, while room writes went from 13 to 11. Waiting, playing and finished solo connections keep their existing lease and disconnect limits. Open connections can still occupy an instance.
+The [seat renewal check](../../internal/transport/ws_test.go) separates the 20-second control ping from the 30-second storage renewal. The 190-second comparison used four real WebSockets and three local servers sharing a Firestore emulator. An equivalent file-backed run with one server also went from 36 writes to 24. Neither backend sent a visible state during idle renewal. In a separate 100 × 100 practice round, a mark changed every 17 seconds. Both runs delivered 11 changes, while room writes went from 13 to 11. That test used the ordinary playing lease. Resumable practice uses a longer lease. Open connections can still occupy an instance.
 
 ### State size and allocation
 
@@ -157,7 +163,7 @@ Run the current counter checks and allocation benchmarks from the repository roo
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|HeartbeatDelay)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|PracticeResume|PracticeDisconnectPolicy|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 

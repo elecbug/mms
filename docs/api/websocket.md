@@ -20,7 +20,7 @@ One WebSocket controls one seat at a time. The server owns that seat, all timers
 | Client messages | One UTF-8 JSON object per text message. Maximum **2,048 bytes** per message, including the join. Use the exact case of names below. This limit does not cap outgoing boards. |
 | After join | Per-connection allowance of 15 messages per second with a burst of 25. The reader queues up to eight actions. Chat has [additional limits](moderation.md#room-chat). |
 | Processing | Up to eight seconds per bounded game operation. Five-second write deadline. Delivery, commit and reconnect can cross in flight. |
-| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. A separate timer renews a waiting or playing seat 30 seconds after its last committed activity. [Solo results](#hidden-solo-results) have a longer renewal interval. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
+| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. A separate timer renews a waiting or playing seat 30 seconds after its last committed activity. [Solo results](#hidden-solo-results) and [resumable practice](#hidden-practice) renew every five minutes when idle. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
 | Shutdown | A draining server attempts a close with code `1012` and text `restart`. A missing close frame is also possible. |
 
 The HTTP upgrade does not take a seat. The first successful `join` takes or restores one. Only the server chooses `playerId` from the session. A marker mismatch after the upgrade is a WebSocket `session` error.
@@ -286,6 +286,24 @@ The rate limiter can send close code `1008` with text `rate limit`. Reduce input
 The default disconnect grace is 30 seconds, configurable through `DISCONNECT_GRACE`. An unresponsive instance can leave a seat until its 60-second lease expires, then grace applies. A waiting seat can be released, while a current player can lose by disconnect. A sole disconnected survivor may have to return before their own deadline to win. A game with no connected survivor can end as `abandoned`. Expiry and game transitions are evaluated on server activity.
 
 The built-in browser gives the first state 17 seconds. Its retry delay starts at 500 ms, doubles up to 8 seconds and adds less than 240 ms of jitter. On a confirmed room ID it uses resume. Initial open-room searches report failure in place so the player can choose what to do.
+
+### Hidden practice
+
+The browser opts in to preserving interrupted practice on `practice` and `resume` joins. A server that supports this sends a positive `practiceVersion` on playing practice snapshots. Without this field keep the connection open. The option has no effect when resuming a multiplayer game.
+
+```json
+{"type":"join","mode":"practice","keepPractice":true}
+```
+
+A visible practice board stays connected. After one minute hidden, the browser saves the room and version in tab storage and closes without `leave`. A hidden connection loss, page freeze or navigation can trigger this sooner. A background reload waits for visibility. On return, send the version that the server supplied for this connection. For room ABC234 and version 1 the request is
+
+```json
+{"type":"join","mode":"resume","room":"ABC234","keepPractice":true,"practiceVersion":1}
+```
+
+The session must still own the seat. A tile action can change `seq` without changing the practice version. Each successful reconnect invalidates the older version. A delayed close cannot remove the newer connection. A rejected version must not be retried without the guard. Use `practiceVersion` only on a `resume` with `keepPractice: true`. It cannot be combined with `resultSeq` or `resultAction`.
+
+An opted-in practice board also survives ordinary connection loss. The room retains its original start time, uncovered tiles, marks and events until explicit exit or expiry, normally 24 hours after the last write. Time continues while away. The new connection receives a complete board. Expired sessions, account restrictions and access checks still apply. A client that omits the option on a successful resume returns to ordinary disconnect rules. A finished practice board uses the result protocol below.
 
 ### Hidden solo results
 

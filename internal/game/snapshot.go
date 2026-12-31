@@ -27,6 +27,9 @@ func (r *Room) visibleSnapshot(now time.Time, viewer string, cursor *boardCursor
 		s.Result = &result
 		s.SoloResult = r.soloResult()
 	}
+	if r.keepsPractice() {
+		s.PracticeVersion = r.PracticeVersion
+	}
 	if r.Phase == PhaseWaiting {
 		s.HostID, s.ReturnedBy, s.SettingsVersion = r.HostID, r.ReturnedBy, r.SettingsVersion
 		if !r.CountdownUntil.IsZero() {

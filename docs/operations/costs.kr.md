@@ -74,6 +74,12 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 별도로 로컬 서버 두 대와 Firestore 에뮬레이터에서 56초 동안 모바일 Chromium으로 회원에게 개인 메시지 8건, 선물 1건, 공지 2건을 전달했습니다. 한 공지가 만료되고 회원이 새로고침한 뒤 나머지 공지를 삭제했습니다. [개인 메시지함 ID 비교](../api/notifications.kr.md)로 `GET /api/announcements/latest` 요청이 14회에서 5회로 줄었습니다. 양쪽 모두 알림 조회 14회, 팝업 확인 11회였으며 그 외 요청은 제외했습니다. 응답 헤더 하나를 추가할 때 이미 조회한 메시지함을 사용합니다.
 
+### 진행 중인 연습 화면을 숨겼을 때
+
+Firestore 에뮬레이터를 공유하는 로컬 서버 두 대에 Chromium으로 연습 세 판을 열고 각각 깃발을 꽂았습니다. 8 × 8과 100 × 100 탭에서 `document.hidden`을 설정하고 `visibilitychange`를 발생시켰으며 16 × 30 탭은 보이게 뒀습니다. `f353571`에서는 335초간 소켓 세 개가 모두 열려 있었습니다. [연습 이어 하기](../api/websocket.kr.md#연습-화면을-숨겼을-때)를 켜자 숨긴 두 탭은 각각 60초만 연결을 유지했고, 화면에 보이는 탭은 내내 연결돼 있었습니다. 복귀한 두 탭 모두 판 전체를 받았고 라운드, 깃발, 열린 칸 수, 이벤트 이력이 같았습니다. 경과 시간에는 자리를 비운 시간도 포함됐습니다.
+
+탭을 충분히 오래 숨겨야 연결 시간이 줄어듭니다. 복귀 시 새 연결을 맺고 자리를 저장하고 공개된 판 전체를 받아야 합니다. 다른 요청 때문에 같은 인스턴스가 계속 사용 중일 수 있습니다.
+
 ### 연습 종료 후 결과 화면
 
 각각 파일 DB를 쓰는 로컬 서버에서 `f74aefa`와 `f821388`를 비교했습니다. 모바일 Chromium에서 게스트가 연습을 기권한 뒤 실제 시간으로 측정했습니다. 숨김 상태는 `document.hidden` 값을 바꾼 뒤 `visibilitychange`를 발생시켜 재현했습니다. 방 저장 횟수와 연결 시간을 측정하고, 관찰 후 같은 결과와 행동 내역, 경과 시간이 남아 있고 다시 연습할 수 있는지 확인했습니다.
@@ -88,7 +94,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 잠시 자리를 비우면 정상 연결을 유지합니다. 결과 화면이 숨겨진 동안 연결이 끊기면 탭이 보일 때까지 재접속을 미룹니다. 연결을 닫았다면 다시 맺는 시간이 듭니다. 일반 복귀에서는 최종 게임판을 다시 받습니다. 순번을 확인하면서 재시작하거나 대기방으로 돌아가거나 직접 나갈 때 지원 서버는 이전 판을 보내지 않습니다. 잠깐만 연결을 닫으면 연결을 다시 맺고 종료 상태를 기록하는 비용이 절약한 데이터베이스 작업보다 커질 수 있습니다. 마지막 저장부터 24시간이 지나면 방이 만료될 수 있습니다. 이 실험에서 측정한 시간은 클라이언트 한 명의 연결 시간입니다. 같은 인스턴스에서 해당 구간 내내 다른 요청이 실행될 수 있습니다.
 
-별도 실험에서는 Firestore 에뮬레이터를 공유하는 로컬 서버 두 대에서 결과 화면 4개를 열고 740초간 입력 없이 관찰했다. `d1dfe0d`에서는 네 연결이 내내 유지됐다. 유휴 타이머 적용 후 100 × 100 연습과 AI 상대 공개 대전의 유일한 사람은 각각 공통 관찰 구간 중 120초 미만만 연결을 유지했다. 별도 대전의 사람 두 명은 내내 접속 상태였다. 연습 재시작과 공개 대기방 복귀 시 재접속 후 새 상태를 한 번씩 받았다. 이 값은 연결별 측정치다. 두 사람의 연결은 여전히 관찰 구간 전체에 걸쳐 있었다.
+별도 실험에서는 Firestore 에뮬레이터를 공유하는 로컬 서버 두 대에서 결과 화면 4개를 열고 740초간 입력 없이 관찰했습니다. `d1dfe0d`에서는 네 연결이 내내 유지됐습니다. 유휴 타이머 적용 후 100 × 100 연습과 AI 상대 공개 대전의 유일한 사람은 각각 공통 관찰 구간 중 120초 미만만 연결을 유지했습니다. 연습 재시작과 공개 대기방 복귀 시 재접속 후 새 상태를 한 번씩 받았습니다. 이 값은 연결별 측정치입니다. 별도 대전의 두 사람은 관찰 구간 내내 연결을 유지했습니다.
 
 ### 4인 대전 전송량
 
@@ -136,7 +142,7 @@ httpRequest.requestUrl=~"^https?://[^/]+/api/(inbox|announcements|restrictions)/
 
 별도 Firestore 에뮬레이터 검사에서는 게스트 네 명의 WebSocket을 로컬 서버 세 개에 나누어 연결했습니다. 마지막 준비 완료 확인부터 네 소켓이 모두 첫 플레이 상태를 받을 때까지 트랜잭션 재시도를 포함한 문서 읽기 횟수를 셌습니다. 동시에 타이머를 실행한 12회의 중앙값은 12개, [예비 타이머에 시차를 둔](../architecture/rooms.kr.md) 18회의 중앙값은 2개였습니다. 마지막 플레이어에게 표시된 카운트다운이 끝난 뒤의 지연 중앙값은 2,767ms에서 32.5ms로 줄었습니다. 게임 시작 처리만 측정해 준비 버튼 입력 시간은 제외했습니다. 실제 운영 환경의 지연 시간은 다를 수 있습니다.
 
-[자리 갱신 검사](../../internal/transport/ws_test.go)는 20초마다 보내는 제어 핑과 30초 간격의 저장소 갱신을 구분합니다. 190초 비교에는 Firestore 에뮬레이터를 공유하는 로컬 서버 3대와 실제 WebSocket 연결 4개를 사용했습니다. 서버 한 대와 파일 저장소를 쓴 비교에서도 쓰기가 36회에서 24회로 줄었습니다. 두 저장소 모두 대기 중 갱신할 때 추가 화면 상태를 보내지 않았습니다. 별도로 100 × 100 연습에서 17초 간격으로 표시를 바꾸자 두 경우 모두 변경 11회가 전달됐고 방 쓰기는 13회에서 11회로 줄었습니다. 대기, 경기, 혼자 보는 결과의 자리 유효 시간과 연결 끊김 기준은 유지됩니다. 열린 연결은 여전히 인스턴스를 사용할 수 있습니다.
+[자리 갱신 검사](../../internal/transport/ws_test.go)는 20초마다 보내는 제어 핑과 30초 간격의 저장소 갱신을 구분합니다. 190초 비교에는 Firestore 에뮬레이터를 공유하는 로컬 서버 3대와 실제 WebSocket 연결 4개를 사용했습니다. 서버 한 대와 파일 저장소를 쓴 비교에서도 쓰기가 36회에서 24회로 줄었습니다. 두 저장소 모두 대기 중 갱신할 때 추가 화면 상태를 보내지 않았습니다. 별도로 100 × 100 연습에서 17초 간격으로 표시를 바꾸자 두 경우 모두 변경 11회가 전달됐고 방 쓰기는 13회에서 11회로 줄었습니다. 이 측정에서는 일반 경기의 자리 유효 시간을 적용했습니다. 이어 하기를 켠 연습에서는 더 긴 유효 시간을 씁니다. 열린 연결은 여전히 인스턴스를 사용할 수 있습니다.
 
 ### 상태 크기와 메모리 할당량
 
@@ -157,7 +163,7 @@ WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱�
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|HeartbeatDelay)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|PracticeResume|PracticeDisconnectPolicy|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 

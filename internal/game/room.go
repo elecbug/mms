@@ -34,6 +34,7 @@ type Room struct {
 	HostID          string        `json:",omitempty"`
 	ReturnedBy      string        `json:",omitempty"`
 	SettingsVersion uint64        `json:",omitempty"`
+	PracticeVersion uint64        `json:",omitempty"`
 	CountdownUntil  time.Time     `json:",omitzero"`
 	WaitingSince    time.Time     `json:",omitzero"`
 	QueueRenewAt    time.Time     `json:",omitzero"`
@@ -173,19 +174,35 @@ func (r *Room) soloResult() bool {
 	return humans == 1
 }
 
+// Opted-in practice has no opponent, automatic move or settlement. Its
+// board and original start time survive disconnection until room expiry.
+func (r *Room) keepsPractice() bool {
+	return r.Mode == "practice" && r.Phase == PhasePlaying && r.PracticeVersion != 0 &&
+		r.Capacity == 1 && len(r.Players) == 1
+}
+
+func (r *Room) canPause() bool { return r.keepsPractice() || r.soloResult() }
+
 func (r *Room) seatLease() time.Duration {
-	if r.soloResult() {
-		return SoloResultLease
+	if r.canPause() {
+		return SoloLease
 	}
 	return lease
 }
 
 // A returning hidden tab must not take a seat back from a newer connection.
-// Its own close may have committed one change or may still be in flight.
-func (r *Room) checkResultResume(owner string, seq uint64) error {
+// A result can change once on disconnect. In practice a final move can
+// also be in flight, so compare the connection version instead.
+func (r *Room) checkSoloResume(owner string, seq, practiceVersion uint64) error {
 	for _, p := range r.Players {
 		if p.Bot || p.Owner != owner || p.Left {
 			continue
+		}
+		if practiceVersion != 0 {
+			if r.Mode == "practice" && r.PracticeVersion == practiceVersion {
+				return nil
+			}
+			return ErrReplaced
 		}
 		if r.soloResult() && (p.Connected && r.Seq == seq || !p.Connected && r.Seq > 0 && r.Seq-1 == seq) {
 			return nil
@@ -203,7 +220,7 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 			if r.Phase == PhaseWaiting {
 				r.ensureHost()
 			}
-			if !r.soloResult() {
+			if !r.canPause() {
 				r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
 			}
 			if pending := r.PendingDisconnect; pending != nil && pending.WinnerID == id {
@@ -305,7 +322,7 @@ func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
 		if r.Phase == PhaseWaiting {
 			r.rosterChanged()
 		}
-		if !r.soloResult() {
+		if !r.canPause() {
 			r.log(now, "disconnect", p.ID, p.Name+" 님의 연결이 끊겼어요.")
 		}
 	}
@@ -650,7 +667,7 @@ func (r *Room) advance(now time.Time) {
 			r.log(now, "leave", id, p.Name+" 님이 나갔어요.")
 			r.Seq++
 		case PhasePlaying:
-			if p.Eliminated != "" {
+			if p.Eliminated != "" || r.keepsPractice() {
 				continue
 			}
 			r.eliminate(now, p, "disconnect", p.Name+" 님의 재접속 시간이 지났어요.")
@@ -733,7 +750,7 @@ func (r *Room) deadlineFor(viewer string) time.Time {
 		}
 		due := p.Seen.Add(validFor)
 		if !p.Connected {
-			if r.Phase == PhaseEnded || p.Eliminated != "" {
+			if r.Phase == PhaseEnded || p.Eliminated != "" || r.keepsPractice() {
 				continue
 			}
 			due = p.DisconnectedAt.Add(r.Config.DisconnectGrace)

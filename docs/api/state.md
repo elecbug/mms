@@ -72,7 +72,8 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `actionPoints`, `scoreLimit` | Base points per action and cap on the shared wait bonus in current multiplayer Normal rounds. | No action base or explicit bonus cap. Apply the supplied rules. |
 | `stunMsLeft` | Only for an active viewer recovering from a Normal mine hit, 1–2,000 ms. | No active stun in this projection. |
 | `result` | Shared [final outcome](#results). | No shared result in the current phase. |
-| `soloResult` | True when the browser can disconnect a [hidden](websocket.md#hidden-solo-results) or [idle](websocket.md#idle-solo-results) solo result and resume with `resultSeq`. | Keep the game connection open. |
+| `practiceVersion` | Positive version for [resuming hidden practice](websocket.md#hidden-practice). Stable across moves on this connection. | Keep playing practice connected. |
+| `soloResult` | True when the browser can disconnect a [hidden](websocket.md#hidden-solo-results) or [idle](websocket.md#idle-solo-results) solo result and resume with `resultSeq`. | Keep results connected. |
 | `chat` | Ordered visible rows. An explicit `[]` clears the conversation. Check `keepChat` before replacing the list. | Keep the previous conversation on this connection. In practice keep it empty. |
 | `keepChat` | Retain this many rows from the end of the previous visible conversation and append `chat`. | If `chat` is present, use it as a full replacement. |
 

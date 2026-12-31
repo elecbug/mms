@@ -515,7 +515,7 @@ func TestHeartbeatDelay(t *testing.T) {
 	if heartbeatDelay(now, time.Time{}, time.Time{}, lease) != time.Millisecond {
 		t.Fatal("missing committed state delayed a heartbeat")
 	}
-	if heartbeatDelay(now, now.Add(-4*time.Minute), time.Time{}, game.SoloResultLease) != time.Minute {
+	if heartbeatDelay(now, now.Add(-4*time.Minute), time.Time{}, game.SoloLease) != time.Minute {
 		t.Fatal("solo results should renew at five minutes")
 	}
 	last := now.Add(-2 * time.Second)

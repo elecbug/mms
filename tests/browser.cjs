@@ -2029,6 +2029,71 @@ async function idleResults(browser,base) {
   console.log("PASS visible idle results, guarded restart retry, first chat, older server return and direct exit");
 }
 
+async function hiddenPractice(browser,base,secondBase) {
+  const p = await open(browser,base,false);
+  await p.clock.install();
+  const sockets = [], states = [];
+  p.on("websocket",ws=>{
+    sockets.push(ws);
+    ws.on("framereceived",({payload})=>{
+      const {state} = JSON.parse(payload);
+      if (state) states.push(state);
+    });
+  });
+  await p.click("#practice");
+  await p.click("#start");
+  await p.waitForSelector("#resign");
+  await p.locator(".cell:not(.open)").first().click({button:"right"});
+  await p.waitForSelector(".cell.flag");
+  const before = states.at(-1), opened = await p.locator(".cell.open").count();
+  const events = await p.textContent("#events");
+  assert.ok(before.practiceVersion > 0);
+  await p.clock.fastForward(180000);
+  assert.ok(!sockets[0].isClosed(),"visible practice disconnected");
+  await setVisible(p,false);
+  await p.clock.fastForward(50000);
+  await setVisible(p,true);
+  await p.clock.fastForward(20000);
+  assert.ok(!sockets[0].isClosed(),"short absence closed practice");
+  const pause = async freeze=>{
+    const closed = sockets.at(-1).waitForEvent("close",{timeout:8000});
+    await setVisible(p,false);
+    if (freeze) await p.evaluate(()=>document.dispatchEvent(new Event("freeze")));
+    else await p.clock.fastForward(61000);
+    await closed;
+    assert.equal(await p.evaluate(()=>Number(sessionStorage.getItem("mms:practiceVersion"))),states.at(-1).practiceVersion);
+  };
+  await pause(false);
+  await p.addInitScript(()=>Object.defineProperty(document,"hidden",{configurable:true,value:true}));
+  await p.reload();
+  await p.waitForSelector("#room");
+  await p.clock.fastForward(120000);
+  assert.equal(sockets.length,1,"hidden reload resumed practice");
+  await setVisible(p,true);
+  await p.waitForSelector(".cell.flag");
+  const resumed = states.at(-1);
+  assert.equal(sockets.length,2);
+  assert.ok(resumed.practiceVersion > before.practiceVersion && !resumed.delta);
+  assert.equal(resumed.round,before.round);
+  assert.deepEqual(resumed.events,states[0].events);
+  assert.equal(await p.textContent("#events"),events);
+  assert.deepEqual(resumed.marks,before.marks);
+  assert.equal(await p.locator(".cell.open").count(),opened);
+  await pause(true);
+  const other = await p.context().newPage();
+  await other.addInitScript(room=>sessionStorage.setItem("mms:room",room),before.roomId);
+  await other.goto(secondBase);
+  await other.waitForSelector(".cell.flag",{timeout:8000});
+  await setVisible(p,true);
+  await p.waitForSelector("#lobby");
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem("mms:practiceVersion")),null);
+  await resign(other);
+  await other.click("#back");
+  await other.waitForSelector("#lobby",{timeout:8000});
+  await p.context().close();
+  console.log("PASS hidden practice, foreground play, reload, freeze and newer tab ownership");
+}
+
 async function hiddenResults(browser,base) {
   const p = await open(browser,base,true);
   const sockets = [];
@@ -2068,10 +2133,10 @@ async function hiddenResults(browser,base) {
       await acceptAI(p,1);
     }
     await p.waitForSelector("#resign");
-    if (mode==="practice") {
+    if (mode==="quick") {
       await setVisible(p,false);
       await p.clock.fastForward(65000);
-      assert.ok(!sockets.at(-1).isClosed(),"closed a running game");
+      assert.ok(!sockets.at(-1).isClosed(),"closed a running AI game");
       await setVisible(p,true);
     }
     await resign(p);
@@ -4686,6 +4751,7 @@ async function main() {
     await practice(b);
     await boardBaseline(browser,base);
     await resultBoard(browser,base,secondBase);
+    await hiddenPractice(browser,base,secondBase);
     await hiddenResults(browser,base);
     await idleResults(browser,base);
     await swipeControls(browser,base);

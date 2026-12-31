@@ -47,6 +47,8 @@ Sign in to open [Private match](screenshots/private-match.en.jpg). Invited playe
 
 Choose a mode and a board to start immediately. Practice rounds don't affect your stats.
 
+If you hide the tab for a minute, the game disconnects and restores the board when you return. The clock keeps running. You need the same player session and a room that has not expired. Rooms normally expire 24 hours after the last save. Leaving through the game menu deletes the practice room.
+
 ### Waiting room and next match
 
 In public and private matches, the player marked **Host** in the [waiting room](screenshots/waiting-room.en.png) can open [Room settings](screenshots/room-settings.en.png) to change the mode, player count (2–4), and board size. The room must have enough seats for everyone already in it. If the host leaves or disconnects while waiting, another connected player becomes the host.

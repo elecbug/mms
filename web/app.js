@@ -10,7 +10,7 @@ import {setupPerkNotices} from "./perk-notice.js";
 let socket, roomId, playerId, state, lookup;
 let connecting = false, leaving = false;
 let retryTimer, attempt = 0;
-let resultTimer, resultSeq, pausedSeq;
+let pauseTimer, resultSeq, practiceVersion, pausedSeq, pausedPractice;
 let selectedMode = "create";
 
 const tips = [
@@ -188,31 +188,36 @@ async function enter(request) {
   finally { connecting = false; $("lobby").inert = false; }
 }
 
-// A newer tab might take the seat while a solo result is offline.
+// A newer tab might take the seat while practice or a solo result is offline.
 function suspendRoom() {
   if (resultSeq) {
     pausedSeq = resultSeq;
     setting("resultSeq",pausedSeq,true);
+  } else if (practiceVersion) {
+    pausedPractice = practiceVersion;
+    setting("practiceVersion",pausedPractice,true);
   }
   disconnect();
 }
 
-function scheduleResultPause(seq) {
-  clearTimeout(resultTimer);
+function schedulePause(seq, version) {
+  clearTimeout(pauseTimer);
   resultSeq = seq;
-  if (!seq || leaving) return;
+  practiceVersion = version;
+  // A visible practice board always accepts input immediately.
+  if (leaving || !seq && !(version && document.hidden)) return;
   // A hidden page may have already scheduled a reconnect.
   if (socket?.readyState !== WebSocket.OPEN) {
     if (document.hidden) suspendRoom();
     return;
   }
-  resultTimer = setTimeout(() => {
-    if (leaving || resultSeq !== seq) return;
+  pauseTimer = setTimeout(() => {
+    if (leaving || resultSeq !== seq || practiceVersion !== version || version && !document.hidden) return;
     suspendRoom();
     if (!document.hidden) {
       setConnection("결과 보기",false,true);
       // A visible page can outlast the 24-hour room retention period.
-      resultTimer = setTimeout(() => {
+      pauseTimer = setTimeout(() => {
         if (pausedSeq && roomId && !socket && !document.hidden) connect(resume(roomId));
       },12*60*60*1000);
     }
@@ -220,24 +225,24 @@ function scheduleResultPause(seq) {
 }
 
 function readingResult() {
-  if (resultSeq && !document.hidden) scheduleResultPause(resultSeq);
+  if (resultSeq && !document.hidden) schedulePause(resultSeq);
 }
 for (const type of ["pointerdown","keydown","wheel"]) {
   window.addEventListener(type,readingResult,{passive:true});
 }
 document.addEventListener("freeze",()=>{
-  if (resultSeq && document.hidden) suspendRoom();
+  if ((resultSeq || practiceVersion) && document.hidden) suspendRoom();
 });
 
 function resume(room) {
-  return {mode:"resume",room,resultSeq:pausedSeq};
+  return {mode:"resume",room,resultSeq:pausedSeq,practiceVersion:pausedPractice};
 }
 
 function connect(request, queued) {
-  // A background reload can restore a result from session storage.
-  if (request.resultSeq && document.hidden) return disconnect();
+  // A background reload can restore a paused room from session storage.
+  if ((request.resultSeq || request.practiceVersion) && document.hidden) return disconnect();
   clearTimeout(retryTimer);
-  scheduleResultPause();
+  schedulePause();
   if (!lookup) setConnection(attempt ? "재접속 중" : "연결 중", false);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
@@ -247,6 +252,7 @@ function connect(request, queued) {
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
     if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker,
+      keepPractice:request.mode === "practice" || request.mode === "resume" ? true : undefined,
       boardDeltas:true, resultDeltas:true, eventDeltas:true, playerDeltas:true, chatDeltas:true}));
   };
   ws.onmessage = event => {
@@ -281,7 +287,7 @@ function connect(request, queued) {
       chat = null;
       roomId = msg.roomId;
       playerId = msg.playerId;
-      pausedSeq = undefined;
+      pausedSeq = pausedPractice = undefined;
       saveRoom(roomId);
     } else if (msg.type === "state") {
       // A missing baseline requires a fresh connection. Never carry state
@@ -328,7 +334,8 @@ function connect(request, queued) {
             msg.state.settingsVersion !== state?.settingsVersion)) waitingSearch();
       state = msg.state;
       render(state, playerId);
-      scheduleResultPause(state.soloResult && state.phase === "ended" ? state.seq : undefined);
+      schedulePause(state.soloResult && state.phase === "ended" ? state.seq : undefined,
+        state.mode === "practice" && state.phase === "playing" ? state.practiceVersion : undefined);
       // A chat waits for the ordinary guarded resume. Older servers can
       // also need the button action once, but only on the same result.
       const action = queued;
@@ -357,7 +364,7 @@ function connect(request, queued) {
     }
     if (leaving) return lobby();
     if (event.code === 1008) return lobby(t("입력 속도를 줄이고 다시 입장해 주세요."));
-    if (document.hidden && (resultSeq || pausedSeq)) return suspendRoom();
+    if (document.hidden && (resultSeq || pausedSeq || practiceVersion || pausedPractice)) return suspendRoom();
     setConnection("연결이 끊겨 재접속하고 있어요.", false);
     if (!roomId && attempt >= 2) return lobby(t("방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."));
     if (!roomId || attempt > 0) {
@@ -390,14 +397,15 @@ function send(message) {
   }
   if (socket?.readyState !== WebSocket.OPEN) return false;
   // A rematch or a return to matchmaking may already be in flight.
-  if (resultSeq && ["ready","returnWaiting","leave"].includes(message.type)) scheduleResultPause();
+  if (resultSeq && ["ready","returnWaiting","leave"].includes(message.type) ||
+      practiceVersion && message.type === "leave") schedulePause();
   socket.send(JSON.stringify(message));
   return true;
 }
 
 function disconnect() {
   clearTimeout(retryTimer);
-  scheduleResultPause();
+  schedulePause();
   const oldSocket = socket;
   socket = null;
   oldSocket?.close();
@@ -407,7 +415,7 @@ function lobby(message,refresh = true) {
   disconnect();
   leaving = false;
   roomId = state = null;
-  pausedSeq = undefined;
+  pausedSeq = pausedPractice = undefined;
   saveRoom(null);
   $("lobby").hidden = false;
   $("customize").hidden = $("open-shop").hidden = false;
@@ -485,15 +493,15 @@ window.addEventListener("pagehide", () => {
   else suspendRoom();
 });
 window.addEventListener("pageshow", event => {
-  if (event.persisted && roomId && !socket && !(pausedSeq && document.hidden)) connect(resume(roomId));
+  if (event.persisted && roomId && !socket) connect(resume(roomId));
 });
 window.addEventListener("mms-session-changed", () => {
   if (lookup) finishLookup("idle");
   lobby(t("계정이 변경됐어요. 다시 시도해 주세요."));
 });
 document.addEventListener("visibilitychange", () => {
-  scheduleResultPause(resultSeq);
-  if (!document.hidden && pausedSeq && roomId && !socket) connect(resume(roomId));
+  schedulePause(resultSeq,practiceVersion);
+  if (!document.hidden && (pausedSeq || pausedPractice) && roomId && !socket) connect(resume(roomId));
   if (!document.hidden && $("room").hidden) loadSession().catch(() => {});
 });
 
@@ -507,7 +515,9 @@ async function boot() {
     if (code) await privateMatch(/^[A-Z0-9]{6}$/.test(code) ? code : "");
     else if (saved && config.user) {
       const seq = Number(setting("resultSeq",undefined,true));
+      const version = Number(setting("practiceVersion",undefined,true));
       if (Number.isSafeInteger(seq) && seq > 0) pausedSeq = seq;
+      else if (Number.isSafeInteger(version) && version > 0) pausedPractice = version;
       await enter(resume(saved));
     }
   } catch (err) { toast(err.message); }

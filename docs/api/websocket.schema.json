@@ -56,6 +56,15 @@
       "default": false,
       "description": "After the first complete ended board, allow an empty board delta on subsequent updates to the same result on this connection. Independent of boardDeltas."
     },
+    "KeepPractice": {
+      "type": "boolean",
+      "default": false,
+      "description": "For practice only, preserve an interrupted game until the room expires. Ignored on resume of a multiplayer room."
+    },
+    "PracticeVersion": {
+      "type": "integer", "minimum": 1,
+      "description": "Practice connection version from the last playing snapshot. A newer connection invalidates this value even if the board is unchanged."
+    },
     "EventDeltas": {
       "type": "boolean",
       "default": false,
@@ -164,6 +173,8 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "resume"},
+        "keepPractice": {"$ref": "#/$defs/KeepPractice"},
+        "practiceVersion": {"$ref": "#/$defs/PracticeVersion"},
         "resultSeq": {
           "type": "integer", "minimum": 1,
           "description": "Sequence from the last soloResult snapshot. Restrict this resume to the same finished game and seat."
@@ -181,6 +192,12 @@
         "room": {"$ref": "#/$defs/RoomId"}
       },
       "dependentRequired": {"resultAction": ["resultSeq"]},
+      "if": {"required": ["practiceVersion"]},
+      "then": {
+        "required": ["keepPractice"],
+        "properties": {"keepPractice": {"const": true}},
+        "not": {"required": ["resultSeq"]}
+      },
       "description": "Reclaim a seat owned by the current player or leave a verified solo result."
     },
     "Practice": {
@@ -190,6 +207,7 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "practice"},
+        "keepPractice": {"$ref": "#/$defs/KeepPractice"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
@@ -633,6 +651,7 @@
         "idleMs": {"type": "integer", "minimum": 0},
         "elapsedMs": {"type": "integer", "minimum": 0},
         "result": {"$ref": "#/$defs/Result"},
+        "practiceVersion": {"$ref": "#/$defs/PracticeVersion"},
         "soloResult": {
           "type": "boolean", "const": true,
           "description": "A hidden or idle browser may disconnect and include this state's seq as resultSeq when it resumes."
@@ -655,6 +674,10 @@
       },
       "description": "The current server projection for one viewer. Reset board, players, events and chat on welcome.",
       "allOf": [
+        {
+          "if": {"required": ["practiceVersion"]},
+          "then": {"properties": {"phase": {"const": "playing"}, "mode": {"const": "practice"}}}
+        },
         {
           "if": {"required": ["keepChat"]},
           "then": {"required": ["chat"], "properties": {"chat": {"minItems": 1, "maxItems": 29}}}

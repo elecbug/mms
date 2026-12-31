@@ -33,14 +33,16 @@ type Manager struct {
 func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db: db, config: cfg} }
 
 type JoinRequest struct {
-	Type         string `json:"type"`
-	Mode         string `json:"mode"`
-	Room         string `json:"room"`
-	ResultSeq    uint64 `json:"resultSeq,omitempty"`
-	ResultAction string `json:"resultAction,omitempty"`
-	Level        string `json:"level"`
-	GameMode     string `json:"gameMode"`
-	Capacity     int    `json:"capacity"`
+	Type            string `json:"type"`
+	Mode            string `json:"mode"`
+	Room            string `json:"room"`
+	KeepPractice    bool   `json:"keepPractice,omitempty"`
+	PracticeVersion uint64 `json:"practiceVersion,omitempty"`
+	ResultSeq       uint64 `json:"resultSeq,omitempty"`
+	ResultAction    string `json:"resultAction,omitempty"`
+	Level           string `json:"level"`
+	GameMode        string `json:"gameMode"`
+	Capacity        int    `json:"capacity"`
 }
 
 func (s Settings) valid(mode string) bool {
@@ -105,7 +107,12 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 	if session.Guest && (req.Mode == "create" || req.Mode == "join") {
 		return nil, ErrPrivateSignIn
 	}
-	if req.ResultSeq != 0 && req.Mode != "resume" {
+	guarded := req.ResultSeq != 0 || req.PracticeVersion != 0
+	if guarded && req.Mode != "resume" {
+		return nil, ErrRequest
+	}
+	if req.KeepPractice && req.Mode != "practice" && req.Mode != "resume" ||
+		req.PracticeVersion != 0 && (!req.KeepPractice || req.ResultSeq != 0) {
 		return nil, ErrRequest
 	}
 	if req.ResultAction != "" && (req.ResultSeq == 0 ||
@@ -162,8 +169,8 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 			if session.Guest && r.Mode == "create" {
 				return ErrMissing
 			}
-			if req.ResultSeq != 0 {
-				if err := r.checkResultResume(session.ID, req.ResultSeq); err != nil {
+			if guarded {
+				if err := r.checkSoloResume(session.ID, req.ResultSeq, req.PracticeVersion); err != nil {
 					return err
 				}
 				// Only the sole human can leave this settled, unlisted room.
@@ -209,6 +216,12 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 		}
 		if beforeJoin == PhasePlaying && r.Phase == PhaseEnded {
 			results = r.results()
+		}
+		if r.Mode == "practice" {
+			r.PracticeVersion = 0
+			if req.KeepPractice {
+				r.PracticeVersion = r.Seq
+			}
 		}
 		if req.ResultAction != "" {
 			// The result version binds this click to the same owner and round.

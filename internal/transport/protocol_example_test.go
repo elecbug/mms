@@ -659,7 +659,17 @@ func (p *protocolRun) additionalRooms(player, peer *protocolClient) {
 	back.leave()
 	host.read("state")
 	host.leave()
-	practice := peer.seat("practice", fields{"capacity": 1, "level": "easy"})
+	practice := peer.seat("practice", fields{"capacity": 1, "level": "easy", "keepPractice": true})
+	original := practice.state
+	if original.PracticeVersion == 0 {
+		t.Fatal("practice cannot be suspended")
+	}
+	practice.socket.Close()
+	practice = peer.seat("resume", fields{"room": original.RoomID, "keepPractice": true, "practiceVersion": original.PracticeVersion})
+	if practice.state.PracticeVersion <= original.PracticeVersion || practice.state.Delta ||
+		practice.state.Round != original.Round || len(practice.state.Revealed) != len(original.Revealed) {
+		t.Fatal("practice resume did not restore the same board")
+	}
 	practice.do("resign", nil)
 	practice.read("state")
 	if !practice.state.SoloResult {

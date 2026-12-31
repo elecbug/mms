@@ -22,6 +22,7 @@ The language selected for a member follows the account. A visitor's choice remai
 | Local | `mms:quick:players`, `mms:create:players` | Last submitted capacity of 2, 3 or 4. Invalid or missing values use 2. Practice disables the capacity field. |
 | Local | `mms:guest-live-shown` | Last displayed timed guest announcement number. [inbox.js](../../web/inbox.js) keeps the sequence here without saving message text. |
 | Tab session | `mms:room` | Room ID confirmed by a socket welcome. [app.js](../../web/app.js) can attempt a resume after reload. The ID alone grants no seat. |
+| Tab session | `mms:practiceVersion` | Saved on [practice suspension](../api/websocket.md#hidden-practice) and cleared on welcome or lobby return. A newer tab invalidates this version. |
 | Tab session | `mms:resultSeq` | Last sequence for a [hidden](../api/websocket.md#hidden-solo-results) or [idle](../api/websocket.md#idle-solo-results) solo result that closed its socket. The next welcome or return to the lobby clears it. |
 
 The match settings form saves values on submission, before admission succeeds. Returning to the form can therefore show a recent choice even if the player never joined a room. An open-room lookup does not replace these three sets of choices with the discovered room's settings.

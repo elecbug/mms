@@ -38,9 +38,10 @@ export function setting(key, value, tab = false) {
   } catch { return null; }
 }
 
-// A saved result version belongs to exactly one seat in one room.
+// Saved versions belong to exactly one seat in one room.
 export function saveRoom(id) {
   setting("resultSeq",null,true);
+  setting("practiceVersion",null,true);
   setting("room",id,true);
 }
 
