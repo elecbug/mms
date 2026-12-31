@@ -91,7 +91,7 @@ A member keeps the baseline while the visit continues and relies on `LastLive` f
 
 1. The publisher writes a small set of shared documents. Standard publication advances `latest` and appends to `history`. Live events use `feed` and the administrator's `live_history`. A standard post shared with guests also enters the feed. Publication avoids writing every member inbox at send time.
 2. The current check reads the committed values described above. For compatibility, [WatchInbox](../../internal/account/announcements.go) combines subscriptions to one member mailbox, the standard head and the shared feed. It waits for all three initial values. The first feed snapshot establishes the baseline and includes only eligible timed posts and removal events for catch-up.
-3. A mailbox transaction applies known deletions and catches up retained standard posts. Live delivery checks the current account cursor and expiry again. A delayed live item older than the deletion revision is checked against its withdrawal marker before insertion.
+3. A mailbox transaction applies known deletions and catches up retained standard posts. Live delivery checks the current account cursor and expiry again. For delayed live items the transaction checks the recent withdrawal window. Only items published before the last rotation can need older markers. Batches respect the remaining popup capacity and recheck delivery order if a newer item overtakes a delayed one.
 4. The check returns counters or a change of access. Older streams can coalesce identical status objects. Private text is fetched through a [mail read](../api/inbox.md#get-apiinbox) or [popup claim](../api/inbox.md#post-apiinboxclaim). Account changes and disconnections require a fresh view.
 5. For lobby selection the server compares the global publication order of delivered notices. The fallback for older nonnumeric keys is creation time followed by ID. A new unrelated direct message cannot take the lobby slot.
 
@@ -134,7 +134,7 @@ The lease gives a lost tab time to recover. Its expiry permits reassignment. A d
 The [administrator listing](../../internal/account/announcement_removal.go) merges retained history, feed, live archive and eligible copies in the administrator's own mailbox, then deduplicates by publication key. A publication can still be managed after the deadline if retained in those sources. Keep the key opaque when sending the [delete request](../api/inbox.md#post-apiannouncementsdelete).
 
 1. In one transaction, remove the post from shared sources and allocate a new feed revision. Append a withdrawal event and save a permanent empty marker keyed by a digest of the withdrawn key. If the administrator received this post, update that mailbox in the same transaction. There is no scan or write across members.
-2. A check or legacy stream observes the revision. A dormant mailbox catches up on its next synchronization. A bounded window holds up to 100 recent withdrawal keys. After that window rolls over, an older reader checks durable markers for its retained keys.
+2. A check or legacy stream observes the revision. A dormant mailbox catches up on its next synchronization. A bounded window holds up to 100 recent withdrawal keys. After that window rolls over, an older reader batches durable marker reads for distinct retained keys outside the window. The inbox and lobby can reference the same post. The batch includes its key once. A batch reduces network round trips, and each requested document still counts separately.
 3. The mailbox removes matching entries, timed candidates and any matching fallback. It releases a matching outstanding claim and preserves the high water mark for spent local IDs. Save a newly exposed permanent lobby post with the removal. Other mail and gifts remain intact.
 4. On a public page the client clears matching dialogs, queued messages and lobby text. A member refreshes the latest eligible post and rechecks any open banner whose key may have disappeared.
 
@@ -160,6 +160,6 @@ Use the [snapshot tests](../../internal/transport/notifications_test.go) to chec
 
 ```bash
 go test -count=1 -run 'TestTimedAnnouncements|TestTimedFeedRetention|TestLobbyPostKeepsPublicationOrder|TestFeedCursorIgnoresEarlierSessions' ./internal/account
-go test -count=1 -run 'TestInboxDeliveryAndRecovery|TestTimedAnnouncementExpiresWhileInboxFull|TestLiveAnnouncementWaitsForInboxSpace|TestRemovedLiveCannotReturn|TestRemoveClaimedAnnouncement' ./internal/account
+go test -count=1 -run 'TestInboxDeliveryAndRecovery|TestTimedAnnouncementExpiresWhileInboxFull|TestLiveAnnouncementWaitsForInboxSpace|TestRemovedLiveCannotReturn|TestRemoveClaimedAnnouncement|TestWithdrawal' ./internal/account
 go test -count=1 -run 'TestActiveGuestAnnouncements|TestLiveAnnouncementDeadline|TestPrivateInboxAndLiveDelivery|TestDeleteAnnouncements' ./internal/transport
 ```

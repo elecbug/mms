@@ -4,8 +4,6 @@ import (
 	"context"
 	"sync"
 	"time"
-
-	"github.com/elecbug/mms/internal/storage"
 )
 
 // Paths are only a prediction for the next batch, never proof of access.
@@ -195,19 +193,19 @@ func (s *Service) MemberNotifications(ctx context.Context, view *NotificationVie
 			live = append(live, post)
 		}
 	}
-	if !removed && (b.countAfter(b.ShownThrough) >= inboxLimit || (latest <= b.LastAnnouncement && len(live) == 0)) {
+	if !removed && (b.full() || (latest <= b.LastAnnouncement && len(live) == 0)) {
 		return view.memberStatus(b, after == nil), baseline, nil
 	}
 
 	// Retry delivery against the committed state. A withdrawal, concurrent
 	// claim, cutoff or a second tab may have won the race since the batch read.
 	var status *InboxStatus
-	err := s.updateInbox(ctx, session, func(tx storage.Tx, box *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(box *inboxUpdate) (bool, error) {
 		before := box.LastLive
-		if _, err := box.importLive(tx, live); err != nil {
+		if _, err := box.importLive(live); err != nil {
 			return false, err
 		}
-		status = view.memberStatus(box, after == nil)
+		status = view.memberStatus(&box.mailbox, after == nil)
 		return before != box.LastLive, nil
 	})
 	return status, baseline, err

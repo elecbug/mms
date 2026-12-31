@@ -1,11 +1,103 @@
 package account
 
 import (
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
+
+type markerReads struct {
+	storage.Tx
+	batches []int
+}
+
+func (r *markerReads) GetAll(dst map[string]any) error {
+	r.batches = append(r.batches, len(dst))
+	return r.Tx.GetAll(dst)
+}
+
+func TestWithdrawalMarkerBatches(t *testing.T) {
+	ctx, db := t.Context(), openTest(t)
+	now := time.Now().UnixMilli()
+	var posts []InboxEntry
+	for id := int64(1); id <= 5; id++ {
+		posts = append(posts, InboxEntry{
+			ID: id, Announcement: true, AnnouncementKey: strconv.FormatInt(id, 10),
+			Live: true, CreatedAt: now, DeliveryUntil: now + 60000 - id,
+		})
+	}
+	if err := db.Run(ctx, func(tx storage.Tx) error {
+		return tx.Put(removalKey("2"), struct{}{}, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recent := removalWindow{Revision: 8, Keys: []string{"2", "4"}}
+	rotated := removalWindow{Since: 7, Revision: 8, Keys: []string{"4"}}
+	survivors := []string{"5", "3", "1"}
+	for _, test := range []struct {
+		name      string
+		window    removalWindow
+		delivered bool
+		fill      int
+		queue     []InboxEntry
+		batches   []int
+		keys      []string
+	}{
+		{name: "recent inbox", window: recent, delivered: true, keys: survivors},
+		{name: "recent queue", window: recent, queue: posts, keys: survivors},
+		{name: "rotated inbox", window: rotated, delivered: true, batches: []int{4}, keys: survivors},
+		{name: "rotated queue", window: rotated, queue: posts, batches: []int{4}, keys: survivors},
+		// The first candidate is withdrawn. Read the next one to fill
+		// the final slot, without checking the rest of the queue.
+		{name: "one slot", window: rotated, fill: inboxLimit - 1, queue: posts[1:], batches: []int{1, 1}, keys: []string{"3"}},
+		// A late candidate is worth checking only if the newer one was withdrawn.
+		{name: "overtaken", window: rotated, queue: []InboxEntry{posts[2], posts[0]}, batches: []int{1}, keys: []string{"3"}},
+		{name: "still eligible", window: rotated, queue: []InboxEntry{posts[1], posts[0]}, batches: []int{1, 1}, keys: []string{"1"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := db.Run(ctx, func(tx storage.Tx) error {
+				r := &markerReads{Tx: tx}
+				b := inboxUpdate{tx: r, window: test.window}
+				for range test.fill {
+					if err := b.add(InboxEntry{Text: "Mail"}, now); err != nil {
+						return err
+					}
+				}
+				if test.delivered {
+					for _, post := range posts {
+						if err := b.addAnnouncement(post); err != nil {
+							return err
+						}
+						b.LastLive = post.ID
+					}
+				}
+				if err := b.applyRemovals(r, test.window); err != nil {
+					return err
+				}
+				if _, err := b.importLive(test.queue); err != nil {
+					return err
+				}
+				var keys []string
+				for _, entry := range b.Entries {
+					if entry.Announcement {
+						keys = append(keys, entry.AnnouncementKey)
+					}
+				}
+				if !slices.Equal(r.batches, test.batches) || !slices.Equal(keys, test.keys) ||
+					len(b.TimedLobby) != len(test.keys) || len(b.Entries) != test.fill+len(test.keys) ||
+					strconv.FormatInt(b.LastLive, 10) != test.keys[0] {
+					t.Errorf("marker reads=%v entries=%v live=%d", r.batches, keys, b.LastLive)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func announcementAccounts(t *testing.T) (*Service, Grant, Grant) {
 	t.Helper()

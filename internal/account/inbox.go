@@ -127,12 +127,16 @@ func (b *mailbox) nextNotice() *InboxEntry {
 	return nil
 }
 
+// Never evict an undelivered notification, including an active claim.
+func (b *mailbox) full() bool {
+	return len(b.Entries) >= inboxLimit && b.Entries[inboxLimit-1].ID > b.ShownThrough
+}
+
 func (b *mailbox) add(entry InboxEntry, now int64) error {
+	if b.full() {
+		return ErrInboxFull
+	}
 	if len(b.Entries) == inboxLimit {
-		// Never evict an undelivered notification, including an active claim.
-		if b.Entries[inboxLimit-1].ID > b.ShownThrough {
-			return ErrInboxFull
-		}
 		b.Entries = b.Entries[:inboxLimit-1]
 	}
 	entry.ID, entry.CreatedAt = b.latest()+1, now
@@ -145,7 +149,7 @@ func (b *mailbox) add(entry InboxEntry, now int64) error {
 
 func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
 	var box Inbox
-	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(b *inboxUpdate) (bool, error) {
 		box = b.Inbox
 		if box.Entries == nil {
 			box.Entries = []InboxEntry{}
@@ -172,7 +176,15 @@ func (b *mailbox) status() *InboxStatus {
 	}
 }
 
-func (s *Service) updateInbox(ctx context.Context, session Session, change func(storage.Tx, *mailbox) (bool, error)) error {
+// Each transaction attempt has its own mailbox and withdrawal window.
+// Only the mailbox is written back to storage.
+type inboxUpdate struct {
+	mailbox
+	tx     storage.Tx
+	window removalWindow
+}
+
+func (s *Service) updateInbox(ctx context.Context, session Session, change func(*inboxUpdate) (bool, error)) error {
 	if session.Guest || session.key == "" {
 		return ErrSession
 	}
@@ -185,10 +197,9 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 	defer release()
 	return s.db.Run(ctx, func(tx storage.Tx) error {
 		key := inboxKey(session.ID)
-		var b mailbox
+		b := inboxUpdate{tx: tx}
 		var current Session
-		var window removalWindow
-		if err := tx.GetAll(map[string]any{session.key: &current, key: &b, announcementRemovals: &window}); err != nil {
+		if err := tx.GetAll(map[string]any{session.key: &current, key: &b.mailbox, announcementRemovals: &b.window}); err != nil {
 			return err
 		}
 		if !session.matches(current) {
@@ -198,18 +209,18 @@ func (s *Service) updateInbox(ctx context.Context, session Session, change func(
 			b.Entries[i].Item = canonicalGift(b.Entries[i].Item)
 		}
 		cursor, revision := b.LastAnnouncement, b.Revision
-		if err := b.collectAnnouncements(tx, window); err != nil {
+		if err := b.collectAnnouncements(tx, b.window); err != nil {
 			return err
 		}
-		if write, err := change(tx, &b); err != nil || (!write && cursor == b.LastAnnouncement && revision == b.Revision) {
+		if write, err := change(&b); err != nil || (!write && cursor == b.LastAnnouncement && revision == b.Revision) {
 			return err
 		}
-		return tx.Put(key, b, time.Time{})
+		return tx.Put(key, b.mailbox, time.Time{})
 	})
 }
 
 func (s *Service) ReadInbox(ctx context.Context, session Session, id int64) error {
-	return s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
+	return s.updateInbox(ctx, session, func(b *inboxUpdate) (bool, error) {
 		if id <= 0 || id > b.latest() {
 			return false, ErrNotice
 		}
@@ -231,7 +242,7 @@ type Notice struct {
 // the same entry after the lease. Firestore may retry this callback.
 func (s *Service) ClaimNotice(ctx context.Context, session Session) (Notice, error) {
 	var result Notice
-	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(b *inboxUpdate) (bool, error) {
 		result = Notice{}
 		// A member may have disconnected after delivery, before a tab
 		// showed the alert. Keep the mail, but skip outdated popups.
@@ -259,7 +270,7 @@ func (s *Service) ClaimNotice(ctx context.Context, session Session) (Notice, err
 }
 
 func (s *Service) AcknowledgeNotice(ctx context.Context, session Session, id int64, token string) error {
-	return s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
+	return s.updateInbox(ctx, session, func(b *inboxUpdate) (bool, error) {
 		if id > 0 && id <= b.ShownThrough {
 			return false, nil // Safe to retry after a lost response.
 		}

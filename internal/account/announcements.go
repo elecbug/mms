@@ -127,7 +127,7 @@ func (b *mailbox) collectAnnouncements(tx storage.Tx, window removalWindow) erro
 	if err := b.applyRemovals(tx, window); err != nil {
 		return err
 	}
-	if b.countAfter(b.ShownThrough) >= inboxLimit {
+	if b.full() {
 		return nil
 	}
 	var latest int64
@@ -229,7 +229,7 @@ func (b *mailbox) retainLobbyPost(post *InboxEntry) bool {
 
 func (s *Service) LatestAnnouncement(ctx context.Context, session Session) (*InboxEntry, error) {
 	var post *InboxEntry
-	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(b *inboxUpdate) (bool, error) {
 		post = b.latestPost(time.Now().UnixMilli())
 		return b.retainLobbyPost(post), nil
 	})
@@ -242,21 +242,23 @@ func (s *Service) deliverLive(ctx context.Context, session Session, posts []Inbo
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var awaitSnapshot bool
-	err := s.updateInbox(ctx, session, func(tx storage.Tx, b *mailbox) (bool, error) {
+	err := s.updateInbox(ctx, session, func(b *inboxUpdate) (bool, error) {
 		before := b.LastLive
 		var err error
-		awaitSnapshot, err = b.importLive(tx, posts)
+		awaitSnapshot, err = b.importLive(posts)
 		return before != b.LastLive, err
 	})
 	return awaitSnapshot, err
 }
 
-func (b *mailbox) importLive(tx storage.Tx, posts []InboxEntry) (bool, error) {
+func (b *inboxUpdate) importLive(posts []InboxEntry) (bool, error) {
 	// Recheck on transaction retries. If every queued post has expired,
 	// there may be no further inbox event to wake this stream.
 	now := time.Now().UnixMilli()
+	var removed map[string]bool
+	checked := 0
 	awaitSnapshot := false
-	for _, post := range posts {
+	for i, post := range posts {
 		if post.expired(now) {
 			continue
 		}
@@ -264,13 +266,18 @@ func (b *mailbox) importLive(tx storage.Tx, posts []InboxEntry) (bool, error) {
 			awaitSnapshot = true
 			continue
 		}
-		// A queued live event can outlast a deletion, including on a
-		// different instance while this mailbox was full.
 		if post.ID < b.Revision {
+			if i >= checked {
+				var n int
+				var err error
+				removed, n, err = b.liveRemovals(posts[i:], now)
+				if err != nil {
+					return false, err
+				}
+				checked = i + n
+			}
 			post.ensureKey()
-			if gone, err := removedAnnouncement(tx, post.AnnouncementKey); err != nil {
-				return false, err
-			} else if gone {
+			if removed[post.AnnouncementKey] {
 				continue
 			}
 		}
@@ -282,6 +289,9 @@ func (b *mailbox) importLive(tx storage.Tx, posts []InboxEntry) (bool, error) {
 			return false, err
 		}
 		b.LastLive = post.ID
+		if b.full() {
+			break
+		}
 	}
 	return awaitSnapshot, nil
 }

@@ -91,7 +91,7 @@
 
 1. 게시자는 몇 개의 공유 문서를 갱신합니다. 기본 공지는 `latest`를 올리고 `history`에 추가합니다. 실시간 공지는 `feed`와 관리자용 `live_history`를 사용합니다. 게스트에게도 보낸 기본 공지는 피드에도 들어갑니다. 발송 시 모든 회원의 메시지함에 한꺼번에 쓰지 않습니다.
 2. 현재 방식은 위에 설명한 문서들을 읽습니다. 구버전 호환용 [WatchInbox](../../internal/account/announcements.go)는 개인 메시지함, 기본 공지 최종 순번, 공유 피드를 구독하고 세 초기값을 모두 기다립니다. 첫 피드 스냅샷에서 기준점을 정합니다. 이때 과거 전달 대상은 아직 유효한 기간제 공지와 삭제 이벤트입니다.
-3. 메시지함 트랜잭션은 알려진 삭제를 반영하고 보관 중인 기본 공지를 가져옵니다. 실시간 전달은 계정의 처리 위치와 마감 시각을 다시 확인합니다. 지연된 실시간 항목이 삭제 버전보다 오래됐으면 삽입 전에 삭제 표시를 조회합니다.
+3. 메시지함 트랜잭션은 알려진 삭제를 반영하고 보관 중인 기본 공지를 가져옵니다. 실시간 전달은 계정의 처리 위치와 마감 시각을 다시 확인합니다. 지연된 실시간 항목은 최근 삭제 목록에서 먼저 확인합니다. 해당 목록이 교체되기 전에 게시된 항목만 더 오래된 삭제 표시를 확인합니다. 남은 팝업 자리만큼 묶어 조회하며, 더 최신인 공지가 먼저 도착하면 실제 처리 순번을 다시 확인합니다.
 4. 조회 결과에는 집계 또는 접근 변경 여부가 들어갑니다. 구버전 스트림에서는 연속해서 같은 상태가 나오면 한 번만 보낼 수 있습니다. 개인 본문은 [메시지함 조회](../api/inbox.kr.md#get-apiinbox) 또는 [팝업 요청](../api/inbox.kr.md#post-apiinboxclaim)으로 받습니다. 계정 변경이나 연결 중단 후에는 최신 상태를 다시 확인합니다.
 5. 로비 표시는 실제로 전달된 공지의 전체 게시 순서를 비교합니다. 숫자가 아닌 과거 키는 생성 시각, 이후 ID 순서로 비교합니다. 새 개인 메시지가 로비 공지를 대체하지 않습니다.
 
@@ -134,7 +134,7 @@ sequenceDiagram
 [관리자 목록](../../internal/account/announcement_removal.go)은 기본 공지 이력, 피드, 실시간 보관 목록과 관리자의 메시지함에 남아 있는 공지를 합친 뒤 게시 키 기준으로 중복을 제거합니다. 해당 자료에 남아 있으면 마감 후에도 관리할 수 있습니다. [삭제 요청](../api/inbox.kr.md#post-apiannouncementsdelete)에는 서버에서 받은 키를 그대로 사용합니다.
 
 1. 한 트랜잭션에서 공유 목록의 게시물을 지우고 새 피드 버전을 할당합니다. 삭제 이벤트를 추가하고 삭제한 키의 해시로 내용이 없는 영구 표시를 저장합니다. 관리자에게 이미 전달된 공지라면 그 메시지함도 같은 트랜잭션에서 정리합니다. 다른 회원의 메시지함을 일괄 조회하거나 수정하지 않습니다.
-2. 다음 조회나 구버전 스트림으로 버전 변경을 감지합니다. 사용하지 않던 메시지함은 다음 동기화에서 반영합니다. 최근 삭제 키는 한 묶음에 최대 100개를 보관합니다. 묶음이 교체되면 더 오래된 메시지함은 남아 있는 키별로 영구 삭제 표시를 확인합니다.
+2. 다음 조회나 구버전 스트림으로 버전 변경을 감지합니다. 사용하지 않던 메시지함은 다음 동기화에서 반영합니다. 최근 삭제 키는 한 묶음에 최대 100개를 보관합니다. 묶음이 교체되면 더 오래된 메시지함은 최근 목록에서 확인되지 않은 키의 영구 삭제 표시를 한 번에 읽습니다. 메시지함과 로비에 같은 공지가 있으면 한 번만 포함합니다. 묶음 조회는 통신 왕복을 줄이며, 요청한 문서는 각각 읽기 한 건으로 계산합니다.
 3. 메시지함이 일치하는 항목, 기간제 후보, 대체 표시용 공지를 정리합니다. 해당 팝업이 점유 중이면 해제하고 이미 할당한 개인 번호의 최댓값은 보존합니다. 삭제 후 마감 시각이 없는 이전 공지가 로비에 다시 보이면 해당 사본도 함께 보관합니다. 관련 없는 메시지와 선물은 유지합니다.
 4. 공개 페이지는 해당 공지의 대화상자, 대기 중인 알림과 로비 문구를 정리합니다. 회원은 표시할 수 있는 최신 공지를 다시 읽고 열린 배너의 키가 사라졌는지 확인합니다.
 
@@ -160,6 +160,6 @@ sequenceDiagram
 
 ```bash
 go test -count=1 -run 'TestTimedAnnouncements|TestTimedFeedRetention|TestLobbyPostKeepsPublicationOrder|TestFeedCursorIgnoresEarlierSessions' ./internal/account
-go test -count=1 -run 'TestInboxDeliveryAndRecovery|TestTimedAnnouncementExpiresWhileInboxFull|TestLiveAnnouncementWaitsForInboxSpace|TestRemovedLiveCannotReturn|TestRemoveClaimedAnnouncement' ./internal/account
+go test -count=1 -run 'TestInboxDeliveryAndRecovery|TestTimedAnnouncementExpiresWhileInboxFull|TestLiveAnnouncementWaitsForInboxSpace|TestRemovedLiveCannotReturn|TestRemoveClaimedAnnouncement|TestWithdrawal' ./internal/account
 go test -count=1 -run 'TestActiveGuestAnnouncements|TestLiveAnnouncementDeadline|TestPrivateInboxAndLiveDelivery|TestDeleteAnnouncements' ./internal/transport
 ```

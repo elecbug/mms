@@ -3,6 +3,7 @@ package account
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -34,49 +35,98 @@ type removalWindow struct {
 
 func removalKey(key string) string { return "mms_announcement_removals/" + digest(key) }
 
-func removedAnnouncement(tx storage.Tx, key string) (bool, error) {
-	return tx.Get(removalKey(key), &struct{}{})
+// A recent window answers every withdrawal since its last rotation.
+// Only older copies need durable markers. Read each distinct outstanding
+// key once, even if it appears in the inbox and the lobby.
+func (w removalWindow) removed(tx storage.Tx, older []string) (map[string]bool, error) {
+	gone := make(map[string]bool, len(w.Keys))
+	for _, key := range w.Keys {
+		gone[key] = true
+	}
+	if len(older) == 0 {
+		return gone, nil
+	}
+	markers := make(map[string]*json.RawMessage)
+	read := make(map[string]any)
+	for _, key := range older {
+		if !gone[key] && markers[key] == nil {
+			markers[key] = new(json.RawMessage)
+			read[removalKey(key)] = markers[key]
+		}
+	}
+	if len(read) > 0 {
+		if err := tx.GetAll(read); err != nil {
+			return nil, err
+		}
+	}
+	for key, marker := range markers {
+		if len(*marker) != 0 {
+			gone[key] = true
+		}
+	}
+	return gone, nil
+}
+
+// Limit historical marker reads to the available popup slots. A withdrawn
+// post may leave room for another batch. A delayed event may be overtaken
+// by a newer one, so check the delivery cursor again at an order change.
+func (b *inboxUpdate) liveRemovals(posts []InboxEntry, now int64) (map[string]bool, int, error) {
+	w := b.window
+	if w.Revision < b.Revision {
+		// A missing or older window cannot prove a queued event survived.
+		w.Since = b.Revision
+	}
+	n := len(posts)
+	var older []string
+	if b.LastLive < w.Since {
+		free := inboxLimit - b.countAfter(b.ShownThrough)
+		n = min(n, max(1, free))
+		last := b.LastLive
+		for i, post := range posts[:n] {
+			if post.ID <= b.LastLive || post.expired(now) {
+				continue
+			}
+			if post.ID <= last {
+				n = i
+				break
+			}
+			last = post.ID
+			if post.ID < w.Since {
+				post.ensureKey()
+				older = append(older, post.AnnouncementKey)
+			}
+		}
+	}
+	gone, err := w.removed(b.tx, older)
+	return gone, n, err
 }
 
 func (b *mailbox) applyRemovals(tx storage.Tx, window removalWindow) error {
-	keys := make(map[string]bool)
-	check := func(entry *InboxEntry) error {
+	var older []string
+	check := func(entry *InboxEntry) {
 		if !entry.Announcement {
-			return nil
+			return
 		}
 		entry.ensureKey()
-		key := entry.AnnouncementKey
-		if _, ok := keys[key]; ok || b.Revision >= window.Revision {
-			return nil
-		}
 		if b.Revision < window.Since {
-			gone, err := removedAnnouncement(tx, key)
-			if err != nil {
-				return err
-			}
-			keys[key] = gone
-		} else {
-			keys[key] = slices.Contains(window.Keys, key)
+			older = append(older, entry.AnnouncementKey)
 		}
-		return nil
 	}
 	for i := range b.Entries {
-		if err := check(&b.Entries[i]); err != nil {
-			return err
-		}
+		check(&b.Entries[i])
 	}
 	if b.LobbyPost != nil {
-		if err := check(b.LobbyPost); err != nil {
-			return err
-		}
+		check(b.LobbyPost)
 	}
 	for i := range b.TimedLobby {
-		if err := check(&b.TimedLobby[i].Entry); err != nil {
-			return err
-		}
+		check(&b.TimedLobby[i].Entry)
 	}
 	if window.Revision <= b.Revision {
 		return nil
+	}
+	keys, err := window.removed(tx, older)
+	if err != nil {
+		return err
 	}
 	b.removeAnnouncements(keys, window.Revision)
 	return nil
