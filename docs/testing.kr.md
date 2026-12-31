@@ -78,22 +78,26 @@ export FIRESTORE_EMULATOR_HOST=127.0.0.1:8081
 
 ### 공유 저장소 검사
 
-아래 세 명령으로 범위를 좁혀 검사합니다. 테스트 여덟 개는 `-v` 출력에 `/file`과 `/firestore`가 모두 나타납니다. 나머지 `TestFirestoreSharedGame`은 별도의 최상위 테스트입니다. Firestore 경로 아홉 개가 모두 `PASS`여야 합니다. 하위 검사가 생략돼도 상위 검사는 통과할 수 있습니다.
+아래 네 명령으로 범위를 좁혀 검사합니다. 테스트 14개는 `-v` 출력에 `/file`과 `/firestore`가 모두 나타납니다. `TestFirestoreSharedGame`은 별도의 최상위 테스트입니다. Firestore 경로 15개가 모두 `PASS`인지 확인합니다. 하위 검사가 생략되어도 상위 검사는 통과할 수 있습니다.
 
 ```bash
-go test -count=1 -race -v ./internal/storage -run '^TestListPrefix$'
+go test -count=1 -race -v ./internal/storage -run '^Test(BatchRead|ListPrefix)$'
 go test -count=1 -race -v ./internal/account -run '^Test(ConcurrentGoogleBindingAndReset|StatsBackfillAndRetention)$'
-go test -count=1 -race -v ./internal/game -run '^Test(BotMatchAcrossServers|OpenMatch|FirestoreSharedGame|IndependentQueues|ConcurrentMatchmaking|ConcurrentRoomDeparture)$'
+go test -count=1 -race -v ./internal/game -run '^Test(BotMatchAcrossServers|OpenMatch|FirestoreSharedGame|IndependentQueues|ConcurrentMatchmaking|ConcurrentRoomDeparture|ActionReads|ScheduledRoomTick|MatchSearchReads|SharedRoomWatch)$'
+go test -count=1 -race -v ./internal/transport -run '^TestNotificationSnapshots$'
 ```
 
 | 테스트 그룹 | 공유 저장소에서 확인하는 내용 |
 | --- | --- |
-| [ListPrefix](../internal/storage/storage_test.go) | Firestore 어댑터를 통해 접두사로 문서를 조회합니다. |
+| [BatchRead, ListPrefix](../internal/storage/storage_test.go) | 트랜잭션 안팎의 묶음 조회와 접두사로 문서를 찾는 기능을 확인합니다. |
 | [ConcurrentGoogleBindingAndReset](../internal/account/google_test.go) | 계정 연동과 복구가 겹칠 때 트랜잭션을 확인합니다. |
 | [StatsBackfillAndRetention](../internal/account/stats_test.go) | 과거 전적을 여러 번 조회하고 최근 기록이 교체될 때 누적값을 유지합니다. |
 | [BotMatchAcrossServers](../internal/game/bots_test.go) | 서로 다른 게임 매니저가 방과 AI 참여 동의, 정산을 공유합니다. |
 | [OpenMatch](../internal/game/open_test.go) | 방 이동, 검색 실패 시 기존 자리 보존, 비공개 방과 꽉 찬 방 제외를 확인합니다. |
 | [FirestoreSharedGame, IndependentQueues, ConcurrentMatchmaking, ConcurrentRoomDeparture](../internal/game/manager_test.go) | 서로 다른 클라이언트가 같은 경기를 확인하고 대기열을 구분하며 동시에 자리를 얻거나 반납합니다. |
+| [ActionReads, ScheduledRoomTick, MatchSearchReads](../internal/game/action_reads_test.go) | 행동과 방 검색에 필요한 읽기 횟수를 셉니다. 같은 서버에서 타이머가 겹치는 경우와 접근이 취소된 기기가 경기를 진행할 수 없는지 확인합니다. |
+| [SharedRoomWatch](../internal/game/watch_test.go) | 같은 서버의 참가자 네 명이 방 구독 하나를 공유하는지 확인합니다. |
+| [NotificationSnapshots](../internal/transport/notifications_test.go) | 변경 없는 알림 조회, 중복 방지와 서버 간 공지 처리를 확인합니다. |
 
 선택 도구를 설치한 후 터미널 B에서 다음 명령으로 관련 전체 검사도 실행할 수 있습니다.
 
@@ -146,7 +150,7 @@ sys.exit(status)
 PY
 ```
 
-- 파일만 쓰면 위의 Firestore 경로 아홉 개와 `TestBrowserServer`를 생략합니다. 에뮬레이터를 연결한 일반 검사에서 생략되는 항목은 브라우저 서버 하나입니다.
+- 파일만 쓰면 위의 Firestore 경로 15개와 `TestBrowserServer`를 생략합니다. 에뮬레이터를 연결한 일반 검사에서 생략되는 항목은 브라우저 서버 하나입니다.
 - `TestBrowserServer`는 브라우저 테스트가 실행하는 서버 프로세스입니다. `make browser-test`를 사용하세요. 개발 셸에서는 `MMS_BROWSER_FIXTURE`를 지정하지 않습니다.
 - 테스트를 추가할 때는 `go test -list '^Test' ./internal/game` 등의 명령으로 이름과 패키지를 확인하세요. `-run`에 여러 조건이 있으면 상세 출력에 원하는 검사가 각각 표시되는지 확인하세요. `make docs-check`는 [셸 예제의 테스트 이름](api/contracts.kr.md#실패-원인-찾기)과 작업 사본을 대조합니다. 이름의 일치 여부만으로 검사가 실행됐는지는 알 수 없습니다.
 

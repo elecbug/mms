@@ -593,7 +593,7 @@ def check_test_commands(docs):
                     for target in shlex.split(command)[1:]:
                         require(target in targets, f"{label} unknown make target {target}")
                         recipes.add(target)
-                if not command.startswith("go test ") or "-run " not in command:
+                if not command.startswith("go test ") or not ("-run " in command or "-bench " in command):
                     continue
                 args = shlex.split(command)
                 names = set()
@@ -604,7 +604,17 @@ def check_test_commands(docs):
                         body = read(source)
                         if body.startswith("//go:build mmsdocs") and "-tags=mmsdocs" not in args:
                             continue
-                        names.update(re.findall(r"^func (Test\w+)\(", body, re.M))
+                        names.update(re.findall(r"^func ((?:Test|Benchmark)\w+)\(", body, re.M))
+                if "-bench" in args:
+                    bench = args[args.index("-bench") + 1]
+                    require(re.fullmatch(r"\^?Benchmark\w+\$?", bench),
+                            f"{label} expected a simple Go benchmark name or prefix in {bench}")
+                    require(any(re.search(bench, name) for name in names if name.startswith("Benchmark")),
+                            f"{label} {bench} selects no benchmarks in {command}")
+                    filters += 1
+                    # A benchmark-only command explicitly disables ordinary tests.
+                    if "-run" not in args or args[args.index("-run") + 1] == "^$":
+                        continue
                 pattern = args[args.index("-run") + 1]
                 # Expand each alternative separately. A single surviving name can
                 # otherwise make an obsolete group look like a successful run.
@@ -614,10 +624,10 @@ def check_test_commands(docs):
                 for option in options:
                     require(re.fullmatch(r"\^?Test\w+\$?", option),
                             f"{label} expected simple Go test names or prefixes in {pattern}")
-                    require(any(re.search(option, name) for name in names),
+                    require(any(re.search(option, name) for name in names if name.startswith("Test")),
                             f"{label} {option} selects no tests in {command}")
                     filters += 1
-    print(f"{len(recipes)} Make targets and {filters} Go test selections in shell examples")
+    print(f"{len(recipes)} Make targets and {filters} Go test or benchmark selections in shell examples")
 
 
 def check_syntax(token, label):

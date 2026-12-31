@@ -78,22 +78,26 @@ export FIRESTORE_EMULATOR_HOST=127.0.0.1:8081
 
 ### Shared store cases
 
-Run the three focused commands below. For eight of the tests, `-v` shows both `/file` and `/firestore` children. The ninth, `TestFirestoreSharedGame`, is a separate top-level test. All nine Firestore paths should show `PASS`. A parent can pass with a skipped child.
+Run the four focused commands below. Fourteen tests show both `/file` and `/firestore` children with `-v`. `TestFirestoreSharedGame` is a separate top-level test. All 15 Firestore paths should show `PASS`. A parent can pass with a skipped child.
 
 ```bash
-go test -count=1 -race -v ./internal/storage -run '^TestListPrefix$'
+go test -count=1 -race -v ./internal/storage -run '^Test(BatchRead|ListPrefix)$'
 go test -count=1 -race -v ./internal/account -run '^Test(ConcurrentGoogleBindingAndReset|StatsBackfillAndRetention)$'
-go test -count=1 -race -v ./internal/game -run '^Test(BotMatchAcrossServers|OpenMatch|FirestoreSharedGame|IndependentQueues|ConcurrentMatchmaking|ConcurrentRoomDeparture)$'
+go test -count=1 -race -v ./internal/game -run '^Test(BotMatchAcrossServers|OpenMatch|FirestoreSharedGame|IndependentQueues|ConcurrentMatchmaking|ConcurrentRoomDeparture|ActionReads|ScheduledRoomTick|MatchSearchReads|SharedRoomWatch)$'
+go test -count=1 -race -v ./internal/transport -run '^TestNotificationSnapshots$'
 ```
 
 | Test group | What the shared store adds |
 | --- | --- |
-| [ListPrefix](../internal/storage/storage_test.go) | Select documents by prefix through the Firestore adapter. |
+| [BatchRead, ListPrefix](../internal/storage/storage_test.go) | Check batched reads inside and outside transactions and select documents by prefix. |
 | [ConcurrentGoogleBindingAndReset](../internal/account/google_test.go) | Competing identity and recovery changes run through transactions. |
 | [StatsBackfillAndRetention](../internal/account/stats_test.go) | Read old results more than once and retain totals when recent games rotate. |
 | [BotMatchAcrossServers](../internal/game/bots_test.go) | Separate game managers share one room, AI consent and settlement. |
 | [OpenMatch](../internal/game/open_test.go) | Switch rooms, preserve a seat on an empty search and exclude private or full rooms. |
 | [FirestoreSharedGame, IndependentQueues, ConcurrentMatchmaking, ConcurrentRoomDeparture](../internal/game/manager_test.go) | Separate clients observe the same match, distinguish queues and claim and release seats under contention. |
+| [ActionReads, ScheduledRoomTick, MatchSearchReads](../internal/game/action_reads_test.go) | Count reads for moves and room searches. Race local timers and check that a revoked device cannot advance play. |
+| [SharedRoomWatch](../internal/game/watch_test.go) | Four viewers share a single room subscription on the same server. |
+| [NotificationSnapshots](../internal/transport/notifications_test.go) | Check quiet reads, deduplication and cross-server announcements. |
 
 For full coverage of those paths in their surrounding suites, run the following from terminal B with the optional tools installed.
 
@@ -146,7 +150,7 @@ sys.exit(status)
 PY
 ```
 
-- A file-only run skips the nine Firestore paths above and `TestBrowserServer`. With the emulator, expect just the browser fixture skip in the ordinary suite.
+- A file-only run skips the 15 Firestore paths above and `TestBrowserServer`. With the emulator, expect just the browser fixture skip in the ordinary suite.
 - `TestBrowserServer` is a long-lived process launched by a browser driver. Use `make browser-test`. Leave `MMS_BROWSER_FIXTURE` unset in the development shell.
 - When adding a test, inspect the exact name and package with a command such as `go test -list '^Test' ./internal/game`. For a grouped `-run` filter, check each expected child in verbose output. `make docs-check` [checks names in shell examples](api/contracts.md#reading-a-failure) against the checkout. Successful lookup alone cannot prove an assertion ran.
 

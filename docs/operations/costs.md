@@ -53,6 +53,56 @@ These estimates ignore latency, retries, first reads and extra actions. A [quiet
 
 **Delivery trade-off.** A banner or access change can appear only after the next successful check. A page that leaves before checking again may miss a live post for current visitors. For maintenance, allow time for several checks with a [timed announcement](../architecture/notifications.md#a-timed-maintenance-example). Use a standard announcement to reach offline members. Server-side enforcement continues on requests.
 
+## Local measurements
+
+These are separate experiments. Each row isolates one kind of work. Adding the percentages or applying them to a bill would misstate the savings. The browser comparison used `c47490d` and `8f28cce` on loopback. The server tests used temporary files and a local Firestore emulator. No live project was needed.
+
+### Browser traffic
+
+| Scenario | Before | After |
+| --- | ---: | ---: |
+| First visit to the Korean lobby | 53 requests, 1,523,242 bytes | 53 requests, 547,504 bytes |
+| Return after changing only a comment in `app.js` | 53 requests, 1,523,266 bytes | 2 requests, 27,638 bytes |
+| Two preloaded font weights, included above | 671,368 bytes | 93,564 bytes |
+| Notifications and presence over four visible minutes | 48 requests | 40 requests |
+
+For the first two rows, use a fresh Chromium profile for each build pair, wait for the fonts and lobby image, then reopen the same origin with its cache intact after replacing the server. Sum `encodedBodySize` for same-origin navigation and resources with positive `transferSize`, excluding `/api/`. This counts body bytes without headers. The two remaining requests after the entry-only change were the HTML and entry module. Other edits also reload affected importers. [Asset preparation](../architecture/assets.md#http-caching) adds some startup work and retains compressed bytes in memory. Rare characters can prompt additional [font downloads](../architecture/assets.md#font-downloads).
+
+For the fourth row, advance a visitor’s browser clock through two minutes at the normal interval and two at the idle interval. Both runs completed 39 notification checks. Eight later presence refreshes shared those checks. Hiding the page for another three minutes produced zero additional requests to either endpoint.
+
+### Server activity
+
+| Controlled experiment | Before | After |
+| --- | ---: | ---: |
+| [One room on one server](../../internal/game/watch_test.go), four viewers, initial state and 12 ready changes | 4 watches, 52 room document deliveries | 1 watch, 13 deliveries |
+| Four local timers observing the same countdown expiry, no retries | 4 transactions, 8 document reads | 1 transaction, 2 reads |
+| Join, toggle ready at 16 seconds, observe two control pings over 42 seconds | 4 room writes | 3 room writes |
+| [Twelve quiet notification checks](../../internal/transport/notifications_test.go), four each for a visitor, guest and member after discovery | 20 read calls, 32 documents | 12 calls, 32 documents |
+| [Twelve tile opens and two chats](../../internal/game/action_reads_test.go), one message from a member and one from a guest | 29 read calls, 29 documents | 14 calls, 29 documents |
+| Search 12 public rooms, excluding one queue listing in both runs | 14 read calls, 14 documents | 3 calls, 14 documents |
+
+The counters measure application calls. A shared room watch covers only viewers on the same server. A new server or a retry can issue additional reads. Batching changes the number of calls without lowering the document count for the last three examples. [Firestore pricing](https://firebase.google.com/docs/firestore/pricing) distinguishes document operations from transferred bytes.
+
+### State size and allocation
+
+| Synthetic input | Before | After |
+| --- | ---: | ---: |
+| [Stored 12 × 12 board](../../internal/game/modes_test.go), JSON bytes for the cells alone | 1,713 | 198 |
+| 101 practice updates, 15 visible cells then 100 single opens, no events | 6,565 transmitted cells | 115 cells |
+| [101 two-player updates](../../internal/transport/ws_test.go) with a new event each time, JSON bytes | 198,408 | 80,869 |
+| 101 four-player updates with 100 alternating moves, JSON bytes | 119,994 | 65,268 |
+| [100 × 100 board](../../internal/game/snapshot_test.go), one more cell after 6,000 opened, bytes allocated per viewer update | 249,072 | 1,936 |
+
+The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last row measures Go allocations on Linux/amd64. It cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
+
+Run the current counter checks and allocation benchmark from the repository root. Use a [local emulator](../testing.md#firestore-on-loopback) for the optional second backend.
+
+```bash
+go test -count=1 -v ./internal/game ./internal/transport \
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates)$'
+go test -run '^$' -bench '^BenchmarkMegaCellUpdate$' -benchmem -count=3 ./internal/game
+```
+
 ## Verify a release
 
 - First check the serving revision and browser asset version. A new client contacting an old revision can get a 404 for `POST /api/notifications`. Check traffic splits and use the [release guide](rollout.md) before interpreting results.
