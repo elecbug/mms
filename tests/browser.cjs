@@ -2535,7 +2535,7 @@ async function interruptedSearch(browser, base) {
   assert.ok(await p.isEnabled("#join-any"));
   const sessionMarker = messages[0].sessionMarker;
   assert.ok(sessionMarker && sessionMarker !== "none");
-  const search = {type:"join",mode:"any",boardDeltas:true,eventDeltas:true,playerDeltas:true,chatDeltas:true,sessionMarker:true};
+  const search = {type:"join",mode:"any",boardDeltas:true,resultDeltas:true,eventDeltas:true,playerDeltas:true,chatDeltas:true,sessionMarker:true};
   assert.deepEqual(messages.map(({sessionMarker:marker,...message}) =>
     marker === undefined ? message : {...message,sessionMarker:marker === sessionMarker}
   ),[search,{type:"leave"},search]);
