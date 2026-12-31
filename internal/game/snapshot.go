@@ -87,9 +87,17 @@ func (r *Room) visibleSnapshot(now time.Time, viewer string, cursor *boardCursor
 // During play an opened cell cannot change owners or close. Track only
 // what this connection has seen, never the hidden value of a cell.
 type boardCursor struct {
-	allSizes    bool
+	updates     BoardUpdates
 	round, safe int
 	cells       []byte
+	final       resultBoard
+}
+
+// A watch belongs to one room and viewer. Chat and connection changes can
+// update the result screen, but neither tiles nor private marks can change.
+type resultBoard struct {
+	round, width, height, mines, safe int
+	roster                            uint64
 }
 
 const (
@@ -106,8 +114,19 @@ func (r *Room) projectBoard(s *Snapshot, viewer string, marks map[int]string, cu
 		capacity += r.Config.MineCount
 	}
 	if cursor != nil {
+		if r.Phase == PhaseEnded && cursor.updates.Results && r.Round > 0 {
+			key := resultBoard{r.Round, s.Width, s.Height, s.MineCount, r.RevealedSafe, r.Roster}
+			if cursor.final == key {
+				s.Delta = true
+				s.Revealed = []PublicCell{}
+				return
+			}
+			cursor.final = key
+		} else {
+			cursor.final = resultBoard{}
+		}
 		// Older clients only accept deltas on boards with at least 1,024 tiles.
-		if r.Phase != PhasePlaying || (!cursor.allSizes && len(r.Board) < 1024) {
+		if r.Phase != PhasePlaying || (!cursor.updates.AllSizes && len(r.Board) < 1024) {
 			cursor.cells = nil
 		} else {
 			if cursor.cells != nil && cursor.round == r.Round && len(cursor.cells) == len(r.Board) && cursor.safe <= capacity {

@@ -87,7 +87,7 @@ Storage, visibility and transfer are separate decisions. A viewer never receives
 | --- | --- | --- |
 | [Persistence](storage.md#large-boards-and-private-marks) | Complete room | Packed bytes for every nonempty board. Legacy JSON cell arrays remain readable. Dense marks switch formats per seat at 200 entries. |
 | [Projection](../../internal/game/snapshot.go) | Complete room plus viewer and server time | Visible tiles, that seat's remaining marks, eligible events and timers. A personal hit becomes a revealed mine. |
-| [Connection cursor](../../internal/game/watch.go) | Successive projections for one connection | Full first view. Subsequent playing updates can carry `delta: true` on any board with `boardDeltas: true`, otherwise from 1,024 cells. A new connection, round or non-playing phase needs a full view. |
+| [Connection cursor](../../internal/game/watch.go) | Successive projections for one connection | Full first view. Subsequent playing updates can carry `delta: true` on any board with `boardDeltas: true`, otherwise from 1,024 cells. Each new connection, round or phase starts with a full view. With `resultDeltas: true`, subsequent updates for the same result reuse its board. |
 | [Client](controls.md#rendering) | Ordered server states | Clear the maps for a full view. Merge new cells, replace changed marks and delete empty marks for a delta. |
 
 Use the frame's `delta` field to decide how to apply an update. A single notification can include several actions. A jump in `seq` therefore needs no interpolation. Rebuild after losing the baseline. Never infer missing mines or a second player's marks from a quiet frame.

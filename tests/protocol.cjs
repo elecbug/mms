@@ -6,6 +6,7 @@ const {frames, events} = JSON.parse(readFileSync(0,"utf8"));
 
 function checkStates() {
   const viewers = new Map();
+  let results = 0;
   let states = 0, deltas = 0, retained = 0, partial = 0, appended = 0, cleared = false, hit = false, switched = false;
   for (const {socket, body} of frames) {
     if (body.type === "welcome") {
@@ -19,6 +20,14 @@ function checkStates() {
     if (state.delta) {
       deltas++;
       if (deltas === 1) assert.throws(() => createRoomView()(state), /missing board baseline/);
+      if (state.phase === "ended") {
+        results++;
+        assert.throws(() => createRoomView()(state), /missing board baseline/);
+        assert.deepEqual(state.revealed, []);
+        assert.deepEqual(state.marks, []);
+        assert.throws(() => viewer.apply({...state,roster:state.roster+1}), /missing board baseline/);
+        assert.throws(() => viewer.apply({...state,marks:[{x:0,y:0,state:"flag"}]}), /missing board baseline/);
+      }
     }
     const {opened, marks, players, chat, events} = viewer.apply(state);
     assert.ok(players.some(player => player.id === viewer.seat));
@@ -44,7 +53,8 @@ function checkStates() {
     states++;
     if (state.keepChat) {
       appended++;
-      assert.throws(() => createRoomView()(state), /missing chat baseline/);
+      // Isolate chat when the same frame also reuses the final board.
+      assert.throws(() => createRoomView()({...state,delta:false}), /missing chat baseline/);
       assert.ok(state.keepChat <= viewer.chat.length && state.chat.length > 0);
       viewer.chat = viewer.chat.slice(-state.keepChat).concat(state.chat);
       assert.ok(viewer.chat.length <= 30);
@@ -74,6 +84,7 @@ function checkStates() {
     assert.equal(viewer.apply(state), undefined, "Duplicate sequence applied twice");
   }
   assert.ok(appended > 0, "Expected a chat append");
+  assert.ok(results >= 2, "Expected both players to reuse their final board");
   assert.ok(deltas > 0 && retained > 0 && partial > 0 && cleared && hit && switched, "Expected deltas, retained events and players, chat reset, hit and room switch");
   console.log(states+" state updates including "+deltas+" deltas applied with the guide");
 }

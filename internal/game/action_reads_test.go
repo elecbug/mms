@@ -285,7 +285,7 @@ func TestScheduledRoomTick(t *testing.T) {
 			for i, link := range links {
 				updates[i] = make(chan RoomUpdate, 1)
 				watchers.Go(func() {
-					_ = link.Watch(ctx, false, func(u RoomUpdate) error {
+					_ = link.Watch(ctx, BoardUpdates{}, func(u RoomUpdate) error {
 						select {
 						case updates[i] <- u:
 							return nil

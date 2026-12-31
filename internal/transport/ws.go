@@ -20,6 +20,7 @@ const writeWait = 5 * time.Second
 
 type streamOptions struct {
 	BoardDeltas  bool `json:"boardDeltas"`
+	ResultDeltas bool `json:"resultDeltas"`
 	EventDeltas  bool `json:"eventDeltas"`
 	PlayerDeltas bool `json:"playerDeltas"`
 	ChatDeltas   bool `json:"chatDeltas"`
@@ -339,7 +340,8 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	var watchers sync.WaitGroup
 	watchers.Go(func() { failed <- session.WatchRevocation(ctx, s.db) })
 	watchers.Go(func() {
-		failed <- link.Watch(ctx, opts.BoardDeltas, func(u game.RoomUpdate) error {
+		board := game.BoardUpdates{AllSizes: opts.BoardDeltas, Results: opts.ResultDeltas}
+		failed <- link.Watch(ctx, board, func(u game.RoomUpdate) error {
 			select {
 			case updates <- u:
 				return nil

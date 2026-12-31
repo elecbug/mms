@@ -385,7 +385,8 @@ func (c *protocolClient) seat(mode string, options fields) *protocolSeat {
 	c.t.Cleanup(func() { conn.Close() })
 	c.connections++
 	seat := &protocolSeat{c.protocolRun, conn, c.connections, nil}
-	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker, "boardDeltas": true, "eventDeltas": true, "playerDeltas": true, "chatDeltas": true}
+	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker,
+		"boardDeltas": true, "resultDeltas": true, "eventDeltas": true, "playerDeltas": true, "chatDeltas": true}
 	maps.Copy(join, options)
 	seat.write("Join", join)
 	if join["resultAction"] == "leave" {
@@ -620,6 +621,15 @@ func (p *protocolRun) boardExamples(server *Server, a, b *protocolSeat, both fun
 	both()
 	if b.state.Phase != "ended" || b.state.Delta || len(b.state.Revealed) != b.state.RevealedSafe+b.state.MineCount {
 		t.Fatal("incomplete final board")
+	}
+	b.do("chat", fields{"text": "Good game"})
+	both()
+	for _, view := range []*protocolSeat{a, b} {
+		s := view.state
+		if s.Phase != "ended" || !s.Delta || len(s.Revealed) != 0 || len(s.Marks) != 0 ||
+			s.Result == nil || len(s.Chat) == 0 || s.Chat[len(s.Chat)-1].Text != "Good game" {
+			t.Fatal("expected result chat with unchanged board")
+		}
 	}
 }
 

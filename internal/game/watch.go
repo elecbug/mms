@@ -98,10 +98,16 @@ type RoomUpdate struct {
 	Tick     func(context.Context) error
 }
 
+// BoardUpdates records the board formats negotiated for one connection.
+type BoardUpdates struct {
+	AllSizes bool // Allow playing deltas below the legacy 1,024-cell threshold.
+	Results  bool // Reuse a complete final board until this result ends.
+}
+
 // Watch projects a separate public snapshot and deadline for this connection.
 // Compute board changes against the last emitted view, even if several
 // committed room updates were coalesced while this socket was busy.
-func (l *Link) Watch(ctx context.Context, boardDeltas bool, emit func(RoomUpdate) error) error {
+func (l *Link) Watch(ctx context.Context, updates BoardUpdates, emit func(RoomUpdate) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -109,7 +115,7 @@ func (l *Link) Watch(ctx context.Context, boardDeltas bool, emit func(RoomUpdate
 	f := m.subscribe(l.RoomID)
 	defer m.unsubscribe(l.RoomID, f)
 	var seq uint64
-	cursor := boardCursor{allSizes: boardDeltas}
+	cursor := boardCursor{updates: updates}
 	first := true
 	for {
 		m.watchMu.Lock()

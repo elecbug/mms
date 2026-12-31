@@ -42,7 +42,7 @@ func observeRoom(ctx context.Context, link *Link) roomObserver {
 	ctx, stop := context.WithCancel(ctx)
 	o := roomObserver{make(chan Snapshot, 1), stop, make(chan error, 1)}
 	go func() {
-		o.done <- link.Watch(ctx, false, func(u RoomUpdate) error {
+		o.done <- link.Watch(ctx, BoardUpdates{}, func(u RoomUpdate) error {
 			if u.State == nil {
 				return nil
 			}
@@ -262,7 +262,7 @@ func TestLeaseUpdatesSkipUnchangedBoard(t *testing.T) {
 		changes := make(chan RoomUpdate, 1)
 		l := testWatchLink(m, r, "p1")
 		go func() {
-			_ = l.Watch(ctx, false, func(u RoomUpdate) error {
+			_ = l.Watch(ctx, BoardUpdates{}, func(u RoomUpdate) error {
 				select {
 				case changes <- u:
 					return nil

@@ -2314,16 +2314,18 @@ async function aiMatches(a,b) {
 
 async function boardBaseline(browser,base) {
   const p = await open(browser,base,false);
-  let connections = 0, safe, resize;
+  let connections = 0, safe, mines, resize;
   await p.exposeFunction("boardConnections",()=>connections);
   await p.routeWebSocket("**/ws",socket=>{
     const number = ++connections, server = socket.connectToServer();
     server.onMessage(data=>{
       const frame = JSON.parse(data), state = frame.state;
-      if (state?.phase !== "playing") return socket.send(data);
       const send = changes => socket.send(JSON.stringify({...frame,state:{...state,...changes}}));
+      if (state?.phase === "ended" && number === 3) return send({delta:true,revealed:[],marks:[]});
+      if (state?.phase !== "playing") return socket.send(data);
       if (number === 1) {
         safe = state.revealedSafe;
+        mines = state.mineCount;
         return send({delta:true,revealed:[]}); // No initial board on this socket.
       }
       socket.send(data);
@@ -2344,10 +2346,49 @@ async function boardBaseline(browser,base) {
   assert.equal(await p.locator(".cell.open").count(),safe);
   assert.equal(await p.locator(".cell.flag").count(),1);
   await resign(p);
+  await p.waitForSelector("#result");
+  assert.equal(connections,4,"an ending delta cannot use a playing board");
+  assert.equal(await p.locator(".cell.mine").count(),mines);
   await p.click("#back");
   await p.waitForSelector("#lobby");
   await p.context().close();
   console.log("PASS fresh board after missing or incompatible deltas, stale state ignored and flag restored");
+}
+
+async function resultBoard(browser,base,secondBase) {
+  const a = await open(browser,base,false), b = await open(browser,secondBase,true);
+  const results = [];
+  b.on("websocket",ws=>ws.on("framereceived",({payload})=>{
+    const {state} = JSON.parse(payload);
+    if (state?.phase === "ended") results.push(state);
+  }));
+  for (const p of [a,b]) await queue(p,"normal",2,"mega");
+  await startTogether([a,b]);
+  await resign(a);
+  await b.waitForSelector("#result-title.win");
+  const map = () => b.locator("#minimap").evaluate(canvas=>canvas.toDataURL());
+  const final = await map();
+  assert.ok(!results[0].delta && results[0].revealed.length >= 2000);
+  await a.waitForSelector("#result");
+  await a.fill("#chat-input","Good game");
+  await a.press("#chat-input","Enter");
+  await b.locator("#chat-log").getByText("Good game",{exact:true}).waitFor({state:"attached"});
+  assert.equal(results.at(-1).delta,true);
+  assert.deepEqual(results.at(-1).revealed,[]);
+  assert.deepEqual(results.at(-1).marks,[]);
+  assert.equal(await map(),final);
+  await b.reload();
+  await b.waitForSelector("#result-title.win");
+  assert.ok(!results.at(-1).delta);
+  assert.deepEqual(results.at(-1).revealed,results[0].revealed);
+  assert.equal(await map(),final);
+  await returnToWaiting(a,b);
+  for (const p of [a,b]) {
+    await p.click("#leave");
+    await p.waitForSelector("#lobby");
+    await p.context().close();
+  }
+  console.log("PASS same final board during chat and full restore after reload");
 }
 
 async function chatExpiry(browser,base,secondBase) {
@@ -4644,6 +4685,7 @@ async function main() {
     await play(a,b,secondBase);
     await practice(b);
     await boardBaseline(browser,base);
+    await resultBoard(browser,base,secondBase);
     await hiddenResults(browser,base);
     await idleResults(browser,base);
     await swipeControls(browser,base);

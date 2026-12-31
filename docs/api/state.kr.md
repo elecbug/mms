@@ -140,7 +140,7 @@
 
 ## 갱신 적용
 
-새 연결·방·라운드의 첫 경기 상태에는 그 사용자가 **볼 수 있는** 판 전체가 옵니다. 입장할 때 `boardDeltas: true`를 보낸 클라이언트는 모든 크기의 판에서 이후 경기 상태를 `delta: true`로 받습니다. 이 옵션이 없으면 1,024칸 이상에서만 부분 갱신합니다. 대기와 종료 프레임은 전체입니다. 항상 실제 플래그를 기준으로 처리합니다.
+새 연결·방·라운드의 첫 경기 상태에는 그 사용자가 **볼 수 있는** 판 전체가 옵니다. 입장할 때 `boardDeltas: true`를 보낸 클라이언트는 모든 크기의 판에서 이후 경기 상태를 `delta: true`로 받습니다. 이 옵션이 없으면 1,024칸 이상에서만 부분 갱신합니다. 대기 프레임과 첫 종료 프레임은 항상 보이는 판 전체를 포함합니다. `resultDeltas: true`를 요청했다면 같은 연결·라운드·참가자 구성에서 그 뒤에 오는 종료 프레임은 `delta: true`, `revealed: []`, `marks: []`로 결과판을 유지할 수 있습니다. 점수·플레이어·이벤트·채팅은 평소대로 갱신합니다. 항상 실제 플래그를 기준으로 처리합니다.
 
 1. `welcome`을 받을 때마다 상태를 처리할 새 객체를 만듭니다. 방 코드가 같아도 사용자가 바뀌면 새 기준 상태가 필요합니다.
 2. 전체 판이면 두 칸 맵을 모두 비웁니다. 변경분이면 새로 보이는 칸만 추가하고 나열된 표시만 변경합니다. 빈 변경 배열은 게임판 변화가 없다는 뜻입니다. 표시된 칸이 열리면 같은 프레임에 표시 삭제와 칸 열기가 함께 올 수 있습니다.
@@ -163,9 +163,12 @@ function createRoomView() {
     }
     if (previous && s.seq <= previous.seq) return;
     if (s.delta) {
-      if (!previous || previous.phase !== "playing" || s.phase !== "playing" ||
+      const final = s.phase === "ended" && previous?.roster === s.roster &&
+        previous?.revealedSafe === s.revealedSafe &&
+        s.revealed.length === 0 && s.marks.length === 0;
+      if (!previous || previous.phase !== s.phase || (s.phase !== "playing" && !final) ||
           previous.round !== s.round || previous.width !== s.width ||
-          previous.height !== s.height) {
+          previous.height !== s.height || previous.mineCount !== s.mineCount) {
         throw new Error("missing board baseline");
       }
     } else {

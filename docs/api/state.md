@@ -140,7 +140,7 @@ Render at most one step per player on an update. Use `previous.seq < player.last
 
 ## Applying updates
 
-The first playing state of a connection, room or round contains the full **visible** board. Later playing states use `delta: true` for all sizes when the client included `boardDeltas: true` in its join. Without this option only boards with at least 1,024 tiles use deltas. Waiting and ended frames are full. Always let the actual flag decide.
+The first playing state of a connection, room or round contains the full **visible** board. Later playing states use `delta: true` for all sizes when the client included `boardDeltas: true` in its join. Without this option only boards with at least 1,024 tiles use deltas. Waiting frames and the first ended frame always include the full visible board. With `resultDeltas: true`, later frames for the same ended round and roster on that connection can reuse the final board with `delta: true`, `revealed: []` and `marks: []`. Apply the latest scores, players, events and chat as usual. Always let the actual flag decide.
 
 1. Create a fresh consumer on each `welcome`. A new viewer needs their own baseline, even if the room code is unchanged.
 2. With a full board, clear both tile maps. With a delta, add the newly visible tiles and update only the listed marks. Empty change arrays mean no board changes. A previously marked tile that opens can have a mark deletion and a reveal in the same frame.
@@ -163,9 +163,12 @@ function createRoomView() {
     }
     if (previous && s.seq <= previous.seq) return;
     if (s.delta) {
-      if (!previous || previous.phase !== "playing" || s.phase !== "playing" ||
+      const final = s.phase === "ended" && previous?.roster === s.roster &&
+        previous?.revealedSafe === s.revealedSafe &&
+        s.revealed.length === 0 && s.marks.length === 0;
+      if (!previous || previous.phase !== s.phase || (s.phase !== "playing" && !final) ||
           previous.round !== s.round || previous.width !== s.width ||
-          previous.height !== s.height) {
+          previous.height !== s.height || previous.mineCount !== s.mineCount) {
         throw new Error("missing board baseline");
       }
     } else {

@@ -102,7 +102,18 @@ Compare `c47490d` with `e6ffcec` on a local file server. Four signed-in test cli
 
 Each message includes the trailing newline. The totals exclude handshakes, headers, client input, waiting and final results. The largest board already used incremental board updates in the earlier version. The new client also requests incremental player and event updates. Actual traffic varies with the moves, layout and chat.
 
-For a chat workload, four guest players in a local Normal match on a 12 × 12 board sent 40 short messages in rotation, 510 ms apart. Two sockets requested `chatDeltas` and two omitted it. All requested the other three update options. The 40 state messages totalled 104,261 and 104,274 bytes for the two original clients and 24,326 and 24,327 bytes for the others. All four reconstructed the same conversation after each message, including the ten updates beyond the 30-row limit. This comparison measures game JSON during chat, with no tile moves. It does not estimate a change in billed instance time.
+For a chat workload, four guest players in a local Normal match on a 12 × 12 board sent 40 short messages in rotation, 510 ms apart. Two sockets requested `chatDeltas` and two omitted it. All requested board, event and player updates. The 40 state messages totalled 104,261 and 104,274 bytes for the two original clients and 24,326 and 24,327 bytes for the others. All four reconstructed the same conversation after each message, including the ten updates beyond the 30-row limit. This comparison measures game JSON during chat, with no tile moves. It does not estimate a change in billed instance time.
+
+After three players resigned in a four-player Normal game, four browsers sent 36 short chat messages in rotation, 520 ms apart. Two requested `resultDeltas` and two omitted it. Two local servers shared a Firestore emulator. Each row compares the same match on two seats without private marks, one per option. Byte counts include the 36 state messages for one seat, excluding the first complete result and reload. The number of visible cells includes all mines and varies with the opening layout. The minimap and scores stayed unchanged during chat and matched after reload.
+
+| Board | Visible cells at settlement | Full updates, JSON bytes | Reusing the result, JSON bytes |
+| --- | ---: | ---: | ---: |
+| 8 × 8 | 42 | 124,384 | 66,352 |
+| 12 × 12 | 115 | 228,964 | 66,532 |
+| 16 × 16 | 57 | 126,580 | 66,460 |
+| 16 × 30 | 150 | 239,836 | 66,532 |
+| 48 × 64 | 612 | 660,244 | 66,568 |
+| 100 × 100 | 2,106 | 2,167,132 | 66,748 |
 
 ### Server activity
 
@@ -137,15 +148,16 @@ The [seat renewal check](../../internal/transport/ws_test.go) separates the 20-s
 | 101 four-player updates with 100 alternating moves, JSON bytes | 119,994 | 65,268 |
 | Initial waiting snapshot and 50 chat updates with a 30-row window, JSON bytes | 134,245 | 24,238 |
 | [100 × 100 board](../../internal/game/snapshot_test.go), one more cell after 6,000 opened, bytes allocated per viewer update | 249,072 | 1,936 |
+| Repeat result projection with 6,000 safe cells open and 2,000 mines, bytes allocated per viewer update | 329,760 | 2,080 |
 | [Level 10 on a 100 × 100 board](../../internal/game/bot_moves_test.go), bytes allocated to select candidates with all safe cells in the top 75 rows open | 124,920 | 83,960 |
 
-The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last two rows measure Go allocations on Linux/amd64. The bot measurement reports the median of seven runs on a fixed board and excludes board generation, intentional delays and storage calls. These measurements cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
+The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last three rows measure Go allocations on Linux/amd64. The result measurement excludes the first projection, JSON encoding and network I/O. The bot measurement reports the median of seven runs on a fixed board and excludes board generation, intentional delays and storage calls. These measurements cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
 
 Run the current counter checks and allocation benchmarks from the repository root. Use a [local emulator](../testing.md#firestore-on-loopback) for the optional second backend.
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|HeartbeatDelay)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 

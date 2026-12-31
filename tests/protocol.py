@@ -146,7 +146,7 @@ def counterexamples(api, ws, samples):
     frames = [r["body"] for r in samples if r.get("kind") == "ServerFrame"]
     for name, patch in [
         ("quick", {"boardDeltas": "true"}), ("quick", {"eventDeltas": 1}), ("quick", {"playerDeltas": 1}),
-        ("quick", {"chatDeltas": 1}),
+        ("quick", {"chatDeltas": 1}), ("quick", {"resultDeltas": 1}),
         ("quick", {"capacity": 1}), ("practice", {"capacity": 2}), ("any", {"level": "easy"}),
         ("join", {"room": "bad"}), ("resume", {"sessionMarker": "none"}),
         ("resume", {"resultSeq": 0}), ("quick", {"resultSeq": 2}),
@@ -170,7 +170,9 @@ def counterexamples(api, ws, samples):
         ("waiting", {"partialPlayers": True}), ("ended", {"partialPlayers": True}),
         ("playing", {"soloResult": True}), ("waiting", {"soloResult": True}),
         ("ended", {"soloResult": True, "mode": "create"}), ("ended", {"soloResult": False}),
-        ("waiting", {"keepEvents": 1}), ("ended", {"keepEvents": 1}), ("ended", {"delta": True}),
+        ("waiting", {"keepEvents": 1}), ("ended", {"keepEvents": 1}),
+        ("ended", {"delta": True, "revealed": [{"x": 0, "y": 0, "value": -1}]}),
+        ("ended", {"delta": True, "marks": [{"x": 0, "y": 0, "state": "flag"}]}),
     ]:
         state = next(f["state"] for f in frames if f["type"] == "state" and f["state"]["phase"] == phase)
         reject(ws, ws["$defs"]["Snapshot"], state | patch, f"{phase} {next(iter(patch))}")

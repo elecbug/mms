@@ -247,7 +247,7 @@ function connect(request, queued) {
   const timeout = setTimeout(() => ws.close(), 17000);
   ws.onopen = () => {
     if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker,
-      boardDeltas:true, eventDeltas:true, playerDeltas:true, chatDeltas:true}));
+      boardDeltas:true, resultDeltas:true, eventDeltas:true, playerDeltas:true, chatDeltas:true}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -289,9 +289,17 @@ function connect(request, queued) {
       const next = msg.state, keep = next.keepEvents;
       if (previous === undefined || next.roomId !== roomId) return ws.close();
       if (previous && next.seq <= previous.seq) return;
-      if ((next.delta || keep || next.partialPlayers) && (previous?.phase !== "playing" ||
-          next.phase !== "playing" || previous.round !== next.round)) return ws.close();
-      if (next.delta && (previous.width !== next.width || previous.height !== next.height)) return ws.close();
+      if (next.delta || keep || next.partialPlayers) {
+        if (!previous || previous.phase !== next.phase || previous.round !== next.round) return ws.close();
+        if (next.phase === "ended") {
+          // Only the board can be reused after the first full result.
+          if (!next.delta || keep || next.partialPlayers || previous.roster !== next.roster ||
+              previous.revealedSafe !== next.revealedSafe || !Array.isArray(next.revealed) ||
+              next.revealed.length || !Array.isArray(next.marks) || next.marks.length) return ws.close();
+        } else if (next.phase !== "playing") return ws.close();
+        if (next.delta && (previous.width !== next.width || previous.height !== next.height ||
+            previous.mineCount !== next.mineCount)) return ws.close();
+      }
       if (next.partialPlayers) {
         const changed = new Map(next.players.map(player => [player.id,player]));
         if (previous.roster !== next.roster || changed.size !== next.players.length ||

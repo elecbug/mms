@@ -51,6 +51,11 @@
       "default": false,
       "description": "Opt into delta updates below 1,024 tiles. Larger boards already use deltas. Always inspect state.delta."
     },
+    "ResultDeltas": {
+      "type": "boolean",
+      "default": false,
+      "description": "After the first complete ended board, allow an empty board delta on subsequent updates to the same result on this connection. Independent of boardDeltas."
+    },
     "EventDeltas": {
       "type": "boolean",
       "default": false,
@@ -89,6 +94,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "quick"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
@@ -107,6 +113,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "any"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
@@ -122,6 +129,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "create"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
@@ -140,6 +148,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "join"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
@@ -164,6 +173,7 @@
           "description": "Optional next step on this guarded solo result. Restart practice, reopen a public AI room or leave the settled room."
         },
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
@@ -181,6 +191,7 @@
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "practice"},
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
+        "resultDeltas": {"$ref": "#/$defs/ResultDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
         "chatDeltas": {"$ref": "#/$defs/ChatDeltas"},
@@ -725,7 +736,6 @@
           "then": {
             "not": {
               "anyOf": [
-                {"required": ["delta"]},
                 {"required": ["keepEvents"]},
                 {"required": ["stunMsLeft"]},
                 {"required": ["lastResult"]},
@@ -735,7 +745,9 @@
               ]
             },
             "required": ["result"],
-            "properties": {"round": {"type": "integer", "minimum": 1}}
+            "properties": {"round": {"type": "integer", "minimum": 1}},
+            "if": {"required": ["delta"]},
+            "then": {"properties": {"revealed": {"maxItems": 0}, "marks": {"maxItems": 0}}}
           }
         },
         {

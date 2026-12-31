@@ -42,6 +42,52 @@ func TestBoardCursor(t *testing.T) {
 	}
 }
 
+func TestFinalBoardReuse(t *testing.T) {
+	r := table(t, Normal, 2)
+	knownBoard(r, 0, 100)
+	r.open(1, "start")
+	a, b := r.Players["p1"], r.Players["p2"]
+	a.Marks[0], a.Marks[2], b.Marks[2] = markHit, MarkQuestion, MarkFlag
+	var legacy boardCursor
+	alice, bob := boardCursor{updates: BoardUpdates{Results: true}}, boardCursor{updates: BoardUpdates{AllSizes: true, Results: true}}
+	view := func(p *seat, c *boardCursor) Snapshot { return r.visibleSnapshot(start, p.ID, c) }
+	view(a, &alice)
+	view(b, &bob)
+	if view(a, &alice).Delta || !view(b, &bob).Delta {
+		t.Fatal("result negotiation changed playing deltas")
+	}
+	r.finish(start, Result{Reason: "score"})
+	full := func(p *seat, c *boardCursor, owner, mark string) {
+		t.Helper()
+		s := view(p, c)
+		if s.Delta || len(s.Revealed) != 3 || s.Revealed[0].OpenedBy != owner ||
+			len(s.Marks) != 1 || s.Marks[0].State != mark {
+			t.Fatal("missing complete viewer-specific result")
+		}
+	}
+	full(a, &alice, a.ID, MarkQuestion)
+	full(b, &bob, "", MarkFlag)
+	full(a, &legacy, a.ID, MarkQuestion)
+	must(t, r.act(start, a, Action{Type: "chat", Text: "Good game", RoomID: r.ID, Phase: r.Phase, Round: r.Round, Roster: r.Roster}))
+	for _, s := range []Snapshot{view(a, &alice), view(b, &bob)} {
+		if !s.Delta || s.Revealed == nil || len(s.Revealed) != 0 || s.Marks == nil ||
+			len(s.Marks) != 0 || len(s.Chat) != 1 || s.Result == nil || len(s.Players) != 2 {
+			t.Fatal("expected empty board changes and updated result chat")
+		}
+	}
+	full(a, &legacy, a.ID, MarkQuestion)
+	fresh := boardCursor{updates: alice.updates}
+	full(a, &fresh, a.ID, MarkQuestion)
+	r.Roster++
+	full(a, &alice, a.ID, MarkQuestion)
+	r.Round++ // The watch may have coalesced a whole round.
+	full(a, &alice, a.ID, MarkQuestion)
+	must(t, r.reopen(start, a.ID))
+	if s := view(a, &alice); s.Delta || len(s.Revealed) != 0 || len(s.Marks) != 0 || s.Phase != PhaseWaiting {
+		t.Fatal("waiting room retained finished board")
+	}
+}
+
 // Apply coalesced updates for two independent viewers and compare each
 // reconstruction with the full visible board, including empty deltas.
 func TestBoardDeltaReconstruction(t *testing.T) {
@@ -73,9 +119,9 @@ func TestBoardDeltaReconstruction(t *testing.T) {
 			if id == "p2" && step%4 == 2 {
 				continue
 			}
-			c.cursor.allSizes = true
+			c.cursor.updates.AllSizes = true
 			if step == 17 {
-				c.cursor = boardCursor{allSizes: true}
+				c.cursor = boardCursor{updates: BoardUpdates{AllSizes: true}}
 			}
 			got := r.visibleSnapshot(start, id, &c.cursor)
 			if got.Delta != (step != 0 && step != 17) {
@@ -119,7 +165,8 @@ func TestBoardDeltaReconstruction(t *testing.T) {
 	}
 }
 
-func BenchmarkMegaCellUpdate(b *testing.B) {
+func megaBenchmarkBoard(b *testing.B) (*Room, time.Time) {
+	b.Helper()
 	cfg, err := DefaultConfig().Level("mega")
 	if err != nil {
 		b.Fatal(err)
@@ -136,6 +183,11 @@ func BenchmarkMegaCellUpdate(b *testing.B) {
 	for i := range 6000 {
 		r.open(i, "p1")
 	}
+	return r, now
+}
+
+func BenchmarkMegaCellUpdate(b *testing.B) {
+	r, now := megaBenchmarkBoard(b)
 	var cursor boardCursor
 	r.visibleSnapshot(now, "p1", &cursor)
 	r.open(6000, "p2")
@@ -147,5 +199,36 @@ func BenchmarkMegaCellUpdate(b *testing.B) {
 		if len(frame.Revealed) != 1 || !frame.Delta || frame.Revealed[0].OpenedBy != "p2" {
 			b.Fatal("wrong frame")
 		}
+	}
+}
+
+func BenchmarkMegaFinalBoard(b *testing.B) {
+	r, now := megaBenchmarkBoard(b)
+	for i := r.safeTotal(); i < len(r.Board); i++ {
+		r.Board[i].Mine = true
+	}
+	r.finish(now, Result{Reason: "survival"})
+	for _, test := range []struct {
+		name  string
+		reuse bool
+	}{{"full", false}, {"reuse", true}} {
+		b.Run(test.name, func(b *testing.B) {
+			cursor := boardCursor{updates: BoardUpdates{Results: test.reuse}}
+			first := r.visibleSnapshot(now, "p1", &cursor)
+			if first.Delta || len(first.Revealed) != 8000 {
+				b.Fatal("incomplete final board")
+			}
+			want := len(first.Revealed)
+			if test.reuse {
+				want = 0
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				frame := r.visibleSnapshot(now, "p1", &cursor)
+				if frame.Delta != test.reuse || len(frame.Revealed) != want {
+					b.Fatal("wrong result update")
+				}
+			}
+		})
 	}
 }
