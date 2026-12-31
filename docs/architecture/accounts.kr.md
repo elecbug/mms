@@ -114,6 +114,8 @@ DB에서 기록을 지운 뒤에도 브라우저에 세션 쿠키가 남아 있�
 | 탈퇴 | 세션과 쿠키를 삭제합니다. | 해제 |
 | 채팅 금지 또는 이용 정지 | 세션에서 해당 제재 안내를 계속 볼 수 있습니다. | 같은 회원의 다른 활성 세션에도 변경된 제재를 반영합니다. |
 
+언어와 코디를 동시에 저장하면 한 프로세스 안에서 같은 계정 문서를 갱신하는 요청을 [순서대로 처리](../../internal/storage/writers.go)합니다. 소유 계정 경로를 아직 모르면 같은 기기 키를 가진 요청만 함께 대기합니다. 다른 프로세스의 요청과 만났을 때는 데이터베이스의 트랜잭션이 충돌을 처리합니다. 대기 중에는 취소할 수 있고 차례가 와도 최신 권한을 다시 확인합니다.
+
 회원의 세션 인덱스는 최대 10개 키를 보관합니다. 로그아웃한 기기의 비활성 참조가 남아 있을 수 있습니다. 꽉 차면 만료했거나 일치하지 않는 참조부터 찾습니다. 10개가 전부 활성 상태인 경우에 가장 오래된 세션을 해제합니다. 새 세션의 유효 기간은 게스트 24시간, 회원 30일이며 일반 조회로 연장되지 않습니다.
 
 | 진입점 | 의미 |
@@ -148,7 +150,7 @@ DB에서 기록을 지운 뒤에도 브라우저에 세션 쿠키가 남아 있�
 
 ```bash
 go test -count=1 -run 'TestGoogleFirstAccount|TestGoogleOnlyPasswordSetup|TestLegacyMembersAndRecovery|TestConcurrentGoogleBindingAndReset' ./internal/account
-go test -count=1 -run 'TestSessionLimitCountsOnlyLiveDevices|TestSessionMustBelongToCurrentCredential|TestChangePasswordAndDelete' ./internal/account
+go test -count=1 -run 'TestSessionLimitCountsOnlyLiveDevices|TestSessionMustBelongToCurrentCredential|TestSessionUpdateRechecksOwner|TestSettingsWriteOnlyChanges|TestSettingsWriterCancellation|TestChangePasswordAndDelete' ./internal/account
 go test -count=1 -run 'TestTabsChangingSession|TestGoogleButtonPolicy|TestGoogleLoginAndSignupAreSeparate|TestOriginAndCloudCookie' ./internal/transport
 ```
 

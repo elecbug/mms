@@ -11,12 +11,12 @@ import (
 	"github.com/elecbug/mms/internal/storage"
 )
 
-type blockedInboxDB struct {
+type blockedAccountDB struct {
 	storage.DB
 	calls int
 }
 
-func (db *blockedInboxDB) Run(ctx context.Context, _ func(storage.Tx) error) error {
+func (db *blockedAccountDB) Run(ctx context.Context, _ func(storage.Tx) error) error {
 	db.calls++
 	<-ctx.Done()
 	return ctx.Err()
@@ -24,7 +24,7 @@ func (db *blockedInboxDB) Run(ctx context.Context, _ func(storage.Tx) error) err
 
 func TestInboxWriterCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := &blockedInboxDB{}
+		db := &blockedAccountDB{}
 		s := &Service{db: db}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()

@@ -108,6 +108,8 @@ A session cookie can remain present after its database record is gone. [SessionS
 | Delete account | Session removed and cookie expired | Revoked |
 | Mute or suspend | The session can still show the applicable notice. | Updated restrictions are applied to the affected member's other live sessions. |
 
+A process [serializes](../../internal/storage/writers.go) concurrent language and outfit saves for the same known credential. Until the owner path is known, only requests for the same device share the queue. Database transactions resolve conflicts across processes. Waiting clients can cancel and each writer checks current access after its wait.
+
 The index holds at most ten member session keys. A logged-out device may leave an inactive reference. At capacity the code first searches for an inactive or mismatched record. Only a full set of live devices requires revocation of the oldest retained session. A fresh session lasts 24 hours for a guest or 30 days for a member. Ordinary reads do not extend it.
 
 | Entry point | Meaning |
@@ -142,7 +144,7 @@ Deletion does not globally search and rewrite every opponent history, room, repo
 
 ```bash
 go test -count=1 -run 'TestGoogleFirstAccount|TestGoogleOnlyPasswordSetup|TestLegacyMembersAndRecovery|TestConcurrentGoogleBindingAndReset' ./internal/account
-go test -count=1 -run 'TestSessionLimitCountsOnlyLiveDevices|TestSessionMustBelongToCurrentCredential|TestChangePasswordAndDelete' ./internal/account
+go test -count=1 -run 'TestSessionLimitCountsOnlyLiveDevices|TestSessionMustBelongToCurrentCredential|TestSessionUpdateRechecksOwner|TestSettingsWriteOnlyChanges|TestSettingsWriterCancellation|TestChangePasswordAndDelete' ./internal/account
 go test -count=1 -run 'TestTabsChangingSession|TestGoogleButtonPolicy|TestGoogleLoginAndSignupAreSeparate|TestOriginAndCloudCookie' ./internal/transport
 ```
 

@@ -203,6 +203,20 @@ func (s *Service) updateSession(ctx context.Context, token string, adminOnly boo
 	}
 	key := tokenKey(token)
 	hint, known := s.hints.lookup(key)
+	if !adminOnly {
+		// Language and outfit saves can arrive together from separate tabs.
+		// The hint only selects a queue. Always verify both records after
+		// the wait, even if this device has switched or signed out.
+		target := hint.owner
+		if target == "" {
+			target = key
+		}
+		release, err := storage.LockWriter(ctx, &s.settingsWriters, target)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	var paths sessionPaths
 	err := s.db.Run(ctx, func(tx storage.Tx) error {
 		device, owner, err := sessionForUpdate(tx, key, hint.owner)

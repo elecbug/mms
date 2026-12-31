@@ -5,10 +5,58 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elecbug/mms/internal/storage"
 )
+
+func TestSettingsWriterCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &blockedAccountDB{}
+		s := googleService(db)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// A known member shares one queue across devices. On a cold
+		// instance, only requests with the same device key can share it.
+		cold := randomID()
+		for i, step := range []struct {
+			token, name string
+			want        int
+		}{
+			{randomID(), "Reader", 1}, {randomID(), "Reader", 1}, {randomID(), "Other", 2},
+			{cold, "", 3}, {cold, "", 3}, {randomID(), "", 4},
+		} {
+			if step.name != "" {
+				// A session read starts the hint window before storing a path.
+				key := tokenKey(step.token)
+				s.hints.lookup(key)
+				s.hints.remember(key, sessionPaths{owner: nameKey(step.name)})
+			}
+			go func() {
+				var err error
+				if i%2 == 0 {
+					err = s.SetLanguage(ctx, step.token, "ko")
+				} else {
+					err = s.SetAvatar(ctx, step.token, Avatar{Fur: "tabby"})
+				}
+				if err != context.Canceled {
+					t.Errorf("canceled settings update returned %v", err)
+				}
+			}()
+			synctest.Wait()
+			if db.calls != step.want {
+				t.Errorf("got %d simultaneous transactions, want %d", db.calls, step.want)
+			}
+		}
+		cancel()
+		synctest.Wait()
+		s.settingsWriters.Range(func(_, _ any) bool {
+			t.Error("leaked settings writer")
+			return true
+		})
+	})
+}
 
 type settingsDB struct {
 	storage.DB
@@ -96,6 +144,9 @@ func (db interruptedUpdate) Run(ctx context.Context, change func(storage.Tx) err
 func TestSessionUpdateRechecksOwner(t *testing.T) {
 	ctx := t.Context()
 	s, admin, reader := announcementAccounts(t)
+	if _, err := s.SessionStatus(ctx, reader.Token); err != nil {
+		t.Fatal(err)
+	}
 	s.hints.remember(reader.Session.key, admin.Session.sessionPaths())
 	if err := s.CheckRecipient(ctx, reader.Token, admin.Session.Name); err != ErrAdmin {
 		t.Fatal("a path hint conferred privileges", err)

@@ -76,12 +76,13 @@ func (o Options) Validate() error {
 }
 
 type Service struct {
-	db           storage.DB
-	options      Options
-	hashSlots    chan struct{}
-	hints        sessionHints
-	inboxWriters sync.Map // member ID -> completion of a local mailbox update
-	verify       func(context.Context, string, string) (*idtoken.Payload, error)
+	db              storage.DB
+	options         Options
+	hashSlots       chan struct{}
+	hints           sessionHints
+	inboxWriters    sync.Map // member ID -> completion of a local mailbox update
+	settingsWriters sync.Map // owner or device path -> completion of a settings update
+	verify          func(context.Context, string, string) (*idtoken.Payload, error)
 }
 
 func New(db storage.DB, options Options) *Service {
