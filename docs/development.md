@@ -6,7 +6,7 @@
 
 The Go server places the mines, calculates scores and decides the outcome. Each player receives their own view of the board over WebSocket. The server stores accounts and room state in a local bbolt file by default. Cloud Run instances share state through Firestore transactions and change listeners.
 
-Follow the [quick start](../README.md#quick-start) to run the server. Go embeds the web client in the binary. After editing HTML, JavaScript, CSS or images, restart `go run ./cmd/server` or rebuild the container. The [asset handler](../web/assets.go) gives each bundle a content-based URL so browsers fetch the updated files together.
+Follow the [quick start](../README.md#quick-start) to run the server. Go embeds the web client in the binary. After editing HTML, JavaScript, CSS or images, restart `go run ./cmd/server` or rebuild the container. The [asset handler](../web/assets.go) gives each bundle a content-based URL so browsers fetch the updated files together. [Compare a running client with the checkout](architecture/assets.md#local-comparison) if a change is missing.
 
 Docker Compose binds to `127.0.0.1:8080` by default and stores data in the `mms-data` volume. The volume survives `docker compose down`. To test multiplayer on one computer, use a separate browser profile for each player so they have independent cookies.
 

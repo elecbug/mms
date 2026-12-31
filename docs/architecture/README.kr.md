@@ -20,6 +20,7 @@ MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 
 | AI의 클릭이나 대기 이유 확인 | [로봇의 판단과 행동 시각](bots.kr.md) | [단계 선택](../guide.kr.md#ai와-시작), [AI 동의](../api/websocket.kr.md#startai) |
 | 게임판 동기화 오류 조사 | [게임판과 공개 범위](board.kr.md), [방 저장](storage.kr.md#트랜잭션과-재시도) | [상태 복원](../api/state.kr.md#갱신-적용) |
 | 터치, 키보드와 확대 동작 조사 | [게임판 조작과 렌더링](controls.kr.md) | [게임 조작법](../guide.kr.md#보드와-조작), [발자국](../api/state.kr.md#안전한-칸을-밟는-동작) |
+| 배포 후 이전 UI가 보이는 원인 조사 | [웹 자산 버전과 캐시](assets.kr.md) | [로컬 대조](assets.kr.md#로컬-대조), [갱신 명령](../cloud-run.kr.md#업데이트와-운영) |
 | 로컬에서 변경 사항 검증 | [로컬 설정](../development.kr.md#로컬-설정) | [테스트](../development.kr.md#개발과-검증), [게임 규칙](../guide.kr.md) |
 
 ## 요청 추적

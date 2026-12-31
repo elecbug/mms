@@ -84,7 +84,7 @@ The marker prevents a tab from applying an old request to a new login. The HttpO
 
 ### Version changes
 
-`GET /api/auth/session` and `POST /api/presence` include `X-MMS-Client-Version`. It identifies the embedded web bundle. The browser compares it with the version segment in `/static/<version>/` and offers an update in the lobby. It does not describe the API schema or a player's identity. A request for a valid but different bundle hash can receive the current asset with `no-store` during a rolling deployment.
+`GET /api/auth/session` and `POST /api/presence` include `X-MMS-Client-Version`. It identifies the [embedded web bundle](../architecture/assets.md). The browser compares it with the version segment in `/static/<version>/` and offers an update in the lobby. It does not describe the API schema or a player's identity. A request for a valid but different bundle hash can receive the current asset with `no-store` during a rolling deployment.
 
 ## GET /api/auth/session
 

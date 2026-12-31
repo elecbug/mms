@@ -84,7 +84,7 @@ Go 디코더는 요청을 받을 자료형을 기준으로 필드를 검사합�
 
 ### 버전 변경 감지
 
-`GET /api/auth/session`과 `POST /api/presence`는 `X-MMS-Client-Version`을 돌려줍니다. 서버에 포함된 웹 파일 묶음의 버전입니다. 브라우저는 `/static/<version>/`의 버전과 비교해 로비에 업데이트 버튼을 표시합니다. 이 값으로 API 스키마나 사용자를 식별하지 마세요. 순차 배포 중 브라우저가 형식은 맞지만 다른 버전의 해시로 요청하면, 서버가 현재 파일을 `no-store`로 보낼 수 있습니다.
+`GET /api/auth/session`과 `POST /api/presence`는 `X-MMS-Client-Version`을 돌려줍니다. 서버에 포함된 [웹 파일 묶음의 버전](../architecture/assets.kr.md)입니다. 브라우저는 `/static/<version>/`의 버전과 비교해 로비에 업데이트 버튼을 표시합니다. 이 값으로 API 스키마나 사용자를 식별하지 마세요. 순차 배포 중 브라우저가 형식은 맞지만 다른 버전의 해시로 요청하면, 서버가 현재 파일을 `no-store`로 보낼 수 있습니다.
 
 ## GET /api/auth/session
 

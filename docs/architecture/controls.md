@@ -145,7 +145,7 @@ MMS_A11Y=1 make browser-test
 | --- | --- | --- |
 | Board clips after rotation | Compare board and viewport rectangles at 100%. Check both 16 × 16 and Mega. | `defaultBoard`, `practice` |
 | Zoom opens a tile | Check that the overview tap and second finger cancel the pending action. Inspect scale on the board and on the page separately. | `swipeControls`, `wheelZoom` |
-| Wheel absent during a quick flick | Check Swipe is active, the board is playable and the wheel reaches a painted frame. Inspect the versioned module and CSS URLs on older tabs. | `swipeControls` |
+| Wheel absent during a quick flick | Check Swipe is active, the board is playable and the wheel reaches a painted frame. Inspect the [module and CSS versions](assets.md#first-checks) on older tabs. | `swipeControls` |
 | Flag count seems wrong | Compare the viewer's flags and known mines with the formula. Do not use a count of rendered buttons. | `practice`, `swipeControls` |
 | Other player appears on a mine | Compare that seat's hit count and previous step. Check the board and scoreboard separately. | `boardSteps`, `privateStun` |
 
