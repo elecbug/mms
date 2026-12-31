@@ -22,19 +22,21 @@ A player who sees “about 20 online” may still wait for an opponent. The coun
 
 After two minutes without input, notification checks slow to 15 seconds. The browser starts a new 30-second interval from each combined reply so network delays do not add up across intervals. If the next idle check would miss the four-second window, a separate heartbeat can use those four seconds to bring the schedules back together. Notification delivery keeps its own timer.
 
-A separate `POST /api/presence` runs if a count is still missing one second after the first visit or a planned check. This also covers a tab waiting for the public announcement lock and a slow notification response. A missing header, an older server or a failed check can trigger the fallback sooner. A late combined reply cannot overwrite a newer independent count. A failed independent count hides the estimate. A hidden page cancels its scheduled request. Restoring a page or regaining connectivity can start a new check.
+A separate `POST /api/presence` runs if a count is still missing one second after the first visit or a planned check. This also covers a tab waiting for the public announcement lock and a slow notification response. A missing header, an older server or a failed check can trigger the fallback sooner. A late combined reply cannot overwrite a newer independent count. A failed independent count hides the estimate. Hiding or leaving the page cancels the scheduled fallback and aborts an outstanding standalone count where the browser supports it. A late response is ignored. Restoring a page or regaining connectivity can start a new check.
 
 [The HTTP handler](../../internal/transport/presence.go) accepts the same-origin POST independently of account login. It refreshes a host-only, HttpOnly, SameSite=Lax cookie with a 90-second lifetime. The normal name is `mms_presence` and the secure variant is `__Host-mms_presence`. The stored key is a short hash derived from this cookie. The presence document has no names, user IDs, raw cookies, session tokens, room codes or IP addresses. It is a recent activity index with no player directory.
 
 ## Merge procedure
 
-Each process owns a mutex, a map of recently seen keys, a next-sync time and the last sync error. Processes share one [document](storage.md#collections) at `mms_presence/online` containing keys and whole Unix seconds.
+Each process uses a [cancelable writer lock](../../internal/storage/writers.go), a map of recently seen keys, a next-sync time and the last sync error. Processes share one [document](storage.md#collections) at `mms_presence/online` containing keys and whole Unix seconds.
 
 1. Capture the request time. Compute the cutoff as the Unix second for 90 seconds earlier. Update this browser's local timestamp without going backwards. A full local map first prunes expired entries if a sync is due.
 2. If the next sync time is still in the future, return the local count and cached error. No shared read or write occurs on this path. The current browser can already count locally.
 3. When due, run a transaction. Start with a fresh map on each attempt, read the shared document, drop entries with timestamps **at or before** the cutoff, and merge newer local timestamps that are still active.
-4. Write the merged map with an aggregate expiration 90 seconds after the sync's request time. On success, replace the local map. Set the next sync time to ten seconds after the request time, even on failure.
-5. Return `{"online": n}` on success. A storage error results in `503 unavailable`. A request during the following cache interval can see the same failure. The operation passes a three-second timeout context to storage.
+4. Write only if at least one entry changed, including removal of expired keys. A new write expires 90 seconds after the request time. Two servers observing the same key in the same second can share the first write. Refresh the local map on success.
+5. Schedule the next sync ten seconds after the request time. Return `{"online": n}` on success. A storage outage or the three-second storage timeout can return `503 unavailable` through the next cache interval.
+
+A canceled client can leave the queue immediately. If its merge is interrupted, restore the previous local timestamp or drop the unconfirmed new key. The next caller can retry immediately. A write that already committed can still appear on the next read.
 
 The aggregate expiry protects an abandoned document. Individual activity timestamps decide who counts at a merge. The backing store can delete its expired document later. A busy service can refresh the document indefinitely while individual keys age out.
 
@@ -70,4 +72,4 @@ The exact display time can differ. A server processes a sync only on a visit. A 
 go test -count=1 -v ./internal/transport -run '^TestOnline'
 ```
 
-[Presence tests](../../internal/transport/presence_test.go) exercise repeated tabs, origin checks, merging new timestamps, expiry and a full map. The [browser suite](../../tests/browser.cjs) starts a second page with the same cookies and then a separate profile. To check by hand, use a disposable local server and no other visitors. Open a lobby, duplicate the tab, then open a separate browser profile. Expect one shared visit followed by two. Close the second profile and keep the first visible. Check again after the activity window and another successful refresh. Avoid copying cookie values into a report.
+[Presence tests](../../internal/transport/presence_test.go) exercise repeated tabs, origin checks, merging new timestamps, skipping identical writes, cancellation, expiry and a full map. The [browser suite](../../tests/browser.cjs) starts a second page with the same cookies and then a separate profile. To check by hand, use a disposable local server and no other visitors. Open a lobby, duplicate the tab, then open a separate browser profile. Expect one shared visit followed by two. Close the second profile and keep the first visible. Check again after the activity window and another successful refresh. Avoid copying cookie values into a report.

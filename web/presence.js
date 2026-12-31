@@ -2,7 +2,7 @@ import {$, api} from "./ui.js";
 import {language, t} from "./i18n.js";
 
 const interval = 30000, slack = 4000;
-let online, timer, due, checking, pending = false, idle = false;
+let online, timer, due, checking, pending, idle = false;
 function display() {
   $("online").hidden = !online;
   if (online) $("online-count").textContent = t("약 {n}명 접속 중", {n:online.toLocaleString(language)});
@@ -10,7 +10,7 @@ function display() {
 
 function finish(count, combined = false) {
   clearTimeout(timer);
-  pending = false;
+  pending = null;
   online = count;
   display();
   // Active checks can stick to the original 30-second cadence. At idle,
@@ -21,15 +21,20 @@ function finish(count, combined = false) {
   if (!document.hidden) timer = setTimeout(refresh,due - now);
 }
 
+function pause() {
+  clearTimeout(timer);
+  due = 0;
+  checking = null;
+  pending?.abort();
+  pending = null;
+}
+
 // Let the first visible notification check carry the count. Tabs waiting
 // for another page's announcement lock still get a count independently.
 function visit() {
   idle = false;
+  if (document.hidden) return pause();
   clearTimeout(timer);
-  if (document.hidden) {
-    checking = null;
-    return;
-  }
   if (pending) return;
   due = Date.now();
   timer = setTimeout(refresh,1000);
@@ -37,14 +42,16 @@ function visit() {
 
 async function refresh() {
   clearTimeout(timer);
-  if (document.hidden || pending) return;
+  if (!due || document.hidden || pending) return;
   checking = null;
-  pending = true;
+  const request = pending = new AbortController();
+  let count;
   try {
-    finish((await api("presence", {})).online);
+    count = (await api("presence", {}, {signal:request.signal})).online;
   } catch {
-    finish(null);
+    count = null;
   }
+  if (pending === request) finish(count);
 }
 
 // If the next notification check is already due within four seconds of
@@ -73,8 +80,10 @@ export async function checkNotifications(data, signal, onHeaders) {
     if (checking === request) {
       checking = null;
       // Older revisions return no count. Keep the original endpoint usable.
-      if (Number.isSafeInteger(count) && count > 0) finish(count,true);
-      else refresh();
+      if (!signal.aborted) {
+        if (Number.isSafeInteger(count) && count > 0) finish(count,true);
+        else refresh();
+      }
     }
   }
 }
@@ -82,5 +91,6 @@ export async function checkNotifications(data, signal, onHeaders) {
 window.addEventListener("mms-language", display);
 document.addEventListener("visibilitychange", visit);
 window.addEventListener("online", visit);
+window.addEventListener("pagehide", pause);
 window.addEventListener("pageshow", event => { if (event.persisted) visit(); });
 visit();

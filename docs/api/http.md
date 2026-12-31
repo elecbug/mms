@@ -162,7 +162,7 @@ The session endpoint places this object under `user`. Sign-in, registration, set
 
 ## POST /api/presence
 
-**Access** — Anyone with the correct origin. No account or session marker is required. Send `{}` to obtain a separate count. On load or return to the foreground, the browser first requests a count with `X-MMS-Presence: 1` on the notification check. It refreshes about every 30 seconds while visible. If a combined count is missing or late, this endpoint serves as a fallback.
+**Access** — Anyone with the correct origin. No account or session marker is required. Send `{}` to obtain a separate count. On load or return to the foreground, the browser first requests a count with `X-MMS-Presence: 1` on the notification check. It refreshes about every 30 seconds while visible. If a combined count is missing or late, this endpoint serves as a fallback while the page remains visible. The browser stops the fallback when leaving the page.
 
 ```json
 {"online": 12}

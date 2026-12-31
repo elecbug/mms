@@ -7,9 +7,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elecbug/mms/internal/game"
+	"github.com/elecbug/mms/internal/storage"
 )
 
 func TestOnline(t *testing.T) {
@@ -83,6 +85,94 @@ func TestOnlineAfterFullCacheExpires(t *testing.T) {
 	count, err := p.visit(t.Context(), s.db, "current", now)
 	if err != nil || count != 1 || p.seen["current"] != now.Unix() {
 		t.Fatalf("missed the first returning visitor after inactivity: count=%d err=%v", count, err)
+	}
+}
+
+type interruptedVisit struct {
+	storage.DB
+	cancel context.CancelFunc
+}
+
+func (db interruptedVisit) Run(ctx context.Context, _ func(storage.Tx) error) error {
+	if db.cancel != nil {
+		db.cancel()
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestOnlineCanceledWaiter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var p presence
+		first, release := context.WithCancel(t.Context())
+		defer release()
+		go p.visit(first, interruptedVisit{}, "first", time.Now())
+		synctest.Wait()
+		next, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := p.visit(next, interruptedVisit{}, "next", time.Now())
+			done <- err
+		}()
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if err != context.Canceled {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("canceled visit blocked on another tab's merge")
+		}
+	})
+}
+
+func TestOnlineInterruptedSync(t *testing.T) {
+	s, _ := testServer(t, game.DefaultConfig())
+	var p presence
+	now := time.Now().Truncate(time.Second)
+	cancelVisit := func(key string, when time.Time) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		if _, err := p.visit(ctx, interruptedVisit{s.db, cancel}, key, when); err != context.Canceled {
+			t.Fatal("expected an interrupted presence merge", err)
+		}
+	}
+	cancelVisit("gone", now)
+	when := now.Add(time.Second)
+	if n, err := p.visit(t.Context(), s.db, "here", when); err != nil || n != 1 {
+		t.Fatal("a canceled request affected the next visitor", n, err)
+	}
+	cancelVisit("here", when.Add(onlineSync))
+	if p.seen["here"] != when.Unix() {
+		t.Fatal("an interrupted update extended a visit")
+	}
+	if n, err := p.visit(t.Context(), s.db, "other", when.Add(onlineWindow)); err != nil || n != 1 {
+		t.Fatal("unexpected previous visitor", n, err)
+	}
+}
+
+func TestOnlineSkipsIdenticalMerge(t *testing.T) {
+	s, _ := testServer(t, game.DefaultConfig())
+	now := time.Now().Truncate(time.Second)
+	for i := range 2 {
+		var instance presence
+		when := now.Add(time.Duration(i) * 500 * time.Millisecond)
+		if n, err := instance.visit(t.Context(), s.db, "shared", when); err != nil || n != 1 {
+			t.Fatal("unexpected visit", n, err)
+		}
+	}
+	if err := s.db.Run(t.Context(), func(tx storage.Tx) error {
+		var stored map[string]int64
+		found, expiry, err := tx.GetWithExpiry(onlineKey, &stored)
+		if err == nil && (!found || !expiry.Equal(now.Add(onlineWindow))) {
+			t.Fatal("duplicate visit rewrote the presence record")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

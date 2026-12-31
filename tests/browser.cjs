@@ -4381,6 +4381,38 @@ async function notificationPresence(browser,base) {
   await p.clock.fastForward(1500);
   assert.equal(direct,2);
   assert.doesNotMatch(await p.innerText("#online-count"),/9,?099/);
+
+  // A page can leave before visibilitychange. A canceled notification
+  // must not start a standalone request after pagehide. If a fallback
+  // already started, hiding the tab must cancel it as well.
+  await setVisible(p,false);
+  await p.evaluate(()=>{
+    const real = window.fetch;
+    window.heldCounts = [];
+    window.releaseCounts = () => { window.fetch = real; };
+    window.fetch = function(url,options) {
+      if (url === "/api/notifications" || url === "/api/presence") {
+        const {signal} = options;
+        window.heldCounts.push({url,signal});
+        return new Promise((_,reject)=>signal.addEventListener("abort",()=>reject(signal.reason),{once:true}));
+      }
+      return real.call(this,url,options);
+    };
+  });
+  const heldCounts = ()=>p.evaluate(()=>window.heldCounts.map(({url,signal})=>[url,signal.aborted]));
+  await setVisible(p,true);
+  await p.waitForFunction(()=>window.heldCounts.length===1,null,{polling:10});
+  await p.evaluate(()=>window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true})));
+  await p.clock.fastForward(1500);
+  assert.deepEqual(await heldCounts(),[["/api/notifications",true]]);
+  await p.evaluate(()=>window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
+  await p.waitForFunction(()=>window.heldCounts.length===2,null,{polling:10});
+  await p.clock.fastForward(1100);
+  await setVisible(p,false);
+  assert.deepEqual((await heldCounts()).slice(1),[["/api/notifications",true],["/api/presence",true]]);
+  await p.evaluate(()=>window.releaseCounts());
+  const resumed = await step(()=>setVisible(p,true));
+  assert.ok(resumed["x-mms-online"]);
   await p.context().close();
   console.log("PASS scheduled presence coalescing and older server fallback");
 }

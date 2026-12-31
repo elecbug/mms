@@ -26,15 +26,18 @@ const (
 // by an anonymous browser key, never by adding instance totals. The shared
 // document is refreshed on demand, at most once per interval per instance.
 type presence struct {
-	mu       sync.Mutex
+	writers  sync.Map
 	seen     map[string]int64
 	nextSync time.Time
 	lastErr  error
 }
 
 func (p *presence) visit(ctx context.Context, db storage.DB, key string, now time.Time) (int, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	release, err := storage.LockWriter(ctx, &p.writers, onlineKey)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	if p.seen == nil {
 		p.seen = make(map[string]int64)
 	}
@@ -45,28 +48,48 @@ func (p *presence) visit(ctx context.Context, db storage.DB, key string, now tim
 	if len(p.seen) >= onlineLimit && !now.Before(p.nextSync) {
 		maps.DeleteFunc(p.seen, expired)
 	}
-	if _, known := p.seen[key]; known || len(p.seen) < onlineLimit {
-		p.seen[key] = max(p.seen[key], now.Unix())
+	previous, known := p.seen[key]
+	if known || len(p.seen) < onlineLimit {
+		p.seen[key] = max(previous, now.Unix())
 	}
 	if now.Before(p.nextSync) {
 		return len(p.seen), p.lastErr
 	}
 
 	var merged map[string]int64
-	p.lastErr = db.Run(ctx, func(tx storage.Tx) error {
+	err = db.Run(ctx, func(tx storage.Tx) error {
 		// Start over if Firestore retries this transaction.
 		merged = make(map[string]int64)
 		if _, err := tx.Get(onlineKey, &merged); err != nil {
 			return err
 		}
+		size := len(merged)
 		maps.DeleteFunc(merged, expired)
+		changed := len(merged) != size
 		for id, seen := range p.seen {
 			if seen > cutoff && seen > merged[id] && (merged[id] != 0 || len(merged) < onlineLimit) {
 				merged[id] = seen
+				changed = true
 			}
+		}
+		// Another instance may already have recorded this browser in
+		// the same second. The shared window already covers that visit.
+		if !changed {
+			return nil
 		}
 		return tx.Put(onlineKey, merged, now.Add(onlineWindow))
 	})
+	// A closing tab can cancel an in-flight merge. Do not cache its
+	// request error or add an unconfirmed visitor to the next merge.
+	if err != nil && ctx.Err() == context.Canceled {
+		if known {
+			p.seen[key] = previous
+		} else {
+			delete(p.seen, key)
+		}
+		return 0, ctx.Err()
+	}
+	p.lastErr = err
 	p.nextSync = now.Add(onlineSync)
 	if p.lastErr == nil {
 		p.seen = merged
