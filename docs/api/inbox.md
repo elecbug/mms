@@ -40,6 +40,8 @@ A connected member continues [notification checks](notifications.md#timing-and-d
 
 **Success** — `entries` is newest first by local delivery ID, `readThrough` is the highest acknowledged read ID, and `admin` tells the client whether to enable administrator tools. An empty inbox returns `entries: []`. Fetching a list can synchronize standard announcements and deletions. It does not move the read cursor.
 
+`X-MMS-Lobby-Post` gives the current lobby post's local mailbox ID for this response. A value of `0` means the lobby is empty. When refreshing both views together, reuse an announcement in `entries` with that ID. A post can outlive the last 100 deliveries. If the ID is absent from the list, points to personal mail or the header is missing, use [the latest post endpoint](#get-apiannouncementslatest). Apply the delivery deadline and discard responses from a previous session.
+
 ```json
 {
   "entries": [

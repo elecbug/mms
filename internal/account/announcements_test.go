@@ -334,6 +334,57 @@ func TestLatestAnnouncementFromExistingInbox(t *testing.T) {
 	}
 }
 
+func TestInboxLobbyPostID(t *testing.T) {
+	ctx := t.Context()
+	s, admin, reader := announcementAccounts(t)
+	check := func(want int64) Inbox {
+		t.Helper()
+		box, err := s.Inbox(ctx, reader.Session)
+		if err != nil || box.LobbyPostID != want || box.ReadThrough != 0 {
+			t.Fatalf("lobby hint %d, want %d, read through %d, error %v", box.LobbyPostID, want, box.ReadThrough, err)
+		}
+		return box
+	}
+	check(0)
+	if err := s.SendMessage(ctx, admin.Token, reader.Session.Name, "Private"); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if err := s.SendAnnouncement(ctx, admin.Token, "Lobby", false); err != nil {
+		t.Fatal(err)
+	}
+	top := check(2).Entries[0]
+	if top.AnnouncementKey != "1" || top.ID != 2 {
+		t.Fatal("expected different publication and local IDs", top)
+	}
+	// The lobby can retain the post after 100 newer personal deliveries.
+	key := inboxKey(reader.Session.ID)
+	if err := s.db.Run(ctx, func(tx storage.Tx) error {
+		var b mailbox
+		if _, err := tx.Get(key, &b); err != nil {
+			return err
+		}
+		for range inboxLimit {
+			b.ShownThrough = b.latest()
+			if err := b.add(InboxEntry{Text: "Private"}, 1); err != nil {
+				return err
+			}
+		}
+		return tx.Put(key, b, time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range check(2).Entries {
+		if entry.Announcement {
+			t.Fatal("lobby copy reinserted into inbox")
+		}
+	}
+	if err := s.DeleteAnnouncement(ctx, admin.Token, top.AnnouncementKey); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+}
+
 func TestAnnouncementOrderAcrossDevices(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)

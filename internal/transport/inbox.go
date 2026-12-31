@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -21,6 +22,10 @@ func (s *Server) member(ctx context.Context, r *http.Request) (account.Session, 
 		return account.Session{}, account.ErrSession
 	}
 	return session, err
+}
+
+func lobbyPostHeader(w http.ResponseWriter, id int64) {
+	w.Header().Set("X-MMS-Lobby-Post", strconv.FormatInt(id, 10))
 }
 
 func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +44,7 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 		apiError(w, err)
 		return
 	}
+	lobbyPostHeader(w, box.LobbyPostID)
 	jsonResponse(w, 200, struct {
 		account.Inbox
 		Admin bool `json:"admin"`

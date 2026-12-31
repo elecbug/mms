@@ -50,7 +50,7 @@ def http(api, records):
         require(status in op["responses"], label + " undocumented status")
         response = resolve(api, op["responses"][status])
         for name, header in response.get("headers", {}).items():
-            if name == "X-MMS-Lobby-Post":
+            if name == "X-MMS-Lobby-Post" and path == "/api/notifications":
                 inbox = item["body"].get("inbox") or {}
                 present = name in item["headers"]
                 if not inbox.get("latest"):

@@ -902,6 +902,9 @@ paths:
           description: Personal inbox, newest first.
           headers:
             Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-MMS-Lobby-Post:
+              description: Member-local ID of the eligible lobby announcement in this snapshot. Zero means none. If the ID is outside the retained inbox, fetch the latest post separately.
+              schema: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Inbox'}

@@ -80,7 +80,7 @@ function removePost(state,key) {
 }
 
 // Reading the lobby never acknowledges a banner or marks other mail read.
-async function loadPost(state, expiredID) {
+async function loadPost(state,{mail,expiredID} = {}) {
   if (!current(state)) return;
   if (state.stopped) {
     state.postRequest = null;
@@ -90,7 +90,19 @@ async function loadPost(state, expiredID) {
   const request = state.postRequest = {latest:state.latest};
   const valid = () => current(state) && state.postRequest === request;
   try {
-    const {entry} = await api("announcements/latest");
+    // Reuse only a list requested for this same refresh. An older server
+    // or a lobby post outside the retained inbox still needs a lookup.
+    const box = mail && await mail.catch(()=>null);
+    if (!valid()) return;
+    let entry = box?.lobbyID === "0" ? null :
+      box?.entries.find(post => post.announcement && String(post.id) === box.lobbyID);
+    if (entry === undefined) {
+      if (state.stopped) {
+        state.postRequest = null;
+        return;
+      }
+      ({entry} = await api("announcements/latest"));
+    }
     if (!valid()) return;
     setPost(state,entry);
     // A deletion can leave the latest mail ID unchanged. Keep unrelated
@@ -99,7 +111,7 @@ async function loadPost(state, expiredID) {
       const keys = [noticeDialog.dataset.key, !banner.hidden && state.shown?.announcementKey]
         .filter(key => key && key !== entry?.announcementKey);
       if (keys.length) {
-        const {entries} = await api("inbox");
+        const {entries} = box || await api("inbox");
         if (!valid()) return;
         for (const key of keys) {
           if (!entries.some(post => post.announcementKey === key)) removePost(state,key);
@@ -111,12 +123,12 @@ async function loadPost(state, expiredID) {
     // once per expired post, even if the browser clock runs ahead.
     if (entry && !state.post && entry.id !== expiredID) {
       state.postRequest = null;
-      if (!state.stopped) state.postRetry = setTimeout(() => loadPost(state,entry.id),1000);
+      if (!state.stopped) state.postRetry = setTimeout(() => loadPost(state,{expiredID:entry.id}),1000);
     }
   } catch {
     if (!valid()) return;
     state.postRequest = null;
-    if (!state.stopped) state.postRetry = setTimeout(() => loadPost(state,expiredID),10000);
+    if (!state.stopped) state.postRetry = setTimeout(() => loadPost(state,{expiredID}),10000);
   }
 }
 
@@ -192,12 +204,12 @@ function mailRow(entry,admin,unread) {
   return row;
 }
 
-async function refresh(state, panel = inbox) {
+async function refresh(state, panel = inbox, mail) {
   const id = panel.id, request = state.requests[id] = {};
   const valid = () => current(state) && request === state.requests[id] && panel.open;
   $(id+"-error").textContent = "";
   try {
-    const {admin,entries,readThrough} = await api(id);
+    const {admin,entries,readThrough} = await (mail || api(id));
     if (!valid()) return;
     const rows = $(id+"-list");
     $(id+"-empty").hidden = entries.length > 0;
@@ -218,9 +230,20 @@ async function refresh(state, panel = inbox) {
   }
 }
 
+async function readInbox() {
+  let lobbyID;
+  const box = await api("inbox",undefined,{onHeaders:headers=>{ lobbyID = headers.get("X-MMS-Lobby-Post"); }});
+  return {...box,lobbyID};
+}
+
 function refreshLists(state) {
-  if (inbox.open && !compose.open) refresh(state);
+  let mail;
+  if (inbox.open && !compose.open) {
+    mail = readInbox();
+    refresh(state,inbox,mail);
+  }
   if (management.open) refresh(state,management);
+  return mail;
 }
 
 async function deleteAnnouncement(entry, panel) {
@@ -251,8 +274,7 @@ async function deleteAnnouncement(entry, panel) {
     // Reflect the change without waiting for another notification check.
     state.revision = null;
     removePost(state,entry.announcementKey);
-    refreshLists(state);
-    loadPost(state);
+    loadPost(state,{mail:refreshLists(state)});
   } finally {
     state.deleting = false;
   }
@@ -548,20 +570,20 @@ function receive(state, event, lobbyID) {
   const changed = revised || event.latest !== state.latest;
   Object.assign(state,{latest:event.latest,unread:event.unread,pending:event.pending,revision});
   if (revised) state.verifyPosts = true;
+  const mail = changed ? refreshLists(state) : undefined;
   if (revised || event.latest && state.postRequest?.latest !== event.latest) {
     // Personal mail can advance latest without changing the lobby. A missing
     // hint, withdrawal or expired post still needs the authoritative lookup.
     if (!state.verifyPosts && !expired(state.post) && lobbyID === String(state.post?.id || 0)) {
       clearTimeout(state.postRetry);
       state.postRequest = {latest:event.latest};
-    } else loadPost(state);
+    } else loadPost(state,{mail});
   }
   badge(state.unread);
   if (changed || !state.pending) {
     clearTimeout(state.retryTimer);
     state.retryTimer = null;
   }
-  if (changed) refreshLists(state);
   claim(state);
 }
 

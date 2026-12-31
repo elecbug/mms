@@ -3608,6 +3608,11 @@ async function announcement(admin, member, browser, secondBase) {
   await admin.click('#confirm [value="cancel"]');
   assert.ok(await timedRow.isVisible() && await lateGuest.isVisible("#guest-announcement"));
 
+  let lookups = 0;
+  const countLookups = request => {
+    if (request.url().endsWith("/api/announcements/latest")) lookups++;
+  };
+  member.on("request",countLookups);
   async function remove(list,body) {
     const target = row(admin,list,body);
     const key = await target.getAttribute("data-key");
@@ -3631,15 +3636,29 @@ async function announcement(admin, member, browser, secondBase) {
     await p.waitForFunction(value=>document.getElementById("lobby-notice-text").textContent===value,live);
     assert.ok(await p.isHidden("#mail-alert"));
   }
+  assert.equal(lookups,0,"the visible inbox already contained the fallback");
   await admin.click("#manage-announcements");
   await admin.waitForSelector("#announcements-list .announcement-delete");
   assert.equal(await admin.locator("#announcements-list li").count(),3);
   await fits(admin);
   await audit(admin,"manage announcements on a narrow screen");
   for (const [body,previous] of [[live,shared],[shared,text],[text,""]]) {
+    // Exercise a legacy response, a post outside the inbox, then an
+    // explicit empty lobby. Only the first two need a separate lookup.
+    if (previous) await member.route("**/api/inbox",async route=>{
+      const response = await route.fetch();
+      const headers = response.headers();
+      assert.match(headers["x-mms-lobby-post"],/^[1-9]\d*$/);
+      if (body === live) delete headers["x-mms-lobby-post"];
+      else headers["x-mms-lobby-post"] = "99999";
+      await route.fulfill({response,headers});
+    },{times:1});
+    const before = lookups;
     await remove("#announcements-list",body);
     await member.waitForFunction(value=>document.getElementById("lobby-notice-text").textContent===value,previous);
+    assert.equal(lookups-before,previous ? 1 : 0);
   }
+  member.off("request",countLookups);
   await admin.waitForSelector("#announcements-empty");
   await admin.keyboard.press("Escape");
   await admin.waitForSelector("#inbox-empty");

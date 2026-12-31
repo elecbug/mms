@@ -83,6 +83,7 @@ type InboxEntry struct {
 type Inbox struct {
 	Entries     []InboxEntry `json:"entries"`
 	ReadThrough int64        `json:"readThrough"`
+	LobbyPostID int64        `json:"-"` // Response header only, never persisted.
 }
 
 // Viewing the inbox and acknowledging a popup are independent. At most one
@@ -154,7 +155,13 @@ func (s *Service) Inbox(ctx context.Context, session Session) (Inbox, error) {
 		if box.Entries == nil {
 			box.Entries = []InboxEntry{}
 		}
-		return false, nil
+		// A client refreshing both views can use this exact snapshot.
+		// The post may still be visible after leaving the inbox window.
+		post := b.latestPost(time.Now().UnixMilli())
+		if post != nil {
+			box.LobbyPostID = post.ID
+		}
+		return b.retainLobbyPost(post), nil
 	})
 	return box, err
 }
