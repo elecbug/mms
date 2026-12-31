@@ -11,7 +11,7 @@ func TestLastOpenTracksPressedTile(t *testing.T) {
 	p2.Marks[1] = MarkFlag
 	must(t, r.act(start, p2, cellAction(r, "chord", 0)))
 	chord := SafeOpen{Seq: r.Seq, Index: 0}
-	if p2.OpenedSafe != 2 || r.Board[0].OpenedBy != "p1" {
+	if p2.OpenedSafe != 2 || r.Board[0].OpenedBy() != "p1" {
 		t.Fatal("expected a multi-tile chord on another player's number")
 	}
 	// Two clicks at the same timestamp must survive a single combined update.

@@ -156,8 +156,8 @@ func (r *Room) projectBoard(s *Snapshot, viewer string, marks map[int]string, cu
 		if len(marks) != 0 {
 			mark = marks[i]
 		}
-		if cell.OpenedBy != "" || mark == markHit || r.Phase == PhaseEnded && cell.Mine {
-			value, by := cell.Value, cell.OpenedBy
+		if cell.IsOpen() || mark == markHit || r.Phase == PhaseEnded && cell.Mine {
+			value, by := int(cell.Value), cell.OpenedBy()
 			if cell.Mine {
 				value = -1
 			}

@@ -103,9 +103,18 @@ func (c Config) Level(level string) (Config, error) {
 }
 
 type Cell struct {
-	Mine     bool   `json:"m,omitempty"`
-	Value    int    `json:"v,omitempty"`
-	OpenedBy string `json:"o,omitempty"`
+	Mine   bool       `json:"m,omitempty"`
+	Value  int8       `json:"v,omitempty"`
+	Opener cellOpener `json:"o,omitempty"`
+}
+
+func (c Cell) IsOpen() bool { return c.Opener != 0 }
+
+func (c Cell) OpenedBy() string {
+	if !c.Opener.valid() {
+		return ""
+	}
+	return packedOwners[c.Opener]
 }
 
 type PublicCell struct {

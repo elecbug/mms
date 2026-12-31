@@ -124,6 +124,8 @@ The [presence cache](../../internal/transport/presence.go) merges the newest tim
 
 Version 1 stores the opener table in the order empty, `start`, `auto`, `p1` through `p4`. The mark table is empty, flag, question, personal hit. Go JSON encodes the packed byte slice as a string. A 100 × 100 board therefore uses 10,001 bytes **before** JSON encoding. Dense marks through index 9,999 use 2,501 bytes per seat before encoding. The complete room also contains all other fields. Keep the existing table order when changing a decoder. Introduce an explicit format version for incompatible layouts.
 
+In memory each cell holds a mine flag, an 8-bit clue and an 8-bit opener index. A covered cell has index zero. [The codec](../../internal/game/board_codec.go) uses the same index as the packed bytes, and converts it to the original strings for old arrays and public projections. [The compatibility test](../../internal/game/modes_test.go) checks the exact bytes for each of the 126 combinations of two mine flags, nine counts and seven opener values.
+
 ### Older records
 
 - The [room decoder](../../internal/game/room.go) reads the older arrays and maps, defaults missing mode to Hardcore, restores missing capacity and level, and moves old public detonations into the original player's private marks. It discards older chat rows with no reliable timestamp. Loaded bots shed ordinary outfits.

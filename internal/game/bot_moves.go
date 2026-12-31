@@ -241,10 +241,10 @@ func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
 	// The only board inputs are public numbers and this player's own hits.
 	view := make([]botTile, len(r.Board))
 	for i, cell := range r.Board {
-		if cell.OpenedBy == "" {
+		if !cell.IsOpen() {
 			view[i].clue = botUnknown
 		} else {
-			view[i].clue = int8(cell.Value)
+			view[i].clue = cell.Value
 		}
 	}
 	for i, mark := range p.Marks {
@@ -307,7 +307,7 @@ func (r *Room) botView(p *seat) ([]botTile, time.Duration) {
 
 // Another player may have exposed a new clue while the bot was thinking.
 func (r *Room) botTargetAvailable(p *seat, i int) bool {
-	if i < 0 || i >= len(r.Board) || r.Board[i].OpenedBy != "" || p.Marks[i] == MarkFlag {
+	if i < 0 || i >= len(r.Board) || r.Board[i].IsOpen() || p.Marks[i] == MarkFlag {
 		return false
 	}
 	view, _ := r.botView(p)

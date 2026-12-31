@@ -85,14 +85,14 @@ func (r *Room) UnmarshalJSON(data []byte) error {
 	// Move it back into the eliminated player's view before resuming.
 	if r.GameMode == Hardcore {
 		for i, c := range r.Board {
-			if c.Mine && c.OpenedBy != "" {
-				if p := r.Players[c.OpenedBy]; p != nil {
+			if c.Mine && c.IsOpen() {
+				if p := r.Players[c.OpenedBy()]; p != nil {
 					if p.Marks == nil {
 						p.Marks = make(cellMarks)
 					}
 					p.Marks[i] = markHit
 				}
-				r.Board[i].OpenedBy = ""
+				r.Board[i].Opener = 0
 			}
 		}
 	}
@@ -441,7 +441,7 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 	}
 	switch a.Type {
 	case "mark":
-		if cell.OpenedBy != "" {
+		if cell.IsOpen() {
 			return rule("이미 열린 칸이에요.")
 		}
 		if p.Marks[i] == a.State {
@@ -464,7 +464,7 @@ func (r *Room) act(now time.Time, p *seat, a Action) error {
 				return err
 			}
 		} else {
-			if cell.OpenedBy != "" {
+			if cell.IsOpen() {
 				return rule("이미 열린 칸이에요.")
 			}
 			if p.Marks[i] == MarkFlag {
@@ -688,7 +688,7 @@ func (r *Room) advance(now time.Time) {
 	}
 	candidates := make([]int, 0, r.safeTotal()-r.RevealedSafe)
 	for i, c := range r.Board {
-		if !c.Mine && c.OpenedBy == "" {
+		if !c.Mine && !c.IsOpen() {
 			candidates = append(candidates, i)
 		}
 	}

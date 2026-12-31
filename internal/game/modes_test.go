@@ -64,7 +64,7 @@ func TestNormalMinesAndBonus(t *testing.T) {
 	t0 := start.Add(4 * time.Second)
 	must(t, r.act(t0, alice, cellAction(r, "reveal", 0)))
 	if alice.Score != -MinePenalty || alice.Combo != 0 || r.Phase != PhasePlaying ||
-		r.Board[0].OpenedBy != "" || r.RevealedSafe != 1 || alice.Eliminated != "" {
+		r.Board[0].IsOpen() || r.RevealedSafe != 1 || alice.Eliminated != "" {
 		t.Fatal("mine must cost points once without opening the shared cell")
 	}
 	if bob.Marks[0] != MarkQuestion {
@@ -306,7 +306,7 @@ func TestBlankDoubleClick(t *testing.T) {
 	r.Players["p2"].Marks[37] = MarkFlag
 	move := cellAction(r, "chord", center)
 	must(t, r.act(start.Add(time.Second), p, move))
-	if r.Board[center].OpenedBy != "auto" || r.Board[35].OpenedBy != "" || r.Board[37].OpenedBy != p.ID ||
+	if r.Board[center].OpenedBy() != "auto" || r.Board[35].IsOpen() || r.Board[37].OpenedBy() != p.ID ||
 		p.OpenedSafe != r.safeTotal()-10 || p.Score != float64(p.OpenedSafe)+10.5 {
 		t.Fatalf("blank expansion altered prior cells, flag scope or points: %+v", p)
 	}
@@ -369,7 +369,7 @@ func TestFourPlayerEliminationAndTimeout(t *testing.T) {
 	knownBoard(r, 0, 10, 20)
 	p1, p2, p3 := r.Players["p1"], r.Players["p2"], r.Players["p3"]
 	must(t, r.act(start, p1, cellAction(r, "reveal", 0)))
-	if r.Phase != PhasePlaying || p1.Eliminated != "mine" || !p1.StunnedUntil.IsZero() || p1.Marks[0] != markHit || r.Board[0].OpenedBy != "" {
+	if r.Phase != PhasePlaying || p1.Eliminated != "mine" || !p1.StunnedUntil.IsZero() || p1.Marks[0] != markHit || r.Board[0].IsOpen() {
 		t.Fatal("one mine should eliminate only its owner")
 	}
 	if err := r.act(start, p1, cellAction(r, "reveal", 1)); err == nil {
@@ -420,7 +420,7 @@ func TestMaximumRoomSize(t *testing.T) {
 	r.Config.Width, r.Config.Height, r.Config.MineCount = 100, 100, 9990
 	r.generateBoard()
 	for i, c := range r.Board {
-		if c.OpenedBy == "" {
+		if !c.IsOpen() {
 			for _, p := range r.Players {
 				p.Marks[i] = []string{MarkQuestion, MarkFlag, markHit}[i%3]
 			}
@@ -449,7 +449,7 @@ func TestCompleteMegaRound(t *testing.T) {
 	// Rotate after every safe click, so each move collects exactly one
 	// second of bonus with no multiplier. Reload the room during the match.
 	for i := range r.Board {
-		if c := r.Board[i]; c.Mine || c.OpenedBy != "" {
+		if c := r.Board[i]; c.Mine || c.IsOpen() {
 			continue
 		}
 		p := r.Players[r.ids()[moves%r.Capacity]]
@@ -491,11 +491,62 @@ func TestExistingRoomCompatibility(t *testing.T) {
 	}
 }
 
+func TestCellStorageFormats(t *testing.T) {
+	// Describe both formats independently of the representation in memory.
+	type legacyCell struct {
+		Mine     bool   `json:"m,omitempty"`
+		Value    int    `json:"v,omitempty"`
+		OpenedBy string `json:"o,omitempty"`
+	}
+	var legacy []legacyCell
+	packed := []byte{1}
+	for owner, name := range []string{"", "start", "auto", "p1", "p2", "p3", "p4"} {
+		for value := range 9 {
+			for mine := range 2 {
+				legacy = append(legacy, legacyCell{mine == 1, value, name})
+				packed = append(packed, byte(owner<<5|mine<<4|value))
+			}
+		}
+	}
+	array, err := json.Marshal(legacy)
+	must(t, err)
+	binary, err := json.Marshal(packed)
+	must(t, err)
+	for _, input := range [][]byte{array, binary} {
+		var board boardCells
+		must(t, json.Unmarshal(input, &board))
+		if len(board) != len(legacy) {
+			t.Fatal("wrong board size")
+		}
+		for i, c := range board {
+			want := legacy[i]
+			if c.Mine != want.Mine || int(c.Value) != want.Value || c.OpenedBy() != want.OpenedBy || c.IsOpen() != (want.OpenedBy != "") {
+				t.Fatalf("changed cell at %d", i)
+			}
+		}
+		plain, err := json.Marshal([]Cell(board))
+		must(t, err)
+		data, err := json.Marshal(board)
+		must(t, err)
+		if !bytes.Equal(plain, array) || !bytes.Equal(data, binary) {
+			t.Fatal("changed a persisted cell encoding")
+		}
+	}
+	for _, input := range []string{`[{"o":"p5"}]`, `[{"o":3}]`} {
+		if json.Unmarshal([]byte(input), new(boardCells)) == nil {
+			t.Fatal("accepted invalid opener")
+		}
+	}
+	if _, err := json.Marshal(boardCells{{Opener: openerFor("p5")}}); err == nil {
+		t.Fatal("packed an unknown owner")
+	}
+}
+
 func TestPackedStorageCompatibility(t *testing.T) {
 	board := make(boardCells, 1024)
 	notes := make(cellMarks)
 	for i := range board {
-		board[i] = Cell{Value: i % 9, Mine: i%2 != 0, OpenedBy: packedOwners[i%len(packedOwners)]}
+		board[i] = Cell{Value: int8(i % 9), Mine: i%2 != 0, Opener: cellOpener(i % len(packedOwners))}
 		if i%5 != 0 {
 			notes[i] = packedMarks[1+i%3]
 		}
@@ -535,9 +586,9 @@ func TestPackedStorageAllSizes(t *testing.T) {
 			must(t, err)
 			board := make(boardCells, cfg.Width*cfg.Height)
 			for i := range board {
-				board[i] = Cell{Value: i % 9, Mine: i%6 == 0}
+				board[i] = Cell{Value: int8(i % 9), Mine: i%6 == 0}
 				if i%3 == 1 {
-					board[i].OpenedBy = "p2"
+					board[i].Opener = openerFor("p2")
 				}
 			}
 			plain, err := json.Marshal([]Cell(board))

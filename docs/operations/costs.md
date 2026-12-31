@@ -155,15 +155,18 @@ The [seat renewal check](../../internal/transport/ws_test.go) separates the 20-s
 | Initial waiting snapshot and 50 chat updates with a 30-row window, JSON bytes | 134,245 | 24,238 |
 | [100 × 100 board](../../internal/game/snapshot_test.go), one more cell after 6,000 opened, bytes allocated per viewer update | 249,072 | 1,936 |
 | Repeat result projection with 6,000 safe cells open and 2,000 mines, bytes allocated per viewer update | 329,760 | 2,080 |
+| Read a 100 × 100 four-player room from JSON, open one safe cell and re-encode, allocated bytes | 383,404 | 88,389 |
 | [Level 10 on a 100 × 100 board](../../internal/game/bot_moves_test.go), bytes allocated to select candidates with all safe cells in the top 75 rows open | 124,920 | 83,960 |
 
-The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last three rows measure Go allocations on Linux/amd64. The result measurement excludes the first projection, JSON encoding and network I/O. The bot measurement reports the median of seven runs on a fixed board and excludes board generation, intentional delays and storage calls. These measurements cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
+The WebSocket rows isolate different [update options](../api/state.md#applying-updates). They exclude framing and transport overhead. The last four rows measure Go allocations on Linux/amd64. The result measurement excludes the first projection, JSON encoding and network I/O. The bot measurement reports the median of seven runs on a fixed board and excludes board generation, intentional delays and storage calls. These measurements cannot predict resident memory or allocated instance time. An open game connection can still keep a Cloud Run instance active.
+
+For the [room update](../../internal/game/snapshot_test.go), run `BenchmarkMegaRoomUpdate` with `-cpu=1 -count=7`. Starting from 6,000 open cells and 2,000 mines, median time went from 259 to 125 microseconds per iteration against `ee693b5` with the same benchmark added. The [three-byte in-memory cell](../architecture/storage.md#large-boards-and-private-marks) replaces a 32-byte cell on this host. This changes neither the stored bytes nor the number of database operations. The test excludes database latency, network traffic, player projections and scoring.
 
 Run the current counter checks and allocation benchmarks from the repository root. Use a [local emulator](../testing.md#firestore-on-loopback) for the optional second backend.
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|PracticeResume|PracticeDisconnectPolicy|HeartbeatDelay)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|CellStorageFormats|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|PracticeResume|PracticeDisconnectPolicy|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 

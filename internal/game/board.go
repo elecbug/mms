@@ -33,12 +33,12 @@ func (r *Room) generateBoard() {
 	for retry := false; ; retry = true {
 		r.Board = make([]Cell, c.Width*c.Height)
 		r.RevealedSafe = 0
-		safe := func(i int) { r.Board[i].OpenedBy = "start"; r.RevealedSafe++ }
+		safe := func(i int) { r.Board[i].Opener = openerFor("start"); r.RevealedSafe++ }
 		safe(center)
 		r.neighbors(center, safe)
 		candidates := make([]int, 0, len(r.Board)-9)
 		for i, cell := range r.Board {
-			if cell.OpenedBy == "" {
+			if !cell.IsOpen() {
 				candidates = append(candidates, i)
 			}
 		}
@@ -68,7 +68,7 @@ func (r *Room) generateBoard() {
 }
 
 func (r *Room) open(i int, by string) {
-	r.Board[i].OpenedBy = by
+	r.Board[i].Opener = openerFor(by)
 	if !r.Board[i].Mine {
 		r.RevealedSafe++
 	}
@@ -92,7 +92,7 @@ func (r *Room) flood(seeds []int, by string, marks map[int]string, expandZero bo
 		if cell.Mine || marks[i] == MarkFlag {
 			return
 		}
-		if cell.OpenedBy == "" {
+		if !cell.IsOpen() {
 			r.open(i, by)
 			opened++
 		} else if !expandZero {
@@ -113,7 +113,7 @@ func (r *Room) flood(seeds []int, by string, marks map[int]string, expandZero bo
 
 func (r *Room) chordTargets(i int, p *seat) ([]int, error) {
 	base := r.Board[i]
-	if base.OpenedBy == "" || base.Mine {
+	if !base.IsOpen() || base.Mine {
 		return nil, rule("이미 열린 빈칸이나 숫자를 선택해 주세요.")
 	}
 	if base.Value == 0 {
@@ -124,13 +124,13 @@ func (r *Room) chordTargets(i int, p *seat) ([]int, error) {
 	r.neighbors(i, func(n int) {
 		cell := r.Board[n]
 		switch {
-		case cell.OpenedBy != "" && cell.Mine, p.Marks[n] == markHit, p.Marks[n] == MarkFlag:
+		case cell.IsOpen() && cell.Mine, p.Marks[n] == markHit, p.Marks[n] == MarkFlag:
 			flags++
-		case cell.OpenedBy == "":
+		case !cell.IsOpen():
 			targets = append(targets, n)
 		}
 	})
-	if flags != base.Value {
+	if flags != int(base.Value) {
 		return nil, rule("주변의 깃발과 확인된 지뢰의 합이 칸의 숫자와 같아야 해요.")
 	}
 	if len(targets) == 0 {

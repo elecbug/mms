@@ -155,15 +155,18 @@ Firestore 에뮬레이터를 공유하는 로컬 서버 두 대에 Chromium으�
 | 대기방 첫 상태와 채팅 갱신 50회, 최대 30개 유지, JSON 바이트 | 134,245 | 24,238 |
 | [100 × 100 게임판](../../internal/game/snapshot_test.go)에서 6,000칸을 연 뒤 한 칸 더 열 때 한 명의 화면 갱신을 위해 할당한 바이트 | 249,072 | 1,936 |
 | 열린 안전 칸 6,000개와 지뢰 2,000개가 있는 결과판을 다시 갱신할 때 한 명당 할당한 바이트 | 329,760 | 2,080 |
+| 100 × 100 4인 방을 JSON에서 읽고 안전 칸 하나를 연 뒤 다시 인코딩할 때 할당한 바이트 | 383,404 | 88,389 |
 | [100 × 100 AI 10단계](../../internal/game/bot_moves_test.go)에서 위쪽 75개 행의 안전한 칸을 열어 둔 뒤 다음 수의 후보를 고를 때 할당한 바이트 | 124,920 | 83,960 |
 
-WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱신-적용)을 따로 비교했습니다. 프레임과 전송 계층의 부가 데이터는 제외합니다. 마지막 세 행은 Linux/amd64에서 측정한 Go 메모리 할당량입니다. 결과판 측정은 첫 화면 구성, JSON 인코딩, 네트워크 입출력을 제외했습니다. AI 항목은 판을 고정하고 일곱 번 잰 중앙값입니다. 판 생성, 의도적인 대기 시간, 저장소 호출은 제외합니다. 이 값으로 상주 메모리나 인스턴스 할당 시간을 예측할 수 없습니다. 게임 연결이 열려 있으면 Cloud Run 인스턴스가 계속 활성 상태에 있을 수 있습니다.
+WebSocket 항목은 서로 다른 [상태 갱신 옵션](../api/state.kr.md#갱신-적용)을 따로 비교했습니다. 프레임과 전송 계층의 부가 데이터는 제외합니다. 마지막 네 행은 Linux/amd64에서 측정한 Go 메모리 할당량입니다. 결과판 측정은 첫 화면 구성, JSON 인코딩, 네트워크 입출력을 제외했습니다. AI 항목은 판을 고정하고 일곱 번 잰 중앙값입니다. 판 생성, 의도적인 대기 시간, 저장소 호출은 제외합니다. 이 값으로 상주 메모리나 인스턴스 할당 시간을 예측할 수 없습니다. 게임 연결이 열려 있으면 Cloud Run 인스턴스가 계속 활성 상태에 있을 수 있습니다.
+
+[방 갱신](../../internal/game/snapshot_test.go)은 `BenchmarkMegaRoomUpdate`를 `-cpu=1 -count=7`로 실행했습니다. 안전 칸 6,000개가 열려 있고 지뢰가 2,000개인 판에서 같은 측정 코드를 적용한 `ee693b5`와 비교하면 반복당 시간 중앙값이 259마이크로초에서 125마이크로초로 줄었습니다. 이 환경에서 [칸 하나의 메모리](../architecture/storage.kr.md#큰-판과-개인-표시)는 32바이트에서 3바이트로 줄었습니다. 저장 바이트와 데이터베이스 작업 횟수는 그대로입니다. 측정에서 데이터베이스 지연, 네트워크, 플레이어별 화면 구성, 점수 계산은 제외했습니다.
 
 현재 버전의 호출 횟수 검사와 메모리 할당량 벤치마크는 저장소 루트에서 실행합니다. 두 번째 저장소도 검사하려면 [로컬 에뮬레이터](../testing.kr.md#로컬-firestore-에뮬레이터)를 사용합니다.
 
 ```bash
 go test -count=1 -v ./internal/game ./internal/transport \
-  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|PracticeResume|PracticeDisconnectPolicy|HeartbeatDelay)$'
+  -run '^Test(SharedRoomWatch|ScheduledRoomTick|RoomTransitionFallback|LeaseUpdatesSkipUnchangedBoard|ActionReads|MatchSearchReads|PublicQueueWrites|PublicQueueRenewal|PackedStorageAllSizes|CellStorageFormats|NotificationSnapshots|LobbyAccessAvoidsEquipmentReads|VisibleEventUpdates|VisiblePlayerUpdates|VisibleChatUpdates|FinalBoardReuse|PracticeResume|PracticeDisconnectPolicy|HeartbeatDelay)$'
 go test -run '^$' -bench '^BenchmarkMega' -benchmem -count=3 ./internal/game
 ```
 

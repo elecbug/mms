@@ -53,11 +53,11 @@ func TestDocumentedChord(t *testing.T) {
 			}
 			must(t, r.act(now, p2, move))
 			if r.Result == nil || r.Result.WinnerID != "p2" || p2.OpenedSafe != 3 ||
-				p2.LastOpen == nil || p2.LastOpen.Index != 5 || r.Board[5].OpenedBy != "start" {
+				p2.LastOpen == nil || p2.LastOpen.Index != 5 || r.Board[5].OpenedBy() != "start" {
 				t.Fatal("wrong outcome for the correct chord")
 			}
 			for _, i := range []int{0, 2, 8} {
-				if r.Board[i].OpenedBy != "p2" || r.Board[i].Value != 2 || p1.Marks[i] != "" {
+				if r.Board[i].OpenedBy() != "p2" || r.Board[i].Value != 2 || p1.Marks[i] != "" {
 					t.Fatalf("wrong owner, number or stale flag at %d", i)
 				}
 			}
@@ -93,7 +93,7 @@ func TestDocumentedOpening(t *testing.T) {
 		}
 		if r.Board[1].Mine && !r.Board[0].Mine {
 			retry++
-			if r.Board[0].OpenedBy != "" {
+			if r.Board[0].IsOpen() {
 				t.Fatalf("reserved corner opened with mines at %v", mines)
 			}
 		}

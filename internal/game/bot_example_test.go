@@ -105,7 +105,7 @@ func checkVisibleChoices(t *testing.T, open []int) {
 						t.Fatalf("%+v guessed in Hardcore", key)
 					}
 					for _, i := range choices {
-						if !edge[i] || r.Board[i].OpenedBy != "" || view[i].clue == botMine ||
+						if !edge[i] || r.Board[i].IsOpen() || view[i].clue == botMine ||
 							intent == botDeduction && r.Board[i].Mine {
 							t.Fatalf("%+v selected ineligible tile %d, mines %v", key, i, mines)
 						}

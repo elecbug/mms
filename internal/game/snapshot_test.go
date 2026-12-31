@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"maps"
 	"testing"
 	"time"
@@ -198,6 +199,32 @@ func BenchmarkMegaCellUpdate(b *testing.B) {
 		frame := r.visibleSnapshot(now, "p1", &cursor)
 		if len(frame.Revealed) != 1 || !frame.Delta || frame.Revealed[0].OpenedBy != "p2" {
 			b.Fatal("wrong frame")
+		}
+	}
+}
+
+// Read a stored four-player room, open one safe cell, then encode the room
+// as a storage transaction would. Exclude the database and network calls.
+func BenchmarkMegaRoomUpdate(b *testing.B) {
+	r, _ := megaBenchmarkBoard(b)
+	for i := r.safeTotal(); i < len(r.Board); i++ {
+		r.Board[i].Mine = true
+		r.neighbors(i, func(j int) { r.Board[j].Value++ })
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		var room Room
+		if err := json.Unmarshal(raw, &room); err != nil {
+			b.Fatal(err)
+		}
+		room.open(6000, "p2")
+		room.Seq++
+		if _, err := json.Marshal(&room); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

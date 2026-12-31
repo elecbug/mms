@@ -15,6 +15,33 @@ const packedV1 byte = 1
 var packedOwners = [...]string{"", "start", "auto", "p1", "p2", "p3", "p4"}
 var packedMarks = [...]string{"", MarkFlag, MarkQuestion, markHit}
 
+// Keep the storage index while playing. A 100 × 100 board then holds no
+// per-tile string pointers. Convert back to names only for visible cells
+// and for the original JSON array format.
+type cellOpener uint8
+
+func openerFor(id string) cellOpener {
+	return cellOpener(slices.Index(packedOwners[:], id))
+}
+
+func (o cellOpener) valid() bool { return int(o) < len(packedOwners) }
+
+func (o cellOpener) MarshalText() ([]byte, error) {
+	if !o.valid() {
+		return nil, errors.New("invalid board opener")
+	}
+	return []byte(packedOwners[o]), nil
+}
+
+func (o *cellOpener) UnmarshalText(text []byte) error {
+	v := openerFor(string(text))
+	if !v.valid() {
+		return errors.New("invalid board opener")
+	}
+	*o = v
+	return nil
+}
+
 type boardCells []Cell
 type cellMarks map[int]string
 
@@ -25,12 +52,11 @@ func (b boardCells) MarshalJSON() ([]byte, error) {
 	data := make([]byte, len(b)+1)
 	data[0] = packedV1
 	for i, c := range b {
-		owner := slices.Index(packedOwners[:], c.OpenedBy)
-		if owner < 0 || c.Value < 0 || c.Value > 8 {
+		if !c.Opener.valid() || c.Value < 0 || c.Value > 8 {
 			return nil, errors.New("invalid board cell")
 		}
 		// Bits 0–3 count adjacent mines, bit 4 denotes a mine, 5–7 the opener.
-		data[i+1] = byte(c.Value | owner<<5)
+		data[i+1] = byte(c.Value) | byte(c.Opener)<<5
 		if c.Mine {
 			data[i+1] |= 0x10
 		}
@@ -51,11 +77,11 @@ func (b *boardCells) UnmarshalJSON(src []byte) error {
 	}
 	out := make(boardCells, len(data)-1)
 	for i, v := range data[1:] {
-		owner, value := int(v>>5), int(v&15)
-		if owner >= len(packedOwners) || value > 8 {
+		owner, value := cellOpener(v>>5), int8(v&15)
+		if !owner.valid() || value > 8 {
 			return errors.New("invalid packed cell")
 		}
-		out[i] = Cell{Value: value, Mine: v&0x10 != 0, OpenedBy: packedOwners[owner]}
+		out[i] = Cell{Value: value, Mine: v&0x10 != 0, Opener: owner}
 	}
 	*b = out
 	return nil

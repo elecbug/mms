@@ -155,7 +155,7 @@ func TestLandscapeRoomKeepsCoordinatesUntilNextRound(t *testing.T) {
 	r.Phase, r.Round, r.Started = PhasePlaying, 1, start
 	r.generateBoard()
 	r = restore()
-	if r.Config.Width != 30 || r.Config.Height != 16 || r.Board[8*30+15].OpenedBy != "start" {
+	if r.Config.Width != 30 || r.Config.Height != 16 || r.Board[8*30+15].OpenedBy() != "start" {
 		t.Fatal("rotated a live board")
 	}
 	must(t, r.act(start, r.Players["p1"], Action{Type: "resign", Round: r.Round}))
@@ -168,7 +168,7 @@ func TestLandscapeRoomKeepsCoordinatesUntilNextRound(t *testing.T) {
 		t.Fatal("return to waiting did not update the orientation")
 	}
 	readyAndStart(t, r, start)
-	if r.Board[15*16+8].OpenedBy != "start" {
+	if r.Board[15*16+8].OpenedBy() != "start" {
 		t.Fatal("new round did not open the center of the portrait board")
 	}
 }
@@ -184,7 +184,7 @@ func TestBoardInvariants(t *testing.T) {
 		for i, c := range r.Board {
 			if c.Mine {
 				n++
-				if c.OpenedBy != "" {
+				if c.IsOpen() {
 					t.Fatal("open mine")
 				}
 				continue
@@ -194,11 +194,11 @@ func TestBoardInvariants(t *testing.T) {
 				if r.Board[j].Mine {
 					k++
 				}
-				if c.Value == 0 && c.OpenedBy == "start" && r.Board[j].OpenedBy != "start" {
+				if c.Value == 0 && c.OpenedBy() == "start" && r.Board[j].OpenedBy() != "start" {
 					t.Fatal("opening did not flood from a zero")
 				}
 			})
-			if k != c.Value {
+			if k != int(c.Value) {
 				t.Errorf("cell %d reports %d want %d", i, c.Value, k)
 			}
 		}
@@ -212,7 +212,7 @@ func TestPrivateMarksAreViewerScoped(t *testing.T) {
 	r := match(t)
 	p1 := r.Players["p1"]
 	i := 0
-	for r.Board[i].OpenedBy != "" {
+	for r.Board[i].IsOpen() {
 		i++
 	}
 	a := cellAction(r, "mark", i)
@@ -242,7 +242,7 @@ func TestFloodAndChord(t *testing.T) {
 		r.Board = make([]Cell, len(r.Board))
 		r.Board[2].Mine = true
 		r.neighbors(2, func(i int) { r.Board[i].Value++ })
-		r.Board[1].OpenedBy = "start"
+		r.Board[1].Opener = openerFor("start")
 		r.RevealedSafe = 1
 		if err := r.act(start, p, cellAction(r, "chord", 1)); err == nil {
 			t.Fatal("missing flag was accepted")
@@ -259,7 +259,7 @@ func TestFloodAndChord(t *testing.T) {
 				t.Fatal("unsafe chord was not atomic")
 			}
 		} else {
-			if r.Board[100].OpenedBy != "" || p.OpenedSafe != r.safeTotal()-2 || p.Score != 10+float64(p.OpenedSafe) {
+			if r.Board[100].IsOpen() || p.OpenedSafe != r.safeTotal()-2 || p.Score != 10+float64(p.OpenedSafe) {
 				t.Fatalf("unexpected flood %+v", p)
 			}
 			delete(p.Marks, 100)

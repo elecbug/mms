@@ -560,7 +560,7 @@ func (p *protocolRun) boardExamples(server *Server, a, b *protocolSeat, both fun
 		if cell.Mine && mine < 0 {
 			mine = i
 		}
-		if !cell.Mine && cell.OpenedBy == "" && cell.Value > 0 && safe < 0 {
+		if !cell.Mine && !cell.IsOpen() && cell.Value > 0 && safe < 0 {
 			safe = i
 		}
 	}
@@ -589,8 +589,8 @@ func (p *protocolRun) boardExamples(server *Server, a, b *protocolSeat, both fun
 	// When there is a covered zero with a covered neighbor, prevent the
 	// initial flood from reaching that neighbor. Unflag and chord the zero.
 	for i, cell := range stored.Board {
-		if cell.Mine || cell.OpenedBy != "" || cell.Value != 0 || i%a.state.Width == 0 || i-1 == safe ||
-			stored.Board[i-1].OpenedBy != "" {
+		if cell.Mine || cell.IsOpen() || cell.Value != 0 || i%a.state.Width == 0 || i-1 == safe ||
+			stored.Board[i-1].IsOpen() {
 			continue
 		}
 		mark := tile(i - 1)
