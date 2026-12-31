@@ -340,17 +340,12 @@ func (s *Service) SetLanguage(ctx context.Context, token, language string) error
 	if !validLanguage(language) {
 		return ErrLanguage
 	}
-	session, err := s.LobbyAccess(ctx, token)
-	if err != nil {
-		return err
-	}
-	if session.Guest {
-		return ErrSession
-	}
-	return s.db.Run(ctx, func(tx storage.Tx) error {
-		c, err := session.account(tx)
-		if err != nil {
-			return err
+	return s.updateSession(ctx, token, false, func(tx storage.Tx, _ Session, c *credential) error {
+		if c == nil {
+			return ErrSession
+		}
+		if c.Language == language {
+			return nil
 		}
 		c.Language = language
 		return tx.Put(nameKey(c.Name), c, time.Time{})
@@ -358,16 +353,12 @@ func (s *Service) SetLanguage(ctx context.Context, token, language string) error
 }
 
 func (s Session) account(tx storage.Tx) (credential, error) {
-	if _, err := s.current(tx); err != nil {
+	device, c, err := sessionForUpdate(tx, s.key, nameKey(s.Name))
+	if err != nil {
 		return credential{}, err
 	}
-	var c credential
-	ok, err := tx.Get(nameKey(s.Name), &c)
-	if err != nil {
-		return c, err
-	}
-	if !ok || s.Guest || s.ID != c.ID || c.SuspendUntil == PermanentSuspension {
+	if c == nil || !s.matches(device) || device.Name != s.Name || c.SuspendUntil == PermanentSuspension {
 		return credential{}, ErrSession
 	}
-	return c, nil
+	return *c, nil
 }

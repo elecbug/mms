@@ -233,7 +233,7 @@ Use the linked Google account to recover a password. Supply a `recover` proof an
 
 ## POST /api/auth/language
 
-A member can save `auto`, `ko` or `en` across devices.
+A member can save `auto`, `ko` or `en` across devices. Repeating the stored value still checks access but skips rewriting the credential.
 
 ```json
 {"language":"ko"}

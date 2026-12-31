@@ -1,12 +1,9 @@
 package account
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/elecbug/mms/internal/storage"
 )
 
 func TestShopCatalog(t *testing.T) {
@@ -222,21 +219,6 @@ func TestConcurrentShopPurchases(t *testing.T) {
 	}
 }
 
-// Simulate an outfit save whose initial session read predates a mute.
-// Transactions still see the current session.
-type staleGuestDB struct {
-	storage.DB
-	stale Session
-}
-
-func (d staleGuestDB) Get(ctx context.Context, key string, dst any) (bool, error) {
-	if session, ok := dst.(*Session); ok && key == d.stale.key {
-		*session = d.stale
-		return true, nil
-	}
-	return d.DB.Get(ctx, key, dst)
-}
-
 func TestGuestOutfitKeepsLatestMute(t *testing.T) {
 	ctx, db := t.Context(), openTest(t)
 	s := googleService(db)
@@ -246,11 +228,9 @@ func TestGuestOutfitKeepsLatestMute(t *testing.T) {
 	}
 	current := guest.Session
 	current.MuteUntil = time.Now().Add(time.Hour).UnixMilli()
-	if err := db.Run(ctx, current.save); err != nil {
-		t.Fatal(err)
-	}
-	stale := googleService(staleGuestDB{db, guest.Session})
-	if err := stale.SetAvatar(ctx, guest.Token, Avatar{Fur: "tabby"}); err != nil {
+	// Apply a mute after the first save attempt but before its retry.
+	writer := googleService(interruptedUpdate{db, func() error { return db.Run(ctx, current.save) }})
+	if err := writer.SetAvatar(ctx, guest.Token, Avatar{Fur: "tabby"}); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := s.Session(ctx, guest.Token)

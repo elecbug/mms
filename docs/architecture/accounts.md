@@ -24,7 +24,7 @@ The [account input path](../../internal/account/auth.go) trims names and normali
 
 The server compares the current non-guest identity to `MMS_ADMIN_ID` in [account.Options](../../internal/account/account.go). The configuration accepts 16 to 128 ASCII letters, digits, underscores or hyphens. An empty value leaves the role unassigned. Configure it using the [deployment instructions](../cloud-run.md#optional-administrator). The role is evaluated from the running process's configuration. Apply a role change consistently across serving processes.
 
-The profile exposes `admin` and reports `coins: -1` for the configured administrator. The browser shows unlimited access. The account's stored wallet remains available if the role changes. The [gift handler](../../internal/account/gifts.go) verifies the role again inside the transaction. Giving a cosmetic cannot grant administrator authority. The administrator badge follows the role.
+The profile exposes `admin` and reports `coins: -1` for the configured administrator. The browser shows unlimited access. The account's stored wallet remains available if the role changes. The [gift handler](../../internal/account/gifts.go) verifies the role on every transaction attempt. Giving a cosmetic cannot grant administrator authority. The administrator badge follows the role.
 
 ## Account transitions
 
@@ -115,6 +115,7 @@ The index holds at most ten member session keys. A logged-out device may leave a
 | `SessionStatus` | Authenticate the browser for its own status, including applicable restrictions. |
 | `LobbyAccess` | Allow eligible lobby operations during a temporary suspension. Reject a permanent suspension. Individual handlers can still require membership. |
 | `Session` and `Session.Check` | Require game access. An active suspension prevents a new game or continued seat actions. A mute alone preserves play. |
+| `updateSession` | Language, outfit and administrative operations read the current device and member credential in their own transaction. Each attempt checks expiry, device membership and restrictions. Administration requires an active member matching the configured ID. |
 | `Session.ReadForPlay` and `CheckChat` | Load the current device with the room. Chat also checks the mute in the same transaction, using the owner record for a member and the session for a guest. |
 | `WatchRevocation` and `WatchLobbyChanges` | Watch the current session document with a context ending at its deadline. Gameplay and lobby streams respond to different changes. |
 

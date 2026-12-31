@@ -144,26 +144,16 @@ func (s *Service) SetAvatar(ctx context.Context, token string, avatar Avatar) er
 // SetOutfit checks entitlements and saves both the active avatar and any
 // changed private slots in one transaction, alongside the latest match stats.
 func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wardrobe Wardrobe) error {
-	session, err := s.LobbyAccess(ctx, token)
-	if err != nil {
-		return err
-	}
-	return s.db.Run(ctx, func(tx storage.Tx) error {
-		if session.Guest {
+	return s.updateSession(ctx, token, false, func(tx storage.Tx, current Session, c *credential) error {
+		if c == nil {
 			if err := wardrobe.check(avatar, nil, false); err != nil {
 				return err
 			}
-			// Preserve any guest restrictions applied since the first read.
-			current, err := session.current(tx)
-			if err != nil {
-				return err
+			if current.Avatar == avatar && current.GuestIndexed {
+				return nil
 			}
 			current.Avatar = avatar
 			return current.save(tx)
-		}
-		c, err := session.account(tx)
-		if err != nil {
-			return err
 		}
 		key := "mms_stats/" + c.ID
 		var stats Stats
@@ -181,6 +171,9 @@ func (s *Service) SetOutfit(ctx context.Context, token string, avatar Avatar, wa
 			if err := tx.Put(key, stats, time.Time{}); err != nil {
 				return err
 			}
+		}
+		if c.Avatar == avatar {
+			return nil
 		}
 		c.Avatar = avatar
 		return tx.Put(nameKey(c.Name), c, time.Time{})

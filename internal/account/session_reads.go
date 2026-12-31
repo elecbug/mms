@@ -158,3 +158,74 @@ func (s *Service) readSession(ctx context.Context, token string, related func(se
 		return current, owner, nil
 	}
 }
+
+// Read the device and its current owner in the transaction that uses them.
+// A predicted path is only a way to save a round trip. Never use its
+// contents if the device points elsewhere, including on a transaction retry.
+func sessionForUpdate(tx storage.Tx, key, predicted string) (Session, *credential, error) {
+	if key == "" {
+		return Session{}, nil, ErrSession
+	}
+	var device Session
+	var owner credential
+	read := map[string]any{key: &device}
+	if predicted != "" {
+		read[predicted] = &owner
+	}
+	if err := tx.GetAll(read); err != nil {
+		return Session{}, nil, err
+	}
+	if !time.Now().Before(device.ExpiresAt) {
+		return Session{}, nil, ErrSession
+	}
+	device.key = key
+	if device.Guest {
+		return device, nil, nil
+	}
+	if actual := nameKey(device.Name); actual != predicted {
+		owner = credential{}
+		if _, err := tx.Get(actual, &owner); err != nil {
+			return Session{}, nil, err
+		}
+	}
+	if !device.belongsTo(&owner) {
+		return Session{}, nil, ErrSession
+	}
+	return device, &owner, nil
+}
+
+// Use for operations that can authenticate inside their existing transaction.
+// Lobby updates are available during temporary suspensions. Administration
+// always requires an active member and the configured, stable account ID.
+func (s *Service) updateSession(ctx context.Context, token string, adminOnly bool, action func(storage.Tx, Session, *credential) error) error {
+	if len(token) != 43 {
+		return ErrSession
+	}
+	key := tokenKey(token)
+	hint, known := s.hints.lookup(key)
+	var paths sessionPaths
+	err := s.db.Run(ctx, func(tx storage.Tx) error {
+		device, owner, err := sessionForUpdate(tx, key, hint.owner)
+		if err != nil {
+			return err
+		}
+		if adminOnly {
+			if device.suspended() || owner != nil && owner.suspended() {
+				return ErrSession
+			}
+			if owner == nil || !s.IsAdmin(owner.Identity) {
+				return ErrAdmin
+			}
+		} else if device.SuspendUntil == PermanentSuspension || owner != nil && owner.SuspendUntil == PermanentSuspension {
+			return ErrSuspended
+		}
+		paths = device.sessionPaths()
+		return action(tx, device, owner)
+	})
+	if err == nil && (!known || hint != paths) {
+		s.hints.remember(key, paths)
+	} else if err == ErrSession {
+		s.hints.forget(key)
+	}
+	return err
+}

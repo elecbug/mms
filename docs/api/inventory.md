@@ -118,6 +118,7 @@ The table links the 18 claimable IDs to their appearance values. See [item names
 
 - Send the **complete** `avatar` you want to keep. This operation replaces the current look. `{"avatar":{}}` restores defaults. Omitting `avatar` while sending only `wardrobe` also resets the equipped look.
 - Omit `wardrobe` or send `null` to preserve the member's existing list. A supplied array replaces the list. Use `[]` to clear it. Preserve `null` at empty positions. The server accepts at most four slots.
+- Even an unchanged look requires valid items. Keeping the current avatar skips the member credential write. A supplied `wardrobe` still updates the statistics record.
 - A guest can save the equipped avatar to the session. A supplied wardrobe is validated against guest access but is not saved there. The browser keeps guest looks locally and can include them at [signup](auth.md#post-apiauthsignup).
 - An expired or unauthorized item in any supplied slot rejects the entire write. Read the current profile before reusing an old wardrobe. Existing room seats keep the look copied on entry.
 

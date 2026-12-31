@@ -87,21 +87,7 @@ func (s *Service) SendGift(ctx context.Context, token, name, item string) error 
 }
 
 func (s *Service) withAdmin(ctx context.Context, token string, action func(storage.Tx, string) error) error {
-	session, err := s.Session(ctx, token)
-	if err != nil {
-		return err
-	}
-	if !s.IsAdmin(session.Identity) {
-		return ErrAdmin
-	}
-	return s.db.Run(ctx, func(tx storage.Tx) error {
-		sender, err := session.account(tx)
-		if err != nil {
-			return err
-		}
-		if !s.IsAdmin(sender.Identity) {
-			return ErrAdmin
-		}
+	return s.updateSession(ctx, token, true, func(tx storage.Tx, _ Session, sender *credential) error {
 		return action(tx, sender.ID)
 	})
 }
