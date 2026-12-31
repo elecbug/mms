@@ -56,14 +56,14 @@ export function planPresence(delay) {
   timer = setTimeout(refresh,delay + 1000);
 }
 
-export async function checkNotifications(data, signal) {
-  if (pending || checking || !due || Date.now() < due || document.hidden) return api("notifications",data,{signal});
+export async function checkNotifications(data, signal, onHeaders) {
+  if (pending || checking || !due || Date.now() < due || document.hidden) return api("notifications",data,{signal,onHeaders});
   // Keep the fallback timer running. A delayed notification reply must
   // never overwrite a newer independent count or restart its timer.
   const request = checking = {};
   let count;
   try {
-    return await api("notifications",data,{signal,onPresence:value=>{ count = Number(value); }});
+    return await api("notifications",data,{signal,onHeaders,onPresence:value=>{ count = Number(value); }});
   } finally {
     if (checking === request) {
       checking = null;

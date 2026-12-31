@@ -38,6 +38,7 @@ The response uses a placeholder cursor. Keep the actual server value in memory. 
 ```
 
 - `inbox` follows the [inbox counter fields](streams.md#get-apiinboxevents). Compare `latest` and `revision` independently. A withdrawal can leave `latest` unchanged. Refresh an open editor on a higher `lastGift` even if another tab claimed the banner.
+- A first check or one with pending mail can include `X-MMS-Lobby-Post` for a member with nonzero `latest`. It identifies the eligible lobby post by its **mailbox ID**. A value of `0` means no post. If this matches the unexpired lobby display in the same session, a higher `latest` alone needs no extra [lobby lookup](inbox.md#get-apiannouncementslatest). When a refresh is due, use the lookup if the hint is missing or different, the post expires or a withdrawal needs verification. The header does not mark anything read.
 - `pending` allows the visible tab to [claim a popup](inbox.md#post-apiinboxclaim). The cursor cannot acknowledge a popup. A claim uses its own token and local ID. Marking mail read is a third operation.
 - No private message, evidence, gift contents or login credential appears in the counters. If a check fails, preserve the existing display until a valid reply for this account arrives.
 

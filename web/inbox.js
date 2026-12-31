@@ -524,7 +524,7 @@ async function claim(state) {
   }
 }
 
-function receive(state, event) {
+function receive(state, event, lobbyID) {
   if (!state.member) {
     if (event.removed) return removePost(state,event.removed);
     if (document.hidden || !event.announcement || expired(event)) return;
@@ -548,7 +548,14 @@ function receive(state, event) {
   const changed = revised || event.latest !== state.latest;
   Object.assign(state,{latest:event.latest,unread:event.unread,pending:event.pending,revision});
   if (revised) state.verifyPosts = true;
-  if (revised || event.latest && state.postRequest?.latest !== event.latest) loadPost(state);
+  if (revised || event.latest && state.postRequest?.latest !== event.latest) {
+    // Personal mail can advance latest without changing the lobby. A missing
+    // hint, withdrawal or expired post still needs the authoritative lookup.
+    if (!state.verifyPosts && !expired(state.post) && lobbyID === String(state.post?.id || 0)) {
+      clearTimeout(state.postRetry);
+      state.postRequest = {latest:event.latest};
+    } else loadPost(state);
+  }
   badge(state.unread);
   if (changed || !state.pending) {
     clearTimeout(state.retryTimer);
@@ -585,7 +592,9 @@ async function watch(state) {
       let delay;
       const restrictions = state.limits;
       try {
-        const result = await checkNotifications({view:state.view,restrictions,cursor:state.cursor},controller.signal);
+        let lobbyID;
+        const result = await checkNotifications({view:state.view,restrictions,cursor:state.cursor},
+          controller.signal,headers=>{ lobbyID = headers.get("X-MMS-Lobby-Post"); });
         if (!valid()) return;
         if (restrictions !== state.limits) continue;
         if (result.accessChanged) {
@@ -593,7 +602,7 @@ async function watch(state) {
         } else if (state.view !== "locked") {
           if (!result.cursor || (state.member && !result.inbox)) throw new Error();
           state.cursor = result.cursor;
-          if (state.member) receive(state,result.inbox);
+          if (state.member) receive(state,result.inbox,lobbyID);
           else for (const event of result.events || []) receive(state,event);
         }
         state.backoff = 1000;

@@ -3134,6 +3134,11 @@ async function adminMail(admin, member, name, memberID) {
 
   // A gift and a message arrived while signed out. Dismissing either popup
   // must leave its entry unread but never replay it on the next page load.
+  let lobbyReads = 0;
+  const countLobby = request=>{
+    if (request.url().endsWith("/api/announcements/latest")) lobbyReads++;
+  };
+  member.on("request",countLobby);
   const offline = "첫 접속을 환영해요!";
   await send(offline);
   assert.ok(await member.isHidden("#mail-alert"));
@@ -3148,6 +3153,8 @@ async function adminMail(admin, member, name, memberID) {
   await member.reload();
   await member.waitForSelector("#mail-unread");
   assert.equal(await member.textContent("#mail-unread"),String(giftBatch.length+1));
+  member.off("request",countLobby);
+  assert.equal(lobbyReads,0,"personal mail fetched an unchanged lobby");
   await member.click("#mail");
   await member.waitForSelector('#inbox-list li[data-item="decoration:early"]');
   assert.equal(await member.locator("#inbox-list li").count(),giftBatch.length+1);
@@ -3166,7 +3173,16 @@ async function adminMail(admin, member, name, memberID) {
   // notification acknowledges it, and opening it clears both badges.
   const tab = await member.context().newPage();
   tab.setDefaultTimeout(8000);
-  await Promise.all([tab.waitForResponse("**/api/notifications"),tab.goto(member.url())]);
+  // A server without the optional lobby hint still needs a regular lookup.
+  await tab.route("**/api/notifications",async route=>{
+    const response = await route.fetch();
+    const headers = response.headers();
+    assert.equal(headers["x-mms-lobby-post"],"0");
+    delete headers["x-mms-lobby-post"];
+    await route.fulfill({response,headers});
+  },{times:1});
+  const [fallback] = await Promise.all([tab.waitForResponse("**/api/announcements/latest"),tab.goto(member.url())]);
+  assert.deepEqual(await fallback.json(),{entry:null});
   const online = "새 소식 <b>고양이</b>\n함께해요!";
   await admin.fill("#message-name",name);
   const [ack] = await Promise.all([notificationAck(member),send(online)]);

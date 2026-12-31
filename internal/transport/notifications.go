@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -103,6 +104,9 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		apiError(w, err)
 		return
+	}
+	if id := snapshot.LobbyPostID; id != nil {
+		w.Header().Set("X-MMS-Lobby-Post", strconv.FormatInt(*id, 10))
 	}
 	reply.Cursor = key.issue(audience, next, time.Now())
 	s.notificationResponse(w, r.WithContext(ctx), reply)

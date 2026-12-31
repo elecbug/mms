@@ -133,7 +133,7 @@ export async function api(path, data, options = {}) {
   }
 }
 
-async function request(path, data, {keepalive = false, signal, onPresence}) {
+async function request(path, data, {keepalive = false, signal, onPresence, onHeaders}) {
   const options = {signal: AbortSignal.timeout(15000), keepalive};
   if (signal && AbortSignal.any) options.signal = AbortSignal.any([options.signal,signal]);
   const current = revision, session = path === "auth/session", tracked = path !== "presence";
@@ -187,5 +187,6 @@ async function request(path, data, {keepalive = false, signal, onPresence}) {
   const version = response.headers.get("X-MMS-Client-Version");
   if (version) $("client-update").hidden = clientRoot.pathname === "/static/"+version+"/";
   onPresence?.(response.headers.get("X-MMS-Online"));
+  onHeaders?.(response.headers);
   return result;
 }

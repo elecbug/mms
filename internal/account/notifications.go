@@ -64,10 +64,11 @@ func (h *notificationHints) forget(key string) {
 // NotificationView lives for one request. Never load statistics to restore
 // equipped items for a response containing only counters.
 type NotificationView struct {
-	Session Session
-	box     mailbox
-	latest  int64
-	feed    []InboxEntry
+	Session     Session
+	LobbyPostID *int64 // Member-local ID. Zero means there is no current lobby post.
+	box         mailbox
+	latest      int64
+	feed        []InboxEntry
 }
 
 func (s *Service) Notifications(ctx context.Context, token string) (*NotificationView, error) {
@@ -150,6 +151,22 @@ func (s *Service) GuestNotifications(ctx context.Context, view *NotificationView
 	return fresh, cursor.last, nil
 }
 
+// Offer a cheap comparison when a member first visits or has pending mail.
+// Use the same mailbox as the counters, including the winning transaction
+// on a retry. Quiet refreshes need no extra scan or header.
+func (v *NotificationView) memberStatus(b *mailbox, first bool) *InboxStatus {
+	status := b.status()
+	v.LobbyPostID = nil
+	if status.Latest != 0 && (first || status.Pending) {
+		var id int64
+		if post := b.latestPost(time.Now().UnixMilli()); post != nil {
+			id = post.ID
+		}
+		v.LobbyPostID = &id
+	}
+	return status
+}
+
 // MemberNotifications reads counters and imports new announcements when
 // necessary. A quiet tab needs no write, transaction or background watch.
 // The mailbox's LastLive deduplicates delivery across devices and servers.
@@ -179,7 +196,7 @@ func (s *Service) MemberNotifications(ctx context.Context, view *NotificationVie
 		}
 	}
 	if !removed && (b.countAfter(b.ShownThrough) >= inboxLimit || (latest <= b.LastAnnouncement && len(live) == 0)) {
-		return b.status(), baseline, nil
+		return view.memberStatus(b, after == nil), baseline, nil
 	}
 
 	// Retry delivery against the committed state. A withdrawal, concurrent
@@ -190,7 +207,7 @@ func (s *Service) MemberNotifications(ctx context.Context, view *NotificationVie
 		if _, err := box.importLive(tx, live); err != nil {
 			return false, err
 		}
-		status = box.status()
+		status = view.memberStatus(box, after == nil)
 		return before != box.LastLive, nil
 	})
 	return status, baseline, err

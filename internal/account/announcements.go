@@ -197,24 +197,28 @@ func (b *mailbox) addAnnouncement(entry InboxEntry) error {
 	return nil
 }
 
+func (b *mailbox) latestPost(now int64) *InboxEntry {
+	post := b.LobbyPost
+	consider := func(p *InboxEntry) {
+		if p.Announcement && !p.expired(now) && (post == nil || comparePosts(*p, *post) > 0) {
+			post = p
+		}
+	}
+	for i := range b.TimedLobby {
+		consider(&b.TimedLobby[i].Entry)
+	}
+	// Deletion can make an earlier, previously superseded announcement
+	// eligible again. Only look at posts actually delivered to this user.
+	for i := range b.Entries {
+		consider(&b.Entries[i])
+	}
+	return post
+}
+
 func (s *Service) LatestAnnouncement(ctx context.Context, session Session) (*InboxEntry, error) {
 	var post *InboxEntry
 	err := s.updateInbox(ctx, session, func(_ storage.Tx, b *mailbox) (bool, error) {
-		now := time.Now().UnixMilli()
-		post = b.LobbyPost
-		consider := func(p *InboxEntry) {
-			if p.Announcement && !p.expired(now) && (post == nil || comparePosts(*p, *post) > 0) {
-				post = p
-			}
-		}
-		for i := range b.TimedLobby {
-			consider(&b.TimedLobby[i].Entry)
-		}
-		// Deletion can make an earlier, previously superseded announcement
-		// eligible again. Only look at posts actually delivered to this user.
-		for i := range b.Entries {
-			consider(&b.Entries[i])
-		}
+		post = b.latestPost(time.Now().UnixMilli())
 		if b.LobbyPost == nil && post != nil && post.DeliveryUntil == 0 {
 			b.LobbyPost = post
 			b.LobbyPublication = max(b.LastAnnouncement, b.LastLive)

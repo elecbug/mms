@@ -22,10 +22,11 @@ import (
 )
 
 type observedNotifications struct {
-	Cursor  string               `json:"cursor"`
-	Inbox   *account.InboxStatus `json:"inbox"`
-	Events  []json.RawMessage    `json:"events"`
-	Changed *bool                `json:"accessChanged"`
+	LobbyPost string               `json:"-"`
+	Cursor    string               `json:"cursor"`
+	Inbox     *account.InboxStatus `json:"inbox"`
+	Events    []json.RawMessage    `json:"events"`
+	Changed   *bool                `json:"accessChanged"`
 }
 
 func notify(t *testing.T, handler http.Handler, cookie *http.Cookie, in notificationRequest, want int) observedNotifications {
@@ -49,10 +50,14 @@ func notify(t *testing.T, handler http.Handler, cookie *http.Cookie, in notifica
 	}
 	var reply observedNotifications
 	if want == 200 {
+		reply.LobbyPost = out.Header().Get("X-MMS-Lobby-Post")
 		d := json.NewDecoder(out.Body)
 		d.DisallowUnknownFields()
 		if err := d.Decode(&reply); err != nil || out.Flushed || out.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 			t.Fatal("expected one finite JSON response", err)
+		}
+		if reply.LobbyPost != "" && (reply.Inbox == nil || in.View != "member" || reply.Inbox.Latest == 0) {
+			t.Fatal("lobby post hint without a member inbox")
 		}
 		if reply.Changed != nil {
 			if reply.Cursor != "" || reply.Inbox != nil || reply.Events != nil {
@@ -198,7 +203,7 @@ func TestNotificationSnapshots(t *testing.T) {
 				t.Fatal("same public post arrived twice")
 			}
 			for _, reply := range []observedNotifications{check(b, reader, &member), check(a, reader, &otherTab)} {
-				if *reply.Inbox != (account.InboxStatus{Latest: 3, Unread: 3, Pending: true}) {
+				if reply.LobbyPost != "3" || *reply.Inbox != (account.InboxStatus{Latest: 3, Unread: 3, Pending: true}) {
 					t.Fatal("unexpected counters", reply.Inbox)
 				}
 			}
@@ -213,14 +218,16 @@ func TestNotificationSnapshots(t *testing.T) {
 				t.Fatal("wrong timed delivery on entry")
 			}
 			arriving := notificationRequest{View: "member", Restrictions: "0:0"}
-			if check(a, late, &arriving).Inbox.Latest != 2 || check(b, reader, &member).Inbox.Latest != 5 {
+			fresh, returning := check(a, late, &arriving), check(b, reader, &member)
+			if fresh.Inbox.Latest != 2 || fresh.LobbyPost != "2" || returning.Inbox.Latest != 5 || returning.LobbyPost != "5" {
 				t.Fatal("incorrect new and returning member histories")
 			}
 			request(t, editor, "/api/announcements/delete", `{"key":"5"}`, admin, 200)
 			if posts := check(a, nil, &public).Events; len(posts) != 1 || string(posts[0]) != `{"removed":"5"}` {
 				t.Fatal("missing public withdrawal")
 			}
-			if status := check(a, reader, &member).Inbox; status.Revision == 0 || status.Latest != 5 || status.Unread != 4 {
+			fallback := check(a, reader, &member)
+			if status := fallback.Inbox; fallback.LobbyPost != "4" || status.Revision == 0 || status.Latest != 5 || status.Unread != 4 {
 				t.Fatal("missing inbox withdrawal", status)
 			}
 			request(t, host, "/api/auth/logout", "{}", reader, 200)
@@ -313,6 +320,25 @@ func TestLobbyAccessAvoidsEquipmentReads(t *testing.T) {
 	host := httptest.NewServer(handler)
 	defer host.Close()
 	request(t, host, "/api/auth/gift", `{"name":"Reader","item":"head:trophy"}`, admin, 200)
+	input := notificationRequest{View: "member", Restrictions: "0:0"}
+	gift := notify(t, handler, player, input, 200)
+	if gift.LobbyPost != "0" || !gift.Inbox.Pending || gift.Inbox.LastGift != 1 {
+		t.Fatal("a gift was treated as a lobby post")
+	}
+	body, _ := request(t, host, "/api/inbox/claim", "{}", player, 200)
+	var notice account.Notice
+	if err := json.Unmarshal(body, &notice); err != nil || notice.Entry == nil || notice.Token == "" {
+		t.Fatal("missing gift", err)
+	}
+	request(t, host, "/api/inbox/ack", fmt.Sprintf(`{"id":1,"token":%q}`, notice.Token), player, 200)
+	input.Cursor = gift.Cursor
+	if quiet := notify(t, handler, player, input, 200); quiet.Inbox.Pending || quiet.LobbyPost != "" {
+		t.Fatal("quiet refresh sent an unnecessary hint")
+	}
+	input.Cursor = ""
+	if notify(t, handler, player, input, 200).LobbyPost != "0" {
+		t.Fatal("returning reader missed an empty lobby")
+	}
 	request(t, host, "/api/auth/avatar", `{"avatar":{"head":"trophy"}}`, player, 200)
 	check := func(path string, reads int64) []byte {
 		t.Helper()

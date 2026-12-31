@@ -1112,6 +1112,9 @@ paths:
             Cache-Control: {$ref: '#/components/headers/NoStore'}
             X-MMS-Client-Version: {$ref: '#/components/headers/ClientVersion'}
             Set-Cookie: {$ref: '#/components/headers/SetCookie'}
+            X-MMS-Lobby-Post:
+              description: Optional member-local ID of the current lobby announcement. Zero means none. Compare only within this session and recheck withdrawals independently.
+              schema: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
             X-MMS-Online:
               description: Approximate active browser count when the requested presence refresh succeeds.
               schema: {type: string, pattern: '^[1-9][0-9]*$'}
