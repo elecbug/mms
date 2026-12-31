@@ -178,11 +178,15 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 const pingInterval = 20 * time.Second
 
 // Only this connection's own committed activity can replace a renewal.
-// Keep sending every control ping. With no further activity the next ping
-// renews a lease at most 30 seconds old, well before the 60-second limit.
-func heartbeatDue(now, seen time.Time) bool {
+// Keep sending every control ping. Renew regular seats within 30 seconds
+// and finished solo seats around the midpoint of their longer lease.
+func heartbeatDue(now, seen time.Time, soloResult bool) bool {
 	age := now.Sub(seen)
-	return age < 0 || age >= pingInterval/2
+	threshold := pingInterval / 2
+	if soloResult {
+		threshold = game.SoloResultLease / 2
+	}
+	return age < 0 || age >= threshold
 }
 
 // Compare the last two lists visible to this viewer. A missed update,
@@ -306,6 +310,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	defer timer.Stop()
 	var tick func(context.Context) error
 	var seen time.Time
+	var soloResult bool
 	var events eventCursor
 	var players playerCursor
 	var chat []game.ChatMessage
@@ -326,6 +331,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				timer.Reset(max(time.Millisecond, time.Until(u.Deadline)))
 			}
 			if state := u.State; state != nil {
+				soloResult = state.SoloResult
 				if opts.EventDeltas {
 					events.reduce(state)
 				}
@@ -387,7 +393,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
 				return false, nil
 			}
-			if heartbeatDue(time.Now(), seen) {
+			if heartbeatDue(time.Now(), seen, soloResult) {
 				err = runWithTimeout(ctx, link.Heartbeat)
 			}
 		}

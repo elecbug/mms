@@ -146,6 +146,10 @@
       "properties": {
         "type": {"type": "string", "const": "join"},
         "mode": {"type": "string", "const": "resume"},
+        "resultSeq": {
+          "type": "integer", "minimum": 1,
+          "description": "Sequence from the last soloResult snapshot. Restrict this resume to the same finished game and seat."
+        },
         "boardDeltas": {"$ref": "#/$defs/BoardDeltas"},
         "eventDeltas": {"$ref": "#/$defs/EventDeltas"},
         "playerDeltas": {"$ref": "#/$defs/PlayerDeltas"},
@@ -602,6 +606,10 @@
         "idleMs": {"type": "integer", "minimum": 0},
         "elapsedMs": {"type": "integer", "minimum": 0},
         "result": {"$ref": "#/$defs/Result"},
+        "soloResult": {
+          "type": "boolean", "const": true,
+          "description": "A hidden browser may disconnect and include this state's seq as resultSeq when it resumes."
+        },
         "keepEvents": {
           "type": "integer", "minimum": 1, "maximum": 12,
           "description": "Keep this many entries from the end of the last reconstructed event list before appending events. Without it replace the entire list."
@@ -616,6 +624,16 @@
       },
       "description": "The current server projection for one viewer. Reset board, players, events and chat on welcome.",
       "allOf": [
+        {
+          "if": {"required": ["soloResult"]},
+          "then": {
+            "properties": {
+              "phase": {"const": "ended"},
+              "mode": {"enum": ["quick", "practice"]},
+              "players": {"contains": {"not": {"required": ["bot"]}}, "minContains": 1, "maxContains": 1}
+            }
+          }
+        },
         {
           "if": {"required": ["partialPlayers"]},
           "then": {"properties": {"phase": {"const": "playing"}, "players": {"maxItems": 3}}},

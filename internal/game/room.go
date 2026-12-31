@@ -156,6 +156,44 @@ func (r *Room) ids() []string {
 	return ids
 }
 
+// A hidden result can go offline when nobody else can change the room.
+// Count all human seats, including players who disconnected or left. An
+// invitation code could admit another player even after a match ends.
+func (r *Room) soloResult() bool {
+	if r.Phase != PhaseEnded || (r.Mode != "practice" && r.Mode != "quick") {
+		return false
+	}
+	humans := 0
+	for _, p := range r.Players {
+		if !p.Bot {
+			humans++
+		}
+	}
+	return humans == 1
+}
+
+func (r *Room) seatLease() time.Duration {
+	if r.soloResult() {
+		return SoloResultLease
+	}
+	return lease
+}
+
+// A returning hidden tab must not take a seat back from a newer connection.
+// Its own close may have committed one change or may still be in flight.
+func (r *Room) checkResultResume(owner string, seq uint64) error {
+	for _, p := range r.Players {
+		if p.Bot || p.Owner != owner || p.Left {
+			continue
+		}
+		if r.soloResult() && (p.Connected && r.Seq == seq || !p.Connected && r.Seq > 0 && r.Seq-1 == seq) {
+			return nil
+		}
+		return ErrReplaced
+	}
+	return ErrMissing
+}
+
 func (r *Room) join(now time.Time, user account.Identity, connection string, resume bool) (string, error) {
 	for id, p := range r.Players {
 		if !p.Bot && p.Owner == user.ID && !p.Left {
@@ -164,7 +202,9 @@ func (r *Room) join(now time.Time, user account.Identity, connection string, res
 			if r.Phase == PhaseWaiting {
 				r.ensureHost()
 			}
-			r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
+			if !r.soloResult() {
+				r.log(now, "reconnect", id, p.Name+" 님이 돌아왔어요.")
+			}
 			if pending := r.PendingDisconnect; pending != nil && pending.WinnerID == id {
 				r.finish(now, *pending)
 			}
@@ -264,7 +304,9 @@ func (r *Room) disconnect(now time.Time, p *seat, leave bool) {
 		if r.Phase == PhaseWaiting {
 			r.rosterChanged()
 		}
-		r.log(now, "disconnect", p.ID, p.Name+" 님의 연결이 끊겼어요.")
+		if !r.soloResult() {
+			r.log(now, "disconnect", p.ID, p.Name+" 님의 연결이 끊겼어요.")
+		}
 	}
 	r.Seq++
 }
@@ -590,9 +632,10 @@ func (r *Room) outcome(id string) string {
 // server to commit a deadline transition can record the result.
 func (r *Room) advance(now time.Time) {
 	r.expireChat(now)
+	validFor := r.seatLease()
 	for _, p := range r.Players {
-		if !p.Bot && p.Connected && now.Sub(p.Seen) >= lease {
-			r.disconnect(p.Seen.Add(lease), p, false)
+		if !p.Bot && p.Connected && now.Sub(p.Seen) >= validFor {
+			r.disconnect(p.Seen.Add(validFor), p, false)
 		}
 	}
 	for _, id := range r.ids() {
@@ -651,6 +694,7 @@ func (r *Room) autoRevealEnabled() bool {
 // No per-room ticker is kept after the last connection closes.
 func (r *Room) deadline() time.Time {
 	next := r.CountdownUntil
+	validFor := r.seatLease()
 	if r.autoRevealEnabled() {
 		next = r.LastAction.Add(r.Config.IdleAfter)
 	}
@@ -663,7 +707,7 @@ func (r *Room) deadline() time.Time {
 		if p.Bot {
 			continue
 		}
-		due := p.Seen.Add(lease)
+		due := p.Seen.Add(validFor)
 		if !p.Connected {
 			if r.Phase == PhaseEnded || p.Eliminated != "" {
 				continue

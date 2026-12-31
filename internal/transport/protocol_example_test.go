@@ -633,7 +633,18 @@ func (p *protocolRun) additionalRooms(player, peer *protocolClient) {
 	back.leave()
 	host.read("state")
 	host.leave()
-	peer.seat("practice", fields{"capacity": 1, "level": "easy"}).leave()
+	practice := peer.seat("practice", fields{"capacity": 1, "level": "easy"})
+	practice.do("resign", nil)
+	practice.read("state")
+	if !practice.state.SoloResult {
+		t.Fatal("practice result cannot pause")
+	}
+	practice.socket.Close()
+	result := peer.seat("resume", fields{"room": practice.state.RoomID, "resultSeq": practice.state.Seq})
+	if !result.state.SoloResult || result.state.ElapsedMs != practice.state.ElapsedMs {
+		t.Fatal("resumed a different result")
+	}
+	result.leave()
 }
 
 func (p *protocolRun) reviewExamples(admin, guest *protocolClient) {

@@ -10,6 +10,7 @@ import {setupPerkNotices} from "./perk-notice.js";
 let socket, roomId, playerId, state, lookup;
 let connecting = false, leaving = false;
 let retryTimer, attempt = 0;
+let resultTimer, resultSeq, pausedSeq;
 let selectedMode = "create";
 
 const tips = [
@@ -187,8 +188,27 @@ async function enter(request) {
   finally { connecting = false; $("lobby").inert = false; }
 }
 
+// A finished solo game has no other players to wait for. Let a long-hidden
+// tab release its socket, retaining the result for a guarded resume.
+function scheduleResultPause(seq) {
+  clearTimeout(resultTimer);
+  resultSeq = seq;
+  if (!document.hidden || !seq || leaving) return;
+  resultTimer = setTimeout(() => {
+    if (!document.hidden || leaving || socket?.readyState !== WebSocket.OPEN) return;
+    pausedSeq = seq;
+    setting("resultSeq",seq,true);
+    disconnect();
+  },60000);
+}
+
+function resume(room) {
+  return {mode:"resume",room,resultSeq:pausedSeq};
+}
+
 function connect(request) {
   clearTimeout(retryTimer);
+  scheduleResultPause();
   if (!lookup) setConnection(attempt ? "재접속 중" : "연결 중", false);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
@@ -221,6 +241,8 @@ function connect(request) {
       previous = null;
       roomId = msg.roomId;
       playerId = msg.playerId;
+      pausedSeq = undefined;
+      setting("resultSeq",null,true);
       setting("room",roomId,true);
     } else if (msg.type === "state") {
       // A missing baseline requires a fresh connection. Never carry state
@@ -247,6 +269,7 @@ function connect(request) {
             msg.state.settingsVersion !== state?.settingsVersion)) waitingSearch();
       state = msg.state;
       render(state, playerId);
+      scheduleResultPause(state.soloResult && state.phase === "ended" ? state.seq : undefined);
     } else if (msg.type === "left") {
       lobby();
     } else if (msg.type === "error") {
@@ -281,18 +304,21 @@ function connect(request) {
     }
     if (socket !== ws) return;
     const delay = Math.min(8000, 500 * 2 ** attempt++) + Math.random()*240;
-    retryTimer = setTimeout(() => connect(roomId ? {mode:"resume", room:roomId} : request), delay);
+    retryTimer = setTimeout(() => connect(roomId ? resume(roomId) : request), delay);
   };
 }
 
 function send(message) {
   if (socket?.readyState !== WebSocket.OPEN || leaving) return false;
+  // A rematch or a return to matchmaking may already be in flight.
+  if (resultSeq && ["ready","returnWaiting","leave"].includes(message.type)) scheduleResultPause();
   socket.send(JSON.stringify(message));
   return true;
 }
 
 function disconnect() {
   clearTimeout(retryTimer);
+  scheduleResultPause();
   const oldSocket = socket;
   socket = null;
   oldSocket?.close();
@@ -302,6 +328,8 @@ function lobby(message,refresh = true) {
   disconnect();
   leaving = false;
   roomId = state = null;
+  pausedSeq = undefined;
+  setting("resultSeq",null,true);
   setting("room",null,true);
   $("lobby").hidden = false;
   $("customize").hidden = $("open-shop").hidden = false;
@@ -375,13 +403,15 @@ window.addEventListener("pagehide", () => {
   else disconnect();
 });
 window.addEventListener("pageshow", event => {
-  if (event.persisted && roomId) connect({mode:"resume", room:roomId});
+  if (event.persisted && roomId && !socket && !(pausedSeq && document.hidden)) connect(resume(roomId));
 });
 window.addEventListener("mms-session-changed", () => {
   if (lookup) finishLookup("idle");
   lobby(t("계정이 변경됐어요. 다시 시도해 주세요."));
 });
 document.addEventListener("visibilitychange", () => {
+  scheduleResultPause(resultSeq);
+  if (!document.hidden && pausedSeq && roomId && !socket) connect(resume(roomId));
   if (!document.hidden && $("room").hidden) loadSession().catch(() => {});
 });
 
@@ -393,7 +423,11 @@ async function boot() {
     await loadSession();
     if (config.user?.suspendUntil) return;
     if (code) await privateMatch(/^[A-Z0-9]{6}$/.test(code) ? code : "");
-    else if (saved && config.user) await enter({mode:"resume",room:saved});
+    else if (saved && config.user) {
+      const seq = Number(setting("resultSeq",undefined,true));
+      if (Number.isSafeInteger(seq) && seq > 0) pausedSeq = seq;
+      await enter(resume(saved));
+    }
   } catch (err) { toast(err.message); }
 }
 boot();

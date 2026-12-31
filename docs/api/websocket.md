@@ -20,7 +20,7 @@ One WebSocket controls one seat at a time. The server owns that seat, all timers
 | Client messages | One UTF-8 JSON object per text message. Maximum **2,048 bytes** per message, including the join. Use the exact case of names below. This limit does not cap outgoing boards. |
 | After join | Per-connection allowance of 15 messages per second with a burst of 25. The reader queues up to eight actions. Chat has [additional limits](moderation.md#room-chat). |
 | Processing | Up to eight seconds per bounded game operation. Five-second write deadline. Delivery, commit and reconnect can cross in flight. |
-| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. It refreshes the seat unless this connection already renewed it in the last ten seconds. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
+| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. It normally refreshes the seat unless this connection already renewed it in the last ten seconds. [Solo results](#hidden-solo-results) have a longer renewal interval. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
 | Shutdown | A draining server attempts a close with code `1012` and text `restart`. A missing close frame is also possible. |
 
 The HTTP upgrade does not take a seat. The first successful `join` takes or restores one. Only the server chooses `playerId` from the session. A marker mismatch after the upgrade is a WebSocket `session` error.
@@ -282,6 +282,20 @@ The rate limiter can send close code `1008` with text `rate limit`. Reduce input
 The default disconnect grace is 30 seconds, configurable through `DISCONNECT_GRACE`. An unresponsive instance can leave a seat until its 60-second lease expires, then grace applies. A waiting seat can be released, while a current player can lose by disconnect. A sole disconnected survivor may have to return before their own deadline to win. A game with no connected survivor can end as `abandoned`. Expiry and game transitions are evaluated on server activity.
 
 The built-in browser gives the first state 17 seconds. Its retry delay starts at 500 ms, doubles up to 8 seconds and adds less than 240 ms of jitter. On a confirmed room ID it uses resume. Initial open-room searches report failure in place so the player can choose what to do.
+
+### Hidden solo results
+
+Only a final snapshot with `soloResult: true` qualifies. This covers practice and a public match with one human and bots. Private invitations and any room with another human seat stay connected. Count disconnected and departed players too. A client receiving no flag keeps the connection open.
+
+After the result has been hidden for one minute, the browser closes the WebSocket without sending `leave`. On return, it sends the final `seq` as `resultSeq`. For example, a result at sequence 42 in room ABC234 uses the following message.
+
+```json
+{"type":"join","mode":"resume","room":"ABC234","resultSeq":42}
+```
+
+The same authenticated owner must still hold the seat. The server accepts the same connected version or exactly one later disconnected version, allowing the close and resume to cross in flight. If another tab took over or started a new round, return to the lobby. Do not retry without the guard. A successful `welcome` clears the saved sequence. Older servers may ignore this field during a rollback.
+
+The socket keeps its control pings while open. On these results the first ping at least five minutes after a committed renewal refreshes the ten-minute seat lease. Session expiry and revocation still apply. A disconnected result is subject to the normal 24-hour room retention limit. Browser throttling can delay the close.
 
 ## Browser check
 

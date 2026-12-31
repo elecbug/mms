@@ -25,6 +25,7 @@ func (r *Room) visibleSnapshot(now time.Time, viewer string, cursor *boardCursor
 		result := *r.Result
 		result.TiedIDs = slices.Clone(result.TiedIDs)
 		s.Result = &result
+		s.SoloResult = r.soloResult()
 	}
 	if r.Phase == PhaseWaiting {
 		s.HostID, s.ReturnedBy, s.SettingsVersion = r.HostID, r.ReturnedBy, r.SettingsVersion

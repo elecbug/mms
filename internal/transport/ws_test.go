@@ -423,12 +423,15 @@ func TestHeartbeatDue(t *testing.T) {
 		{-time.Millisecond, true}, {0, false}, {10*time.Second - time.Millisecond, false},
 		{10 * time.Second, true}, {20 * time.Second, true}, {30 * time.Second, true},
 	} {
-		if heartbeatDue(now, now.Add(-tc.age)) != tc.want {
+		if heartbeatDue(now, now.Add(-tc.age), false) != tc.want {
 			t.Errorf("unexpected heartbeat decision for age %v", tc.age)
 		}
 	}
-	if !heartbeatDue(now, time.Time{}) {
+	if !heartbeatDue(now, time.Time{}, false) || !heartbeatDue(now, time.Time{}, true) {
 		t.Fatal("missing committed state skipped a heartbeat")
+	}
+	if heartbeatDue(now, now.Add(-4*time.Minute), true) || !heartbeatDue(now, now.Add(-5*time.Minute), true) {
+		t.Fatal("solo results should renew at the next control ping after five minutes")
 	}
 }
 

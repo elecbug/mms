@@ -27,6 +27,8 @@ const (
 
 	// A missing close frame (e.g. a crashed instance) must not hold a seat forever.
 	lease = 60 * time.Second
+	// SoloResultLease applies only while no opponent can join or wait on this seat.
+	SoloResultLease = 10 * time.Minute
 )
 
 var seatIDs = [...]string{"p1", "p2", "p3", "p4"}
@@ -237,6 +239,7 @@ type Snapshot struct {
 	IdleMs          int64         `json:"idleMs"`
 	ElapsedMs       int64         `json:"elapsedMs"`
 	Result          *Result       `json:"result,omitempty"`
+	SoloResult      bool          `json:"soloResult,omitempty"`
 	KeepEvents      int           `json:"keepEvents,omitempty"`
 	Events          []Event       `json:"events"`
 	Chat            []ChatMessage `json:"chat,omitzero"`

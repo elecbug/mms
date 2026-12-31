@@ -72,6 +72,7 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `actionPoints`, `scoreLimit` | Base points per action and cap on the shared wait bonus in current multiplayer Normal rounds. | No action base or explicit bonus cap. Apply the supplied rules. |
 | `stunMsLeft` | Only for an active viewer recovering from a Normal mine hit, 1–2,000 ms. | No active stun in this projection. |
 | `result` | Shared [final outcome](#results). | No shared result in the current phase. |
+| `soloResult` | True when the browser can close a [hidden solo result](websocket.md#hidden-solo-results) and resume with `resultSeq`. | Keep the game connection open. |
 | `chat` | Complete ordered conversation visible to the viewer, including an explicit `[]` to clear. | Keep the previous conversation for this connection. In practice keep it empty. |
 
 ## Player

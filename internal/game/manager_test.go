@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -65,6 +66,106 @@ func TestGuestCannotResumeLegacyPrivateSeat(t *testing.T) {
 	server := NewManager(db, DefaultConfig())
 	if _, err := server.Connect(ctx, guest.Session, JoinRequest{Mode: "resume", Room: r.ID}); err != ErrMissing {
 		t.Fatalf("private guest resume: %v", err)
+	}
+}
+
+func TestSoloResultEligibility(t *testing.T) {
+	r := table(t, Normal, 2)
+	peer := r.Players["p2"]
+	peer.Bot = true
+	r.Mode = "quick"
+	if r.soloResult() {
+		t.Fatal("active game can sleep")
+	}
+	must(t, r.act(start, r.Players["p1"], Action{Type: "resign", Round: r.Round}))
+	if !r.snapshot(start, "p1").SoloResult {
+		t.Fatal("finished public match against a bot kept its socket")
+	}
+	me := r.Players["p1"]
+	expires := me.Seen.Add(SoloResultLease)
+	if !r.deadline().Equal(expires) {
+		t.Fatal("solo result scheduled an ordinary lease timer")
+	}
+	r.advance(expires.Add(-time.Millisecond))
+	if !me.Connected {
+		t.Fatal("solo result expired early")
+	}
+	r.Mode = "create"
+	if r.snapshot(start, "p1").SoloResult || !r.deadline().Equal(me.Seen.Add(lease)) {
+		t.Fatal("an invitation code can admit another player")
+	}
+	r.Mode = "quick"
+	peer.Bot = false
+	for _, status := range []struct{ connected, left bool }{{true, false}, {false, false}, {false, true}} {
+		peer.Connected, peer.Left = status.connected, status.left
+		if r.snapshot(start, "p1").SoloResult {
+			t.Fatal("a second human seat must keep the result live")
+		}
+	}
+	peer.Bot = true
+	r.advance(expires)
+	if me.Connected || !me.DisconnectedAt.Equal(expires) {
+		t.Fatal("a crashed result connection did not expire")
+	}
+}
+
+func TestSoloResultResume(t *testing.T) {
+	ctx, db := t.Context(), testDB(t)
+	service := account.New(db, identity.Options())
+	player, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+	must(t, err)
+	other, err := service.Authenticate(ctx, "guest", account.Input{}, "", "")
+	must(t, err)
+	first, second := NewManager(db, DefaultConfig()), NewManager(db, DefaultConfig())
+	if _, err := first.Connect(ctx, player.Session, JoinRequest{Mode: "quick", ResultSeq: 2}); err != ErrRequest {
+		t.Fatalf("result guard accepted when matchmaking: %v", err)
+	}
+	for _, closed := range []bool{true, false} {
+		link, err := first.Connect(ctx, player.Session, JoinRequest{Mode: "practice"})
+		must(t, err)
+		load := func() Snapshot {
+			t.Helper()
+			var r Room
+			found, err := db.Get(ctx, rooms+link.RoomID, &r)
+			must(t, err)
+			if !found {
+				t.Fatal("missing game")
+			}
+			return r.snapshot(time.Now(), link.PlayerID)
+		}
+		must(t, link.Act(ctx, Action{Type: "resign", Round: load().Round}))
+		final := load()
+		if !final.SoloResult || final.Seq == 0 {
+			t.Fatal("practice result cannot sleep")
+		}
+		req := JoinRequest{Mode: "resume", Room: link.RoomID, ResultSeq: final.Seq}
+		if closed {
+			must(t, link.Disconnect(ctx, false))
+		}
+		if _, err := second.Connect(ctx, other.Session, req); err != ErrMissing {
+			t.Fatalf("resume disclosed a different owner's room: %v", err)
+		}
+		resumed, err := second.Connect(ctx, player.Session, req)
+		must(t, err)
+		if !closed && link.Disconnect(ctx, false) != ErrReplaced {
+			t.Fatal("late disconnect took the new seat")
+		}
+		got := load()
+		if !got.SoloResult || !slices.Equal(got.Events, final.Events) || !slices.Equal(got.Revealed, final.Revealed) ||
+			got.ElapsedMs != final.ElapsedMs || got.Players[0].Outcome != final.Players[0].Outcome {
+			t.Fatal("resuming changed the result")
+		}
+		if _, err := first.Connect(ctx, player.Session, req); err != ErrReplaced {
+			t.Fatalf("stale result took the new connection: %v", err)
+		}
+		must(t, resumed.Act(ctx, Action{Type: "ready", Round: got.Round}))
+		if _, err := first.Connect(ctx, player.Session, req); err != ErrReplaced {
+			t.Fatalf("stale result interrupted a rematch: %v", err)
+		}
+		if next := load(); next.Round != got.Round+1 || next.Phase != PhasePlaying || next.SoloResult {
+			t.Fatal("rematch did not start")
+		}
+		must(t, resumed.Disconnect(ctx, true))
 	}
 }
 

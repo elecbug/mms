@@ -1931,6 +1931,91 @@ async function acceptAI(p, level, locked = false) {
   await p.click("#confirm-submit");
 }
 
+async function hiddenResults(browser,base) {
+  const p = await open(browser,base,true);
+  const sockets = [];
+  p.on("websocket",ws=>sockets.push(ws));
+  await p.clock.install();
+  const visible = value=>p.evaluate(value=>{
+    Object.defineProperty(document,"hidden",{configurable:true,value:!value});
+    document.dispatchEvent(new Event("visibilitychange"));
+  },value);
+  const result = ()=>p.evaluate(()=>["invite-code","result-title","result-message","events","clock"]
+    .map(id=>document.getElementById(id).textContent));
+  const pause = async ()=>{
+    const ws = sockets.at(-1);
+    const closed = ws.waitForEvent("close",{timeout:8000});
+    await visible(false);
+    await p.clock.fastForward(61000);
+    await closed;
+    assert.ok(await p.evaluate(()=>Number(sessionStorage.getItem("mms:resultSeq")) > 0));
+    const count = sockets.length;
+    await p.clock.fastForward(120000);
+    assert.equal(sockets.length,count,"reconnected while the result was hidden");
+  };
+  for (const mode of ["practice","quick"]) {
+    if (mode==="practice") {
+      await p.click("#practice");
+      await p.click("#start");
+    } else {
+      await queue(p,"normal",2,"easy");
+      await visible(false);
+      await p.clock.fastForward(65000);
+      assert.ok(!sockets.at(-1).isClosed(),"closed the waiting room");
+      await visible(true);
+      await acceptAI(p,1);
+    }
+    await p.waitForSelector("#resign");
+    if (mode==="practice") {
+      await visible(false);
+      await p.clock.fastForward(65000);
+      assert.ok(!sockets.at(-1).isClosed(),"closed a running game");
+      await visible(true);
+    }
+    await resign(p);
+    await p.waitForSelector("#result");
+    const prior = await result();
+    const count = sockets.length;
+    await visible(false);
+    await p.clock.fastForward(55000);
+    await visible(true);
+    await p.clock.fastForward(10000);
+    assert.ok(!sockets.at(-1).isClosed() && sockets.length===count,"short visit replaced a socket");
+    await pause();
+    await visible(true);
+    await p.waitForSelector("#connection.online");
+    assert.equal(sockets.length,count+1);
+    assert.deepEqual(await result(),prior);
+    assert.equal(await p.evaluate(()=>sessionStorage.getItem("mms:resultSeq")),null);
+    if (mode==="practice") {
+      await p.click("#rematch");
+      await p.waitForSelector("#resign");
+      await resign(p);
+      await p.waitForSelector("#result");
+      await pause();
+      // Another tab takes the seat before the old result becomes visible.
+      const other = await p.context().newPage();
+      await other.addInitScript(room=>sessionStorage.setItem("mms:room",room),prior[0]);
+      await other.goto(base);
+      await other.click("#rematch",{timeout:8000});
+      await other.waitForSelector("#resign",{timeout:8000});
+      await visible(true);
+      await p.waitForSelector("#lobby");
+      await resign(other);
+      await other.click("#back");
+      await other.waitForSelector("#lobby",{timeout:8000});
+      await other.close();
+    } else {
+      await p.click("#return-waiting");
+      await p.waitForSelector("#ready");
+      await p.click("#leave");
+      await p.waitForSelector("#lobby");
+    }
+  }
+  await p.context().close();
+  console.log("PASS hidden solo results, live waiting and play, rematch and newer tab ownership");
+}
+
 async function aiHistory(p) {
   const profile = async () => (await p.request.get(new URL("/api/profile",p.url()).href)).json();
   const before = await profile();
@@ -4141,6 +4226,7 @@ async function main() {
     await a.keyboard.press("Escape");
     await play(a,b,secondBase);
     await practice(b);
+    await hiddenResults(browser,base);
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);

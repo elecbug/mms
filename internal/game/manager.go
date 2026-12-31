@@ -33,12 +33,13 @@ type Manager struct {
 func NewManager(db storage.DB, cfg Config) *Manager { return &Manager{db: db, config: cfg} }
 
 type JoinRequest struct {
-	Type     string `json:"type"`
-	Mode     string `json:"mode"`
-	Room     string `json:"room"`
-	Level    string `json:"level"`
-	GameMode string `json:"gameMode"`
-	Capacity int    `json:"capacity"`
+	Type      string `json:"type"`
+	Mode      string `json:"mode"`
+	Room      string `json:"room"`
+	ResultSeq uint64 `json:"resultSeq,omitempty"`
+	Level     string `json:"level"`
+	GameMode  string `json:"gameMode"`
+	Capacity  int    `json:"capacity"`
 }
 
 func (s Settings) valid(mode string) bool {
@@ -101,6 +102,9 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 	if session.Guest && (req.Mode == "create" || req.Mode == "join") {
 		return nil, ErrPrivateSignIn
 	}
+	if req.ResultSeq != 0 && req.Mode != "resume" {
+		return nil, ErrRequest
+	}
 	if req.Mode == "any" {
 		if req.GameMode != "" || req.Capacity != 0 || req.Level != "" || req.Room != "" {
 			return nil, ErrRequest
@@ -150,6 +154,11 @@ func (m *Manager) Connect(ctx context.Context, session account.Session, req Join
 			// must enforce the same access policy as a new invitation.
 			if session.Guest && r.Mode == "create" {
 				return ErrMissing
+			}
+			if req.ResultSeq != 0 {
+				if err := r.checkResultResume(session.ID, req.ResultSeq); err != nil {
+					return err
+				}
 			}
 		} else if req.Mode == "quick" {
 			var err error
