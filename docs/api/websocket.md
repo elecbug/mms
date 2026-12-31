@@ -20,7 +20,7 @@ One WebSocket controls one seat at a time. The server owns that seat, all timers
 | Client messages | One UTF-8 JSON object per text message. Maximum **2,048 bytes** per message, including the join. Use the exact case of names below. This limit does not cap outgoing boards. |
 | After join | Per-connection allowance of 15 messages per second with a burst of 25. The reader queues up to eight actions. Chat has [additional limits](moderation.md#room-chat). |
 | Processing | Up to eight seconds per bounded game operation. Five-second write deadline. Delivery, commit and reconnect can cross in flight. |
-| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds and refreshes the seat. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
+| Heartbeat | The server sends a WebSocket **control ping** about every 20 seconds. It refreshes the seat unless this connection already renewed it in the last ten seconds. The post-join 50-second read deadline is advanced by control pongs. Browsers respond automatically. A library client must keep reading and reply to control pings. |
 | Shutdown | A draining server attempts a close with code `1012` and text `restart`. A missing close frame is also possible. |
 
 The HTTP upgrade does not take a seat. The first successful `join` takes or restores one. Only the server chooses `playerId` from the session. A marker mismatch after the upgrade is a WebSocket `session` error.

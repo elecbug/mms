@@ -474,9 +474,12 @@ func testSharedGame(t *testing.T, a, b storage.DB) {
 	states := make(chan Snapshot, 8)
 	stop := make(chan error, 1)
 	go func() {
-		stop <- l1.Watch(ctx, func(s Snapshot, _ time.Time) error {
+		stop <- l1.Watch(ctx, func(u RoomUpdate) error {
+			if u.State == nil {
+				return nil
+			}
 			select {
-			case states <- s:
+			case states <- *u.State:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()

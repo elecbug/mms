@@ -421,3 +421,21 @@ func TestSmallBoardDeltas(t *testing.T) {
 		message(t, c, "left")
 	}
 }
+
+func TestHeartbeatDue(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		age  time.Duration
+		want bool
+	}{
+		{-time.Millisecond, true}, {0, false}, {10*time.Second - time.Millisecond, false},
+		{10 * time.Second, true}, {20 * time.Second, true}, {30 * time.Second, true},
+	} {
+		if heartbeatDue(now, now.Add(-tc.age)) != tc.want {
+			t.Errorf("unexpected heartbeat decision for age %v", tc.age)
+		}
+	}
+	if !heartbeatDue(now, time.Time{}) {
+		t.Fatal("missing committed state skipped a heartbeat")
+	}
+}

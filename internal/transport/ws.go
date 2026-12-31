@@ -169,9 +169,14 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-type update struct {
-	snapshot game.Snapshot
-	due      time.Time
+const pingInterval = 20 * time.Second
+
+// Only this connection's own committed activity can replace a renewal.
+// Keep sending every control ping. With no further activity the next ping
+// renews a lease at most 30 seconds old, well before the 60-second limit.
+func heartbeatDue(now, seen time.Time) bool {
+	age := now.Sub(seen)
+	return age < 0 || age >= pingInterval/2
 }
 
 // During one round, revealed cells never close or change owners. The cursor
@@ -253,14 +258,14 @@ func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action)
 // next real deadline instead of polling Firestore every frame.
 func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Session, actions <-chan game.Action, boardDeltas bool) (bool, *game.Link) {
 	ctx, cancel := context.WithCancel(s.ctx)
-	updates := make(chan update, 1)
+	updates := make(chan game.RoomUpdate, 1)
 	failed := make(chan error, 2)
 	var watchers sync.WaitGroup
 	watchers.Go(func() { failed <- session.WatchRevocation(ctx, s.db) })
 	watchers.Go(func() {
-		failed <- link.Watch(ctx, func(s game.Snapshot, d time.Time) error {
+		failed <- link.Watch(ctx, func(u game.RoomUpdate) error {
 			select {
-			case updates <- update{s, d}:
+			case updates <- u:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
@@ -268,11 +273,11 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 		})
 	})
 	defer func() { cancel(); watchers.Wait() }()
-	ping := time.NewTicker(20 * time.Second)
+	ping := time.NewTicker(pingInterval)
 	defer ping.Stop()
 	timer := time.NewTimer(time.Minute)
 	defer timer.Stop()
-	var seq uint64
+	var seen time.Time
 	var cursor boardCursor
 	var chat []game.ChatMessage
 	var previousPhase, returnedBy string
@@ -285,31 +290,31 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			report(c, err, false)
 			return false, nil
 		case u := <-updates:
-			if u.due.IsZero() {
+			seen = u.Seen
+			if u.Deadline.IsZero() {
 				timer.Stop()
 			} else {
-				timer.Reset(max(time.Millisecond, time.Until(u.due)))
+				timer.Reset(max(time.Millisecond, time.Until(u.Deadline)))
 			}
-			if seq != u.snapshot.Seq {
-				seq = u.snapshot.Seq
-				cursor.reduce(&u.snapshot, boardDeltas)
+			if state := u.State; state != nil {
+				cursor.reduce(state, boardDeltas)
 				// Omit unchanged chat. Send an explicit [] on reconnect
 				// or when the only sender has left a waiting room.
 				// A reopened waiting room may be rendered after the local
 				// result screen. Give it a complete chat history on entry.
-				if u.snapshot.Phase == game.PhaseWaiting && (previousPhase != game.PhaseWaiting || returnedBy != u.snapshot.ReturnedBy) {
+				if state.Phase == game.PhaseWaiting && (previousPhase != game.PhaseWaiting || returnedBy != state.ReturnedBy) {
 					chat = nil
 				}
-				previousPhase, returnedBy = u.snapshot.Phase, u.snapshot.ReturnedBy
-				if chat != nil && slices.Equal(chat, u.snapshot.Chat) {
-					u.snapshot.Chat = nil
-				} else if u.snapshot.Mode != "practice" {
-					if u.snapshot.Chat == nil {
-						u.snapshot.Chat = []game.ChatMessage{}
+				previousPhase, returnedBy = state.Phase, state.ReturnedBy
+				if chat != nil && slices.Equal(chat, state.Chat) {
+					state.Chat = nil
+				} else if state.Mode != "practice" {
+					if state.Chat == nil {
+						state.Chat = []game.ChatMessage{}
 					}
-					chat = u.snapshot.Chat
+					chat = state.Chat
 				}
-				if write(c, outgoing{Type: "state", State: &u.snapshot}) != nil {
+				if write(c, outgoing{Type: "state", State: state}) != nil {
 					return false, nil
 				}
 			}
@@ -348,7 +353,9 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
 				return false, nil
 			}
-			err = runWithTimeout(ctx, link.Heartbeat)
+			if heartbeatDue(time.Now(), seen) {
+				err = runWithTimeout(ctx, link.Heartbeat)
+			}
 		}
 		if err != nil && !report(c, err, false) {
 			return false, nil

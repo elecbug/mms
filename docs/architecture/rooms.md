@@ -131,7 +131,7 @@ The last required confirmation saves `CountdownUntil = now + 3 seconds`. All pro
 | Disconnect grace | 30 seconds by default | `DISCONNECT_GRACE` supplies the room's configured interval. A normal recorded disconnect starts grace directly. |
 | Room retention | Normally 24 hours from a room write | Limits how long a dormant document can be recovered. It does not grant a day of playable grace. |
 
-A connected socket's heartbeat refreshes the seat even if no game state is sent. Once the last connection closes, there is no dedicated timer running for that room. A later admission or update applies due transitions. A lease last renewed at 10:00:00 with no recorded close can lead to a disconnect at 10:01:00 and a grace deadline at 10:01:30. If a regular disconnect is recorded at 10:00:07 instead, the normal grace deadline is 10:00:37.
+The control ping always runs. A committed move or other write that refreshed this seat within the last ten seconds replaces the extra heartbeat transaction. Another player’s activity, a rejected click or a client-side ping alone cannot renew this seat. An idle connection still renews every 20 seconds. A lease-only update adjusts server timers without rebuilding or sending the visible board. Once the last connection closes, there is no dedicated timer running for that room. A later admission or update applies due transitions. A lease last renewed at 10:00:00 with no recorded close can lead to a disconnect at 10:01:00 and a grace deadline at 10:01:30. If a regular disconnect is recorded at 10:00:07 instead, the normal grace deadline is 10:00:37.
 
 ### What is recoverable
 

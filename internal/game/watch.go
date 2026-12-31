@@ -81,15 +81,25 @@ func (m *Manager) watchRoom(ctx context.Context, id string, f *roomFeed) {
 	m.watchMu.Unlock()
 }
 
+// RoomUpdate is internal to the server. Only State goes to the browser.
+// Lease renewals move deadlines without changing the public sequence.
+type RoomUpdate struct {
+	State    *Snapshot
+	Deadline time.Time
+	Seen     time.Time
+}
+
 // Watch projects a separate public snapshot and deadline for this connection.
 // A coalesced update still contains the complete committed room.
-func (l *Link) Watch(ctx context.Context, emit func(Snapshot, time.Time) error) error {
+func (l *Link) Watch(ctx context.Context, emit func(RoomUpdate) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	m := l.manager
 	f := m.subscribe(l.RoomID)
 	defer m.unsubscribe(l.RoomID, f)
+	var seq uint64
+	first := true
 	for {
 		m.watchMu.Lock()
 		r, changed, err := f.current, f.changed, f.err
@@ -100,10 +110,17 @@ func (l *Link) Watch(ctx context.Context, emit func(Snapshot, time.Time) error) 
 		// A pre-existing feed can still be behind a just-committed join
 		// or resume. Never authorize a viewer against that older roster.
 		if r != nil && r.Seq >= l.joinedSeq {
-			if l.player(r) == nil {
+			p := l.player(r)
+			if p == nil {
 				return ErrReplaced
 			}
-			if err := emit(r.snapshot(time.Now(), l.PlayerID), r.deadlineFor(l.PlayerID)); err != nil {
+			u := RoomUpdate{Deadline: r.deadlineFor(l.PlayerID), Seen: p.Seen}
+			if first || seq != r.Seq {
+				s := r.snapshot(time.Now(), l.PlayerID)
+				u.State = &s
+				first, seq = false, r.Seq
+			}
+			if err := emit(u); err != nil {
 				return err
 			}
 		}

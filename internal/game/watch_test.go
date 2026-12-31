@@ -42,9 +42,12 @@ func observeRoom(ctx context.Context, link *Link) roomObserver {
 	ctx, stop := context.WithCancel(ctx)
 	o := roomObserver{make(chan Snapshot, 1), stop, make(chan error, 1)}
 	go func() {
-		o.done <- link.Watch(ctx, func(s Snapshot, _ time.Time) error {
+		o.done <- link.Watch(ctx, func(u RoomUpdate) error {
+			if u.State == nil {
+				return nil
+			}
 			select {
-			case o.states <- s:
+			case o.states <- *u.State:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
@@ -244,5 +247,51 @@ func TestSlowRoomViewer(t *testing.T) {
 		fast.next(t, ctx)
 		fast.stop()
 		<-fast.done
+	})
+}
+
+func TestLeaseUpdatesSkipUnchangedBoard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		db := delayedWatchDB{updates: make(chan []byte)}
+		m := NewManager(db, DefaultConfig())
+		r := pair(t)
+		a, b := r.Players["p1"], r.Players["p2"]
+		a.Seen, b.Seen = time.Now(), time.Now()
+		changes := make(chan RoomUpdate, 1)
+		l := testWatchLink(m, r, "p1")
+		go func() {
+			_ = l.Watch(ctx, func(u RoomUpdate) error {
+				select {
+				case changes <- u:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			})
+		}()
+		db.send(t, r)
+		first := <-changes
+		if first.State == nil || !first.Deadline.Equal(a.Seen.Add(lease)) {
+			t.Fatal("missing first board or lease")
+		}
+		b.Seen = b.Seen.Add(time.Second)
+		db.send(t, r)
+		peer := <-changes
+		if peer.State != nil || !peer.Seen.Equal(a.Seen) {
+			t.Fatal("peer heartbeat renewed our lease or rebuilt the board")
+		}
+		a.Seen = a.Seen.Add(2 * time.Second)
+		db.send(t, r)
+		own := <-changes
+		if own.State != nil || !own.Seen.Equal(a.Seen) || !own.Deadline.Equal(b.Seen.Add(lease)) {
+			t.Fatal("heartbeat must reschedule the next deadline without a board")
+		}
+		r.Seq++
+		db.send(t, r)
+		if u := <-changes; u.State == nil || u.State.Seq != r.Seq {
+			t.Fatal("subsequent state change was dropped")
+		}
 	})
 }
