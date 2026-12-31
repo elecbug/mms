@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -80,7 +79,7 @@ type Service struct {
 	db           storage.DB
 	options      Options
 	hashSlots    chan struct{}
-	alerts       notificationHints
+	hints        sessionHints
 	inboxWriters sync.Map // member ID -> completion of a local mailbox update
 	verify       func(context.Context, string, string) (*idtoken.Payload, error)
 }
@@ -166,78 +165,27 @@ func (s *Service) LobbyAccess(ctx context.Context, token string) (Session, error
 	return session, err
 }
 
-// sessionRecord checks the browser record. Members must also be checked
-// against the owning credential before returning any account data.
-func (s *Service) sessionRecord(ctx context.Context, token string) (Session, error) {
-	if len(token) != 43 {
-		return Session{}, ErrSession
-	}
-	var session Session
-	key := tokenKey(token)
-	ok, err := s.db.Get(ctx, key, &session)
-	if err != nil {
-		return Session{}, err
-	}
-	if !ok || !time.Now().Before(session.ExpiresAt) {
-		return Session{}, ErrSession
-	}
-	session.key = key
-	if session.Guest && !session.GuestIndexed {
-		// A guest session issued before reporting was enabled may still
-		// have up to a day left. Never recreate a logged-out session.
-		err := s.db.Run(ctx, func(tx storage.Tx) error {
-			current, err := session.current(tx)
-			if err != nil {
-				return err
-			}
-			if err := current.save(tx); err != nil {
-				return err
-			}
-			session = current
-			return nil
-		})
-		if err != nil {
-			return Session{}, err
-		}
-	}
-	return session, nil
-}
-
-// A password reset or account link may have revoked this device
-// between the two reads, while leaving the account ID unchanged.
-func (s Session) belongsTo(c *credential) bool {
-	return s.ID == c.ID && slices.Contains(c.SessionKeys, s.key)
-}
-
 // SessionStatus authenticates a browser for its own sign-in status only.
 func (s *Service) SessionStatus(ctx context.Context, token string) (Session, error) {
 	return s.sessionStatus(ctx, token, true)
 }
 
 func (s *Service) sessionStatus(ctx context.Context, token string, withAvatar bool) (Session, error) {
-	session, err := s.sessionRecord(ctx, token)
+	session, owner, err := s.readSession(ctx, token, nil)
 	if err != nil {
 		return Session{}, err
 	}
 	// Read account settings from their source so all devices, including
 	// sessions issued before account linking, see the current preferences.
-	if !session.Guest {
-		var c credential
-		found, err := s.db.Get(ctx, nameKey(session.Name), &c)
-		if err != nil {
-			return Session{}, err
-		}
-		if !found || !session.belongsTo(&c) {
-			return Session{}, ErrSession
-		}
+	if owner != nil {
 		if withAvatar {
-			if err := s.checkEquipment(&c, func(key string, dst any) (bool, error) {
+			if err := s.checkEquipment(owner, func(key string, dst any) (bool, error) {
 				return s.db.Get(ctx, key, dst)
 			}); err != nil {
 				return Session{}, err
 			}
 		}
-		session.apply(c)
+		session.apply(*owner)
 	}
 	if !withAvatar {
 		session.Avatar = Avatar{}

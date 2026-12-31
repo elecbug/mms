@@ -176,6 +176,19 @@ func TestNotificationSnapshots(t *testing.T) {
 			if db.reads.Load()-reads != 4*(5+2+1) || db.stats.Load() != stats {
 				t.Fatal("unexpected document reads on quiet checks")
 			}
+			// A notification lookup already located the member's credential.
+			// Reuse the paths, checking both documents on every call.
+			batches, reads = db.batches.Load(), db.reads.Load()
+			for _, load := range []func(context.Context, string) (account.Session, error){
+				b.accounts.SessionStatus, b.accounts.LobbyAccess, b.accounts.Session,
+			} {
+				if current, err := load(t.Context(), reader.Value); err != nil || current.Name != "Reader" {
+					t.Fatal("wrong member after a notification check", err)
+				}
+			}
+			if db.batches.Load()-batches != 3 || db.reads.Load()-reads != 6 || db.transactions.Load() != writes {
+				t.Fatal("expected three independent two-document session checks")
+			}
 			otherTab := member
 			post(`{"text":"Active","includeGuests":true,"live":true}`)
 			post(`{"text":"Members only","live":true}`)

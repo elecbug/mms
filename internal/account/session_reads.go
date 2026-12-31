@@ -1,0 +1,160 @@
+package account
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/elecbug/mms/internal/storage"
+)
+
+// Paths are only a prediction for the next batch, never proof of access.
+// A guest has no owner and a permanently locked member needs no inbox.
+type sessionPaths struct{ owner, inbox string }
+
+func (s Session) sessionPaths() sessionPaths {
+	var p sessionPaths
+	if !s.Guest {
+		p.owner = nameKey(s.Name)
+		if s.SuspendUntil != PermanentSuspension {
+			p.inbox = inboxKey(s.ID)
+		}
+	}
+	return p
+}
+
+// Retain only document paths, indexed by the hashed session key. Rotate
+// lazily so the server never needs a background task between requests.
+const sessionHintLimit = 512
+
+type sessionHints struct {
+	mu    sync.Mutex
+	reset time.Time
+	paths map[string]sessionPaths
+}
+
+func (h *sessionHints) lookup(key string) (sessionPaths, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if now := time.Now(); !now.Before(h.reset) {
+		clear(h.paths)
+		h.reset = now.Add(time.Minute)
+	}
+	p, ok := h.paths[key]
+	return p, ok
+}
+
+func (h *sessionHints) remember(key string, p sessionPaths) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.paths == nil {
+		h.paths = make(map[string]sessionPaths)
+	}
+	if len(h.paths) < sessionHintLimit {
+		h.paths[key] = p
+	}
+}
+
+func (h *sessionHints) forget(key string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.paths, key)
+}
+
+// sessionRecord checks the browser record. Members must also be checked
+// against the owning credential before returning any account data.
+func (s *Service) sessionRecord(ctx context.Context, key string) (Session, error) {
+	var session Session
+	ok, err := s.db.Get(ctx, key, &session)
+	if err != nil {
+		return Session{}, err
+	}
+	if !ok || !time.Now().Before(session.ExpiresAt) {
+		return Session{}, ErrSession
+	}
+	session.key = key
+	if session.Guest && !session.GuestIndexed {
+		// A guest session issued before reporting was enabled may still
+		// have up to a day left. Never recreate a logged-out session.
+		err := s.db.Run(ctx, func(tx storage.Tx) error {
+			current, err := session.current(tx)
+			if err != nil {
+				return err
+			}
+			if err := current.save(tx); err != nil {
+				return err
+			}
+			session = current
+			return nil
+		})
+		if err != nil {
+			return Session{}, err
+		}
+	}
+	return session, nil
+}
+
+// A password reset or account link may have revoked this device
+// between the two reads, while leaving the account ID unchanged.
+func (s Session) belongsTo(c *credential) bool {
+	return s.ID == c.ID && slices.Contains(c.SessionKeys, s.key)
+}
+
+// readSession always verifies the current device and member ownership.
+// A recent path hint lets one read include both records. An optional
+// caller can add related documents to the batch, but must supply fresh
+// destinations on each attempt and discard them if validation fails.
+func (s *Service) readSession(ctx context.Context, token string, related func(sessionPaths, map[string]any)) (Session, *credential, error) {
+	if len(token) != 43 {
+		return Session{}, nil, ErrSession
+	}
+	key := tokenKey(token)
+	paths, predicted := s.hints.lookup(key)
+	for {
+		var current Session
+		read := make(map[string]any)
+		if predicted {
+			read[key] = &current
+		} else {
+			session, err := s.sessionRecord(ctx, key)
+			if err != nil {
+				return Session{}, nil, err
+			}
+			current = session
+			paths = current.sessionPaths()
+		}
+		var owner *credential
+		if paths.owner != "" {
+			owner = &credential{}
+			read[paths.owner] = owner
+		}
+		if related != nil {
+			related(paths, read)
+		}
+		if len(read) > 0 {
+			if err := s.db.GetAll(ctx, read); err != nil {
+				return Session{}, nil, err
+			}
+		}
+		if !time.Now().Before(current.ExpiresAt) {
+			s.hints.forget(key)
+			return Session{}, nil, ErrSession
+		}
+		if predicted && (current.sessionPaths() != paths || current.Guest && !current.GuestIndexed) {
+			// Rediscover once after a role, identity or lock change.
+			s.hints.forget(key)
+			predicted = false
+			continue
+		}
+		current.key = key
+		if !current.Guest && (owner == nil || !current.belongsTo(owner)) {
+			s.hints.forget(key)
+			return Session{}, nil, ErrSession
+		}
+		if !predicted {
+			s.hints.remember(key, paths)
+		}
+		return current, owner, nil
+	}
+}

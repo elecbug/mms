@@ -2,62 +2,8 @@ package account
 
 import (
 	"context"
-	"sync"
 	"time"
 )
-
-// Paths are only a prediction for the next batch, never proof of access.
-// A guest has no owner and a permanently locked member needs no inbox.
-type notificationPaths struct{ owner, inbox string }
-
-func (s Session) notificationPaths() notificationPaths {
-	var p notificationPaths
-	if !s.Guest {
-		p.owner = nameKey(s.Name)
-		if s.SuspendUntil != PermanentSuspension {
-			p.inbox = inboxKey(s.ID)
-		}
-	}
-	return p
-}
-
-// Retain only document paths, indexed by the hashed session key. Rotate
-// lazily so the server never needs a background task between requests.
-const notificationHintLimit = 512
-
-type notificationHints struct {
-	mu    sync.Mutex
-	reset time.Time
-	paths map[string]notificationPaths
-}
-
-func (h *notificationHints) lookup(key string) (notificationPaths, bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if now := time.Now(); !now.Before(h.reset) {
-		clear(h.paths)
-		h.reset = now.Add(time.Minute)
-	}
-	p, ok := h.paths[key]
-	return p, ok
-}
-
-func (h *notificationHints) remember(key string, p notificationPaths) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.paths == nil {
-		h.paths = make(map[string]notificationPaths)
-	}
-	if len(h.paths) < notificationHintLimit {
-		h.paths[key] = p
-	}
-}
-
-func (h *notificationHints) forget(key string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.paths, key)
-}
 
 // NotificationView lives for one request. Never load statistics to restore
 // equipped items for a response containing only counters.
@@ -70,29 +16,9 @@ type NotificationView struct {
 }
 
 func (s *Service) Notifications(ctx context.Context, token string) (*NotificationView, error) {
-	if len(token) != 43 {
-		return nil, ErrSession
-	}
-	key := tokenKey(token)
-	paths, predicted := s.alerts.lookup(key)
-	for {
-		view := &NotificationView{}
-		current := &view.Session
-		var owner credential
-		read := make(map[string]any)
-		if predicted {
-			read[key] = current
-		} else {
-			session, err := s.sessionRecord(ctx, token)
-			if err != nil {
-				return nil, err
-			}
-			*current = session
-			paths = session.notificationPaths()
-		}
-		if paths.owner != "" {
-			read[paths.owner] = &owner
-		}
+	var view NotificationView
+	session, owner, err := s.readSession(ctx, token, func(paths sessionPaths, read map[string]any) {
+		view = NotificationView{}
 		if paths.inbox != "" {
 			read[paths.inbox] = &view.box
 			read[announcementHead] = &view.latest
@@ -100,33 +26,15 @@ func (s *Service) Notifications(ctx context.Context, token string) (*Notificatio
 		if paths.owner == "" || paths.inbox != "" {
 			read[announcementFeed] = &view.feed
 		}
-		if err := s.db.GetAll(ctx, read); err != nil {
-			return nil, err
-		}
-		if !time.Now().Before(current.ExpiresAt) {
-			s.alerts.forget(key)
-			return nil, ErrSession
-		}
-		if predicted && (current.notificationPaths() != paths || current.Guest && !current.GuestIndexed) {
-			// Drop all results and rediscover the keys once on a role,
-			// identity or lock change, including a legacy guest upgrade.
-			s.alerts.forget(key)
-			predicted = false
-			continue
-		}
-		current.key = key
-		if !current.Guest {
-			if !current.belongsTo(&owner) {
-				s.alerts.forget(key)
-				return nil, ErrSession
-			}
-			current.apply(owner)
-		}
-		if !predicted {
-			s.alerts.remember(key, paths)
-		}
-		return view, nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	if owner != nil {
+		session.apply(*owner)
+	}
+	view.Session = session
+	return &view, nil
 }
 
 // GuestNotifications returns the public part of the feed. A nil cursor

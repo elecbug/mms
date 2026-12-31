@@ -96,6 +96,8 @@ A session cookie can remain present after its database record is gone. [SessionS
 
 `LobbyAccess` checks the same session, ownership and restrictions for lobby operations and returns no avatar. It skips the extra statistics lookup for equipped rewards. The profile response and wardrobe save each read the statistics they need. Sign-in status and game entry still verify the equipped avatar.
 
+[Session reads](../../internal/account/session_reads.go) share document paths with notification checks. When the same process has recently seen the session, one batch fetches both the device and the owning credential. Each call reads both documents again and checks expiry and the owner's device list. A path mismatch discards the batch and restarts from the session once. Some equipped items still require a separate statistics read.
+
 | Operation | Initiating browser | Other sessions of the same member |
 | --- | --- | --- |
 | Guest creation, normal login or signup | New token, previous browser token deleted on success | Existing member sessions normally remain. A new login can evict the oldest live key at the ten-device limit. |

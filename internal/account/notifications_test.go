@@ -102,19 +102,32 @@ func TestNotificationPathsRevalidate(t *testing.T) {
 		}
 	}
 	read(false)
-	for _, wrong := range []notificationPaths{
+	for _, wrong := range []sessionPaths{
 		{},
-		admin.Session.notificationPaths(),
+		admin.Session.sessionPaths(),
 		{owner: nameKey(reader.Session.Name), inbox: inboxKey(admin.Session.ID)},
 	} {
-		s.alerts.remember(reader.Session.key, wrong)
+		s.hints.remember(reader.Session.key, wrong)
 		read(false)
+		s.hints.remember(reader.Session.key, wrong)
+		if current, err := s.SessionStatus(ctx, reader.Token); err != nil || current.ID != reader.Session.ID {
+			t.Fatal("wrong session after rediscovering account paths", err)
+		}
+		if paths, ok := s.hints.lookup(reader.Session.key); !ok || paths != reader.Session.sessionPaths() {
+			t.Fatal("session lookup did not refresh the notification paths")
+		}
 	}
 	report := fileComplaint(t, s, admin, reader, 1)
 	if _, err := s.ReviewReport(ctx, admin.Token, report.ID, ReportAction{Permanent: true, Reason: "spam"}); err != nil {
 		t.Fatal(err)
 	}
 	read(true)
+	if _, err := s.LobbyAccess(ctx, reader.Token); err != ErrSuspended {
+		t.Fatal("a warm lookup bypassed permanent suspension", err)
+	}
+	if _, err := s.Session(ctx, reader.Token); err != ErrSession {
+		t.Fatal("a locked member could still join", err)
+	}
 	read(true)
 	row := currentRestriction(t, s, admin, reader.Session.ID)
 	if err := s.LiftRestrictions(ctx, admin.Token, LiftRequest{TargetID: row.TargetID, Version: row.Version, Suspend: true}); err != nil {
@@ -133,23 +146,27 @@ func TestNotificationPathsRevalidate(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.SessionStatus(ctx, reader.Token); err != ErrSession {
+		t.Fatal("revoked owner index bypassed by session status", err)
+	}
+	s.hints.remember(reader.Session.key, reader.Session.sessionPaths())
 	if _, err := s.Notifications(ctx, reader.Token); err != ErrSession {
 		t.Fatal("revoked owner index bypassed", err)
 	}
-	if _, ok := s.alerts.lookup(reader.Session.key); ok {
+	if _, ok := s.hints.lookup(reader.Session.key); ok {
 		t.Fatal("revoked session kept warm")
 	}
 }
 
 func TestNotificationHintBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var hints notificationHints
-		for i := range notificationHintLimit + 1 {
+		var hints sessionHints
+		for i := range sessionHintLimit + 1 {
 			key := strconv.Itoa(i)
 			hints.lookup(key)
-			hints.remember(key, notificationPaths{})
+			hints.remember(key, sessionPaths{})
 		}
-		if len(hints.paths) != notificationHintLimit {
+		if len(hints.paths) != sessionHintLimit {
 			t.Fatal("unexpected number of paths", len(hints.paths))
 		}
 		time.Sleep(time.Minute)
