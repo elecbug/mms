@@ -386,7 +386,8 @@ func (c *protocolClient) seat(mode string, options fields) *protocolSeat {
 	c.connections++
 	seat := &protocolSeat{c.protocolRun, conn, c.connections, nil}
 	join := fields{"type": "join", "mode": mode, "sessionMarker": c.marker,
-		"boardDeltas": true, "resultDeltas": true, "eventDeltas": true, "playerDeltas": true, "chatDeltas": true}
+		"boardDeltas": true, "compactCells": true, "resultDeltas": true,
+		"eventDeltas": true, "playerDeltas": true, "chatDeltas": true}
 	maps.Copy(join, options)
 	seat.write("Join", join)
 	if join["resultAction"] == "leave" {
@@ -614,19 +615,21 @@ func (p *protocolRun) boardExamples(server *Server, a, b *protocolSeat, both fun
 	a.do("reveal", tile(mine))
 	both()
 	if len(a.state.Revealed) != 1 || a.state.Revealed[0].Value != -1 || a.state.StunMsLeft <= 0 ||
-		b.state.StunMsLeft != 0 || len(b.state.Revealed) != 0 || b.state.Players[0].MineHits != 1 || b.state.Players[0].LastOpen.Seq != seq {
+		b.state.StunMsLeft != 0 || len(b.state.Revealed) != 0 || len(b.state.RevealedData) != 0 ||
+		b.state.Players[0].MineHits != 1 || b.state.Players[0].LastOpen.Seq != seq {
 		t.Fatal("mine projection")
 	}
 	a.do("resign", nil)
 	both()
-	if b.state.Phase != "ended" || b.state.Delta || len(b.state.Revealed) != b.state.RevealedSafe+b.state.MineCount {
+	if b.state.Phase != "ended" || b.state.Delta || len(b.state.Revealed) != 0 ||
+		len(b.state.RevealedData) != 3*(b.state.RevealedSafe+b.state.MineCount) {
 		t.Fatal("incomplete final board")
 	}
 	b.do("chat", fields{"text": "Good game"})
 	both()
 	for _, view := range []*protocolSeat{a, b} {
 		s := view.state
-		if s.Phase != "ended" || !s.Delta || len(s.Revealed) != 0 || len(s.Marks) != 0 ||
+		if s.Phase != "ended" || !s.Delta || len(s.Revealed) != 0 || len(s.RevealedData) != 0 || len(s.Marks) != 0 ||
 			s.Result == nil || len(s.Chat) == 0 || s.Chat[len(s.Chat)-1].Text != "Good game" {
 			t.Fatal("expected result chat with unchanged board")
 		}
@@ -667,7 +670,8 @@ func (p *protocolRun) additionalRooms(player, peer *protocolClient) {
 	practice.socket.Close()
 	practice = peer.seat("resume", fields{"room": original.RoomID, "keepPractice": true, "practiceVersion": original.PracticeVersion})
 	if practice.state.PracticeVersion <= original.PracticeVersion || practice.state.Delta ||
-		practice.state.Round != original.Round || len(practice.state.Revealed) != len(original.Revealed) {
+		practice.state.Round != original.Round || !slices.Equal(practice.state.Revealed, original.Revealed) ||
+		!bytes.Equal(practice.state.RevealedData, original.RevealedData) {
 		t.Fatal("practice resume did not restore the same board")
 	}
 	practice.do("resign", nil)

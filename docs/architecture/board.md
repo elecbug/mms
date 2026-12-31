@@ -87,6 +87,7 @@ Storage, visibility and transfer are separate decisions. A viewer never receives
 | --- | --- | --- |
 | [Persistence](storage.md#large-boards-and-private-marks) | Complete room | Packed bytes for every nonempty board. Legacy JSON cell arrays remain readable. Dense marks switch formats per seat at 200 entries. |
 | [Projection](../../internal/game/snapshot.go) | Complete room plus viewer and server time | Visible tiles, that seat's remaining marks, eligible events and timers. A personal hit becomes a revealed mine. |
+| [Compact reveals](../api/state.md#compact-reveals) | Cells already filtered for this viewer | With `compactCells` and at least 16 expected reveals, send coordinates, owner and value in three bytes per cell. Covered cells and private marks stay out of this batch. |
 | [Connection cursor](../../internal/game/watch.go) | Successive projections for one connection | Full first view. Subsequent playing updates can carry `delta: true` on any board with `boardDeltas: true`, otherwise from 1,024 cells. Each new connection, round or phase starts with a full view. With `resultDeltas: true`, subsequent updates for the same result reuse its board. |
 | [Client](controls.md#rendering) | Ordered server states | Clear the maps for a full view. Merge new cells, replace changed marks and delete empty marks for a delta. |
 
@@ -99,9 +100,10 @@ The server keeps one byte per cell for each connection using deltas. It records 
 From the repository root, run the existing tests and then the worked examples. The second command includes the score calculator and needs Node.js.
 
 ```bash
-go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|FloodAcrossOpenRow|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
+go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|CompactCellsPerViewer|CompactCellsLargestBoard|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|FloodAcrossOpenRow|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
 make docs-examples
 go test -run '^$' -bench '^BenchmarkMegaFlood$' -benchmem ./internal/game
+go test -run '^$' -bench '^BenchmarkMegaReveals$' -benchmem ./internal/game
 ```
 
 [The large-board test and benchmark](../../internal/game/board_test.go) check a row of already open cells and measure the work of opening numbered cells and a sparse board. The benchmark excludes storage and networking.

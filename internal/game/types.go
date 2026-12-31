@@ -239,6 +239,7 @@ type Snapshot struct {
 	PartialPlayers  bool          `json:"partialPlayers,omitempty"`
 	Players         []Player      `json:"players"`
 	Revealed        []PublicCell  `json:"revealed"`
+	RevealedData    []byte        `json:"revealedData,omitempty"`
 	Marks           []PublicMark  `json:"marks"`
 	RevealedSafe    int           `json:"revealedSafe"`
 	SafeTotal       int           `json:"safeTotal"`

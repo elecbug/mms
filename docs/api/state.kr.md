@@ -2,7 +2,7 @@
 
 [API 목차](README.kr.md) · [English](state.md) · **한국어** · [WebSocket 동작](websocket.kr.md) · [채팅](moderation.kr.md) · [전적](profile.kr.md)
 
-서버는 연결된 플레이어마다 그 사람에게 공개할 상태를 따로 만듭니다. `state` 메시지는 특정 순번에서 볼 수 있는 최신 방 상태입니다. 대부분의 필드는 매번 전체가 전달됩니다. **`delta`는 게임판 배열에만 적용합니다. `partialPlayers`는 참가자 정보의 부분 갱신에, `keepEvents`는 이벤트를 재사용할 때 씁니다. `keepChat`은 보이던 채팅의 재사용을 지정합니다.** 플레이어 간에는 로컬에 저장한 상태를 공유하지 않습니다.
+서버는 연결된 플레이어마다 그 사람에게 공개할 상태를 따로 만듭니다. `state` 메시지는 특정 순번에서 볼 수 있는 최신 방 상태입니다. 대부분의 필드는 매번 전체가 전달됩니다. **`delta`는 열린 칸과 개인 표시에만 적용합니다. `partialPlayers`는 참가자 정보의 부분 갱신에, `keepEvents`는 이벤트를 재사용할 때 씁니다. `keepChat`은 보이던 채팅의 재사용을 지정합니다.** 플레이어 간에는 로컬에 저장한 상태를 공유하지 않습니다.
 
 [예제](#전체-프레임) · [방](#방-필드) · [참가자](#player) · [칸](#공개된-칸과-개인-표시) · [변경분 예제](#갱신-적용) · [시간](#시간과-점수) · [결과](#결과) · [이벤트](#이벤트와-채팅)
 
@@ -67,6 +67,7 @@
 | `lastResult` | 대기방에서 본인에게만 주는 `outcome`, `score` 및 선택적인 `coinsEarned`가 든 정산 정보입니다. | 표시할 이전 결과가 없습니다. |
 | `coinsEarned` | 종료된 게임판에서 본인에게 지급된 양수 코인 수량입니다. | 이 필드로 안내되는 지급액이 없습니다. 총 잔액은 [전적](profile.kr.md)에서 확인합니다. |
 | `delta` | true이면 현재 연결과 라운드의 이전 판에 변경분을 적용합니다. | 이 메시지의 두 배열로 판을 다시 구성합니다. |
+| `revealedData` | [열린 칸 묶음](#열린-칸-묶음)을 풀어 `revealed`로 사용합니다. | `revealed` 배열을 그대로 읽습니다. |
 | `partialPlayers` | 목록에 있는 자리만 `id`로 찾아 원래 위치에서 교체합니다. 빈 목록이면 모두 유지합니다. | 서버 순서대로 전체 목록을 교체합니다. |
 | `keepEvents` | 직전 화면에 보이던 이벤트 목록 끝에서 1–12건을 유지하고 `events`를 이어 붙입니다. | `events`가 비어 있어도 목록 전체를 교체합니다. |
 | `actionPoints`, `scoreLimit` | 현재 다인 일반전의 행동당 기본점수와 공용 대기 보너스 상한입니다. | 행동당 기본점수와 명시적 보너스 상한이 없습니다. 전달된 규칙을 적용합니다. |
@@ -124,6 +125,14 @@
 - 안전한 칸의 자리 ID는 이번 라운드에 그 칸을 연 사람입니다. 지뢰의 자리 ID는 현재 사용자가 직접 밟았다는 뜻입니다. 종료 후 공개되는 다른 지뢰에는 소유자가 없습니다.
 - 변경분을 모두 적용한 후 `revealed`와 `marks`에 없는 칸은 표시 없이 덮여 있습니다. 깃발은 플레이어의 추측입니다. 지뢰가 확정된 상태와 구분합니다.
 
+### 열린 칸 묶음
+
+입장할 때 `compactCells: true`를 요청한 연결에서는 `revealedData`가 큰 칸 목록을 담을 수 있습니다. 이때 `revealed`는 빈 배열입니다. `revealedData`가 없으면 평소처럼 `revealed`를 읽습니다. 전체 판과 경기 중 변경분 모두 이 방식을 쓸 수 있습니다. 대기방과 결과판 재사용 프레임에서는 생략됩니다.
+
+표준 Base64를 풀면 한 칸당 세 바이트입니다. 차례로 `x`, `y`, 소유자와 칸 값을 합친 바이트입니다. 상위 4비트는 0부터 6까지 차례로 소유자 없음, `start`, `auto`, `p1`, `p2`, `p3`, `p4`입니다. 하위 4비트에서 1을 빼면 칸 값이 됩니다. 지뢰는 −1이며 본인이 밟은 지뢰에는 본인 자리 ID가 있습니다. 소유자가 없는 지뢰는 종료 후에만 보입니다.
+
+예를 들어 `AAARAQAy`는 `(0,0)`의 시작 빈칸과 `(1,0)`에서 `p1`이 연 숫자 1입니다. 칸은 `y * width + x` 순서로 중복 없이 옵니다. 문자열 길이는 칸당 4자이며 판 전체에서 최대 40,000자입니다. 전체 묶음을 검증한 뒤 기존 칸 갱신 규칙을 적용합니다. 해석에 실패하면 이 프레임을 버립니다. 기본 브라우저는 해당 페이지에서 이 옵션을 끄고 다시 연결해 전체 판을 받습니다.
+
 ### 지뢰 공개 범위
 
 | 정보 | 지뢰를 밟은 본인 | 진행 중 다른 참가자 |
@@ -163,6 +172,11 @@ function createRoomView() {
       throw new Error("reset the view on welcome");
     }
     if (previous && s.seq <= previous.seq) return;
+    const raw = s;
+    if (s.revealedData !== undefined) {
+      s = {...s};
+      if (!unpackReveals(s)) throw new Error("invalid cell batch");
+    }
     if (s.delta) {
       const final = s.phase === "ended" && previous?.roster === s.roster &&
         previous?.revealedSafe === s.revealedSafe &&
@@ -216,8 +230,35 @@ function createRoomView() {
       chat = s.chat;
     }
     previous = s;
-    return {state: s, opened, marks, players, events, chat};
+    return {state: raw, opened, marks, players, events, chat};
   };
+}
+
+function unpackReveals(state) {
+  const {revealedData:data,width,height,phase} = state;
+  if (!Array.isArray(state.revealed) || state.revealed.length ||
+      !(phase === "playing" || phase === "ended" && !state.delta) ||
+      ![width,height].every(n=>Number.isInteger(n) && n >= 4 && n <= 100) ||
+      typeof data !== "string" || !data.length || data.length % 4 || data.length > 4*width*height) return false;
+  let bytes;
+  try { bytes = atob(data); } catch { return false; }
+  if (bytes.length*4 !== data.length*3) return false;
+  const owners = ["","start","auto","p1","p2","p3","p4"];
+  const cells = [];
+  let previous = -1;
+  for (let i=0; i<bytes.length; i+=3) {
+    const x = bytes.charCodeAt(i), y = bytes.charCodeAt(i+1), tag = bytes.charCodeAt(i+2);
+    const index = y*width+x, value = (tag & 15)-1, owner = tag >> 4;
+    if (x >= width || y >= height || index <= previous || value > 8 || owner >= owners.length) return false;
+    if (!owner && (value !== -1 || phase !== "ended")) return false;
+    if (value === -1 && (owner === 1 || owner === 2)) return false;
+    const openedBy = owners[owner];
+    cells.push(openedBy ? {x,y,value,openedBy} : {x,y,value});
+    previous = index;
+  }
+  state.revealed = cells;
+  delete state.revealedData;
+  return true;
 }
 ```
 

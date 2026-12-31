@@ -11,6 +11,7 @@ let socket, roomId, playerId, state, lookup;
 let connecting = false, leaving = false;
 let retryTimer, attempt = 0;
 let pauseTimer, resultSeq, practiceVersion, pausedSeq, pausedPractice;
+let compactCells = true;
 let selectedMode = "create";
 
 const tips = [
@@ -238,6 +239,35 @@ function resume(room) {
   return {mode:"resume",room,resultSeq:pausedSeq,practiceVersion:pausedPractice};
 }
 
+// A larger reveal can arrive as base64 triples of x, y and owner/value.
+// Validate the entire batch before it can affect the board or its baseline.
+function unpackReveals(state) {
+  const {revealedData:data,width,height,phase} = state;
+  if (!Array.isArray(state.revealed) || state.revealed.length ||
+      !(phase === "playing" || phase === "ended" && !state.delta) ||
+      ![width,height].every(n=>Number.isInteger(n) && n >= 4 && n <= 100) ||
+      typeof data !== "string" || !data.length || data.length % 4 || data.length > 4*width*height) return false;
+  let bytes;
+  try { bytes = atob(data); } catch { return false; }
+  if (bytes.length*4 !== data.length*3) return false;
+  const owners = ["","start","auto","p1","p2","p3","p4"];
+  const cells = [];
+  let previous = -1;
+  for (let i=0; i<bytes.length; i+=3) {
+    const x = bytes.charCodeAt(i), y = bytes.charCodeAt(i+1), tag = bytes.charCodeAt(i+2);
+    const index = y*width+x, value = (tag & 15)-1, owner = tag >> 4;
+    if (x >= width || y >= height || index <= previous || value > 8 || owner >= owners.length) return false;
+    if (!owner && (value !== -1 || phase !== "ended")) return false;
+    if (value === -1 && (owner === 1 || owner === 2)) return false;
+    const openedBy = owners[owner];
+    cells.push(openedBy ? {x,y,value,openedBy} : {x,y,value});
+    previous = index;
+  }
+  state.revealed = cells;
+  delete state.revealedData;
+  return true;
+}
+
 function connect(request, queued) {
   // A background reload can restore a paused room from session storage.
   if ((request.resultSeq || request.practiceVersion) && document.hidden) return disconnect();
@@ -253,7 +283,8 @@ function connect(request, queued) {
   ws.onopen = () => {
     if (socket === ws) ws.send(JSON.stringify({type:"join", ...request, sessionMarker,
       keepPractice:request.mode === "practice" || request.mode === "resume" ? true : undefined,
-      boardDeltas:true, resultDeltas:true, eventDeltas:true, playerDeltas:true, chatDeltas:true}));
+      boardDeltas:true, compactCells:compactCells || undefined, resultDeltas:true,
+      eventDeltas:true, playerDeltas:true, chatDeltas:true}));
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -295,6 +326,10 @@ function connect(request, queued) {
       const next = msg.state, keep = next.keepEvents;
       if (previous === undefined || next.roomId !== roomId) return ws.close();
       if (previous && next.seq <= previous.seq) return;
+      if (next.revealedData !== undefined && (!compactCells || !unpackReveals(next))) {
+        compactCells = false;
+        return ws.close();
+      }
       if (next.delta || keep || next.partialPlayers) {
         if (!previous || previous.phase !== next.phase || previous.round !== next.round) return ws.close();
         if (next.phase === "ended") {

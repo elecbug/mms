@@ -102,6 +102,7 @@ type RoomUpdate struct {
 type BoardUpdates struct {
 	AllSizes bool // Allow playing deltas below the legacy 1,024-cell threshold.
 	Results  bool // Reuse a complete final board until this result ends.
+	Compact  bool // Encode larger groups of already visible cells as triples.
 }
 
 // Watch projects a separate public snapshot and deadline for this connection.

@@ -2478,13 +2478,22 @@ async function aiMatches(a,b) {
 async function boardBaseline(browser,base) {
   const p = await open(browser,base,false);
   let connections = 0, safe, mines, resize;
+  const formats = [];
   await p.exposeFunction("boardConnections",()=>connections);
   await p.routeWebSocket("**/ws",socket=>{
     const number = ++connections, server = socket.connectToServer();
+    socket.onMessage(data=>{
+      const request = JSON.parse(data);
+      if (request.type === "join") formats.push(!!request.compactCells);
+      server.send(data);
+    });
     server.onMessage(data=>{
       const frame = JSON.parse(data), state = frame.state;
-      const send = changes => socket.send(JSON.stringify({...frame,state:{...state,...changes}}));
+      const send = changes => socket.send(JSON.stringify({...frame,state:{...state,revealedData:undefined,...changes}}));
       if (state?.phase === "ended" && number === 3) return send({delta:true,revealed:[],marks:[]});
+      // Out-of-bounds coordinates must discard this batch and request
+      // the ordinary representation on the next connection.
+      if (state?.phase === "ended" && number === 4) return send({revealed:[],revealedData:"////"});
       if (state?.phase !== "playing") return socket.send(data);
       if (number === 1) {
         safe = state.revealedSafe;
@@ -2510,7 +2519,8 @@ async function boardBaseline(browser,base) {
   assert.equal(await p.locator(".cell.flag").count(),1);
   await resign(p);
   await p.waitForSelector("#result");
-  assert.equal(connections,4,"an ending delta cannot use a playing board");
+  assert.equal(connections,5,"unusable result frames must request a new baseline");
+  assert.deepEqual(formats,[true,true,true,true,false]);
   assert.equal(await p.locator(".cell.mine").count(),mines);
   await p.click("#back");
   await p.waitForSelector("#lobby");
@@ -2531,19 +2541,21 @@ async function resultBoard(browser,base,secondBase) {
   await b.waitForSelector("#result-title.win");
   const map = () => b.locator("#minimap").evaluate(canvas=>canvas.toDataURL());
   const final = await map();
-  assert.ok(!results[0].delta && results[0].revealed.length >= 2000);
+  assert.ok(!results[0].delta && results[0].revealedData.length === 4*(results[0].revealedSafe+2000));
+  assert.deepEqual(results[0].revealed,[]);
   await a.waitForSelector("#result");
   await a.fill("#chat-input","Good game");
   await a.press("#chat-input","Enter");
   await b.locator("#chat-log").getByText("Good game",{exact:true}).waitFor({state:"attached"});
   assert.equal(results.at(-1).delta,true);
+  assert.equal(results.at(-1).revealedData,undefined);
   assert.deepEqual(results.at(-1).revealed,[]);
   assert.deepEqual(results.at(-1).marks,[]);
   assert.equal(await map(),final);
   await b.reload();
   await b.waitForSelector("#result-title.win");
   assert.ok(!results.at(-1).delta);
-  assert.deepEqual(results.at(-1).revealed,results[0].revealed);
+  assert.equal(results.at(-1).revealedData,results[0].revealedData);
   assert.equal(await map(),final);
   await returnToWaiting(a,b);
   for (const p of [a,b]) {
@@ -2698,7 +2710,7 @@ async function interruptedSearch(browser, base) {
   assert.ok(await p.isEnabled("#join-any"));
   const sessionMarker = messages[0].sessionMarker;
   assert.ok(sessionMarker && sessionMarker !== "none");
-  const search = {type:"join",mode:"any",boardDeltas:true,resultDeltas:true,eventDeltas:true,playerDeltas:true,chatDeltas:true,sessionMarker:true};
+  const search = {type:"join",mode:"any",boardDeltas:true,compactCells:true,resultDeltas:true,eventDeltas:true,playerDeltas:true,chatDeltas:true,sessionMarker:true};
   assert.deepEqual(messages.map(({sessionMarker:marker,...message}) =>
     marker === undefined ? message : {...message,sessionMarker:marker === sessionMarker}
   ),[search,{type:"leave"},search]);

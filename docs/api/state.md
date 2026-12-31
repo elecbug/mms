@@ -2,7 +2,7 @@
 
 [API index](README.md) · **English** · [한국어](state.kr.md) · [WebSocket actions](websocket.md) · [Chat](moderation.md) · [Match history](profile.md)
 
-The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only the board arrays use `delta`. `partialPlayers` selects player updates. `keepEvents` controls event reuse. `keepChat` controls reuse of visible chat rows.** Never share a local view between players.
+The server projects a separate view for each connected player. A `state` message is the latest visible room at a particular sequence number. Most fields are complete on each update. **Only reveals and marks use `delta`. `partialPlayers` selects player updates. `keepEvents` controls event reuse. `keepChat` controls reuse of visible chat rows.** Never share a local view between players.
 
 [Example](#complete-frame) · [Room](#room-fields) · [Players](#player) · [Tiles](#tiles-and-private-marks) · [Delta example](#applying-updates) · [Timing](#time-and-scoring) · [Results](#results) · [Events](#events-and-chat)
 
@@ -67,6 +67,7 @@ All fields in the first table are present. `gameMode`, `capacity`, `level` and t
 | `lastResult` | Private receipt in the waiting room, with `outcome`, `score` and optional `coinsEarned`. | No prior receipt to show. |
 | `coinsEarned` | This viewer's positive match award on the ended board. | No amount is announced here. Check [profile](profile.md) for wallet totals. |
 | `delta` | When true, apply board changes to the previous board for this connection and round. | Rebuild both board arrays from this message. |
+| `revealedData` | Decode the [compact reveals](#compact-reveals) and use them as `revealed`. | Read the `revealed` array directly. |
 | `partialPlayers` | Replace the listed seats by `id` in their existing positions. An empty list keeps every seat. | Replace the entire list in server order. |
 | `keepEvents` | Retain the last 1–12 entries of the previous visible log, then append `events`. | Replace the whole list with `events`, even if empty. |
 | `actionPoints`, `scoreLimit` | Base points per action and cap on the shared wait bonus in current multiplayer Normal rounds. | No action base or explicit bonus cap. Apply the supplied rules. |
@@ -124,6 +125,14 @@ A score can represent a lower placing and still earn coins in a four-player game
 - A seat ID on a safe tile identifies its owner for the round. A seat ID on a mine identifies a hit by the current viewer. At the end other revealed mines have no owner.
 - A tile missing from `revealed` and `marks` after applying changes is covered and unmarked. A flag expresses a player's guess. It does not confirm a mine.
 
+### Compact reveals
+
+A connection that requested `compactCells: true` can receive a large group of cells in `revealedData`. In that case `revealed` is an empty array. Otherwise read `revealed` as usual. Full boards and playing deltas can both carry compact cells. Waiting frames and deltas that reuse a final board omit this field.
+
+Decode standard base64 into triples of unsigned bytes. Each triple contains `x`, `y` and a tag. The high four bits select the owner in order from 0 through 6, meaning no owner, `start`, `auto`, `p1`, `p2`, `p3` or `p4`. Subtract 1 from the low four bits for the cell value. A mine has value −1. A personal hit carries this viewer's seat. Unowned mines appear only at settlement.
+
+For example, `AAARAQAy` contains a starting zero at `(0,0)` and a 1 opened by `p1` at `(1,0)`. Cell indices `y * width + x` increase strictly. The string has four characters per cell, up to 40,000 per board. Validate the whole batch before applying the usual board rules. Discard the frame on failure. The bundled browser disables this option for the page and reconnects for a full board.
+
 ### Mine visibility
 
 | Observation | Player who hit the mine | Other players during play |
@@ -163,6 +172,11 @@ function createRoomView() {
       throw new Error("reset the view on welcome");
     }
     if (previous && s.seq <= previous.seq) return;
+    const raw = s;
+    if (s.revealedData !== undefined) {
+      s = {...s};
+      if (!unpackReveals(s)) throw new Error("invalid cell batch");
+    }
     if (s.delta) {
       const final = s.phase === "ended" && previous?.roster === s.roster &&
         previous?.revealedSafe === s.revealedSafe &&
@@ -216,8 +230,35 @@ function createRoomView() {
       chat = s.chat;
     }
     previous = s;
-    return {state: s, opened, marks, players, events, chat};
+    return {state: raw, opened, marks, players, events, chat};
   };
+}
+
+function unpackReveals(state) {
+  const {revealedData:data,width,height,phase} = state;
+  if (!Array.isArray(state.revealed) || state.revealed.length ||
+      !(phase === "playing" || phase === "ended" && !state.delta) ||
+      ![width,height].every(n=>Number.isInteger(n) && n >= 4 && n <= 100) ||
+      typeof data !== "string" || !data.length || data.length % 4 || data.length > 4*width*height) return false;
+  let bytes;
+  try { bytes = atob(data); } catch { return false; }
+  if (bytes.length*4 !== data.length*3) return false;
+  const owners = ["","start","auto","p1","p2","p3","p4"];
+  const cells = [];
+  let previous = -1;
+  for (let i=0; i<bytes.length; i+=3) {
+    const x = bytes.charCodeAt(i), y = bytes.charCodeAt(i+1), tag = bytes.charCodeAt(i+2);
+    const index = y*width+x, value = (tag & 15)-1, owner = tag >> 4;
+    if (x >= width || y >= height || index <= previous || value > 8 || owner >= owners.length) return false;
+    if (!owner && (value !== -1 || phase !== "ended")) return false;
+    if (value === -1 && (owner === 1 || owner === 2)) return false;
+    const openedBy = owners[owner];
+    cells.push(openedBy ? {x,y,value,openedBy} : {x,y,value});
+    previous = index;
+  }
+  state.revealed = cells;
+  delete state.revealedData;
+  return true;
 }
 ```
 

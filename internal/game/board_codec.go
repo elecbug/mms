@@ -9,7 +9,8 @@ import (
 // Boards are persisted once per turn and observed by each game server
 // in the room. Use a byte per cell and two bits per mark when dense. JSON's
 // byte-slice representation distinguishes these from the old arrays/maps.
-// The version and tables are part of the storage format, never the wire view.
+// The packed board itself is private to storage. Compact public reveals
+// share only the stable owner codes, never the raw tile values or marks.
 const packedV1 byte = 1
 
 var packedOwners = [...]string{"", "start", "auto", "p1", "p2", "p3", "p4"}

@@ -87,6 +87,7 @@
 | --- | --- | --- |
 | [저장](storage.kr.md#큰-판과-개인-표시) | 방 전체 | 비어 있지 않은 모든 판을 압축한 바이트로 저장합니다. 기존 JSON 칸 배열도 읽습니다. 개인 표시는 좌석별 200개부터 형식이 바뀝니다. |
 | [공개 범위 결정](../../internal/game/snapshot.go) | 방 전체와 수신자, 서버 시각 | 보이는 칸, 해당 좌석에 남은 표시와 볼 수 있는 이벤트, 타이머입니다. 개인 지뢰는 열린 지뢰로 표현합니다. |
+| [열린 칸 묶음](../api/state.kr.md#열린-칸-묶음) | 수신자별로 공개 범위를 적용한 칸 | `compactCells`를 요청하고 예상 칸 수가 16개 이상이면 좌표와 소유자, 값을 3바이트씩 보냅니다. 덮인 칸이나 개인 표시는 이 묶음에 넣지 않습니다. |
 | [연결별 변경 추적](../../internal/game/watch.go) | 한 연결에 전달할 연속적인 상태 | 첫 화면은 전체입니다. 이후 경기 중에는 `boardDeltas: true`로 입장하면 모든 판에서, 생략하면 1,024칸 이상에서 `delta: true`를 쓸 수 있습니다. 새 연결·라운드·단계의 첫 화면은 전체입니다. `resultDeltas: true`로 입장하면 같은 결과의 후속 갱신은 처음 받은 결과판을 재사용합니다. |
 | [클라이언트](controls.kr.md#렌더링) | 순서대로 받은 서버 상태 | 전체이면 맵을 초기화합니다. 부분 변경이면 새 칸을 합치고 바뀐 표시를 대체하며 빈 표시를 지웁니다. |
 
@@ -99,9 +100,10 @@
 저장소 루트에서 기존 테스트와 문서 예제를 실행합니다. 두 번째 명령에는 점수 계산기가 포함되어 Node.js가 필요합니다.
 
 ```bash
-go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|FloodAcrossOpenRow|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
+go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|CompactCellsPerViewer|CompactCellsLargestBoard|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|FloodAcrossOpenRow|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
 make docs-examples
 go test -run '^$' -bench '^BenchmarkMegaFlood$' -benchmem ./internal/game
+go test -run '^$' -bench '^BenchmarkMegaReveals$' -benchmem ./internal/game
 ```
 
 [대형 보드 테스트와 벤치마크](../../internal/game/board_test.go)는 한 행 전체가 이미 열린 경우를 확인하고 숫자 칸이나 지뢰가 드문 판을 펼치는 데 드는 작업량을 측정합니다. 벤치마크에는 저장소와 네트워크가 포함되지 않습니다.

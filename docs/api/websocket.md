@@ -31,6 +31,8 @@ Use `type: "join"` exactly once per connection. `mode` selects an entry route. `
 
 The browser includes `boardDeltas: true` on every join, including `resume`. This optional boolean enables incremental board updates on small boards too. Omission or `false` preserves the original 1,024-tile threshold. The setting follows this socket through a room switch. Each new `welcome` still requires a fresh board. Older servers can ignore the field. Check the actual `state.delta` flag.
 
+The browser sends `compactCells: true` to accept [compact reveals](state.md#compact-reveals). Even with this flag, read the regular `revealed` array whenever `revealedData` is absent. Omit the flag or set it to `false` to receive only the regular array. The choice is independent of board deltas.
+
 The browser requests `resultDeltas: true` independently. The first `ended` state after each `welcome` or round change includes the full final board with all mines. Later updates to that result can send `delta: true` and empty `revealed` and `marks` arrays. Keep the final board and process the remaining fields normally. Discard the baseline if the phase, roster or board dimensions change. A client that omits this option keeps receiving full result boards.
 
 The browser also sets `eventDeltas: true` to reuse the end of its visible event list. This independent, optional boolean applies to every join mode. Older clients that omit it or set it to false receive full event lists. Only [`keepEvents`](state.md#events-and-chat) in a playing state tells you to keep any earlier events. Reset this list at every `welcome`.

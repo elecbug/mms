@@ -4,9 +4,32 @@ const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {frames, events} = JSON.parse(readFileSync(0,"utf8"));
 
+function checkCompactCells() {
+  const apply = createRoomView();
+  const start = {seq:1, phase:"playing", width:8, height:8, round:1,
+    players:[], events:[], marks:[], revealed:[], revealedData:"AAARAQAy"};
+  const {opened, state} = apply(start);
+  assert.equal(state, start);
+  assert.deepEqual(start.revealed, []);
+  assert.deepEqual([...opened.values()], [{x:0,y:0,value:0,openedBy:"start"}, {x:1,y:0,value:1,openedBy:"p1"}]);
+  const update = {...start, seq:2, delta:true};
+  const pack = (...bytes) => Buffer.from(bytes).toString("base64");
+  for (const revealedData of ["", "====", "AAA=", "AAA", "!!!!", "AAAR".repeat(65),
+    pack(8,0,17), pack(0,8,17), pack(1,0,17,1,0,17), pack(0,1,17,7,0,17),
+    ...[0,1,16,26,32,113].map(tag => pack(1,1,tag))]) {
+    assert.throws(() => apply({...update,revealedData}), /invalid cell batch/);
+  }
+  assert.throws(() => apply({...update,revealed:[opened.get(0)]}), /invalid cell batch/);
+  assert.throws(() => apply({...update,phase:"ended"}), /invalid cell batch/);
+  assert.throws(() => apply({...update,phase:"waiting"}), /invalid cell batch/);
+  assert.equal(opened.size, 2);
+  apply({...update, revealedData:pack(7,7,105)});
+  assert.deepEqual(opened.get(63), {x:7,y:7,value:8,openedBy:"p4"});
+}
+
 function checkStates() {
   const viewers = new Map();
-  let results = 0;
+  let results = 0, compact = 0;
   let states = 0, deltas = 0, retained = 0, partial = 0, appended = 0, cleared = false, hit = false, switched = false;
   for (const {socket, body} of frames) {
     if (body.type === "welcome") {
@@ -17,6 +40,7 @@ function checkStates() {
     const viewer = viewers.get(socket);
     assert.ok(viewer && body.state.roomId === viewer.room, "State without matching welcome");
     const state = body.state;
+    if (state.revealedData) compact++;
     if (state.delta) {
       deltas++;
       if (deltas === 1) assert.throws(() => createRoomView()(state), /missing board baseline/);
@@ -84,6 +108,7 @@ function checkStates() {
     assert.equal(viewer.apply(state), undefined, "Duplicate sequence applied twice");
   }
   assert.ok(appended > 0, "Expected a chat append");
+  assert.ok(compact >= 2, "Expected compact final boards");
   assert.ok(results >= 2, "Expected both players to reuse their final board");
   assert.ok(deltas > 0 && retained > 0 && partial > 0 && cleared && hit && switched, "Expected deltas, retained events and players, chat reset, hit and room switch");
   console.log(states+" state updates including "+deltas+" deltas applied with the guide");
@@ -132,6 +157,7 @@ async function checkEvents() {
   console.log("Stream decoder passed whole and one-byte chunks, blanks, one-shot JSON, failures and cancellation");
 }
 
+checkCompactCells();
 checkStates();
 const timeout = setTimeout(() => {
   console.error("Stream decoder did not finish");

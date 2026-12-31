@@ -110,6 +110,19 @@ const (
 	questionCell
 )
 
+// Encode only the cell already projected for this viewer. A triple is
+// X, Y, then the owner code above the four low bits of value+1. A mine
+// has value -1. JSON encodes each triple in four base64 characters.
+func (s *Snapshot) appendReveal(c PublicCell) {
+	if s.RevealedData == nil {
+		s.Revealed = append(s.Revealed, c)
+		return
+	}
+	const _ byte = maxSide - 1
+	tag := byte(openerFor(c.OpenedBy))<<4 | byte(c.Value+1)
+	s.RevealedData = append(s.RevealedData, byte(c.X), byte(c.Y), tag)
+}
+
 func (r *Room) projectBoard(s *Snapshot, viewer string, marks map[int]string, cursor *boardCursor) {
 	var previous []byte
 	capacity := r.RevealedSafe
@@ -142,7 +155,14 @@ func (r *Room) projectBoard(s *Snapshot, viewer string, marks map[int]string, cu
 			previous = cursor.cells
 		}
 	}
-	s.Revealed = make([]PublicCell, 0, capacity)
+	// Keep small moves on the ordinary JSON path. Use a single allocation
+	// for larger batches, including the first full view after a reconnect.
+	if cursor != nil && cursor.updates.Compact && capacity >= 16 {
+		s.Revealed = []PublicCell{}
+		s.RevealedData = make([]byte, 0, 3*capacity)
+	} else {
+		s.Revealed = make([]PublicCell, 0, capacity)
+	}
 	w := r.Config.Width
 	for i, cell := range r.Board {
 		prior := coveredCell
@@ -164,7 +184,7 @@ func (r *Room) projectBoard(s *Snapshot, viewer string, marks map[int]string, cu
 			if mark == markHit {
 				by = viewer
 			}
-			s.Revealed = append(s.Revealed, PublicCell{X: i % w, Y: i / w, Value: value, OpenedBy: by})
+			s.appendReveal(PublicCell{X: i % w, Y: i / w, Value: value, OpenedBy: by})
 			if previous != nil {
 				previous[i] = visibleCell
 			}

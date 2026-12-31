@@ -163,7 +163,8 @@ PY
 3. During simultaneous ready clicks in emulator mode, each player can observe the countdown or the board before the next assertion. A snapshot can skip an intermediate transition. Check the last visible phase on **each** client before attributing a timeout to the countdown.
 4. During the restart case, the driver kills the fixture for one address, restarts it on the same address and waits for subscriptions and the game to reconnect. Expect the original invitation, each player's own flag or question mark, and no copy of the other mark.
 5. The hidden-tab tests advance the browser clock through short and long absences during practice and a public AI match. They verify that waiting rooms and live AI games stay connected. They also cover hidden practice, saved flags and events, a background reload, a freeze, an idle result, a rematch and a competing tab. A visible practice test interrupts the first reconnect, checks one keyboard mark at 200% zoom, then uses touch, resigns, starts again and leaves. A stale tab must never send a move after a newer join. Only the server can approve the returning seat.
-6. `MMS_A11Y=1` runs axe-core once per named view after finite animations settle. Check the final audit count. Also try keyboard navigation, touch and sound on a real device. Chromium emulation cannot reproduce every browser or platform interaction.
+6. A missing baseline or invalid batch must trigger a reconnect. After a bad batch, verify that the browser omits `compactCells` and restores the full board from plain arrays. On a 100 × 100 result, compare the minimap before and after chat and a reload.
+7. `MMS_A11Y=1` runs axe-core once per named view after finite animations settle. Check the final audit count. Also try keyboard navigation, touch and sound on a real device. Chromium emulation cannot reproduce every browser or platform interaction.
 
 ## First failure
 
