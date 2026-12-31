@@ -35,6 +35,7 @@ python3 tests/docs.py --require-openapi
 | Operation, heading or error code | Check [route registration](../../internal/transport/http.go), action dispatch and [error mapping](errors.md). Keep both API indexes and endpoint headings synchronized. |
 | JSON fields or message types | Inspect Go JSON tags, embedding, `omitempty` and `omitzero`. Check [outgoing frames](../../internal/transport/ws.go) and [player-visible types](../../internal/game/types.go). |
 | Catalog or bot level | Compare [client item IDs](../../web/cat-catalog.js), [server prices](../../internal/account/shop.go), the [inventory tables](inventory.md) and the session example's [AI table](../../internal/game/bots.go). |
+| Board or AI values | Compare [the player guide](../guide.md#boards-and-controls), [decision limits](../architecture/bots.md#level-selection), the session example and [board presets](../../internal/game/types.go). Run `make docs-examples` separately with Go and Node.js to test deductions and scoring. |
 | Collection or expiry policy | Compare [storage names and lifetimes](../architecture/storage.md#collections) with the [deployment helper](../../mms-cloudrun.sh) and [Cloud Run setup](../cloud-run.md). The check reads local code without querying a cloud account. |
 | Invalid sample, value or reference | Follow the reported operation or file line and JSON path. Check the referenced object and the relevant combination rules before extending a schema. |
 

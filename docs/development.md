@@ -78,11 +78,13 @@ To enable local registration, [create a Google web client](cloud-run.md#google-s
 
 [Normal matches](guide.md#match-scoring) add 5% of `SCORE_RATE` per second to the shared time bonus for up to 8 seconds. Only the base points per move scale with the combo. Solo practice awards only `CELL_BONUS` per safe tile.
 
-The server selects the [scoring rules](../internal/game/scoring.go) at the start of each round. Resuming a saved round preserves its original rules. The 30-second `WaitBonus` check uses the full time between safe moves, even after the bonus stops growing.
+The server selects the [scoring rules](../internal/game/scoring.go) at the start of each round. Resuming a saved round preserves its original rules. The [scoring examples](architecture/scoring.md) distinguish time since the last safe move from the capped bonus.
 
 ## Development and testing
 
 Use the [API schemas and validation guide](api/contracts.md) for HTTP, NDJSON and WebSocket changes. After installing the optional documentation tools, run `make docs-check` to compare the sources, schemas, examples and both languages.
+
+With Go and Node.js, run `make docs-examples` to compare [the offline score calculator](tools/score.html?lang=en) with actual game rules and check [the illustrated bot deductions](architecture/bots.md#verification). This optional target runs JavaScript from the checkout. Run it on trusted source.
 
 ```bash
 make test                 # Go tests and offline deployment script tests

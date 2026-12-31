@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -326,13 +327,54 @@ def check_catalog(api):
         compare(rows, claims, "claim and gift keys" + lang)
     print(f"{len(parts)} outfit slots, {len(gifts)} gift keys, {len(offers)} prices and {len(claims)} claims")
 
+
+def check_game_rules(api):
     get = api["paths"]["/api/auth/session"]["get"]
     session = get["responses"]["200"]["content"]["application/json"]["example"]
-    table = re.findall(r"^\s*\{(\d+), (\d+), (\d+), (\d+)\},$", read("internal/game/bots.go"), re.M)
+    bots = read("internal/game/bots.go")
+    table = [tuple(map(int, row)) for row in re.findall(
+        r"^\s*\{(\d+), (\d+), (\d+), (\d+)\},$", bots, re.M)]
     columns = ["paceMs", "mistake", "firstCoins", "secondCoins"]
-    require([dict(zip(columns, map(int, row))) for row in table] == session["botLevels"],
+    require(table and [dict(zip(columns, row)) for row in table] == session["botLevels"],
             "session example differs from BotLevels in game/bots.go")
 
+    types = "internal/game/types.go"
+    normal = re.search(r"Width: (\d+), Height: (\d+), MineCount: (\d+)", go_function(types, "DefaultConfig"))
+    require(normal, "cannot read the server's default board")
+    presets = {"normal": tuple(map(int, normal.groups()))}
+    for name, w, h, mines in re.findall(
+            r'case "(\w+)":\s+c.Width, c.Height, c.MineCount = (\d+), (\d+), (\d+)', go_function(types, "Level")):
+        presets[name] = (int(w), int(h), int(mines))
+    order = re.search(r"^var Levels = \[\]string\{(.+)\}", read(types), re.M)
+    require(order, "cannot read game.Levels")
+    names = re.findall(r'"(\w+)"', order[1])
+    compare(names, presets, "server board presets")
+    require(presets == {k: (v["width"], v["height"], v["mines"]) for k, v in session["levels"].items()},
+            "session example differs from game.Levels")
+    boards = [(*presets[k], presets[k][0] * presets[k][1] - presets[k][2]) for k in names]
+    for lang in ("", ".kr"):
+        guide = read(f"docs/guide{lang}.md")
+        rows = re.findall(r"^\| [^|\n]+ \| (\d+) × (\d+) \| ([\d,]+) \| ([\d,]+) \|$", guide, re.M)
+        require([tuple(int(v.replace(",", "")) for v in row) for row in rows] == boards,
+                f"guide{lang}.md board sizes, mine counts or safe totals differ from the server")
+        pace = re.findall(r"^\| (\d+)(?:단계)? · [^|\n]+ \| [^|\n]+ \| ([\d.]+)(?: s|초) \| (\d+)% \|$",
+                          guide, re.M)
+        awards = re.findall(r"^\| AI (?:level )?(\d+)(?:단계)? \| (\d+)(?: coins?|코인) \| (\d+)(?: coins?|코인) \|$",
+                            guide, re.M)
+        require([(int(i), Decimal(sec) * 1000, int(pct)) for i, sec, pct in pace] ==
+                [(i, ms, pct) for i, (ms, pct, _, _) in enumerate(table, 1)],
+                f"guide{lang}.md AI timing or mistake rate differs from BotLevels")
+        require([tuple(map(int, row)) for row in awards] ==
+                [(i, first, second) for i, (_, _, first, second) in enumerate(table, 1)],
+                f"guide{lang}.md AI coin awards differ from BotLevels")
+        details = read(f"docs/architecture/bots{lang}.md")
+        levels = re.findall(r"^\| (\d+) \| (\d+) \| (\d+)% \| (\d+) \| (\d+) \| (\d+) / (\d+) \|$",
+                            details, re.M)
+        expected = [(i, ms, pct, max(0, i - 3), 8 << (i - 8) if i >= 8 else 0, first, second)
+                    for i, (ms, pct, first, second) in enumerate(table, 1)]
+        require([tuple(map(int, row)) for row in levels] == expected,
+                f"bots{lang}.md AI comparison, trial limits, rates or rewards need review")
+    print(f"{len(presets)} board presets and {len(table)} AI levels in both guides")
 
 
 def resolve(root, item):
@@ -438,7 +480,6 @@ def check_markdown_json(api, ws, path, endpoint, token):
     validate_sample(api, {"anyOf": candidates}, obj, label)
 
 
-
 def check_markdown_examples(api, ws, docs):
     counts = Counter()
     for path, tokens in docs.items():
@@ -495,6 +536,7 @@ def main():
     check_errors(api)
     check_shapes(api, ws)
     check_catalog(api)
+    check_game_rules(api)
     check_openapi_examples(api)
     check_markdown_examples(api, ws, docs)
 

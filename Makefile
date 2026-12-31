@@ -1,4 +1,4 @@
-.PHONY: run test check fmt browser-test docs-check docker-up docker-down docker-build clean
+.PHONY: run test check fmt browser-test docs-check docs-examples docker-up docker-down docker-build clean
 
 run:
 	go run ./cmd/server
@@ -19,6 +19,9 @@ browser-test:
 
 docs-check:
 	python3 tests/docs.py
+
+docs-examples:
+	go test -tags=mmsdocs -count=1 -v ./internal/game -run '^TestDocumented'
 
 fmt:
 	gofmt -w cmd internal web

@@ -76,11 +76,13 @@ Docker Compose의 기본 주소는 `127.0.0.1:8080`이고 데이터는 `mms-data
 
 [일반 대전](guide.kr.md#대전-점수)에서는 최대 8초 동안 매초 `SCORE_RATE`의 5%가 공용 대기 보너스로 쌓입니다. 콤보 배율은 한 번 열 때 받는 기본 점수에만 적용됩니다. 혼자 연습에서는 안전한 칸마다 `CELL_BONUS`만 받습니다.
 
-서버는 매 경기 시작 시 [점수 계산법](../internal/game/scoring.go)을 정합니다. 저장된 경기를 이어 할 때는 그 경기의 기존 규칙을 유지합니다. 보너스가 상한에 도달한 뒤에도 `WaitBonus`의 30초 조건은 마지막으로 안전한 칸이 열린 뒤 실제로 흐른 시간으로 판정합니다.
+서버는 매 경기 시작 시 [점수 계산법](../internal/game/scoring.go)을 정합니다. 저장된 경기를 이어 할 때는 그 경기의 기존 규칙을 유지합니다. [점수 예제](architecture/scoring.kr.md)에서 마지막으로 안전한 칸이 열린 뒤 흐른 시간과 상한이 있는 보너스를 구분합니다.
 
 ## 개발과 검증
 
 HTTP, NDJSON, WebSocket을 변경할 때는 [API 스키마 사용법](api/contracts.kr.md)을 참고하세요. 문서 검사 도구를 별도로 설치하고 `make docs-check`를 실행하면 코드, 명세, 예제와 양쪽 언어 문서를 대조합니다.
+
+Go와 Node.js가 있으면 `make docs-examples`를 실행해 [오프라인 계산기](tools/score.html?lang=ko)를 실제 게임 규칙과 대조하고 [AI 추론 예제](architecture/bots.kr.md#검증)를 검사할 수 있습니다. 이 선택 명령은 작업 사본의 JavaScript를 실행하므로 신뢰할 수 있는 소스에서 실행하세요.
 
 ```bash
 make test                 # Go 테스트와 배포 스크립트의 오프라인 테스트

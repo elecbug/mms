@@ -93,6 +93,8 @@ When the AI cannot prove a tile safe, its next move depends on the mode.
 
 Levels 1–6 can make a random mistake in either mode, even during a stalemate. If every tile along the edge is a known mine, AI players at all levels wait for new information.
 
+See [three sample positions](architecture/bots.md#three-worked-boards) to follow the reasoning step by step. The examples also explain why two levels may prefer the same tile and still click at different times.
+
 Members can find these matches under [My stats → With AI](screenshots/ai-stats.en.png). When only AI players remain, their current scores decide the result. Cancelling the countdown or returning to the waiting room after a match frees the AI seats. Wait for other players or select **Play with AI** to choose the difficulty again.
 
 ### Room chat
