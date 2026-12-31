@@ -105,6 +105,8 @@ export NODE_PATH="$tools_dir/node_modules"
 MMS_A11Y=1 make browser-test
 ```
 
+Python 3와 같은 브라우저 의존성이 있으면 `MMS_A11Y=1 make docs-browser-test`로 문서 도구를 검사할 수 있습니다. [이 테스트](../tests/docs-browser.cjs)는 미리 보기를 자동으로 시작하고 종료합니다. 네 가지 너비에서 한국어와 영어 화면, 키보드 조작을 검사하고 [고양이 그림 실습](architecture/avatars.kr.md#레이어-비교)의 픽셀 수를 렌더러와 대조합니다. `MMS_A11Y=1`을 빼면 axe-core 검사를 생략합니다.
+
 Firestore 에뮬레이터가 실행 중이면 다음처럼 테스트합니다. 서버 두 개가 같은 테스트용 프로젝트에서 대전 상태를 공유하는지 확인합니다. 에뮬레이터 주소를 지정하지 않으면 로컬 파일을 사용하는 테스트만 실행합니다.
 
 ```bash

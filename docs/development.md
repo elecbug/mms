@@ -107,6 +107,8 @@ MMS_A11Y=1 make browser-test
 
 The tests use a local server built with `go test -c` and a simulated Google identity provider. The release binary excludes the test provider. Verify the actual OAuth consent screen and authorized origins separately.
 
+With Python 3 and the same browser dependencies, run `MMS_A11Y=1 make docs-browser-test` to check the documentation tools. [This test](../tests/docs-browser.cjs) starts and stops the preview itself, checks English and Korean layouts at four widths, exercises keyboard controls and compares the pixel counts in the [cat drawing exercise](architecture/avatars.md#compare-layers) to the renderer. Omit `MMS_A11Y=1` to skip axe-core.
+
 To test with a running Firestore emulator, set its address as shown below. The browser suite then checks that two server processes share matches in one test project. Without an emulator address, it uses local file storage.
 
 ```bash
