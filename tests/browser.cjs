@@ -2118,7 +2118,10 @@ async function interruptedSearch(browser, base) {
   assert.ok(await p.isEnabled("#join-any"));
   const sessionMarker = messages[0].sessionMarker;
   assert.ok(sessionMarker && sessionMarker !== "none");
-  assert.deepEqual(messages,[{type:"join",mode:"any",sessionMarker},{type:"leave"},{type:"join",mode:"any",sessionMarker}]);
+  const search = {type:"join",mode:"any",boardDeltas:true,sessionMarker:true};
+  assert.deepEqual(messages.map(({sessionMarker:marker,...message}) =>
+    marker === undefined ? message : {...message,sessionMarker:marker === sessionMarker}
+  ),[search,{type:"leave"},search]);
   await audit(p,"public room connection error");
   await p.context().close();
   console.log("PASS pending search, duplicate click, close, retry and connection failure");
