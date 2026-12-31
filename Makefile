@@ -1,4 +1,4 @@
-.PHONY: run test check fmt browser-test docs-check docs-examples docs-preview docs-browser-test docker-up docker-down docker-build clean
+.PHONY: run test check fmt browser-test docs-check docs-examples docs-preview docs-browser-test docs-manual docs-manual-test docker-up docker-down docker-build clean
 
 run:
 	go run ./cmd/server
@@ -28,6 +28,12 @@ docs-preview:
 
 docs-browser-test:
 	node tests/docs-browser.cjs
+
+docs-manual:
+	python3 -B docs/tools/manual.py $(if $(filter 1,$(MMS_DIAGRAMS)),--diagrams)
+
+docs-manual-test:
+	node tests/manual.cjs
 
 fmt:
 	gofmt -w cmd internal web

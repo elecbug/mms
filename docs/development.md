@@ -92,6 +92,8 @@ With Go and Node.js, run `make docs-examples` to compare [the offline score calc
 
 With Python 3, run `make docs-preview` to open the calculator and [compare cat layers](architecture/avatars.md#compare-layers) locally. Both tools work without an account or a running game server.
 
+Build a [searchable offline copy](manual.md) with `make docs-manual`. Test the generated pages with `make docs-manual-test`. Both commands and the optional diagram renderer run separately from the server build.
+
 `make test` runs the Go suite and offline deployment helper tests. Use `make check` for a fresh run with `go vet`, race detection, shell syntax and behavior checks, and `git diff --check`.
 
 ```bash

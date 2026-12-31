@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
@@ -12,17 +13,13 @@ from urllib.parse import unquote, urlsplit
 try:
     import yaml
     from jsonschema import Draft202012Validator
-    from markdown_it import MarkdownIt
 except ModuleNotFoundError as exc:
     raise SystemExit(f"{exc}. See docs/api/contracts.md for the documentation test dependencies.") from exc
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs/tools"))
+from mmsdocs import MD, ROOT, companion, heading_ids, pages, read, slug
+
 API = ROOT / "docs/api"
-MD = MarkdownIt("commonmark").enable(["table", "strikethrough"])
-
-
-def read(path):
-    return (ROOT / path).read_text(encoding="utf-8")
 
 
 def require(condition, message):
@@ -70,44 +67,22 @@ def load_contracts(strict):
     return api, ws
 
 
-def slug(text):
-    return re.sub(r"[^\w -]", "", text.lower()).replace(" ", "-")
-
-
-def pages():
-    docs = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
-    return {doc: MD.parse(read(doc)) for doc in docs}
-
-
-def companion(path):
-    if path.name.endswith(".kr.md"):
-        return path.with_name(path.name.removesuffix(".kr.md") + ".md")
-    return path.with_suffix(".kr.md")
-
-
 def check_links(docs):
     anchors, levels, links = {}, {}, []
     for path, tokens in docs.items():
         require(companion(path) in docs, f"missing language companion for {path}")
-        ids = []
+        anchors[path] = heading_ids(tokens)
         levels[path] = []
-        for i, token in enumerate(tokens):
+        for token in tokens:
             if token.type == "heading_open":
-                base = slug(tokens[i + 1].content)
-                identifier = base
-                n = 0
-                while identifier in ids:
-                    n += 1
-                    identifier = f"{base}-{n}"
-                ids.append(identifier)
                 levels[path].append(token.tag)
+            section = len(levels[path])
             for item in [token, *(token.children or [])]:
                 require(item.type != "s_open", f"unintended strikethrough in {path}")
                 if item.type in ("link_open", "image"):
-                    links.append((path, len(ids), item.attrGet("href") or item.attrGet("src")))
+                    links.append((path, section, item.attrGet("href") or item.attrGet("src")))
                 if item.type in ("html_block", "html_inline"):
-                    links.extend((path, len(ids), url) for url in re.findall(r'(?:href|src)="([^"]+)"', item.content))
-        anchors[path] = ids
+                    links.extend((path, section, url) for url in re.findall(r'(?:href|src)="([^"]+)"', item.content))
     for path in docs:
         require(levels[path] == levels[companion(path)], f"heading structure differs in {path}")
 

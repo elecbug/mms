@@ -4,6 +4,8 @@
 
 Start with a task below. For a first local match, use the [quick start](../README.md#quick-start) and open a separate browser profile for each player. For a code change, use the [development guide](development.md) to choose a test.
 
+[Downloadable format and search](manual.md) · Use `make docs-manual` for a local copy with both languages.
+
 [Play a round](#play-a-round) · [Integrate a client](#integrate-a-client) · [Trace a feature](#trace-a-feature) · [Operate a service](#operate-a-service) · [Verify a change](#verify-a-change)
 
 ## Play a round

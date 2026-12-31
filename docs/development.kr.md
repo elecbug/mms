@@ -90,6 +90,8 @@ Go와 Node.js가 있으면 `make docs-examples`를 실행해 [오프라인 계�
 
 Python 3로 `make docs-preview`를 실행하면 점수 계산기와 [고양이 레이어 비교 실습](architecture/avatars.kr.md#레이어-비교)을 로컬에서 열 수 있습니다. 두 도구 모두 계정과 게임 서버 없이 사용할 수 있습니다.
 
+`make docs-manual`로 [검색 가능한 오프라인 문서 모음](manual.kr.md)을 만듭니다. 만들어지는 페이지는 `make docs-manual-test`로 검사합니다. 두 명령과 선택 사항인 그림 생성 도구는 서버 빌드와 별도로 실행합니다.
+
 `make test`는 Go 테스트와 배포 스크립트의 오프라인 테스트를 실행합니다. `make check`로 캐시 없이 다시 실행하면 `go vet`, 경쟁 상태 탐지, 셸 문법과 동작 검사, `git diff --check`도 포함합니다.
 
 ```bash
