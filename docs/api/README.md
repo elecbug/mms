@@ -8,6 +8,8 @@ This reference covers the browser client and Go server in this repository. There
 
 Download the [OpenAPI 3.1 description](openapi.yaml) and [WebSocket JSON Schema](websocket.schema.json). The [schema guide](contracts.md) shows how to validate messages, check the documentation and interpret the results.
 
+[Inspect a call in the offline reader](../manual.md#inspect-an-api-call) to search by operation ID, compare required fields and request examples, or choose a response by status and media type.
+
 ## Start here
 
 | Task | Read first | Then |

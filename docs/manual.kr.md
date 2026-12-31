@@ -19,13 +19,27 @@
 
 문서 모음에서 [점수 계산기](tools/score.html?lang=ko)와 [고양이 레이어 비교](tools/layers.html?lang=ko)를 사용해 보세요. 레이어 비교에는 모음을 만드는 시점의 렌더러와 아이템 정의가 들어갑니다. 저장소에서 직접 레이어 페이지를 사용하려면 [로컬 미리 보기](architecture/avatars.kr.md#레이어-비교)를 실행하세요.
 
+## API 호출 살펴보기
+
+문서를 만들 때 PyYAML이 설치돼 있으면 오프라인 모음에서 명세를 읽기 전용으로 펼쳐볼 수 있습니다. HTTP 제목 아래의 **필드와 예제** 또는 게임 메시지 아래의 **메시지 필드**를 선택하세요. 브라우저는 로컬 파일을 사용하며 로그인이나 서비스 요청이 필요 없습니다. 스키마 원문의 설명은 영어로 유지하고 제목과 조작 항목, 사용 설명은 페이지 언어에 맞게 표시합니다.
+
+| 확인할 내용 | 살펴볼 곳 |
+| --- | --- |
+| `createMember SignupInput` 검색 | [회원가입](api/auth.kr.md#post-apiauthsignup)을 여세요. 필수 목록에 `proof`가 있습니다. **스키마**를 펼쳐 `name`과 `password`가 함께 있어야 하는 조건을 확인하세요. **정의 선택**에서 `Language`를 고르면 허용하는 값을 볼 수 있습니다. |
+| [계정 삭제](api/auth.kr.md#post-apiauthdelete) 방법 비교 | `password`와 `google` 예제를 각각 여세요. `oneOf` 분기마다 허용되는 본문이 다릅니다. |
+| [공지](api/inbox.kr.md#post-apiauthannouncement) 요청이 거절된 이유 확인 | `standard`, `live`, `timed` 요청을 비교합니다. 스키마에서 `deliveryUntil`에 걸린 조건을 확인한 뒤 받은 응답의 상태 코드와 미디어 유형을 선택하세요. |
+| [메시지함 구독](api/streams.kr.md#get-apiinboxevents) 확인 | 200 응답 두 가지를 비교하세요. NDJSON은 빈 줄을 제외한 각 줄에 스키마가 적용됩니다. JSON 응답에는 객체 하나가 있습니다. |
+| [게임 입장](api/websocket.kr.md#join) 추적 | 입장 방식 여섯 개 중 하나를 고르세요. 방 정보는 [state](api/websocket.kr.md#state) → `Snapshot`에서 확인합니다. [ping](api/websocket.kr.md#ping)에는 클라이언트 요청과 서버 응답이 함께 있습니다. |
+
+**최상위 필수 필드**는 선택한 정의에 직접 선언된 `required` 목록입니다. **나머지 선언 필드**도 특정 분기나 게임 단계에서는 필수일 수 있습니다. 전체 조건과 해당 절의 설명도 읽어 주세요. 같은 상태 코드에 여러 본문 형식이 있을 수 있습니다. 공통 오류 스키마에는 여러 동작이 공유하는 코드가 있습니다. 해당 사례는 [오류 처리](api/errors.kr.md)에서 찾고 실제 요청은 [로컬 프로토콜 실습](api/integration.kr.md)으로 확인하세요.
+
 ## 문서 모음 만들기
 
-신뢰할 수 있는 작업 사본과 Python 3.10 이상을 사용하세요. 이미 [문서 검사 패키지](../tests/docs-requirements.txt)를 설치했다면 `make docs-manual`만 실행합니다. 아래 방법은 임시 폴더에 Markdown 파서와 그 의존성만 설치합니다. 저장소 루트에서 같은 셸로 실행하세요.
+신뢰할 수 있는 작업 사본과 Python 3.10 이상을 사용하세요. 이미 [문서 검사 패키지](../tests/docs-requirements.txt)를 설치했다면 `make docs-manual`만 실행합니다. 아래 방법은 Markdown 파서와 API 명세를 표시할 PyYAML을 임시 폴더에 설치합니다. PyYAML을 빼면 기본 문서와 원본 명세만 제공하고 필드 보기를 생략합니다. 저장소 루트에서 같은 셸로 실행하세요.
 
 ```bash
 reader_tools="$(mktemp -d)"
-python3 -m pip install --target "$reader_tools" 'markdown-it-py>=3,<5'
+python3 -m pip install --target "$reader_tools" 'markdown-it-py>=3,<5' 'PyYAML>=6,<7'
 export PYTHONPATH="$reader_tools"
 make docs-manual
 ```
@@ -57,7 +71,7 @@ MMS_DIAGRAMS=1 MMS_A11Y=1 make docs-manual-test
 
 폴더를 지정할 때는 Python 명령에 `--diagrams`를 붙입니다. [그림 생성 도구](tools/diagrams.cjs)는 네트워크가 차단된 Chromium 페이지 안에서 로컬 Mermaid를 실행합니다. 그림을 누르면 SVG를 크게 열 수 있습니다. **그림 원본 코드**를 펼치면 텍스트를 볼 수 있습니다. 모음을 다 만들면 읽는 쪽은 Mermaid를 설치할 필요가 없습니다.
 
-[브라우저 검사](../tests/manual.cjs)는 별도로 임시 모음을 만들어 내부 페이지와 절 링크를 따라가고, 이미지를 열고, 모바일 화면 넘침을 확인합니다. 키보드 검색, 언어 전환과 실습 두 개도 확인합니다. 외부 HTTP 요청, 스크립트 오류 또는 브라우저 콘솔 오류가 발생하면 실패합니다. `MMS_A11Y=1`로 일부 화면의 axe-core 검사를 추가할 수 있습니다. 그림 원본 코드 버전을 검사하려면 `MMS_DIAGRAMS=1`을 빼세요. [스키마와 번역 검사](api/contracts.kr.md#검사-실행)는 별도로 실행합니다.
+[브라우저 검사](../tests/manual.cjs)는 별도로 임시 모음을 만들어 내부 페이지와 절 링크를 따라가고, 이미지를 열고, 모바일 화면 넘침을 확인합니다. 키보드 검색, 언어 전환과 실습 두 개도 확인합니다. 명세 보기가 포함되면 요청, 응답과 메시지 선택을 모두 실행하고 표시된 예제와 정의를 대조합니다. 외부 HTTP 요청, 스크립트 오류 또는 브라우저 콘솔 오류가 발생하면 실패합니다. `MMS_A11Y=1`로 일부 화면의 axe-core 검사를 추가할 수 있습니다. 그림 원본 코드 버전을 검사하려면 `MMS_DIAGRAMS=1`을 빼세요. [스키마와 번역 검사](api/contracts.kr.md#검사-실행)는 별도로 실행합니다.
 
 ## 문제 해결
 

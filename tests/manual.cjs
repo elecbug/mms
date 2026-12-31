@@ -17,7 +17,79 @@ async function accessibility(page) {
   assert.deepEqual(issues, [], page.url()+" "+JSON.stringify(issues));
 }
 
-async function walk(page, root) {
+// Check each generated request, response media type and game message in both languages.
+async function contracts(page) {
+  return page.evaluate(async () => {
+    const headings = [...document.querySelectorAll("main [data-contract]")];
+    const cards = headings.map(h => h.nextElementSibling);
+    for (const card of cards) card.open = true;
+    if (cards.length) {
+      await Promise.all(cards.map(card => card.querySelector(".ref-view") ? Promise.resolve() :
+        new Promise(resolve => card.addEventListener("toggle", resolve, {once:true}))));
+    }
+    const totals = {http:0, requests:0, responses:0, messages:0, samples:0};
+    for (const heading of headings) {
+      const key = heading.dataset.contract;
+      const card = heading.nextElementSibling;
+      const entry = manualContracts.operations[key];
+      const schemas = entry.name ? manualContracts.http : manualContracts.ws;
+      const select = card.querySelector(":scope > div > label > select");
+      if ((select?.length ?? 1) !== entry.choices.length) throw Error(key+" missing choice");
+      if (entry.name) totals.http++;
+      for (const [i, choice] of entry.choices.entries()) {
+        if (select) {
+          select.selectedIndex = i;
+          select.dispatchEvent(new Event("change"));
+        }
+        const panel = card.querySelector(".ref-view");
+        const code = Array.from(panel.querySelectorAll("pre"), node => node.textContent);
+        const actual = code.pop();
+        const model = choice.schema;
+        const schema = model.$ref ? schemas[model.$ref.split("/").pop()] : model;
+        if (actual !== JSON.stringify(schema, null, 2)) throw Error(key+" incorrect definition "+i);
+        const samples = Object.values(choice.examples || {}).map(value =>
+          choice.media === "application/json" ? JSON.stringify(value, null, 2) : value);
+        if (JSON.stringify(code) !== JSON.stringify(samples)) throw Error(key+" incorrect examples "+i);
+        totals.samples += samples.length;
+        if (choice.message) totals.messages++;
+        else if (choice.status === "request") totals.requests++;
+        else totals.responses++;
+      }
+      card.open = false;
+    }
+    return totals;
+  });
+}
+
+async function lookup(page, root, ko) {
+  const doc = ko ? ".kr.html" : ".html";
+  await page.goto(root+"docs/api/auth"+doc);
+  await page.click("#reader-open");
+  await page.fill("#reader-query", "createMember SignupInput");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(root+"docs/api/auth"+doc+"#post-apiauthsignup");
+  const signup = page.locator(":target+.contract");
+  await signup.locator(">summary").focus();
+  await page.keyboard.press("Enter");
+  await signup.locator(".ref-view").waitFor();
+  assert.match(await signup.innerText(), /dependentRequired/);
+  const definition = signup.locator(".ref-view select");
+  await definition.selectOption({label:"Language"});
+  assert.ok(JSON.parse(await signup.locator("pre").last().textContent()).enum.includes("ko"));
+  await accessibility(page);
+  await page.goto(root+"docs/api/streams"+doc+"#get-apiinboxevents");
+  const stream = page.locator(":target+.contract");
+  await stream.locator(">summary").click();
+  const example = stream.locator("pre").first();
+  assert.match(await example.textContent(), /\n\n/);
+  await stream.locator("select").first().selectOption({label:"200 · application/json"});
+  assert.equal(JSON.parse(await example.textContent()).accessChanged, true);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await accessibility(page);
+}
+
+async function walk(page, root, withContracts) {
+  const coverage = {en:{}, ko:{}};
   const urls = new Set([root+"index.html", root+"index.kr.html"]);
   const ids = new Map();
   const links = [];
@@ -60,9 +132,22 @@ async function walk(page, root) {
       if (target.hash) links.push([url, documentURL, decodeURIComponent(target.hash.slice(1))]);
     }
     assert.ok(data.menu > 0, "Missing library on "+url);
+    if (withContracts && url.includes("/docs/api/")) {
+      const group = coverage[url.endsWith(".kr.html") ? "ko" : "en"];
+      const result = await contracts(page);
+      for (const [key,value] of Object.entries(result)) group[key] = (group[key] || 0) + value;
+    }
   }
   for (const [from, url, id] of links) assert.ok(ids.get(url).has(id), from+" → "+url+"#"+id);
   assert.equal(figures > 0, diagrams);
+  if (withContracts) {
+    assert.deepEqual(coverage.ko, coverage.en);
+    assert.equal(coverage.en.http, 46);
+    assert.equal(coverage.en.messages, 23);
+    assert.equal(coverage.en.requests, 33);
+    assert.ok(coverage.en.responses >= coverage.en.http);
+    console.log("Schema views per language", coverage.en);
+  }
   console.log(urls.size+" pages, "+links.length+" section links, "+figures+" diagrams");
   return urls.size;
 }
@@ -129,10 +214,13 @@ async function run() {
     });
     page.on("pageerror", error => failures.push(error.message));
     page.on("console", message => { if (message.type() === "error") failures.push(message.text()); });
-    const count = await walk(page, root);
+    const withContracts = existsSync(join(output, "assets/contracts.js"));
+    const count = await walk(page, root, withContracts);
     if (audit) await page.addInitScript({path:require.resolve("axe-core/axe.min.js")});
     await reader(page, root, count, 390, true);
+    if (withContracts) await lookup(page, root, true);
     await reader(page, root, count, 1440, false);
+    if (withContracts) await lookup(page, root, false);
     assert.deepEqual(failures, []);
     console.log("Offline search, translations, keyboard and embedded examples passed"+(audit ? " with axe-core" : ""));
   } finally {

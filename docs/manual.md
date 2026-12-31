@@ -19,13 +19,27 @@ The search index covers headings, prose, table contents and code snippets. It sk
 
 Try the [score calculator](tools/score.html?lang=en) and [cat layer comparison](tools/layers.html?lang=en) from the bundle. The latter embeds the renderer and item definitions used at build time. From the repository the layer page uses [the local preview](architecture/avatars.md#compare-layers).
 
+## Inspect an API call
+
+When the builder has PyYAML, the offline copy includes embedded, read-only contract views. Expand **Fields and examples** under an HTTP heading or **Message fields** under a game message. The browser uses local files. No login or service request is involved. The original schema descriptions remain in English. The headings, controls and walkthroughs follow the page language.
+
+| Try this | Where to look |
+| --- | --- |
+| Search `createMember SignupInput` | Open [signup](api/auth.md#post-apiauthsignup). The required list includes `proof`. Expand **Schema** to see why `name` and `password` must appear together. Under **Definition**, select `Language` to inspect accepted values. |
+| Compare [account deletion](api/auth.md#post-apiauthdelete) options | Open the `password` and `google` examples separately. The `oneOf` branches describe different valid bodies. |
+| Diagnose a rejected [announcement](api/inbox.md#post-apiauthannouncement) | Compare `standard`, `live` and `timed` requests. Look for the condition on `deliveryUntil` in the schema, then select the returned status and media type. |
+| Check [an inbox subscription](api/streams.md#get-apiinboxevents) | Compare both 200 options. For NDJSON the schema applies to each nonblank line. The JSON response contains a single object. |
+| Trace a [game entry](api/websocket.md#join) | Choose one of the six entry modes. Inspect [state](api/websocket.md#state) → `Snapshot` for the room. [Ping](api/websocket.md#ping) includes both the client request and the server reply. |
+
+**Top-level required** shows the selected definition's direct `required` list. A field in **Other declared fields** can become mandatory in a particular branch or game phase. Consult the complete clauses and surrounding guide. A status can have multiple body types. A generic error schema lists codes shared by multiple operations. See [error handling](api/errors.md) for the relevant cases and [the local protocol exercise](api/integration.md) to run real requests.
+
 ## Build a copy
 
-Use Python 3.10 or newer from a trusted checkout. If you have installed [the documentation dependencies](../tests/docs-requirements.txt), run `make docs-manual`. Otherwise the following installs only the Markdown parser and its dependencies in a scratch directory. Run these commands from the repository root in one shell.
+Use Python 3.10 or newer from a trusted checkout. If you have installed [the documentation dependencies](../tests/docs-requirements.txt), run `make docs-manual`. The following installs the Markdown parser and PyYAML for API views in a scratch directory. Without PyYAML the guides and raw schemas still work, and the builder skips the inline views. Run these commands from the repository root in one shell.
 
 ```bash
 reader_tools="$(mktemp -d)"
-python3 -m pip install --target "$reader_tools" 'markdown-it-py>=3,<5'
+python3 -m pip install --target "$reader_tools" 'markdown-it-py>=3,<5' 'PyYAML>=6,<7'
 export PYTHONPATH="$reader_tools"
 make docs-manual
 ```
@@ -57,7 +71,7 @@ MMS_DIAGRAMS=1 MMS_A11Y=1 make docs-manual-test
 
 For a named directory, add `--diagrams` to the Python command. [The renderer](tools/diagrams.cjs) runs local Mermaid in an offline Chromium page. Select a diagram to open the SVG at a larger scale. Expand **Diagram source** for the text version. The resulting copy needs no Mermaid installation.
 
-The [browser check](../tests/manual.cjs) builds its own temporary copy, follows local page and section links, decodes images, inspects mobile overflow and checks keyboard search, language switching and both exercises. It fails on outgoing HTTP requests, script errors or browser console errors. `MMS_A11Y=1` adds axe-core checks to sample views. Omit `MMS_DIAGRAMS=1` to exercise the text version. Run the [schema and translation checks](api/contracts.md#run-the-checks) separately.
+The [browser check](../tests/manual.cjs) builds its own temporary copy, follows local page and section links, decodes images, inspects mobile overflow and checks keyboard search, language switching and both exercises. With the inline contract views it also selects every request, response and message and compares the displayed examples and definitions. It fails on outgoing HTTP requests, script errors or browser console errors. `MMS_A11Y=1` adds axe-core checks to sample views. Omit `MMS_DIAGRAMS=1` to exercise the text version. Run the [schema and translation checks](api/contracts.md#run-the-checks) separately.
 
 ## Troubleshooting
 

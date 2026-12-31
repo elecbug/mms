@@ -12,6 +12,8 @@
 | 게임 연결에서 주고받는 데이터 | [JSON Schema 2020-12](websocket.schema.json)의 `$defs` → `Join`, `Action`, `ServerFrame` | [메시지 순서](websocket.kr.md)와 [플레이어별 상태 복원](state.kr.md)을 확인합니다. |
 | 실제 계정에 영향 없이 검증하는 방법 | [문서 검사](#검사-실행) | [로컬 게스트 세션](http.kr.md#첫-요청), [연습 예제](websocket.kr.md#브라우저-검증), [프로젝트 테스트](../development.kr.md#개발과-검증)를 이용합니다. |
 
+[오프라인 명세 보기](../manual.kr.md#api-호출-살펴보기)에서 호출과 연결된 정의를 확인할 수 있습니다. `$ref`로 가리키는 다른 정의도 펼쳐보세요.
+
 ## 검사 실행
 
 pip를 사용할 수 있는 Python 3.10 이상, ES 모듈을 자동으로 인식하는 Node.js, Bash, Make가 필요합니다. 예제는 Python 3.14와 Node.js 24에서 검증했습니다. 아래 명령은 [문서 검사 패키지](../../tests/docs-requirements.txt)를 임시 디렉터리에 설치하고 현재 셸에서 사용합니다. 환경 설정을 격리하려면 별도 터미널에서 실행하세요.

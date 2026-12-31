@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from mmsdocs import MD, ROOT, companion, heading_ids, pages, read
+from schema_views import attach as attach_contracts
 
 TOOLS = ROOT / "docs/tools"
 GALLERY = ROOT / "docs/screenshots"
@@ -139,6 +140,10 @@ def render(doc, body, library):
     source = relative(doc.relative_to(ROOT), target)
     markdown = "Markdown 원본" if lang == "ko" else "Markdown source"
     title = escape(library[doc][0]["title"])
+    reference = ""
+    if 'data-contract="' in body:
+        reference = (f'<script defer src="{root}/assets/contracts.js"></script>\n'
+                     f'<script defer src="{root}/assets/reference.js"></script>\n')
     category = GROUPS[group(doc)][korean(doc)]
     outline = "".join(f'<a href="#{s["id"]}" class="{s["level"]}">{escape(s["title"])}</a>'
                       for s in library[doc] if s["level"] in {"h2", "h3"})
@@ -159,7 +164,7 @@ def render(doc, body, library):
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="{root}/assets/manual.css">
 <script defer src="{root}/assets/search-{lang}.js"></script>
-<script defer src="{root}/assets/manual.js"></script>
+{reference}<script defer src="{root}/assets/manual.js"></script>
 </head>
 <body data-root="{root}">
 <a class="skip" href="#reader-page-main">{jump}</a>
@@ -224,6 +229,7 @@ def build(out, diagrams):
     library = {path: page_data(path, tokens) for path, tokens in docs.items()}
     assets = out / "assets"
     assets.mkdir()
+    attach_contracts(docs, library, assets)
     for file in ("manual.css", "manual.js"):
         shutil.copyfile(TOOLS / file, assets / file)
     images = draw_diagrams(docs, assets) if diagrams else {}
@@ -233,7 +239,8 @@ def build(out, diagrams):
         body = article(doc, tokens, library, images)
         target.write_text(render(doc, body, library), encoding="utf-8")
     for lang in ("en", "ko"):
-        index = [[output_path(path).as_posix(), sections[0]["title"], s["id"], s["title"], s["text"]]
+        index = [[output_path(path).as_posix(), sections[0]["title"], s["id"], s["title"], s["text"],
+                  s.get("operation", "")]
                  for path, sections in library.items() if korean(path) == (lang == "ko") for s in sections]
         script = "const manualIndex = " + json.dumps(index, ensure_ascii=False, separators=(",", ":")) + ";\n"
         (assets / f"search-{lang}.js").write_text(script, encoding="utf-8")

@@ -194,6 +194,40 @@ figure { text-align: center; padding: .6rem; border: var(--line); border-radius:
 figure img { background: white; padding: .5rem }
 figure details { text-align: left; color: var(--muted); font-size: .9rem }
 .wide { overflow-x: auto; border: var(--line); border-radius: .6rem; margin-block: 1.25rem }
+.contract {
+  border: var(--line);
+  border-radius: .65rem;
+  margin: .8rem 0 1.25rem;
+  font-size: .94rem;
+}
+.contract summary { color: var(--link); font-weight: 650; padding: .7rem .95rem }
+.contract > summary { background: var(--quiet); border-radius: inherit }
+.contract > summary code { margin-left: .2em; font-size: .88em }
+.contract > div { padding: .75rem 1rem 1rem }
+.contract label { display: block; font-weight: 650; color: var(--head); margin: .85rem 0 .5rem }
+.contract select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .45rem;
+  background: var(--bg);
+  color: var(--head);
+  font: 500 1rem/1.35 system-ui, sans-serif;
+  margin-top: .32rem;
+  border: 1px solid var(--muted);
+  border-radius: .48rem;
+}
+.ref-view { margin-top: .75rem }
+.ref-view p { color: var(--muted); margin: .65rem 0; font-size: .94em }
+.ref-row { display: flex; flex-wrap: wrap; gap: .25rem .45rem; margin: .48rem 0; align-items: baseline }
+.ref-row code { min-width: 0; word-break: break-word }
+.ref-view details { margin-top: .75rem; border-top: var(--line) }
+.ref-view summary { padding: .75rem 0 }
+.ref-view label { margin: .1rem 0 .75rem }
+.ref-view pre { max-height: min(28rem,55vh); margin: 0; font-size: .85rem }
+@media (max-width: 30rem) {
+  .contract > summary, .contract > div { padding: .65rem }
+  .ref-view pre { padding: .8rem }
+}
 table { border-spacing: 0; width: 100%; font-size: .925rem; line-height: 1.58; text-align: left }
 th,td { text-align: start; vertical-align: top; padding: .72rem .85rem; min-width: min(8.6rem,42vw) }
 td { border-top: var(--line) }

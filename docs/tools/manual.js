@@ -21,13 +21,11 @@
   function scrollRegions() {
     const hint = ko ? "↔ 좌우로 밀어서 더 보기" : "↔ Scroll sideways for more";
     for (const box of document.querySelectorAll(".wide,pre")) {
-      if (box.scrollWidth > box.clientWidth + 1) {
-        box.tabIndex = 0;
-        box.dataset.hint = hint;
-      } else {
-        box.removeAttribute("tabindex");
-        delete box.dataset.hint;
-      }
+      const horizontal = box.scrollWidth > box.clientWidth + 1;
+      if (horizontal) box.dataset.hint = hint;
+      else delete box.dataset.hint;
+      if (horizontal || box.scrollHeight > box.clientHeight + 1) box.tabIndex = 0;
+      else box.removeAttribute("tabindex");
     }
   }
 
@@ -73,7 +71,8 @@
   scrollRegions();
   compact.addEventListener("change", panels);
   folded.addEventListener("change", panels);
-  document.addEventListener("toggle", scrollRegions, true);
+  document.addEventListener("toggle", () => requestAnimationFrame(scrollRegions), true);
+  document.addEventListener("change", scrollRegions);
   addEventListener("load", () => {
     scrollRegions();
     const current = document.querySelector(".library [aria-current]");
@@ -156,6 +155,8 @@
         else return false;
         return true;
       })) continue;
+      // Prefer the operation itself over a tutorial that quotes its identifier.
+      if (row[5] && terms.includes(normalize(row[5]))) score += 300;
       found.push({row, score});
     }
     found.sort((a,b) => b.score - a.score);

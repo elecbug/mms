@@ -12,6 +12,8 @@ Use these files to check a client message before sending it, inspect a response 
 | What can travel on a game connection? | [JSON Schema 2020-12](websocket.schema.json) → `$defs` → `Join`, `Action` or `ServerFrame` | [Message order](websocket.md) and [per-player state reconstruction](state.md). |
 | Can a change be tested without touching a real account? | [Documentation checks](#run-the-checks) | [Local guest session](http.md#a-first-request), [practice example](websocket.md#browser-check) and [project tests](../development.md#development-and-testing). |
 
+[The offline contract view](../manual.md#inspect-an-api-call) lets you inspect the selected definition and other definitions reached through `$ref`.
+
 ## Run the checks
 
 Use Python 3.10 or later with pip, Node.js with native ES module detection, Bash and Make. The examples were checked with Python 3.14 and Node.js 24. The following installs [the documentation packages](../../tests/docs-requirements.txt) in a temporary directory and selects them for this shell. To isolate those environment settings, run the commands in a separate terminal.

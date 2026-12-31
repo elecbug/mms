@@ -8,6 +8,8 @@
 
 [OpenAPI 3.1 명세](openapi.yaml)와 [WebSocket JSON 스키마](websocket.schema.json)를 내려받을 수 있습니다. [스키마 사용법](contracts.kr.md)에서 메시지 검증, 문서 검사와 결과 해석을 설명합니다.
 
+[오프라인 문서의 API 보기](../manual.kr.md#api-호출-살펴보기)에서 동작 ID로 검색하고 필수 필드, 선택 가능한 요청 예제와 상태 코드별 응답을 살펴보세요.
+
 ## 시작하기
 
 | 작업 | 먼저 읽을 내용 | 다음 단계 |
