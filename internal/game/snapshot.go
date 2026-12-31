@@ -9,12 +9,16 @@ import (
 )
 
 func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
+	return r.visibleSnapshot(now, viewer, nil)
+}
+
+func (r *Room) visibleSnapshot(now time.Time, viewer string, cursor *boardCursor) Snapshot {
 	c := r.Config
 	s := Snapshot{Settings: r.Settings, RoomID: r.ID, Roster: r.Roster, Mode: r.Mode, Seq: r.Seq, Phase: r.Phase, Round: r.Round,
 		Width: c.Width, Height: c.Height, MineCount: c.MineCount, SafeTotal: r.safeTotal(),
 		RevealedSafe: r.RevealedSafe, ScorePool: r.pool(now), ScoreRules: r.scoring(),
-		IdleMs:   c.IdleAfter.Milliseconds(),
-		Revealed: make([]PublicCell, 0, r.RevealedSafe), Marks: []PublicMark{}, Events: []Event{}}
+		IdleMs: c.IdleAfter.Milliseconds(),
+		Marks:  []PublicMark{}, Events: make([]Event, 0, len(r.Events)), Players: make([]Player, 0, len(r.Players))}
 	// The committed room may be read by several connections at once. Keep
 	// every mutable part of the outgoing view private to its recipient.
 	if r.Result != nil {
@@ -75,9 +79,60 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 			s.StunMsLeft = (left + time.Millisecond - 1).Milliseconds()
 		}
 	}
+	r.projectBoard(&s, viewer, marks, cursor)
+	return s
+}
+
+// During play an opened cell cannot change owners or close. Track only
+// what this connection has seen, never the hidden value of a cell.
+type boardCursor struct {
+	allSizes    bool
+	round, safe int
+	cells       []byte
+}
+
+const (
+	coveredCell byte = iota
+	visibleCell
+	flaggedCell
+	questionCell
+)
+
+func (r *Room) projectBoard(s *Snapshot, viewer string, marks map[int]string, cursor *boardCursor) {
+	var previous []byte
+	capacity := r.RevealedSafe
+	if r.Phase == PhaseEnded {
+		capacity += r.Config.MineCount
+	}
+	if cursor != nil {
+		// Older clients only accept deltas on boards with at least 1,024 tiles.
+		if r.Phase != PhasePlaying || (!cursor.allSizes && len(r.Board) < 1024) {
+			cursor.cells = nil
+		} else {
+			if cursor.cells != nil && cursor.round == r.Round && len(cursor.cells) == len(r.Board) && cursor.safe <= capacity {
+				s.Delta = true
+				capacity -= cursor.safe
+			} else {
+				cursor.cells = make([]byte, len(r.Board))
+			}
+			cursor.round, cursor.safe = r.Round, r.RevealedSafe
+			previous = cursor.cells
+		}
+	}
+	s.Revealed = make([]PublicCell, 0, capacity)
+	w := r.Config.Width
 	for i, cell := range r.Board {
-		x, y := i%c.Width, i/c.Width
-		mark := marks[i]
+		prior := coveredCell
+		if previous != nil {
+			prior = previous[i]
+			if prior == visibleCell {
+				continue
+			}
+		}
+		var mark string
+		if len(marks) != 0 {
+			mark = marks[i]
+		}
 		if cell.OpenedBy != "" || mark == markHit || r.Phase == PhaseEnded && cell.Mine {
 			value, by := cell.Value, cell.OpenedBy
 			if cell.Mine {
@@ -86,12 +141,30 @@ func (r *Room) snapshot(now time.Time, viewer string) Snapshot {
 			if mark == markHit {
 				by = viewer
 			}
-			s.Revealed = append(s.Revealed, PublicCell{X: x, Y: y, Value: value, OpenedBy: by})
-		} else if mark != "" {
-			s.Marks = append(s.Marks, PublicMark{X: x, Y: y, State: mark})
+			s.Revealed = append(s.Revealed, PublicCell{X: i % w, Y: i / w, Value: value, OpenedBy: by})
+			if previous != nil {
+				previous[i] = visibleCell
+			}
+			if prior != coveredCell {
+				s.Marks = append(s.Marks, PublicMark{X: i % w, Y: i / w})
+			}
+		} else if mark != "" || prior != coveredCell {
+			if previous != nil {
+				next := coveredCell
+				switch mark {
+				case MarkFlag:
+					next = flaggedCell
+				case MarkQuestion:
+					next = questionCell
+				}
+				if prior == next {
+					continue
+				}
+				previous[i] = next
+			}
+			s.Marks = append(s.Marks, PublicMark{X: i % w, Y: i / w, State: mark})
 		}
 	}
-	return s
 }
 
 func (r *Room) results() map[string]account.Match {

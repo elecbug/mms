@@ -87,18 +87,20 @@
 | --- | --- | --- |
 | [저장](storage.kr.md#큰-판과-개인-표시) | 방 전체 | 비어 있지 않은 모든 판을 압축한 바이트로 저장합니다. 기존 JSON 칸 배열도 읽습니다. 개인 표시는 좌석별 200개부터 형식이 바뀝니다. |
 | [공개 범위 결정](../../internal/game/snapshot.go) | 방 전체와 수신자, 서버 시각 | 보이는 칸, 해당 좌석에 남은 표시와 볼 수 있는 이벤트, 타이머입니다. 개인 지뢰는 열린 지뢰로 표현합니다. |
-| [연결별 변경 추적](../../internal/transport/ws.go) | 한 연결에 전달할 연속적인 상태 | 첫 화면은 전체입니다. 이후 경기 중에는 `boardDeltas: true`로 입장하면 모든 판에서, 생략하면 1,024칸 이상에서 `delta: true`를 쓸 수 있습니다. 새 연결, 새 라운드, 플레이 외 단계는 전체입니다. |
+| [연결별 변경 추적](../../internal/game/watch.go) | 한 연결에 전달할 연속적인 상태 | 첫 화면은 전체입니다. 이후 경기 중에는 `boardDeltas: true`로 입장하면 모든 판에서, 생략하면 1,024칸 이상에서 `delta: true`를 쓸 수 있습니다. 새 연결, 새 라운드, 플레이 외 단계는 전체입니다. |
 | [클라이언트](controls.kr.md#렌더링) | 순서대로 받은 서버 상태 | 전체이면 맵을 초기화합니다. 부분 변경이면 새 칸을 합치고 바뀐 표시를 대체하며 빈 표시를 지웁니다. |
 
 실제 프레임의 `delta`를 보고 적용 방식을 결정합니다. 알림 한 번에 여러 동작이 포함될 수 있습니다. `seq`가 건너뛰어도 중간 상태를 임의로 만들 필요가 없습니다. 기준 상태를 잃으면 전체 화면부터 복구하세요. 변경이 없는 프레임에서 숨겨진 지뢰나 다른 플레이어의 표시를 추정하지 마세요.
+
+서버는 부분 갱신을 사용하는 연결마다 칸당 1바이트로 가려짐, 열림, 깃발, 물음표를 구분합니다. 다음 화면을 만드는 도중 직전 전달 상태와 비교하고 새로 열린 칸에 필요한 공간을 할당합니다. 새 연결은 전체 화면부터 시작합니다. 중간 갱신을 건너뛴 경우도 처리하기 위해 저장된 판은 계속 전체를 확인합니다.
 
 ## 검증
 
 저장소 루트에서 기존 테스트와 문서 예제를 실행합니다. 두 번째 명령에는 점수 계산기가 포함되어 Node.js가 필요합니다.
 
 ```bash
-go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
+go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
 make docs-examples
 ```
 
-[게임판 예제](../../internal/game/board_example_test.go)는 메모리에 정해진 배치를 넣습니다. 앱에는 지뢰 위치를 지정하는 API가 없습니다. [동작 테스트](../../internal/game/modes_test.go)는 깃발을 지운 뒤 다시 펼치면 이미 열린 빈칸을 통과해 해당 칸에 도달하는지 봅니다. [발자국 테스트](../../internal/game/board_steps_test.go)는 직전 동작에 성공한 플레이어가 지뢰를 밟는 경우를 다룹니다. [변경 추적 테스트](../../internal/transport/ws_test.go)는 추가와 삭제, 라운드 경계를 검사합니다.
+[게임판 예제](../../internal/game/board_example_test.go)는 메모리에 정해진 배치를 넣습니다. 앱에는 지뢰 위치를 지정하는 API가 없습니다. [동작 테스트](../../internal/game/modes_test.go)는 깃발을 지운 뒤 다시 펼치면 이미 열린 빈칸을 통과해 해당 칸에 도달하는지 봅니다. [발자국 테스트](../../internal/game/board_steps_test.go)는 직전 동작에 성공한 플레이어가 지뢰를 밟는 경우를 다룹니다. [변경 추적 테스트](../../internal/game/snapshot_test.go)는 추가와 삭제, 라운드 경계를 검사합니다.

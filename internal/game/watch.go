@@ -98,8 +98,9 @@ type RoomUpdate struct {
 }
 
 // Watch projects a separate public snapshot and deadline for this connection.
-// A coalesced update still contains the complete committed room.
-func (l *Link) Watch(ctx context.Context, emit func(RoomUpdate) error) error {
+// Compute board changes against the last emitted view, even if several
+// committed room updates were coalesced while this socket was busy.
+func (l *Link) Watch(ctx context.Context, boardDeltas bool, emit func(RoomUpdate) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -107,6 +108,7 @@ func (l *Link) Watch(ctx context.Context, emit func(RoomUpdate) error) error {
 	f := m.subscribe(l.RoomID)
 	defer m.unsubscribe(l.RoomID, f)
 	var seq uint64
+	cursor := boardCursor{allSizes: boardDeltas}
 	first := true
 	for {
 		m.watchMu.Lock()
@@ -130,7 +132,7 @@ func (l *Link) Watch(ctx context.Context, emit func(RoomUpdate) error) error {
 				},
 			}
 			if first || seq != r.Seq {
-				s := r.snapshot(time.Now(), l.PlayerID)
+				s := r.visibleSnapshot(time.Now(), l.PlayerID, &cursor)
 				u.State = &s
 				first, seq = false, r.Seq
 			}

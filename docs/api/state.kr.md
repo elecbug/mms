@@ -255,7 +255,7 @@ function createRoomView() {
 
 ## 구현과 테스트
 
-- [공개 자료형](../../internal/game/types.go), [사용자별 상태](../../internal/game/snapshot.go), [게임판 변경 추적](../../internal/transport/ws.go), [브라우저 렌더링](../../web/board.js)
+- [공개 자료형](../../internal/game/types.go), [사용자별 상태](../../internal/game/snapshot.go), [게임판 변경 추적](../../internal/game/watch.go), [브라우저 렌더링](../../web/board.js)
 - [게임판 생성과 펼치기](../../internal/game/board.go), [방 상태 전환](../../internal/game/room.go), [점수 계산](../../internal/game/scoring.go), [정산](../../internal/game/coins.go)
 - [위치 비공개 테스트](../../internal/game/board_steps_test.go), [점수 테스트](../../internal/game/scoring_test.go), [코인 테스트](../../internal/game/coins_test.go), [전송 계층 테스트](../../internal/transport/ws_test.go)
 - [4 × 4 판 예제](../architecture/board.kr.md#세-사람이-본-같은-숫자)에서 동일한 숫자를 두 사람이 다르게 펼칠 때 세 화면을 비교합니다.

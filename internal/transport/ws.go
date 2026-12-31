@@ -179,54 +179,6 @@ func heartbeatDue(now, seen time.Time) bool {
 	return age < 0 || age >= pingInterval/2
 }
 
-// During one round, revealed cells never close or change owners. The cursor
-// belongs to a single viewer and connection, so a reconnect gets a full board
-// even when this server never saw the previous connection. Compare the actual
-// snapshots since the database can coalesce several turns into one update.
-type boardCursor struct {
-	round int
-	seen  []bool
-	marks map[int]string
-}
-
-func (b *boardCursor) reduce(s *game.Snapshot, allSizes bool) {
-	// Older clients only expect deltas on boards of at least 1,024 tiles.
-	if s.Phase != game.PhasePlaying || (!allSizes && s.Width*s.Height < 1024) {
-		*b = boardCursor{}
-		return
-	}
-	if b.seen == nil || b.round != s.Round {
-		*b = boardCursor{round: s.Round, seen: make([]bool, s.Width*s.Height)}
-	} else {
-		s.Delta = true
-	}
-	opened := s.Revealed[:0]
-	for _, c := range s.Revealed {
-		i := c.Y*s.Width + c.X
-		if !b.seen[i] {
-			b.seen[i] = true
-			opened = append(opened, c)
-		}
-	}
-	s.Revealed = opened
-	current := make(map[int]string, len(s.Marks))
-	changed := s.Marks[:0]
-	for _, m := range s.Marks {
-		i := m.Y*s.Width + m.X
-		current[i] = m.State
-		if b.marks[i] != m.State {
-			changed = append(changed, m)
-		}
-	}
-	for i := range b.marks {
-		if current[i] == "" {
-			changed = append(changed, game.PublicMark{X: i % s.Width, Y: i / s.Width})
-		}
-	}
-	s.Marks = changed
-	b.marks = current
-}
-
 func readActions(ctx context.Context, c *websocket.Conn, out chan<- game.Action) {
 	defer close(out)
 	_ = c.SetReadDeadline(time.Now().Add(50 * time.Second))
@@ -263,7 +215,7 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	var watchers sync.WaitGroup
 	watchers.Go(func() { failed <- session.WatchRevocation(ctx, s.db) })
 	watchers.Go(func() {
-		failed <- link.Watch(ctx, func(u game.RoomUpdate) error {
+		failed <- link.Watch(ctx, boardDeltas, func(u game.RoomUpdate) error {
 			select {
 			case updates <- u:
 				return nil
@@ -280,7 +232,6 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 	defer timer.Stop()
 	var tick func(context.Context) error
 	var seen time.Time
-	var cursor boardCursor
 	var chat []game.ChatMessage
 	var previousPhase, returnedBy string
 	for {
@@ -299,7 +250,6 @@ func (s *Server) play(c *websocket.Conn, link *game.Link, session account.Sessio
 				timer.Reset(max(time.Millisecond, time.Until(u.Deadline)))
 			}
 			if state := u.State; state != nil {
-				cursor.reduce(state, boardDeltas)
 				// Omit unchanged chat. Send an explicit [] on reconnect
 				// or when the only sender has left a waiting room.
 				// A reopened waiting room may be rendered after the local

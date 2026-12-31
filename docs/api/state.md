@@ -255,7 +255,7 @@ Returning to `waiting` removes `result`, `revealed` contents and previous-round 
 
 ## Implementation and tests
 
-- [Public types](../../internal/game/types.go), [projection](../../internal/game/snapshot.go), [board cursor](../../internal/transport/ws.go) and [browser rendering](../../web/board.js)
+- [Public types](../../internal/game/types.go), [projection](../../internal/game/snapshot.go), [board cursor](../../internal/game/watch.go) and [browser rendering](../../web/board.js)
 - [Board generation and expansion](../../internal/game/board.go), [room transitions](../../internal/game/room.go), [score calculation](../../internal/game/scoring.go) and [settlement](../../internal/game/coins.go)
 - [Position privacy tests](../../internal/game/board_steps_test.go), [scoring tests](../../internal/game/scoring_test.go), [coin tests](../../internal/game/coins_test.go) and [transport tests](../../internal/transport/ws_test.go)
 - [Worked 4 × 4 board](../architecture/board.md#three-players-one-number) with the same number, two different chords and three simultaneous views
