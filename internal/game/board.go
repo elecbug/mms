@@ -80,33 +80,47 @@ func (r *Room) open(i int, by string) {
 // Seeds of a number chord share one traversal. Expanding a zero also crosses
 // previously opened zeros without crediting them twice or changing ownership.
 func (r *Room) flood(seeds []int, by string, marks map[int]string, expandZero bool) int {
-	queue := make([]int, 0, len(seeds))
-	seen := make([]bool, len(r.Board))
+	// Indices fit in two bytes. Keep just the current and next layers of
+	// the search, reusing their capacity as the opening spreads.
+	const _ uint16 = maxCells - 1
+	const initialCapacity = 64
+	queue := make([]uint16, 0, initialCapacity)
+	// An ordinary reveal marks its own progress by opening cells. Only
+	// a traversal through existing zeros needs a separate visited bit.
+	var seen []uint64
+	if expandZero {
+		seen = make([]uint64, (maxCells+63)/64)
+	}
 	opened := 0
 	add := func(i int) {
-		if seen[i] {
-			return
+		if expandZero {
+			word, bit := i/64, uint64(1)<<(i%64)
+			if seen[word]&bit != 0 {
+				return
+			}
+			seen[word] |= bit
 		}
-		seen[i] = true
 		cell := r.Board[i]
-		if cell.Mine || marks[i] == MarkFlag {
+		if cell.Mine || (!expandZero && cell.IsOpen()) || marks[i] == MarkFlag {
 			return
 		}
 		if !cell.IsOpen() {
 			r.open(i, by)
 			opened++
-		} else if !expandZero {
-			return
 		}
 		if cell.Value == 0 {
-			queue = append(queue, i)
+			queue = append(queue, uint16(i))
 		}
 	}
 	for _, i := range seeds {
 		add(i)
 	}
-	for i := 0; i < len(queue); i++ {
-		r.neighbors(queue[i], add)
+	batch := make([]uint16, 0, initialCapacity)
+	for len(queue) > 0 {
+		batch, queue = queue, batch[:0]
+		for _, i := range batch {
+			r.neighbors(int(i), add)
+		}
 	}
 	return opened
 }

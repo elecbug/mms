@@ -44,9 +44,9 @@ Each neighbor contributes at most one to the count. A confirmed hit and a guesse
 ### Two stages of an open
 
 1. Inspect the chosen targets in row order. The first mine causes exactly one hit. Stop before crediting any safe tile, even if a safe target came first. A hit leaves the shared board unchanged.
-2. For safe targets, [flood](../../internal/game/board.go) shares one queue and a visited array across the entire action. Skip mines, the actor's flags and cells already visited in this traversal. Open each new safe cell once, erase the marks for it from **every** seat and enqueue zeros. A number stops that branch. A normal reveal or number chord stops at previously opened cells. Only a blank chord and the initial opening can expand through previously opened zeros.
+2. For safe targets, [flood](../../internal/game/board.go) expands all seeds together. Skip mines and the actor's flags. Open each new safe cell once and erase the marks on it for **every** seat. A number ends that branch. On a normal reveal or a number chord, reaching any open cell ends that branch too.
 
-A traversal needs at most one visit per cell plus up to eight neighbor checks for each queued zero. It has linear worst-case time and auxiliary memory in the number of cells. An unchanged blank chord returns a rule error. The server records no gain, turn, step or new combo for that attempt.
+Only a blank chord and the initial opening can cross previously opened zeros. Those traversals track one visited bit per possible index. Two reusable buffers hold the current and next layers of zeros in breadth-first order. Each zero enters the queue at most once and has up to eight neighbors. The worst-case running time and working memory are linear in the board size. An unchanged blank chord returns a rule error. The server records no gain, turn, step or new combo for that attempt.
 
 A successful action awards [one move](scoring.md#score-formulas), even if several targets touch the same open region. The actor's `lastOpen` points to the pressed index. The existing owner of a pressed number stays in place. The idle timer in Hardcore opens one safe tile as `auto`, even through a flag. An automatically opened zero waits for a player to expand it. Normal and practice disable the idle opener.
 
@@ -99,8 +99,11 @@ The server keeps one byte per cell for each connection using deltas. It records 
 From the repository root, run the existing tests and then the worked examples. The second command includes the score calculator and needs Node.js.
 
 ```bash
-go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
+go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|FloodAcrossOpenRow|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
 make docs-examples
+go test -run '^$' -bench '^BenchmarkMegaFlood$' -benchmem ./internal/game
 ```
+
+[The large-board test and benchmark](../../internal/game/board_test.go) check a row of already open cells and measure the work of opening numbered cells and a sparse board. The benchmark excludes storage and networking.
 
 [Board examples](../../internal/game/board_example_test.go) use known positions in memory. The application has no endpoint for choosing mines. [Action tests](../../internal/game/modes_test.go) check that a second expansion can reach a newly unflagged cell through old blanks. [Step tests](../../internal/game/board_steps_test.go) cover a previously successful player hitting a mine. [Cursor tests](../../internal/game/snapshot_test.go) check changes, removals and round boundaries.

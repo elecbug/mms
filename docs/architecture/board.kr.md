@@ -44,9 +44,9 @@
 ### 열기를 처리하는 두 단계
 
 1. 고른 대상을 행 순서대로 먼저 확인합니다. 처음 만난 지뢰 딱 하나만 밟습니다. 앞에 안전 칸이 있었더라도 어느 칸도 열거나 점수를 주지 않습니다. 지뢰를 밟아도 공통 판은 그대로입니다.
-2. 전부 안전하면 [flood](../../internal/game/board.go)가 이번 동작의 모든 대상에 하나의 대기열과 방문 배열을 사용합니다. 지뢰, 본인의 깃발, 이번에 이미 방문한 칸을 건너뜁니다. 새 안전 칸은 한 번만 열고 **모든 플레이어**에게서 그 칸의 표시를 지운 뒤 0이면 대기열에 넣습니다. 숫자에서는 해당 방향으로 더 나아가지 않습니다. 한 칸 열기와 숫자 주변 열기는 이미 열린 칸에서 멈춥니다. 빈칸 주변 열기와 최초 중앙 열기만 이전에 열어 둔 0을 통과합니다.
+2. 전부 안전하면 [flood](../../internal/game/board.go)가 시작 칸들을 함께 펼칩니다. 지뢰와 본인의 깃발은 건너뜁니다. 새 안전 칸은 한 번만 열고 **모든 플레이어**에게서 그 칸의 표시를 지웁니다. 숫자에서는 해당 방향으로 더 나아가지 않습니다. 한 칸 열기와 숫자 주변 열기는 이미 열린 칸에서도 멈춥니다.
 
-한 번의 확장에서 칸을 한 번씩만 방문하고 대기열에 들어간 0마다 이웃을 최대 여덟 개 확인합니다. 최악의 시간과 추가 메모리는 판의 칸 수에 비례합니다. 빈칸을 다시 펼쳐도 더 열 수 있는 칸이 없으면 규칙 오류가 발생합니다. 점수, 성공 횟수, 발자국, 콤보가 늘지 않습니다.
+빈칸 주변 열기와 최초 중앙 열기만 이전에 열어 둔 0을 통과합니다. 이때는 칸 번호마다 한 비트로 방문 여부를 기록합니다. 너비 우선 탐색에서 현재 단계와 다음 단계의 빈칸을 담는 두 버퍼를 재사용합니다. 각 빈칸을 대기열에 최대 한 번 넣고 이웃을 최대 여덟 개 확인합니다. 최악의 시간과 추가 메모리는 판의 칸 수에 비례합니다. 빈칸을 다시 펼쳐도 더 열 수 있는 칸이 없으면 규칙 오류가 발생합니다. 점수, 성공 횟수, 발자국, 콤보가 늘지 않습니다.
 
 여러 대상에서 같은 빈칸 영역으로 이어져도 [한 수](scoring.kr.md#점수-계산식)로 계산합니다. 플레이어의 `lastOpen`에는 실제 누른 번호가 들어갑니다. 누른 숫자의 기존 소유자는 유지됩니다. 하드코어의 자동 열기는 깃발이 있어도 안전 칸 하나를 `auto`로 엽니다. 자동으로 열린 0은 플레이어가 펼칠 수 있습니다. 일반과 연습에서는 자동 열기 타이머가 꺼집니다.
 
@@ -99,8 +99,11 @@
 저장소 루트에서 기존 테스트와 문서 예제를 실행합니다. 두 번째 명령에는 점수 계산기가 포함되어 Node.js가 필요합니다.
 
 ```bash
-go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
+go test -count=1 ./internal/game -run 'Test(BoardInvariants|BoardCursor|BoardDeltaReconstruction|BoardOrientation|LandscapeRoom|BlankDoubleClick|FloodAndChord|FloodAcrossOpenRow|LastOpen|MineDoesNotPublishStep|MineReaction|PackedStorage|IdleAndDisconnect)'
 make docs-examples
+go test -run '^$' -bench '^BenchmarkMegaFlood$' -benchmem ./internal/game
 ```
+
+[대형 보드 테스트와 벤치마크](../../internal/game/board_test.go)는 한 행 전체가 이미 열린 경우를 확인하고 숫자 칸이나 지뢰가 드문 판을 펼치는 데 드는 작업량을 측정합니다. 벤치마크에는 저장소와 네트워크가 포함되지 않습니다.
 
 [게임판 예제](../../internal/game/board_example_test.go)는 메모리에 정해진 배치를 넣습니다. 앱에는 지뢰 위치를 지정하는 API가 없습니다. [동작 테스트](../../internal/game/modes_test.go)는 깃발을 지운 뒤 다시 펼치면 이미 열린 빈칸을 통과해 해당 칸에 도달하는지 봅니다. [발자국 테스트](../../internal/game/board_steps_test.go)는 직전 동작에 성공한 플레이어가 지뢰를 밟는 경우를 다룹니다. [변경 추적 테스트](../../internal/game/snapshot_test.go)는 추가와 삭제, 라운드 경계를 검사합니다.
