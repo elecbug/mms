@@ -25,6 +25,9 @@ type DB interface {
 
 type Tx interface {
 	Get(key string, dst any) (bool, error)
+	// GetAll uses the transaction snapshot. Missing and expired documents
+	// leave their destinations untouched, as in DB.GetAll.
+	GetAll(dst map[string]any) error
 	// GetWithExpiry also returns the original deadline for use in Put.
 	// Missing, expired and non-expiring documents return a zero deadline.
 	GetWithExpiry(key string, dst any) (bool, time.Time, error)

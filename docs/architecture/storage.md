@@ -78,6 +78,8 @@ This list includes every collection name used by the current Go application. The
 
 `DB.Run` calls a function with a `Tx`. Returning an error aborts the writes. The portable sequence is to read all required documents, compute the next state, then write or delete records. The Firestore adapter can call the function again. Local success alone cannot establish that a multi-document change is safe to retry.
 
+`Tx.GetAll` reads independent documents within the transaction. [Room updates](../../internal/game/manager.go) batch the device session with the room and add the owner record for member chat. Every retry starts with empty destinations and checks the current device, restrictions and seat before applying an action. A disconnect can release a revoked connection by checking the room alone. This saves storage calls while preserving the document reads. [TestActionReads](../../internal/game/action_reads_test.go) counts the two separately.
+
 | Operation | Reads and decisions | Writes that belong together |
 | --- | --- | --- |
 | [Signup](../../internal/account/auth.go) | Check the challenge, subject, email, candidate name and latest standard publication ID. | Bind the Google owner, reserve the name, initialize stats, seed an inbox cursor when needed, rotate the browser session and consume the challenge. |

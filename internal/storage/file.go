@@ -20,6 +20,7 @@ type fileDB struct {
 }
 
 type fileTx struct {
+	ctx     context.Context
 	bucket  *bolt.Bucket
 	changed []string
 }
@@ -48,17 +49,21 @@ func (f *fileDB) Close() error { return f.db.Close() }
 
 func (f *fileDB) GetAll(ctx context.Context, dst map[string]any) error {
 	return f.db.View(func(tx *bolt.Tx) error {
-		t := fileTx{bucket: tx.Bucket(records)}
-		for key, value := range dst {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if _, err := t.Get(key, value); err != nil {
-				return err
-			}
-		}
-		return nil
+		t := fileTx{ctx: ctx, bucket: tx.Bucket(records)}
+		return t.GetAll(dst)
 	})
+}
+
+func (t *fileTx) GetAll(dst map[string]any) error {
+	for key, value := range dst {
+		if err := t.ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := t.Get(key, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fileDB) Get(ctx context.Context, key string, dst any) (found bool, err error) {
@@ -66,7 +71,7 @@ func (f *fileDB) Get(ctx context.Context, key string, dst any) (found bool, err 
 		return
 	}
 	err = f.db.View(func(tx *bolt.Tx) error {
-		t := fileTx{bucket: tx.Bucket(records)}
+		t := fileTx{ctx: ctx, bucket: tx.Bucket(records)}
 		var e error
 		found, e = t.Get(key, dst)
 		return e
@@ -135,7 +140,7 @@ func (f *fileDB) Run(ctx context.Context, fn func(Tx) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		t := &fileTx{bucket: tx.Bucket(records)}
+		t := &fileTx{ctx: ctx, bucket: tx.Bucket(records)}
 		if err := fn(t); err != nil {
 			return err
 		}

@@ -48,6 +48,34 @@ func TestBatchRead(t *testing.T) {
 			if err != nil || head != 42 || post != "hello" || expired != 0 || missing != 0 {
 				t.Fatal(head, post, expired, missing, err)
 			}
+			// The transaction must read the same values, preserve absence
+			// and be able to write a result based on the whole batch.
+			if err := db.Run(ctx, func(tx Tx) error {
+				var head int
+				var post string
+				var expired, missing *int
+				if err := tx.GetAll(nil); err != nil {
+					return err
+				}
+				if err := tx.GetAll(map[string]any{"batch/head": &head, "batch/post": &post, "batch/expired": &expired, "batch/missing": &missing}); err != nil {
+					return err
+				}
+				if head != 42 || post != "hello" || expired != nil || missing != nil {
+					return errors.New("unexpected transaction batch")
+				}
+				return tx.Put("batch/result", head+len(post), time.Time{})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var result int
+			if _, err := db.Get(ctx, "batch/result", &result); err != nil || result != 47 {
+				t.Fatal(result, err)
+			}
+			if err := db.Run(ctx, func(tx Tx) error {
+				return tx.GetAll(map[string]any{"batch/post": &head})
+			}); err == nil {
+				t.Fatal("transaction decode error was ignored")
+			}
 			if err := db.GetAll(ctx, map[string]any{"batch/post": &head}); err == nil {
 				t.Fatal("decode error was ignored")
 			}

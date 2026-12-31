@@ -28,17 +28,27 @@ func OpenFirestore(ctx context.Context, project, database string) (DB, error) {
 func (f *cloudDB) Close() error { return f.client.Close() }
 
 func (f *cloudDB) GetAll(ctx context.Context, dst map[string]any) error {
+	return readBatch(f.client, dst, func(refs []*firestore.DocumentRef) ([]*firestore.DocumentSnapshot, error) {
+		return f.client.GetAll(ctx, refs)
+	})
+}
+
+func (t cloudTx) GetAll(dst map[string]any) error {
+	return readBatch(t.client, dst, t.tx.GetAll)
+}
+
+func readBatch(client *firestore.Client, dst map[string]any, get func([]*firestore.DocumentRef) ([]*firestore.DocumentSnapshot, error)) error {
 	if len(dst) == 0 {
 		return nil
 	}
 	refs := make([]*firestore.DocumentRef, 0, len(dst))
 	values := make([]any, 0, len(dst))
 	for key, value := range dst {
-		refs = append(refs, f.client.Doc(key))
+		refs = append(refs, client.Doc(key))
 		values = append(values, value)
 	}
 	// GetAll preserves request order even for missing documents.
-	snapshots, err := f.client.GetAll(ctx, refs)
+	snapshots, err := get(refs)
 	if err != nil {
 		return err
 	}

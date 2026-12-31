@@ -261,11 +261,16 @@ func (s Session) current(tx storage.Tx) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	if !ok || s.ID != current.ID || s.Guest != current.Guest || !time.Now().Before(current.ExpiresAt) || current.SuspendUntil == PermanentSuspension {
+	if !ok || !s.matches(current) {
 		return Session{}, ErrSession
 	}
 	current.key = s.key
 	return current, nil
+}
+
+func (s Session) matches(current Session) bool {
+	return s.ID == current.ID && s.Guest == current.Guest && time.Now().Before(current.ExpiresAt) &&
+		current.SuspendUntil != PermanentSuspension
 }
 
 // WatchRevocation also observes logout and password changes made through a

@@ -331,21 +331,17 @@ func (l *Link) update(ctx context.Context, a *Action, heartbeat, disconnect, lea
 	var actionErr error
 	err := l.manager.db.Run(ctx, func(tx storage.Tx) error {
 		actionErr = nil
-		if a != nil && a.Type == "chat" {
-			if err := account.CheckChat(tx, l.session); err != nil {
-				return err
-			}
-		} else if !disconnect {
-			if err := l.session.Check(tx); err != nil {
-				return err
-			}
-		}
 		var r Room
-		found, err := tx.Get(rooms+l.RoomID, &r)
-		if err != nil {
+		key := rooms + l.RoomID
+		if disconnect {
+			// A revoked device still needs to release its own connection.
+			if _, err := tx.Get(key, &r); err != nil {
+				return err
+			}
+		} else if err := l.session.ReadForPlay(tx, key, &r, a != nil && a.Type == "chat"); err != nil {
 			return err
 		}
-		if !found {
+		if r.ID != l.RoomID {
 			return ErrMissing
 		}
 		p := l.player(&r)

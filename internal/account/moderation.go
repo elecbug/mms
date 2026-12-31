@@ -548,24 +548,39 @@ func (r *ChatReport) enforce(tx storage.Tx) error {
 // CheckChat validates the session and reads current restrictions in the
 // same transaction as the send, including for already-open sockets.
 func CheckChat(tx storage.Tx, session Session) error {
-	var limits restrictions
-	if session.Guest {
-		current, err := session.current(tx)
-		if err != nil {
-			return err
-		}
-		limits = current.restrictions
-	} else {
-		member, err := session.account(tx)
-		if err != nil {
-			return err
+	return session.ReadForPlay(tx, "", nil, true)
+}
+
+// ReadForPlay checks this device in the same batch as the room. A member
+// chat also needs the owner's current mute and suspension. Use a fresh
+// destination and discard it on any error, including revoked access.
+func (s Session) ReadForPlay(tx storage.Tx, roomKey string, dst any, chat bool) error {
+	if s.key == "" {
+		return ErrSession
+	}
+	var current Session
+	var member credential
+	read := map[string]any{s.key: &current}
+	if roomKey != "" {
+		read[roomKey] = dst
+	}
+	if chat && !s.Guest {
+		read[nameKey(s.Name)] = &member
+	}
+	if err := tx.GetAll(read); err != nil {
+		return err
+	}
+	if !s.matches(current) || current.suspended() {
+		return ErrSession
+	}
+	limits := current.restrictions
+	if chat && !s.Guest {
+		if !s.belongsTo(&member) || member.suspended() {
+			return ErrSession
 		}
 		limits = member.restrictions
 	}
-	if limits.suspended() {
-		return ErrSession
-	}
-	if time.Now().UnixMilli() < limits.MuteUntil {
+	if chat && time.Now().UnixMilli() < limits.MuteUntil {
 		return ErrChatMuted
 	}
 	return nil

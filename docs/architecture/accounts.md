@@ -111,7 +111,7 @@ The index holds at most ten member session keys. A logged-out device may leave a
 | `SessionStatus` | Authenticate the browser for its own status, including applicable restrictions. |
 | `LobbyAccess` | Allow eligible lobby operations during a temporary suspension. Reject a permanent suspension. Individual handlers can still require membership. |
 | `Session` and `Session.Check` | Require game access. An active suspension prevents a new game or continued seat actions. A mute alone preserves play. |
-| `CheckChat` | Check live access and the mute state in the same transaction as sending chat. |
+| `Session.ReadForPlay` and `CheckChat` | Load the current device with the room. Chat also checks the mute in the same transaction, using the owner record for a member and the session for a guest. |
 | `WatchRevocation` and `WatchLobbyChanges` | Watch the current session document with a context ending at its deadline. Gameplay and lobby streams respond to different changes. |
 
 A member may sign in during suspension. The [restriction UI](../../web/restrictions.js) and [server rules](../api/moderation.md#what-the-affected-player-receives) determine what remains available. A permanent lock still needs a route to display the notice and see a later lift.
