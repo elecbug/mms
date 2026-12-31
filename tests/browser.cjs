@@ -115,7 +115,7 @@ async function verify(p, subject = "player") {
   await p.frameLocator(".google-control iframe").locator("#fixture-google").click();
 }
 
-async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
+async function preparePage(browser, base, mobile, locale = "ko-KR", timezoneId) {
   const context = await browser.newContext({locale, timezoneId, ...(mobile
     ? {isMobile:true, hasTouch:true, viewport:{width:390,height:844}}
     : {viewport:{width:1366,height:768}})});
@@ -139,6 +139,11 @@ async function open(browser, base, mobile, locale = "ko-KR", timezoneId) {
     const endpoint = url.startsWith(base+"/api/") ? new URL(url).pathname+" " : "";
     errors.push(endpoint+e.text());
   });
+  return p;
+}
+
+async function open(browser, base, mobile, locale, timezoneId) {
+  const p = await preparePage(browser,base,mobile,locale,timezoneId);
   await p.goto(base);
   await p.evaluate(() => document.fonts.ready);
   return p;
@@ -3612,10 +3617,33 @@ async function coinShop(admin,member,name,memberID) {
   console.log("PASS animated coin shop, permanent unlocks, live coin gifts, shared paws and gifted score wings");
 }
 
-// Verify browser behavior against the real server. Only the page clock and
-// visibility state are controlled. No account data or cursor values leave it.
+// Install observers before the first visit. Reloading a running lobby can
+// match an old poll whose body is cancelled when the document is replaced.
+// Wait for the page to decode each reply before moving its clock again.
+async function notificationSteps(p) {
+  await p.addInitScript(()=>{
+    const json = Response.prototype.json;
+    window.decodedChecks = 0;
+    Response.prototype.json = async function(...args) {
+      const value = await json.apply(this,args);
+      if (this.url === location.origin+"/api/notifications") window.decodedChecks++;
+      return value;
+    };
+  });
+  let expected = 0;
+  return async action=>{
+    const [reply] = await Promise.all([p.waitForResponse("**/api/notifications"),action()]);
+    assert.ok(reply.ok());
+    assert.equal(reply.headers()["content-type"],"application/json; charset=utf-8");
+    await p.waitForFunction(n=>window.decodedChecks===n,++expected,{polling:10});
+    return reply.headers();
+  };
+}
+
+// Verify browser behavior against the real server. No account data or
+// cursor values leave the page.
 async function notificationSchedule(browser,base) {
-  const p = await open(browser,base,true);
+  const p = await preparePage(browser,base,true);
   await p.clock.install();
   await p.addInitScript(()=>{
     const real = window.fetch;
@@ -3635,14 +3663,8 @@ async function notificationSchedule(browser,base) {
     document.dispatchEvent(new Event("visibilitychange"));
   },value);
   const checks = ()=>p.evaluate(()=>window.checks);
-  const step = async action=>{
-    const [response] = await Promise.all([p.waitForResponse("**/api/notifications"),action()]);
-    assert.ok(response.ok());
-    assert.equal(response.headers()["content-type"],"application/json; charset=utf-8");
-    assert.equal(await response.finished(),null);
-    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-  };
-  await step(()=>p.reload());
+  const step = await notificationSteps(p);
+  await step(()=>p.goto(base));
   await step(()=>p.clock.fastForward(4500));
   assert.deepEqual(await checks(),[{view:"visitor",continuation:false},{view:"visitor",continuation:true}]);
   await step(()=>p.clock.fastForward(121000));
@@ -3663,7 +3685,7 @@ async function notificationSchedule(browser,base) {
 }
 
 async function notificationPresence(browser,base) {
-  const p = await open(browser,base,true);
+  const p = await preparePage(browser,base,true);
   const at = Date.now();
   await p.clock.install({time:new Date(at)});
   await p.clock.pauseAt(new Date(at+5000));
@@ -3681,19 +3703,8 @@ async function notificationPresence(browser,base) {
     }
     return route.continue({headers});
   });
-  const step = async action=>{
-    const [reply] = await Promise.all([p.waitForResponse("**/api/notifications"),action()]);
-    assert.ok(reply.ok());
-    await reply.finished();
-    // The page clock remains paused while fetch resolves in the browser.
-    await p.evaluate(()=>new Promise(resolve=>{
-      const channel = new MessageChannel();
-      channel.port1.onmessage = () => resolve();
-      channel.port2.postMessage(null);
-    }));
-    return reply.headers();
-  };
-  await Promise.all([p.waitForResponse("**/api/presence"),step(()=>p.reload())]);
+  const step = await notificationSteps(p);
+  await Promise.all([p.waitForResponse("**/api/presence"),step(()=>p.goto(base))]);
   // Let the first visit set the schedule before advancing simulated time.
   await p.waitForSelector("#online");
   let headers;
