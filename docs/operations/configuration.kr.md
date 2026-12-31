@@ -167,7 +167,7 @@ PY
 저장소 루트에서 실행하세요. 전송 계층 테스트에는 루프백 수신 권한이 필요합니다.
 
 ```bash
-go test -count=1 ./cmd/server -run '^Test(Invalid)?Config$'
+go test -count=1 ./cmd/server -run '^Test(Config|InvalidConfig)$'
 go test -count=1 ./internal/transport -run '^Test(DeadlineAndShutdown|TLSProxyLoginAndSocket|OriginAndCloudCookie)$'
 ```
 

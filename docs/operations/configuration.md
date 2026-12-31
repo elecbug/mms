@@ -167,7 +167,7 @@ To exercise an uninterrupted process with sustained traffic, see [long-lived gam
 Run these commands from the repository root. Transport tests need permission to listen on loopback.
 
 ```bash
-go test -count=1 ./cmd/server -run '^Test(Invalid)?Config$'
+go test -count=1 ./cmd/server -run '^Test(Config|InvalidConfig)$'
 go test -count=1 ./internal/transport -run '^Test(DeadlineAndShutdown|TLSProxyLoginAndSocket|OriginAndCloudCookie)$'
 ```
 

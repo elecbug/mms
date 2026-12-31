@@ -124,7 +124,7 @@ Run from the repository root. The final command opts into [a documentation test]
 
 ```bash
 go test -count=1 ./internal/game -run 'Test(NormalFastOpens|NormalCombo|NormalMine|MatchCoins|NoMatchCoins|AICoinPlacements|MultiplayerTie)'
-go test -count=1 ./internal/account -run 'Test(Record|Score|Coin|Match|Wallet)'
+go test -count=1 ./internal/account -run '^Test(NegativeBestScore|ScoreBreakdowns|StatsBackfillAndRetention|CoinGift|MatchCoinBalances|CoinsSignupAndAdminRole|LegacyCoinsInitializeOnce|AchievementWalletLimitAndAdmin)'
 go test -tags=mmsdocs -count=1 -v ./internal/game -run '^TestDocumentedScores$'
 ```
 

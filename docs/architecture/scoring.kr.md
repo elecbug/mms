@@ -124,7 +124,7 @@ B가 받는 대기 시간은 A의 마지막 성공 이후 8초입니다. 그 전
 
 ```bash
 go test -count=1 ./internal/game -run 'Test(NormalFastOpens|NormalCombo|NormalMine|MatchCoins|NoMatchCoins|AICoinPlacements|MultiplayerTie)'
-go test -count=1 ./internal/account -run 'Test(Record|Score|Coin|Match|Wallet)'
+go test -count=1 ./internal/account -run '^Test(NegativeBestScore|ScoreBreakdowns|StatsBackfillAndRetention|CoinGift|MatchCoinBalances|CoinsSignupAndAdminRole|LegacyCoinsInitializeOnce|AchievementWalletLimitAndAdmin)'
 go test -tags=mmsdocs -count=1 -v ./internal/game -run '^TestDocumentedScores$'
 ```
 

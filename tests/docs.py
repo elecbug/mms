@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import sys
 from collections import Counter
@@ -566,6 +567,50 @@ def matching_examples(path, tokens, peer, translated):
                 f"examples differ at {path}:{a.map[0]+1} and {peer}:{b.map[0]+1}")
 
 
+def check_test_commands(docs):
+    """Check explicit Make targets and simple top-level Go filters in shell examples."""
+    targets = set(re.findall(r"^([\w-]+):", read("Makefile"), re.M))
+    recipes, filters = set(), 0
+    for path, tokens in docs.items():
+        if path.name.endswith(".kr.md"):
+            continue  # matching_examples compares the entire code block
+        for block in tokens:
+            if block.type != "fence" or block.info not in {"bash", "sh"}:
+                continue
+            label = f"{path}:{block.map[0]+1}"
+            for line in block.content.replace("\\\n", " ").splitlines():
+                command = re.sub(r"^(?:\w+=\S+\s+)*", "", line.strip())
+                if command.startswith("make "):
+                    for target in shlex.split(command)[1:]:
+                        require(target in targets, f"{label} unknown make target {target}")
+                        recipes.add(target)
+                if not command.startswith("go test ") or "-run " not in command:
+                    continue
+                args = shlex.split(command)
+                names = set()
+                for folder in (a for a in args if a.startswith("./")):
+                    directory = (ROOT / folder).resolve()
+                    require(directory.is_relative_to(ROOT), f"{label} package outside checkout")
+                    for source in directory.glob("*_test.go"):
+                        body = read(source)
+                        if body.startswith("//go:build mmsdocs") and "-tags=mmsdocs" not in args:
+                            continue
+                        names.update(re.findall(r"^func (Test\w+)\(", body, re.M))
+                pattern = args[args.index("-run") + 1]
+                # Expand each alternative separately. A single surviving name can
+                # otherwise make an obsolete group look like a successful run.
+                group = re.fullmatch(r"(\^?Test\w*)\(([\w|]+)\)(\$?)", pattern)
+                options = ([group[1] + name + group[3] for name in group[2].split("|")]
+                           if group else pattern.split("|"))
+                for option in options:
+                    require(re.fullmatch(r"\^?Test\w+\$?", option),
+                            f"{label} expected simple Go test names or prefixes in {pattern}")
+                    require(any(re.search(option, name) for name in names),
+                            f"{label} {option} selects no tests in {command}")
+                    filters += 1
+    print(f"{len(recipes)} Make targets and {filters} Go test selections in shell examples")
+
+
 def check_syntax(token, label):
     if token.info in {"bash", "sh", "js"}:
         command = ["node", "--input-type=module", "--check"] if token.info == "js" else ["bash", "-n"]
@@ -625,6 +670,7 @@ def main():
     check_routes(api, docs)
     check_storage()
     check_commands()
+    check_test_commands(docs)
     check_configuration()
     check_errors(api)
     check_shapes(api, ws)
