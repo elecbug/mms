@@ -4,7 +4,12 @@ import "testing"
 
 func cleanEnvironment(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"K_SERVICE", "PORT", "ADDR", "MMS_DB_BACKEND", "GOOGLE_CLOUD_PROJECT", "MMS_FIRESTORE_DATABASE", "FIRESTORE_EMULATOR_HOST", "MMS_SECURE_COOKIES", "MMS_SIGNUP_MODE", "MMS_INVITE_CODE", "MMS_GOOGLE_CLIENT_ID", "MMS_ADMIN_ID", "BOARD_WIDTH", "BOARD_HEIGHT", "MINE_COUNT", "SCORE_RATE", "CELL_BONUS", "IDLE_AFTER", "DISCONNECT_GRACE"} {
+	for _, name := range []string{
+		"K_SERVICE", "PORT", "ADDR", "MMS_DB_BACKEND", "MMS_DB_PATH",
+		"GOOGLE_CLOUD_PROJECT", "MMS_FIRESTORE_DATABASE", "FIRESTORE_EMULATOR_HOST",
+		"MMS_SECURE_COOKIES", "MMS_SIGNUP_MODE", "MMS_INVITE_CODE", "MMS_GOOGLE_CLIENT_ID", "MMS_ADMIN_ID",
+		"BOARD_WIDTH", "BOARD_HEIGHT", "MINE_COUNT", "SCORE_RATE", "CELL_BONUS", "IDLE_AFTER", "DISCONNECT_GRACE",
+	} {
 		t.Setenv(name, "")
 	}
 }
@@ -12,7 +17,8 @@ func cleanEnvironment(t *testing.T) {
 func TestConfig(t *testing.T) {
 	cleanEnvironment(t)
 	c, err := loadConfig()
-	if err != nil || c.addr != ":8080" || c.backend != "file" || c.server.Game.CellBonus != 1 || c.server.Account.AdminID != "" {
+	if err != nil || c.addr != ":8080" || c.backend != "file" || c.path != "var/mms.db" ||
+		c.server.Game.CellBonus != 1 || c.server.Account.AdminID != "" {
 		t.Fatalf("%+v: %v", c, err)
 	}
 	t.Setenv("CELL_BONUS", "0")
