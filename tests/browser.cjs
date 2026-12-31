@@ -1441,6 +1441,14 @@ async function swipeControls(browser, base) {
     assert.ok(!path.startsWith(root.pathname),name+" must survive an entry-only release");
   }
   assert.ok(!resources.some(url => url.includes("/assets/Galmuri11")), "full fonts loaded on first visit");
+  const icons = await p.evaluate(async url=>{
+    const {picture} = await import(url);
+    return ["coin","flag","mine","trophy"].map(name=>picture(name).src);
+  },resources.find(url=>url.endsWith("/ui.js")));
+  for (const url of icons) {
+    assert.ok(resources.includes(url),"dynamic icon requested a second URL for "+url);
+    assert.ok(!new URL(url).pathname.startsWith(root.pathname));
+  }
   // An uncommon name can still use either weight of the full Korean font.
   const fallback = await p.evaluate(async () => {
     const sample = document.createElement("div");

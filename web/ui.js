@@ -5,7 +5,15 @@ export const $ = id => document.getElementById(id);
 // the entry point loaded by this document, even when ui.js was cached.
 const entry = document.querySelector('script[src$="/app.js"]');
 const clientRoot = new URL("./",entry?.src || import.meta.url);
-export const imageURL = name => new URL("assets/"+name+".svg",clientRoot).href;
+// The HTML already knows each icon's content URL. Capture it before
+// the results screen can replace the original trophy with a mine.
+const images = new Map();
+for (const img of document.querySelectorAll('img[src$=".svg"]')) {
+  const url = new URL(img.src);
+  const icon = url.pathname.match(/\/assets\/([\w-]+)\.svg$/);
+  if (icon && url.origin === location.origin) images.set(icon[1],url.href);
+}
+export const imageURL = name => images.get(name) ?? new URL("assets/"+name+".svg",clientRoot).href;
 export function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
