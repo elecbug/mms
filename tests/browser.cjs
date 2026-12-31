@@ -2218,6 +2218,45 @@ async function aiMatches(a,b) {
   console.log("PASS AI selection, consent, countdown cancellation, guest result and new setup after return");
 }
 
+async function pendingReady(browser,base) {
+  const p = await open(browser,base,true,"en-US");
+  let ready = 0, submit;
+  await p.routeWebSocket("**/ws",socket=>{
+    const server = socket.connectToServer();
+    socket.onMessage(data=>{
+      if (JSON.parse(data).type !== "ready") return server.send(data);
+      ready++;
+      if (ready === 1) submit = () => server.send(data);
+      else if (ready === 2) socket.send(JSON.stringify({type:"error", code:"rule", error:"방 설정이 바뀌었어요. 다시 준비해 주세요."}));
+      else server.send(data);
+    });
+  });
+  await queue(p,"normal",3);
+  await p.click("#ready");
+  await p.evaluate(()=>{for (let i=0;i<5;i++) document.querySelector("#ready").click()});
+  // The chat update must neither release nor block the pending action.
+  await p.fill("#chat-input","One moment");
+  await p.press("#chat-input","Enter");
+  await p.locator("#chat-log").getByText("One moment",{exact:true}).waitFor();
+  assert.equal(ready,1);
+  assert.ok(await p.isDisabled("#ready"));
+  assert.equal(await p.getAttribute("#ready","aria-busy"),"true");
+  submit();
+  await p.getByRole("button",{name:"Unready",exact:true}).waitFor();
+  await p.click("#ready");
+  await p.waitForSelector("#ready:enabled");
+  assert.equal(ready,2);
+  assert.equal(await p.innerText("#ready"),"Unready");
+  await p.click("#ready");
+  await p.getByRole("button",{name:"Ready",exact:true}).waitFor();
+  assert.equal(ready,3);
+  assert.equal(await p.getAttribute("#ready","aria-busy"),null);
+  await p.click("#leave");
+  await p.waitForSelector("#lobby");
+  await p.context().close();
+  console.log("PASS duplicate ready suppression through chat updates, rejection and immediate cancellation");
+}
+
 async function pendingDeparture(browser,base) {
   const p = await open(browser,base,true,"en-US");
   let connections = 0;
@@ -4359,6 +4398,7 @@ async function main() {
     await swipeControls(browser,base);
     await accounts(a,browser,secondBase);
     await interruptedSearch(browser,base);
+    await pendingReady(browser,base);
     await pendingDeparture(browser,base);
     await multi(browser,a,b,base,secondBase);
     await a.click("#quick");

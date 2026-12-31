@@ -92,6 +92,8 @@ On success the existing WebSocket emits another `welcome` and the new room's sta
 | Start the round | Server | The shared countdown deadline has arrived and no intervening operation cancelled it. |
 | Return the group to waiting | A connected participant in the ended match | Same room and result round. Practice follows its own restart path. |
 
+The browser disables the button after sending a ready change, practice restart or return to waiting. A chat update or another player's ready flag leaves it disabled. Your own ready change, a different room, roster, settings version, phase or round, a server error or a lost connection clears the pending action. You can cancel readiness as soon as the server confirms it.
+
 [Host selection](../../internal/game/waiting.go) keeps the current host while connected. Otherwise it chooses the first available connected human in seat order. A returning lower-numbered seat cannot take the role back from a connected host. Shrinking a room preserves seat IDs. A two-person room can therefore contain `p2` and `p4`. Always use the actual IDs from the state.
 
 ### Which changes invalidate a confirmation

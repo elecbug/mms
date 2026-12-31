@@ -3,7 +3,7 @@ import "./presence.js";
 import {$, api, confirmAction, el, saveRoom, sessionMarker, setting, show, toast} from "./ui.js";
 import "./sound.js";
 import {config, ensurePlayer, loadSession, requirePrivateLogin} from "./account.js";
-import {render, resetBoard, setConnection} from "./game.js";
+import {finishRoomAction, render, resetBoard, setConnection} from "./game.js";
 import {lobbySearch, waitingSearch} from "./open-match.js";
 import {setupPerkNotices} from "./perk-notice.js";
 
@@ -283,6 +283,7 @@ function connect(request) {
     } else if (msg.type === "left") {
       lobby();
     } else if (msg.type === "error") {
+      finishRoomAction();
       if (msg.reason === "no_open_room" && !$("switch-any").hidden) return waitingSearch("empty");
       if ($("switch-any").dataset.status === "searching") waitingSearch();
       if (msg.code === "rule") {

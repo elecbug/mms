@@ -10,7 +10,7 @@ import {paintBoard, resetGrid} from "./board.js";
 import {renderChat, resetChat, renderCatReactions, resetCatReactions} from "./chat.js";
 
 let game, me, playerId, received, send;
-let waitingRoom, returning;
+let waitingRoom, returning, pendingButton;
 let countdownDigit = 0;
 let notice = "", connection = "";
 const rules = {normal:"일반", hardcore:"하드코어"};
@@ -19,6 +19,7 @@ const outcomes = {win:"승리", loss:"패배", draw:"무승부", abandoned:"중�
 
 export function resetBoard(sender) {
   matchMusic(false);
+  finishRoomAction();
   cancelAIPrompt();
   $("room-settings-dialog").close();
   waitingRoom = null;
@@ -40,15 +41,30 @@ function text(id, value) {
   if ($(id).textContent !== String(value)) $(id).textContent = value;
 }
 function action(type, extra = {}) {
-  if (game) send({type, roomId:game.roomId, phase:game.phase, round:game.round, ...extra});
+  return game && send({type, roomId:game.roomId, phase:game.phase, round:game.round, ...extra});
 }
-$("ready").onclick = $("rematch").onclick = () => {
-  if (game && me) action("ready", {ready: !me.ready, settingsVersion:game.settingsVersion || 0});
+
+// Only the server can confirm a ready change. A chat or another seat's
+// ready update can arrive first, so keep the original request pending.
+function requestRoomAction(button, type, extra) {
+  if (pendingButton || !action(type, extra)) return;
+  pendingButton = button;
+  button.disabled = true;
+  button.setAttribute("aria-busy","true");
+}
+export function finishRoomAction() {
+  if (!pendingButton) return;
+  pendingButton.disabled = false;
+  pendingButton.removeAttribute("aria-busy");
+  pendingButton = null;
+}
+$("ready").onclick = $("rematch").onclick = event => {
+  if (me) requestRoomAction(event.currentTarget, "ready", {ready: !me.ready, settingsVersion:game.settingsVersion || 0});
 };
-$("return-waiting").onclick = () => {
+$("return-waiting").onclick = event => {
   returning = true;
   if (waitingRoom) render(waitingRoom,playerId);
-  else action("returnWaiting");
+  else requestRoomAction(event.currentTarget, "returnWaiting");
 };
 
 $("room-settings").onclick = () => {
@@ -337,7 +353,11 @@ export function render(state, id) {
   game = state;
   playerId = id;
   if (previous !== state) received = performance.now();
+  const wasReady = me?.ready;
   me = game.players.find(p => p.id === playerId);
+  if (pendingButton && (wasReady !== me.ready || previous.roomId !== game.roomId ||
+      previous.phase !== game.phase || previous.round !== game.round || previous.roster !== game.roster ||
+      previous.settingsVersion !== game.settingsVersion)) finishRoomAction();
   const waiting = game.phase === "waiting", ended = game.phase === "ended", practice = game.mode === "practice";
   if ($("room-settings-dialog").open && (!waiting || game.countdownMsLeft || game.hostId !== id ||
       previous?.roomId !== game.roomId || previous.roster !== game.roster)) {
@@ -412,6 +432,7 @@ export function render(state, id) {
 
 export function setConnection(message, online) {
   if (!online) {
+    finishRoomAction();
     cancelAIPrompt();
     $("room-settings-dialog").close();
     resetCatReactions();
