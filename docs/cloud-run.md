@@ -101,7 +101,7 @@ The lobby estimates how many browsers have viewed the game in the last 90 second
 
 On demand, each server instance reads `mms_presence/online` at most once every 10 seconds, drops expired entries, and merges the latest activity timestamps. This single document holds up to 10,000 temporary key hashes and timestamps. Use separate metrics for real-time user analytics.
 
-To add just the new presence TTL policy to an existing project, verify the target project and database, then run the following command. The app excludes expired entries from the count immediately, even if Firestore has yet to delete them. See [Configure Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
+To add just the new presence TTL policy to an existing project, verify the target project and database, then run the following command. The next merge excludes expired entries even if Firestore has yet to delete the document. A cached reply can still include them. See the [two-server example](architecture/presence.md#two-servers-two-browsers). See [Configure Firestore TTL](https://firebase.google.com/docs/firestore/ttl).
 
 ```bash
 gcloud firestore fields ttls update expiresAt \

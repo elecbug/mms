@@ -14,6 +14,7 @@ MultiMinesweeper는 브라우저 클라이언트를 내장한 Go HTTP 서버를 
 | 로그인과 계정 변경 문제 확인 | [계정 식별과 세션](accounts.kr.md) | [Google 인증](../api/auth.kr.md#google-인증), [세션 표시값](../api/http.kr.md#세션-표시값) |
 | 요청이나 프레임을 스키마로 검증 | [명세 검사](../api/contracts.kr.md) | [HTTP 동작](../api/README.kr.md#http-목록), [게임 소켓](../api/websocket.kr.md) |
 | 로비 알림 문제 확인 | [메시지함, 팝업과 공지](notifications.kr.md) | [전달과 팝업 규칙](../api/inbox.kr.md), [이벤트 스트림](../api/streams.kr.md) |
+| 접속 인원 추정치 해석 | [접속자 집계와 병합](presence.kr.md) | [접속 확인 신호](../api/http.kr.md#post-apipresence), [로비](../guide.kr.md#로비) |
 | 채팅 증거 추적과 중복 제재 처리 | [채팅과 제재](moderation.kr.md) | [신고와 제재 API](../api/moderation.kr.md), [검토 화면](../guide.kr.md#관리자-신고-검토) |
 | 대기열 선택과 AI 동의, 복귀 확인 | [매칭과 방](rooms.kr.md) | [대기방 동작](../api/websocket.kr.md#대기방), [게임 가이드](../guide.kr.md#대기방과-다음-대전) |
 | 점수 계산과 코인 지급 확인 | [점수와 정산](scoring.kr.md) | [오프라인 계산기](../tools/score.html?lang=ko), [프로필 필드](../api/profile.kr.md#경기-집계-기준) |

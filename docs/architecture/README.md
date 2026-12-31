@@ -14,6 +14,7 @@ MultiMinesweeper runs a Go HTTP server with an embedded browser client. Each bro
 | Diagnose sign-in or account changes | [Identity and sessions](accounts.md) | [Google verification](../api/auth.md#google-verification), [session markers](../api/http.md#session-markers) |
 | Check a request or frame against a schema | [Contract checks](../api/contracts.md) | [HTTP operations](../api/README.md#http-index), [game socket](../api/websocket.md) |
 | Diagnose a lobby notification | [Mail, banners and announcements](notifications.md) | [Delivery and popup rules](../api/inbox.md), [event streams](../api/streams.md) |
+| Understand the online count | [Presence and shared activity](presence.md) | [Presence heartbeat](../api/http.md#post-apipresence), [lobby](../guide.md#lobby) |
 | Trace chat evidence or resolve overlapping restrictions | [Chat and enforcement](moderation.md) | [Reports and restriction actions](../api/moderation.md), [review controls](../guide.md#reviewing-reports) |
 | Check queue selection, AI consent and recovery | [Matchmaking and rooms](rooms.md) | [Waiting actions](../api/websocket.md#waiting-room), [player guide](../guide.md#waiting-room-and-next-match) |
 | Calculate a score or explain a payout | [Scores and settlement](scoring.md) | [Offline calculator](../tools/score.html?lang=en), [profile fields](../api/profile.md#which-games-count) |

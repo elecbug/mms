@@ -99,7 +99,7 @@ export MMS_GOOGLE_CLIENT_ID='발급받은-웹-클라이언트-ID'
 
 로비에는 최근 90초 안에 화면을 본 브라우저 수를 표시합니다. 페이지가 보이는 동안 30초마다 `POST /api/presence`로 갱신합니다. 같은 호스트의 여러 탭은 임시 쿠키를 공유합니다. 다른 기기나 브라우저 프로필은 별도로 잡힙니다. 게임 서버는 요청이 있을 때 인스턴스별 최대 10초에 한 번 `mms_presence/online`을 읽고 만료된 항목을 제외한 뒤 최근 접속 시각을 병합합니다. 한 문서에 임시 키의 해시와 시각을 최대 10,000개까지 보관하므로 실시간 이용자 분석에는 별도의 지표를 사용하세요.
 
-기존 프로젝트에서 이번 변경으로 추가된 TTL 정책만 적용하려면 대상 프로젝트와 데이터베이스를 확인한 뒤 다음 명령을 실행할 수 있습니다. 앱은 TTL 삭제를 기다리지 않고 집계에서 만료된 항목을 제외합니다. [Firestore TTL 설정](https://firebase.google.com/docs/firestore/ttl)
+기존 프로젝트에서 이번 변경으로 추가된 TTL 정책만 적용하려면 대상 프로젝트와 데이터베이스를 확인한 뒤 다음 명령을 실행할 수 있습니다. 앱은 TTL 삭제를 기다리지 않고 다음 병합에서 만료된 항목을 제외합니다. 그 전 캐시 응답에는 남아 있을 수 있습니다. [서버 두 대의 예제](architecture/presence.kr.md#서버-두-대와-브라우저-두-개)를 참고하세요. [Firestore TTL 설정](https://firebase.google.com/docs/firestore/ttl)
 
 ```bash
 gcloud firestore fields ttls update expiresAt \
