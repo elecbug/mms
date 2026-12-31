@@ -82,7 +82,7 @@ On separate file servers, compare `f74aefa` with `f821388` using mobile Chromium
 
 In a separate 335-second run with the result visible, room writes fell from 16 to 1. Both sockets stayed open throughout the test. This saves database work while the visible page still keeps the game connection active.
 
-A short absence keeps the socket open. Resuming a longer absence adds a handshake and reloads the final board. The room can expire after 24 hours without a write. The measured interval is time on one client connection. Other requests on that instance can still overlap the entire period.
+A short absence keeps a healthy socket open. If it drops while the result is hidden, the browser waits until the tab is visible to reconnect. Resuming a closed connection adds a handshake and reloads the final board. The room can expire after 24 hours without a write. The measured interval is time on one client connection. Other requests on that instance can still overlap the entire period.
 
 ### Four-player traffic
 

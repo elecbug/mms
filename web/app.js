@@ -1,6 +1,6 @@
 import {levels, t} from "./i18n.js";
 import "./presence.js";
-import {$, api, confirmAction, el, sessionMarker, setting, show, toast} from "./ui.js";
+import {$, api, confirmAction, el, saveRoom, sessionMarker, setting, show, toast} from "./ui.js";
 import "./sound.js";
 import {config, ensurePlayer, loadSession, requirePrivateLogin} from "./account.js";
 import {render, resetBoard, setConnection} from "./game.js";
@@ -188,17 +188,24 @@ async function enter(request) {
   finally { connecting = false; $("lobby").inert = false; }
 }
 
-// A finished solo game has no other players to wait for. Let a long-hidden
-// tab release its socket, retaining the result for a guarded resume.
+// Retain a finished solo game's version before a page suspension or
+// network loss. A newer tab might take the seat while this one is away.
+function suspendRoom() {
+  if (resultSeq) {
+    pausedSeq = resultSeq;
+    setting("resultSeq",pausedSeq,true);
+  }
+  disconnect();
+}
+
 function scheduleResultPause(seq) {
   clearTimeout(resultTimer);
   resultSeq = seq;
   if (!document.hidden || !seq || leaving) return;
+  // The socket may already have closed and scheduled a reconnect.
+  if (socket?.readyState !== WebSocket.OPEN) return suspendRoom();
   resultTimer = setTimeout(() => {
-    if (!document.hidden || leaving || socket?.readyState !== WebSocket.OPEN) return;
-    pausedSeq = seq;
-    setting("resultSeq",seq,true);
-    disconnect();
+    if (document.hidden && !leaving) suspendRoom();
   },60000);
 }
 
@@ -207,6 +214,8 @@ function resume(room) {
 }
 
 function connect(request) {
+  // A background reload can restore a result from session storage.
+  if (request.resultSeq && document.hidden) return disconnect();
   clearTimeout(retryTimer);
   scheduleResultPause();
   if (!lookup) setConnection(attempt ? "재접속 중" : "연결 중", false);
@@ -242,8 +251,7 @@ function connect(request) {
       roomId = msg.roomId;
       playerId = msg.playerId;
       pausedSeq = undefined;
-      setting("resultSeq",null,true);
-      setting("room",roomId,true);
+      saveRoom(roomId);
     } else if (msg.type === "state") {
       // A missing baseline requires a fresh connection. Never carry state
       // across welcome messages, even on the same socket.
@@ -292,6 +300,7 @@ function connect(request) {
     }
     if (leaving) return lobby();
     if (event.code === 1008) return lobby(t("입력 속도를 줄이고 다시 입장해 주세요."));
+    if (document.hidden && (resultSeq || pausedSeq)) return suspendRoom();
     setConnection("연결이 끊겨 재접속하고 있어요.", false);
     if (!roomId && attempt >= 2) return lobby(t("방에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."));
     if (!roomId || attempt > 0) {
@@ -329,8 +338,7 @@ function lobby(message,refresh = true) {
   leaving = false;
   roomId = state = null;
   pausedSeq = undefined;
-  setting("resultSeq",null,true);
-  setting("room",null,true);
+  saveRoom(null);
   $("lobby").hidden = false;
   $("customize").hidden = $("open-shop").hidden = false;
   $("room").hidden = true;
@@ -400,7 +408,7 @@ $("client-update").onclick = () => {
 };
 window.addEventListener("pagehide", () => {
   if (lookup) finishLookup("idle");
-  else disconnect();
+  else suspendRoom();
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted && roomId && !socket && !(pausedSeq && document.hidden)) connect(resume(roomId));

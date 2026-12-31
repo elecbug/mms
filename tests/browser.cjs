@@ -1935,6 +1935,14 @@ async function hiddenResults(browser,base) {
   const p = await open(browser,base,true);
   const sockets = [];
   p.on("websocket",ws=>sockets.push(ws));
+  await p.evaluate(()=>{
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        window.gameConnection = this;
+      }
+    };
+  });
   await p.clock.install();
   const visible = value=>p.evaluate(value=>{
     Object.defineProperty(document,"hidden",{configurable:true,value:!value});
@@ -1988,6 +1996,24 @@ async function hiddenResults(browser,base) {
     assert.deepEqual(await result(),prior);
     assert.equal(await p.evaluate(()=>sessionStorage.getItem("mms:resultSeq")),null);
     if (mode==="practice") {
+      // Lose the socket before the one-minute timer and let the browser
+      // reload this background tab. Neither event should reopen the seat.
+      await visible(false);
+      await Promise.all([
+        sockets.at(-1).waitForEvent("close",{timeout:8000}),
+        p.evaluate(()=>window.gameConnection.close())
+      ]);
+      await p.clock.fastForward(10000);
+      assert.ok(await p.evaluate(()=>Number(sessionStorage.getItem("mms:resultSeq")) > 0));
+      await p.addInitScript(()=>Object.defineProperty(document,"hidden",{configurable:true,value:true}));
+      await p.reload();
+      await p.waitForSelector("#room");
+      await p.clock.fastForward(10000);
+      assert.equal(sockets.length,count+1,"hidden result reconnected after loss or reload");
+      await visible(true);
+      await p.waitForSelector("#connection.online");
+      assert.equal(sockets.length,count+2);
+      assert.deepEqual(await result(),prior);
       await p.click("#rematch");
       await p.waitForSelector("#resign");
       await resign(p);

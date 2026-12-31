@@ -287,7 +287,7 @@ The built-in browser gives the first state 17 seconds. Its retry delay starts at
 
 Only a final snapshot with `soloResult: true` qualifies. This covers practice and a public match with one human and bots. Private invitations and any room with another human seat stay connected. Count disconnected and departed players too. A client receiving no flag keeps the connection open.
 
-After the result has been hidden for one minute, the browser closes the WebSocket without sending `leave`. On return, it sends the final `seq` as `resultSeq`. For example, a result at sequence 42 in room ABC234 uses the following message.
+After the result has been hidden for one minute, the browser closes the WebSocket without sending `leave`. If the connection drops earlier or the page enters the back/forward cache, the browser saves the result immediately. A hidden tab waits until it becomes visible before reconnecting, even after a reload with a saved result. On return, it sends the final `seq` as `resultSeq`. For example, a result at sequence 42 in room ABC234 uses the following message.
 
 ```json
 {"type":"join","mode":"resume","room":"ABC234","resultSeq":42}

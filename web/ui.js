@@ -30,6 +30,12 @@ export function setting(key, value, tab = false) {
   } catch { return null; }
 }
 
+// A saved result version belongs to exactly one seat in one room.
+export function saveRoom(id) {
+  setting("resultSeq",null,true);
+  setting("room",id,true);
+}
+
 let toastTimer;
 export function toast(message) {
   const node = $("toast");

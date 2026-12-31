@@ -1,5 +1,5 @@
 import {language, t} from "./i18n.js";
-import {$, el, setting, show} from "./ui.js";
+import {$, el, saveRoom, show} from "./ui.js";
 import {setChatMuted} from "./chat.js";
 
 const dialog = $("restriction"), details = $("restriction-details");
@@ -75,7 +75,7 @@ export function updateRestrictions(user) {
     return;
   }
   if (active.suspendUntil) {
-    setting("room", null, true);
+    saveRoom(null);
     for (const id of ["match-dialog","settings","join-dialog"]) $(id).close("cancel");
     window.dispatchEvent(new Event("mms-play-blocked"));
   }

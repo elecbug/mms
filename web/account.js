@@ -1,7 +1,7 @@
 import {customize, displayAvatar, guestAvatar, guestWardrobe} from "./closet.js";
 import {renderAIRewards} from "./shop.js";
 import {renderStats} from "./stats.js";
-import {$, api, confirmAction, discardAccountResponses, el, setting, show, toast} from "./ui.js";
+import {$, api, confirmAction, discardAccountResponses, el, saveRoom, show, toast} from "./ui.js";
 import {browserLanguage, language, localLanguage, preference, saveLocalLanguage, t, useLanguage} from "./i18n.js";
 import {googleButton, stopGoogle} from "./google.js";
 import {setupInbox} from "./inbox.js";
@@ -203,7 +203,7 @@ function openAuth(mode, initial = "", googleCheck = null) {
     error.textContent = "";
     try {
       const user = await api("auth/" + action, data);
-      setting("room", null, true);
+      saveRoom(null);
       $("auth").close();
       updateUser(user);
       if (!user.suspendUntil && !user.muteUntil) toast(t(user.guest ? "닉네임을 저장했어요." : "{name} 님, 반가워요!", user));
@@ -383,7 +383,7 @@ function manage(operation, googleDelete = false) {
         await profile("profile-actions");
         toast(t(setup ? "아이디와 비밀번호를 설정했어요." : "Google 계정을 연결했어요."));
       } else {
-        setting("room", null, true);
+        saveRoom(null);
         updateUser(null);
         toast(t(deleting ? "회원 탈퇴가 완료됐어요." : "비밀번호를 변경했어요. 다시 로그인하세요."));
       }
@@ -401,7 +401,7 @@ $("delete-account").onclick = () => manage("delete", !config.user.hasPassword);
 $("logout").onclick = async () => {
   try {
     await api("auth/logout", {});
-    setting("room", null, true);
+    saveRoom(null);
     $("profile").close();
     updateUser(null);
     toast(t("로그아웃했어요."));
