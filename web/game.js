@@ -105,17 +105,27 @@ function proposedLevel(room) {
 }
 
 function chooseLevel(proposal) {
-  const select = $("ai-level");
-  const difficulties = config?.botLevels || [];
-  select.replaceChildren(new Option(t("자동 · 참가자 평균 점수"),"0"));
-  for (let n = 1; n <= difficulties.length; n++) {
+  const slider = $("ai-level"), auto = $("ai-auto"), ticks = $("ai-ticks");
+  const difficulties = config.botLevels;
+  slider.max = difficulties.length;
+  slider.value = proposal || 2;
+  slider.disabled = auto.disabled = proposal !== null;
+  $("ai-locked").hidden = proposal === null;
+  ticks.replaceChildren(...difficulties.map((_,i) => el("span",i+1)));
+
+  // Zero stays outside the slider so every stop is a playable level.
+  let choice = proposal ?? 0;
+  function describe(n) {
+    choice = n;
     const name = botLevelNames[n];
-    select.add(new Option(name ? t("{n}단계 · {name}",{n,name:t(name)}) : t("AI {n}단계",{n}),String(n)));
-  }
-  select.value = String(proposal ?? 0);
-  select.disabled = proposal !== null;
-  function describe() {
-    const level = difficulties[Number(select.value)-1];
+    const label = !n ? t("자동 · 참가자 평균 점수") :
+      name ? t("{n}단계 · {name}",{n,name:t(name)}) : t("AI {n}단계",{n});
+    auto.setAttribute("aria-pressed", String(!n));
+    slider.setAttribute("aria-valuetext", label);
+    slider.style.setProperty("--fill", (n > 1 ? (n-1)/(difficulties.length-1)*100 : 0) + "%");
+    text("ai-choice",label);
+    for (const [i,tick] of [...ticks.children].entries()) tick.classList.toggle("selected",i+1 === n);
+    const level = difficulties[n-1];
     if (!level) {
       $("ai-help").textContent = t("사람끼리 대전한 평균 점수에 따라 1~5단계 중에서 골라요. 모두 기록이 없으면 2단계로 시작해요.");
       return;
@@ -125,10 +135,15 @@ function chooseLevel(proposal) {
       "기본 간격 {seconds}초 · 실수 확률 {chance}% · 어려운 수는 더 오래 생각해요.";
     $("ai-help").textContent = t(help,{seconds:level.paceMs/1000,chance:level.mistake});
   }
-  select.onchange = describe;
-  describe();
+  slider.oninput = () => describe(slider.valueAsNumber);
+  // On WebKit a tap on the current stop fires neither input nor click.
+  slider.onpointerup = event => {
+    if (!choice && !slider.disabled && event.isPrimary && event.button === 0) describe(slider.valueAsNumber);
+  };
+  auto.onclick = () => describe(choice ? 0 : slider.valueAsNumber);
+  describe(choice);
   $("ai-options").hidden = false;
-  return select;
+  return () => proposal ?? choice;
 }
 
 function aiStatsNotice() {
@@ -140,14 +155,14 @@ $("start-ai").onclick = async () => {
   const prompt = aiPrompt = game;
   const botCount = game.capacity - game.players.length;
   const title = botCount === 1 ? t("빈자리에 AI 1명을 추가할까요?") : t("빈자리에 AI {n}명을 추가할까요?", {n:botCount});
-  const select = chooseLevel(proposedLevel(game));
+  const selectedLevel = chooseLevel(proposedLevel(game));
   const details = [aiStatsNotice()];
   if (game.players.length > 1) details.unshift(t("현재 참가자 모두가 동의하면 시작해요."));
   const accepted = await confirmAction(title, details.join(" "), t(game.players.length > 1 ? "동의하기" : "시작하기"));
   if (aiPrompt !== prompt) return;
   aiPrompt = null;
   $("ai-options").hidden = true;
-  if (accepted) action("startAI", {botCount, botLevel:Number(select.value), roster:prompt.roster});
+  if (accepted) action("startAI", {botCount, botLevel:selectedLevel(), roster:prompt.roster});
 };
 
 function nameLabel(p) {
@@ -161,10 +176,8 @@ function renderWaiting() {
   const quick = game.mode === "quick", full = game.players.length === game.capacity;
   const counting = game.countdownMsLeft > 0;
   $("countdown").hidden = !counting;
-  $("waiting-title").hidden = $("waiting-text").hidden = counting;
+  $("waiting-prompt").hidden = counting;
   $("room-settings").hidden = counting || playerId !== game.hostId;
-  text("waiting-title", full ? t("대전 준비") : quick ? t("상대를 찾고 있어요") : t("친구를 기다리고 있어요"));
-  text("waiting-text", full ? t("모두 준비를 마치면 3초 뒤에 시작해요.") : quick ? t("같은 모드, 인원, 보드를 선택한 상대를 찾아요.") : t("친구에게 방 코드나 초대 링크를 보내세요."));
   $("share").hidden = quick || counting;
   $("switch-any").hidden = !quick || full;
   const offline = game.players.some(p => !p.connected);
@@ -172,15 +185,21 @@ function renderWaiting() {
   $("start-ai").hidden = full;
   $("start-ai").disabled = offline || !!me.botReady;
   text("ai-label", t(me.botReady ? "AI 동의 완료" : "AI와 시작"));
-  let status = "";
-  if (!full && offline) status = t("연결이 끊긴 플레이어를 기다린 후 AI를 추가할 수 있어요.");
-  else if (!full && votes) {
-    const count = t("AI 대전 동의 {votes}/{total}명", {votes, total:game.players.length});
+  // Keep the proposal and the next action visible above the seats on phones.
+  const voting = !full && !offline && votes > 0;
+  $("waiting-prompt").classList.toggle("ai-vote",voting);
+  let title = full ? t("대전 준비") : quick ? t("상대를 찾고 있어요") : t("친구를 기다리고 있어요");
+  let hint = full ? t("모두 준비를 마치면 3초 뒤에 시작해요.") : quick ? t("같은 모드, 인원, 보드를 선택한 상대를 찾아요.") : t("친구에게 방 코드나 초대 링크를 보내세요.");
+  if (!full && offline) hint = t("연결이 끊긴 플레이어를 기다린 후 AI를 추가할 수 있어요.");
+  if (voting) {
+    const count = t("동의 {votes}/{total}명", {votes, total:game.players.length});
     const level = proposedLevel(game);
     const difficulty = level ? t("AI {n}단계",{n:level}) : t("AI 자동");
-    status = difficulty + " · " + count + " · " + t(me.botReady ? "모두 동의하면 시작해요. 준비 취소로 동의를 철회할 수 있어요." : "동의하려면 ‘AI와 시작’을 눌러 주세요.");
+    title = difficulty + " · " + count;
+    hint = t(me.botReady ? "‘준비 취소’를 누르면 동의를 철회해요." : "동의하려면 ‘AI와 시작’을 눌러 주세요.");
   }
-  text("ai-status", status);
+  text("waiting-title", title);
+  text("waiting-text", hint);
   const seats = $("seats");
   seats.dataset.count = game.capacity;
   seats.replaceChildren();
@@ -437,6 +456,7 @@ export function setConnection(message, online, interactive = online) {
     if ($("board").contains(document.activeElement)) boardFocus = document.activeElement;
     finishRoomAction();
     cancelAIPrompt();
+    $("map-dialog").close();
     $("room-settings-dialog").close();
     resetCatReactions();
   }

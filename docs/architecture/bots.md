@@ -8,6 +8,8 @@ A level 10 robot can open several obvious cells quickly, pause for eight seconds
 
 ## Level selection
 
+The [waiting room](../../web/game.js) presents a slider with integer stops from 1 through the length of the session's `botLevels` array and a separate **Auto** button. Each change reads the description from `botLevels[level - 1]` locally. Only confirmation sends `startAI` with the selected level or zero for Auto. The client distinguishes a missing proposal (`null`) from a proposal for Auto (zero) so it locks the controls for either kind of vote.
+
 Every human must [agree to the same proposal](../api/websocket.md#startai). Zero is **Auto**. With an explicit choice the server uses that level for every robot in the round. With Auto it reads each eligible member's average score in games between humans, after any applicable [legacy score backfill](../api/profile.md#compatibility-and-migration). Guest players take part in consent but contribute no score average. A member with a recorded zero counts. A member with no scored games is excluded.
 
 Every known average gets one vote, regardless of game count. If one player averages 1,000 over 20 games, another has one score of 3,000 and the third is a guest, the group average is `(1000 + 3000) ÷ 2 = 2000`. This selects level 4. Without a known score the fallback is level 2.

@@ -380,7 +380,7 @@ button[data-status=searching] i { animation: searching 1s linear infinite }
 #manage-submit.danger { background: #ff9cab; border-color: #ffb0bf; box-shadow: 0 4px #c54b69,0 7px #100f2b }
 #settings { width: min(542px,calc(100% - 28px)) }
 .options { padding: 0; border: 0; min-width: 0; margin-top: 18px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px }
-.options legend { padding: 0; font-size: 13px; color: #bcc3e4 }
+.options legend { margin-top: 0; padding: 0; font-size: 13px; color: #bcc3e4 }
 .options label {
   --accent: var(--gold);
   position: relative; background: #14162f; border: 2px solid #353962; border-radius: 11px;

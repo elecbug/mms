@@ -118,6 +118,8 @@ The arrows move by 70% of the relevant viewport dimension and use instant motion
 
 The map uses one source pixel per cell and a display canvas with five pixels per cell in each dimension before CSS scaling. The yellow outline shows the scroll window. Click or drag to reposition. Keyboard activation of the map and the Recenter button both request the middle. The board overview reuses the same image. Both are drawn from the viewer's data alone.
 
+On mobile, when both the arrows and minimap are present, **Map** moves the existing `#map-content` into a dialog. The [board module](../../web/board.js) returns the same element to `#map-panel` on close. Map gestures change only the board's scroll position. The usual match updates keep the map current without extra requests or timers. The dialog closes on match end, stun or connection loss so the player can see the new state.
+
 ## Rendering
 
 `paintBoard` keeps three maps indexed by linear tile number. `opened` and `marks` represent the viewer's materialized board. `buttons` represents the subset of DOM controls currently mounted.

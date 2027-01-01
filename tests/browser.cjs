@@ -693,7 +693,8 @@ async function preferences(browser, base, a, b) {
   assert.ok(await english.isHidden("#join-any"));
   assert.equal(await english.textContent("#start"),"Find opponents");
   await audit(english,"English public match settings");
-  for (const [width,height] of [[320,568],[568,320],[740,360]]) {
+  const matchSizes = [[320,480],[320,568],[568,320],[653,280],[740,360],[800,600]];
+  for (const [width,height] of matchSizes) {
     await english.setViewportSize({width,height});
     await fits(english);
     assert.ok(await english.locator("#settings-scroll").evaluate(el=>el.scrollHeight <= el.clientHeight+1),
@@ -735,6 +736,31 @@ async function preferences(browser, base, a, b) {
   assert.equal(await english.getAttribute("#room","data-rules"),"hardcore");
   assert.equal(await english.getAttribute("#seats","data-count"),"4");
   assert.match(await english.textContent("#waiting-info"),/100×100/);
+  for (const [width,height] of matchSizes) {
+    await english.setViewportSize({width,height});
+    await fits(english);
+    assert.ok(await english.locator("#waiting").evaluate(room=>{
+      const controls = room.querySelectorAll(".rival, #ready, #switch-any, #room-settings, #start-ai");
+      return controls.length === 8 && [...controls].every(el=>{
+        const {top,bottom,height}=el.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight && height >= 40 && el.scrollWidth <= el.clientWidth+1;
+      });
+    }),"four-player waiting controls clipped at "+width+"×"+height);
+    await english.tap("#start-ai");
+    await english.waitForSelector("#confirm[open]");
+    await english.press("#ai-level","End");
+    assert.equal(await english.textContent("#ai-choice"),"Level 10 · Extreme");
+    assert.ok(await english.locator("#confirm").evaluate(el=>
+      el.scrollHeight <= el.clientHeight+1 && el.scrollWidth <= el.clientWidth+1));
+    await english.keyboard.press("Escape");
+    await english.waitForSelector("#confirm",{state:"hidden"});
+  }
+  await english.setViewportSize({width:320,height:568});
+  await english.tap("#chat-jump");
+  await english.fill("#chat-input","waiting draft");
+  await english.tap("#chat-return");
+  assert.equal(await english.inputValue("#chat-input"),"waiting draft");
+  assert.equal(await english.evaluate(()=>window.scrollY),0);
   await english.tap("#leave");
   await english.waitForSelector("#lobby");
   await english.waitForSelector("#open-shop");
@@ -833,6 +859,10 @@ async function playingChat(a,b) {
   await checkBubble(a,"#players .score.p2","👍");
   assert.ok(!(await a.textContent("#events")).includes("👍"));
   await audit(b,"mobile game chat");
+  await b.tap("#chat-return");
+  assert.equal(await b.evaluate(()=>document.activeElement.id),"chat-jump");
+  assert.equal(await b.evaluate(()=>window.scrollY),0);
+  assert.ok(await a.isHidden("#chat-return"));
   console.log("PASS chat bubbles across ready and play, message limits, unread badge and keyboard isolation");
 }
 
@@ -1358,7 +1388,18 @@ async function practice(p) {
   assert.equal(await p.textContent("#map-size"),"16 × 30");
   const map = await p.locator("#minimap").boundingBox();
   assert.ok(Math.abs(map.width/map.height - 16/30)<.01,"portrait minimap is stretched");
-  assert.equal(await p.locator("#board-nav button:visible").count(),2);
+  assert.equal(await p.locator("#board-nav [data-pan]:visible").count(),2);
+  await p.tap("#map-jump");
+  await p.waitForSelector("#map-dialog #map");
+  await audit(p,"mobile board map");
+  const enlarged = await p.locator("#minimap").boundingBox();
+  assert.ok(enlarged.width > map.width && Math.abs(enlarged.width/enlarged.height - 16/30)<.01);
+  await p.tap("#map",{position:{x:15,y:15}});
+  await p.waitForSelector("[data-pan=up]:disabled");
+  await p.tap("#recenter");
+  await p.tap("#map-return");
+  await p.waitForSelector("#map-panel #map");
+  await defaultBoard(p,16,30);
   const offset = () => p.locator("#viewport").evaluate(v=>v.scrollTop);
   const beforePan = await offset();
   await p.tap("[data-pan=down]");
@@ -1511,6 +1552,20 @@ async function swipeControls(browser, base) {
   assert.equal(await p.textContent("#toast"),"Swipe or hold a tile to show the wheel.");
   await fits(p);
   await audit(p,"mobile swipe controls");
+  await p.setViewportSize({width:540,height:300});
+  await defaultBoard(p,100,100,false);
+  await fits(p);
+  assert.ok(await p.locator("#board-nav [data-pan] span").evaluateAll(spans=>
+    spans.length === 4 && spans.every(el=>el.clientHeight <= 16 && el.textContent.length === 2)),
+    "the remaining row or column count wrapped in landscape");
+  assert.ok(await p.locator("#swipe-guide").evaluate(el=>el.scrollWidth <= el.clientWidth+1 &&
+    [...el.children].every(item=>item.scrollWidth <= item.clientWidth+1)),
+    "swipe labels clipped in landscape");
+  await p.tap("#map-jump");
+  await p.waitForSelector("#map-dialog #map");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#map-panel #map");
+  await p.setViewportSize({width:320,height:740});
   await p.reload();
   await p.waitForSelector("#swipe-guide");
   assert.equal(await p.getAttribute("#swipe-mode","aria-checked"),"true");
@@ -1936,8 +1991,11 @@ async function acceptAI(p, level, locked = false) {
   await p.click("#start-ai");
   await p.waitForSelector("#confirm #ai-level");
   assert.equal(await p.isDisabled("#ai-level"),locked);
-  if (!locked && level) await p.selectOption("#ai-level",String(level));
-  assert.equal(await p.inputValue("#ai-level"),String(level));
+  assert.equal(await p.isDisabled("#ai-auto"),locked);
+  assert.equal(await p.isVisible("#ai-locked"),locked);
+  if (!locked && level) await p.fill("#ai-level",String(level));
+  assert.equal(await p.getAttribute("#ai-auto","aria-pressed"),String(!level));
+  if (level) assert.equal(await p.inputValue("#ai-level"),String(level));
   await p.click("#confirm-submit");
 }
 
@@ -2429,15 +2487,38 @@ async function aiMatches(a,b) {
   await queue(b,"normal",2,"hard");
   await b.click("#start-ai");
   await b.waitForSelector("#confirm");
-  assert.deepEqual(await b.locator("#ai-level option").evaluateAll(opts=>opts.map(o=>o.value)),Array.from({length:11},(_,n)=>String(n)));
-  assert.equal(await b.inputValue("#ai-level"),"0");
+  const slider = b.getByRole("slider",{name:"AI 난이도"});
+  assert.deepEqual(await slider.evaluate(el=>[el.type,el.min,el.max,el.step]),["range","1","10","1"]);
+  assert.equal(await b.getAttribute("#ai-auto","aria-pressed"),"true");
+  await b.locator("#confirm").evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+  const tick = await b.locator("#ai-ticks span").nth(1).boundingBox();
+  await b.touchscreen.tap(tick.x+tick.width/2,tick.y+tick.height/2);
+  assert.equal(await b.textContent("#ai-choice"),"2단계 · 초급","tapping the default stop stayed on Auto");
+  await slider.press("Home");
+  assert.equal(await slider.inputValue(),"1");
+  await slider.press("ArrowRight");
+  assert.equal(await slider.inputValue(),"2");
+  // Drag on the track, then read live pace and error data before releasing.
+  const rail = await slider.boundingBox();
+  const touch = await b.context().newCDPSession(b);
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:tick.x+tick.width/2,y:rail.y+18}]});
   for (const [n,seconds,chance] of [[6,1.8,1],[7,1.3,0],[8,.9,0],[9,.55,0],[10,.28,0]]) {
-    await b.selectOption("#ai-level",String(n));
+    const stop = await b.locator("#ai-ticks span").nth(n-1).boundingBox();
+    await touch.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:stop.x+stop.width/2,y:rail.y+18}]});
+    await b.waitForFunction(n=>document.getElementById("ai-level").valueAsNumber===n,n);
     const description = await b.textContent("#ai-help");
     assert.ok(description.includes(seconds+"초") && description.includes(chance+"%"),description);
   }
+  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await touch.detach();
   assert.match(await b.textContent("#ai-help"),/추측/);
-  assert.equal(await b.textContent('#ai-level option[value="10"]'),"10단계 · 극한");
+  assert.equal(await slider.getAttribute("aria-valuetext"),"10단계 · 극한");
+  assert.equal(await b.textContent("#ai-choice"),"10단계 · 극한");
+  await b.tap("#ai-auto");
+  assert.equal(await b.getAttribute("#ai-auto","aria-pressed"),"true");
+  assert.equal(await b.locator("#ai-ticks .selected").count(),0);
+  await b.tap("#ai-auto");
+  assert.equal(await b.textContent("#ai-choice"),"10단계 · 극한");
   await audit(b,"AI match confirmation");
   await b.keyboard.press("Escape");
   await b.waitForSelector("#confirm",{state:"hidden"});
@@ -2500,18 +2581,37 @@ async function aiMatches(a,b) {
   await b.click("#join-form .primary");
   await a.waitForSelector("#seats .p2:not(.absent)");
   await a.waitForSelector("#confirm",{state:"hidden"});
-  await acceptAI(a,5);
+  await acceptAI(a,0);
   await b.waitForSelector("#seats .bot-ready");
-  await b.waitForSelector("#ai-status");
+  await a.waitForSelector("#waiting-prompt.ai-vote");
+  await b.waitForSelector("#waiting-prompt.ai-vote");
+  assert.equal(await b.textContent("#waiting-title"),"AI 자동 · 동의 1/2명");
+  assert.match(await a.textContent("#waiting-text"),/준비 취소/);
   await audit(b,"AI consent in a group");
   await fits(b);
+  const phone = b.viewportSize();
+  await b.setViewportSize({width:320,height:480});
+  assert.ok(await b.locator("#waiting-prompt").evaluate(el=>{
+    const title = el.getBoundingClientRect(), actions = document.querySelector("#waiting .actions").getBoundingClientRect();
+    return title.top >= 0 && title.bottom < actions.top && actions.bottom <= innerHeight;
+  }),"AI proposal and controls should be visible together");
+  await b.tap("#start-ai");
+  await b.waitForSelector("#ai-locked");
+  assert.ok(await b.isDisabled("#ai-level") && await b.isDisabled("#ai-auto"));
+  assert.equal(await b.getAttribute("#ai-auto","aria-pressed"),"true");
+  assert.ok(await b.locator("#confirm").evaluate(el=>el.scrollHeight <= el.clientHeight+1),
+    "AI consent buttons clipped on a small phone");
+  await b.keyboard.press("Escape");
+  await b.setViewportSize(phone);
   await b.click("#ready");
   await b.waitForSelector("#seats .p2 .win");
   assert.ok(await b.isVisible("#waiting"),"ordinary ready counted as AI consent");
   await a.click("#ready");
   await b.waitForSelector("#seats .bot-ready",{state:"hidden"});
+  assert.equal(await b.locator("#waiting-prompt.ai-vote").count(),0);
   await acceptAI(a,10);
   await b.waitForSelector("#seats .bot-ready");
+  assert.equal(await b.textContent("#waiting-title"),"AI 10단계 · 동의 1/2명");
   await acceptAI(b,10,true);
   for (const p of [a,b]) {
     await checkRobots(p,2,10);
@@ -3014,7 +3114,7 @@ async function multi(browser,a,b,base,secondBase) {
     assert.equal(await p.textContent("#multiplier"),"×1.0");
     assert.ok(await p.isVisible("#map-panel"));
     await defaultBoard(p,100);
-    assert.equal(await p.locator("#board-nav button:visible:enabled").count(),4);
+    assert.equal(await p.locator("#board-nav [data-pan]:visible:enabled").count(),4);
     assert.ok(await p.locator(".cell").count() < 1500,"mounted the entire 10,000-cell board");
     await fits(p);
   }
@@ -3025,7 +3125,7 @@ async function multi(browser,a,b,base,secondBase) {
   await d.evaluate(()=>window.scrollTo(0,0));
   const center=await d.locator("#viewport").evaluate(v=>[
     (v.scrollLeft+v.clientWidth/2)/v.scrollWidth,(v.scrollTop+v.clientHeight/2)/v.scrollHeight]);
-  for (const [width,height] of [[320,568],[740,360],[390,844]]) {
+  for (const [width,height] of [[320,568],[568,320],[740,360],[844,390],[390,844]]) {
     await d.setViewportSize({width,height});
     await fits(d);
     await defaultBoard(d,100,100,false);
@@ -3038,6 +3138,7 @@ async function multi(browser,a,b,base,secondBase) {
     const tools = await d.locator("#tile-controls").boundingBox();
     assert.ok(board.y >= 0 && board.height >= 115 && board.y+board.height <= height,
       "board clipped at "+width+"×"+height);
+    if (width>=660) assert.ok(board.height>=height-120,"menu took space from the landscape board");
     assert.ok(tools.x >= 0 && tools.y >= 0 && tools.x+tools.width <= width && tools.y+tools.height <= height,
       "tile controls clipped at "+width+"×"+height);
   }

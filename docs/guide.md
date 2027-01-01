@@ -63,7 +63,11 @@ After a match, choose **Back to room** to prepare for another round with the sam
 
 ### Play with AI
 
-In a public or private waiting room, select **Play with AI** and choose **Auto** or a level from **1 to 10**. Once everyone confirms the same setting, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). Select **Ready** to wait for people or **Unready** to withdraw your vote. To propose a different level, everyone who voted must first withdraw. A change in participants clears all votes.
+In a public or private waiting room, select **Play with AI**. Leave **Auto** on, or drag the slider or tap a number from **1 to 10**. The level name, base time per move and mistake chance update as you slide. You can also focus the slider and use the arrow keys. Tap **Auto** to go back to automatic selection.
+
+The first vote locks the level. The [top of the waiting room shows the proposal and vote count](screenshots/ai-consent.en.jpg). Other players can select **Play with AI** to review the level and **Agree** to accept it. Select **Ready** to keep waiting for people.
+
+Once everyone agrees, AI players fill all open seats. For example, [two people can start a four-player match with two AI players](screenshots/ai-match.en.jpg). To propose a different level, everyone who voted must first select **Unready** to withdraw. A change in participants clears all votes.
 
 Each AI player is a robot cat whose lights match its seat color. Only AI can use this character. Even administrators cannot equip it or send it as a gift. Robot wings remain a separate accessory for player cats.
 
@@ -105,7 +109,7 @@ Members can find these matches under [My stats → With AI](screenshots/ai-stats
 
 When you enter a room, a notice at the top of chat reminds you to keep contact details, addresses and passwords private. If someone reports a message, the administrator may receive part of the conversation.
 
-In public and private matches, type a message under the [ready controls](screenshots/chat-waiting.en.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on wide screens and [below it in portrait](screenshots/chat.en.jpg). Tap the speech bubble at the top of the room to jump to chat. Select **Room chat** to collapse it and see the unread count.
+In public and private matches, type a message under the [ready controls](screenshots/chat-waiting.en.jpg) and press **Enter** or the send button. During a match, chat sits beside the board on wide screens and [below it in portrait](screenshots/chat.en.jpg). On a phone, tap the speech bubble to jump to chat. The up arrow in the chat header returns to the room controls or board and leaves your draft in place. Select **Room chat** to collapse it and see the unread count.
 
 Each player's latest message appears in a bubble above their cat for 4.5 seconds, even with chat collapsed. Open **Room chat** to read long messages in full. Reconnecting restores the history without replaying old bubbles.
 
@@ -187,7 +191,7 @@ With **Swipe** on, the [action wheel](screenshots/controls.en.png) appears as so
 
 Swipe **↑** to flag, **↓** to mark a question, **←** to cancel, or **→** to open neighbors. Repeat a mark to clear it. A quick tap opens the tile. To pan a large board on a phone, start dragging immediately and keep going past the rim of the wheel. If you open the wheel by holding first, it stays open however far you drag. This browser remembers your choice of controls.
 
-When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. The yellow box on the map shows the area currently in view.
+When the board extends beyond the screen, the arrows above it show how many rows or columns remain in each direction. On Expert, Giant and Mega, tap **Map** between the arrows on your phone to [enlarge the map](screenshots/board-map.en.jpg). Tap or drag to move the yellow box to your destination, then select **Back to board**. **Recenter** returns to the middle. The match continues while the map is open.
 
 ## Game rules
 

@@ -1,5 +1,7 @@
-#chat-jump { display: none; position: relative; flex: none; width: 36px; border-radius: 9px; color: var(--mint); background: #25414f }
-#chat-jump i { font-size: 16px }
+#chat-jump, #chat-return {
+  display: none; position: relative; flex: none; border-radius: 9px;
+  color: var(--mint); background: #25414f; font-size: 16px;
+}
 #chat-jump b {
   position: absolute; right: -5px; top: -5px; padding: 0 4px; min-width: 17px;
   font-size: 11px; line-height: 17px; border-radius: 9px; color: #251b22; background: var(--gold);
@@ -140,10 +142,21 @@
   #players:not([data-count="1"]) { padding-top: 20px }
   .score .cat-bubble { --tip: 18px }
   .multi .score .cat-bubble { --tip: 50%; left: 50%; transform: translateX(-50%) }
-  #chat { order: 4 }
+  #chat { order: 4; container-type: inline-size }
   #chat-input { font-size: 16px }
-  #chat-jump { display: inline-flex; width: 40px; min-height: 40px }
-  #chat-toggle { min-height: 40px }
+  #chat-jump, #chat-return { display: inline-flex; width: 40px; min-height: 40px }
+  #chat-toggle, #chat-blocks { min-height: 40px }
+  #chat-input, #chat-send { height: 44px }
+  #chat-send { width: 44px }
+  #chat-count { right: 60px; line-height: 44px }
+  #chat-form { padding-bottom: env(safe-area-inset-bottom) }
+  @container (max-width: 290px) {
+    .chat-header { gap: 5px }
+    #chat-blocks { width: 40px; font-size: 0; gap: 0 }
+    #chat-toggle { font-size: 13px; gap: 0 4px; flex-wrap: wrap }
+    #chat-toggle > :last-child { margin-left: auto }
+    #chat-unread:not(:empty) { width: 100%; order: 1; font-size: 11px }
+  }
 }
 @media (max-width:530px) {
   .cat-bubble { font-size: 12px; padding-inline: 5px }

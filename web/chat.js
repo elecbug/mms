@@ -86,6 +86,10 @@ jump.onclick = () => {
   input.focus({preventScroll:true});
   panel.scrollIntoView({block:"center"});
 };
+$("chat-return").onclick = () => {
+  jump.focus({preventScroll:true});
+  window.scrollTo(0,0);
+};
 
 export function resetChat() {
   clearTimeout(expiryTimer);

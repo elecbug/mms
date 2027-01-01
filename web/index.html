@@ -115,8 +115,10 @@
         <button id="chat-jump" aria-controls="chat" title="방 채팅" aria-label="방 채팅" hidden><i data-icon="chat"></i><b hidden></b></button>
       </div>
       <div id="waiting" class="waiting" hidden>
-        <h2 id="waiting-title">상대를 기다리는 중</h2>
-        <p id="waiting-text"></p>
+        <div id="waiting-prompt" role="status" aria-atomic="true">
+          <h2 id="waiting-title">상대를 기다리는 중</h2>
+          <p id="waiting-text"></p>
+        </div>
         <div id="countdown" hidden>
           <div role="status" aria-atomic="true">
             <h2>대전 시작까지</h2>
@@ -135,17 +137,17 @@
         <div class="actions">
           <button id="share" class="secondary"><i data-icon="link"></i>초대 링크 복사</button>
           <button id="switch-any" class="secondary" aria-describedby="switch-status" hidden><i data-icon="bolt"></i><span aria-live="polite">열린 방 바로 입장</span></button>
-          <button id="start-ai" class="secondary" aria-haspopup="dialog" aria-describedby="ai-status" hidden><i data-icon="bot"></i><span id="ai-label">AI와 시작</span></button>
+          <button id="start-ai" class="secondary" aria-haspopup="dialog" aria-describedby="waiting-prompt" hidden><i data-icon="bot"></i><span id="ai-label">AI와 시작</span></button>
           <button class="primary" id="ready">준비 완료</button>
         </div>
-        <div id="ai-status" role="status" aria-atomic="true"></div>
         <div id="switch-status" role="status" aria-atomic="true"></div>
         <div id="chat" hidden>
           <div class="chat-header">
             <button id="chat-toggle" type="button" aria-expanded="true" aria-controls="chat-body">
               <i data-icon="chat"></i>방 채팅<span id="chat-unread" role="status"></span><i data-icon="right"></i>
             </button>
-            <button id="chat-blocks" type="button" aria-haspopup="dialog" class="plain"><i data-icon="shield"></i>차단 목록</button>
+            <button id="chat-blocks" type="button" aria-haspopup="dialog" class="plain" title="차단 목록"><i data-icon="shield"></i>차단 목록</button>
+            <button id="chat-return" type="button" aria-label="방 상단으로 돌아가기" title="방 상단으로 돌아가기"><i data-icon="up"></i></button>
           </div>
           <div id="chat-body">
               <div id="chat-history" role="region" aria-label="방 채팅" tabindex="0">
@@ -174,7 +176,10 @@
             <div id="board-nav" role="group" aria-label="보드 이동 · 방향별로 더 볼 수 있는 칸 수" hidden>
               <button type="button" data-pan="left"><i data-icon="left"></i><span></span></button>
               <button type="button" data-pan="up"><i data-icon="left"></i><span></span></button>
-              <span id="pan-hint">드래그로 이동</span>
+              <div class="pan-guide">
+                <button type="button" id="map-jump" aria-haspopup="dialog" aria-controls="map-dialog" hidden><i data-icon="map"></i>지도</button>
+                <span id="pan-hint">드래그로 이동</span>
+              </div>
               <button type="button" data-pan="down"><span></span><i data-icon="right"></i></button>
               <button type="button" data-pan="right"><span></span><i data-icon="right"></i></button>
             </div>
@@ -232,9 +237,11 @@
           <div id="practice-panel" hidden><strong>연습 모드</strong><p id="practice-info"></p></div>
           <div id="spectator" role="status" hidden><strong>관전 중</strong><p id="spectator-info"></p></div>
           <div id="map-panel" hidden>
-            <button type="button" id="map" aria-label="보드 지도. 위치를 누르면 이동하고 키보드로 선택하면 중앙으로 돌아갑니다."><canvas id="minimap"></canvas></button>
-            <div><strong id="map-size"></strong><p>노란 테두리가 현재 화면이에요. 지도를 눌러 이동하세요.</p>
-              <button class="plain" id="recenter"><i data-icon="target"></i>중앙으로</button>
+            <div id="map-content">
+              <button type="button" id="map" aria-label="보드 지도. 위치를 누르면 이동하고 키보드로 선택하면 중앙으로 돌아갑니다."><canvas id="minimap"></canvas></button>
+              <div><strong id="map-size"></strong><p>노란 테두리가 현재 화면이에요. 지도를 눌러 이동하세요.</p>
+                <button class="plain" id="recenter"><i data-icon="target"></i>중앙으로</button>
+              </div>
             </div>
           </div>
           <div class="journal"><h2><i data-icon="list"></i>게임 기록</h2><ol id="events" aria-label="최근 게임 기록" tabindex="0"></ol></div>
@@ -254,6 +261,12 @@
       <i data-icon="help"></i><span class="nav-label" id="help-label">게임 방법</span>
     </button>
   </footer>
+
+  <dialog id="map-dialog" aria-labelledby="map-title">
+    <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
+    <h2 id="map-title">보드 지도</h2>
+    <button class="primary" id="map-return" data-close>보드로 돌아가기</button>
+  </dialog>
 
   <dialog id="room-settings-dialog" aria-labelledby="room-settings-title">
     <button class="close plain" aria-label="닫기" data-close><i data-icon="close"></i></button>
@@ -883,7 +896,7 @@
     <p>방장은 대기방의 ‘방 설정’에서 모드, 인원, 보드를 바꿀 수 있어요. 설정을 바꾸면 모두 다시 준비해야 해요. 대전이 끝나면 결과 화면에서 같은 대기방으로 돌아갈 수 있어요.</p>
     <p>모두 준비하면 3초 뒤에 가운데 빈칸에서 이어지는 영역이 자동으로 열려요. 시작 전까지 준비를 취소할 수 있어요. 처음 열린 칸에는 점수가 없어요. 안전한 칸을 모두 열면 남은 사람 중 점수가 가장 높은 사람이 이기고, 공동 1위는 무승부예요. 마지막 한 사람만 남아도 승리해요.</p>
     <h3>AI와 시작</h3>
-    <p>‘AI와 시작’에서 1~10단계를 직접 고르거나 자동을 선택하세요. 자동은 사람끼리 대전한 평균 점수에 따라 1~5단계 중에서 골라요. 모두 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 공개 대전 승수와 연승에는 영향이 없어요.</p>
+    <p>‘AI와 시작’에서 슬라이더를 밀거나 숫자를 눌러 1~10단계를 고르세요. ‘자동’은 사람끼리 대전한 평균 점수에 따라 1~5단계 중에서 골라요. 모두 같은 난이도에 동의하면 AI가 빈자리를 채워요. 회원은 ‘내 전적’의 ‘AI 대전’에서 기록을 따로 볼 수 있어요. 공개 대전 승수와 연승에는 영향이 없어요.</p>
     <p>AI는 이미 열린 칸과 가로, 세로, 대각선으로 맞닿은 칸만 열어요. 안전한 칸을 찾지 못하면 일반에서는 마지막으로 안전한 칸이 열린 뒤 최소 8초를 기다렸다가 위험이 낮아 보이는 칸을 골라요. 하드코어에서는 자동 공개를 기다려요.</p>
     <p>1~6단계는 실수로 불확실한 칸을 먼저 열 수 있어요. 6단계의 실수 확률은 1%예요. 7~10단계는 이런 실수가 없지만 일반에서 추측으로 열 때는 지뢰를 밟을 수 있어요.</p>
     <h3>일반과 하드코어</h3>
@@ -908,7 +921,7 @@
     <p id="swipe-help">‘밀기’를 켜고 칸을 바로 밀거나 길게 누르면 원형 메뉴가 열려요. 아이콘 쪽으로 밀었다가 떼면 선택되고, 가운데에서 떼면 취소돼요.</p>
     <p>짧게 누르면 열기, 위로 밀면 깃발, 아래로 밀면 물음표, 왼쪽은 취소, 오른쪽은 주변 열기예요. 같은 표시를 다시 선택하면 지워져요. 큰 보드에서 바로 밀어 멀리 드래그하면 메뉴가 닫히고 보드가 이동해요.</p>
     <p>숫자는 인접한 8칸의 지뢰 수예요. 주변 깃발과 확인된 지뢰의 합이 숫자와 같으면 숫자를 눌러 나머지 칸을 한 번에 열 수 있어요. 깃발이 틀리면 지뢰를 밟을 수도 있어요. 터치 화면에서는 ‘주변 열기’로 숫자나 빈칸을 누르세요.</p>
-    <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그하거나 지도에서 원하는 위치를 누르세요.</p>
+    <p>화살표 옆 숫자는 화면 밖에 더 있는 행과 열의 수예요. 화살표를 누르거나 보드를 드래그해서 이동하세요. 휴대폰에서는 화살표 사이의 ‘지도’를 누르면 지도가 크게 열려요. 원하는 곳을 누르고 ‘보드로 돌아가기’를 선택하세요.</p>
     <p>보드 위에서 Ctrl을 누르고 휠을 굴리거나 두 손가락을 벌리고 오므려 확대·축소하세요. 배율 버튼을 누르면 2배로 확대되고, 배율을 바꾼 뒤 누르면 기본 크기로 돌아와요. 대형과 초대형에서 칸이 아주 작아지면 원하는 곳을 눌러 먼저 확대하세요.</p>
     <h3>대기 보너스와 연속 점수</h3>
     <p>두 모드 모두 다음 안전한 칸을 연 사람이 대기 보너스를 가져가요. 콤보는 1배에서 시작해 연속으로 열 때마다 0.1배씩 최대 1.5배까지 올라요. 다른 사람이 안전한 칸을 열면 내 콤보가 끊겨요.</p>
@@ -917,7 +930,7 @@
     <p>방향키로 이동하고 Enter나 Space로 선택하세요. F로 표시를 바꾸고 숫자 1~4로 도구를 고를 수 있어요. 큰 보드에서는 Ctrl+Home과 Ctrl+End로 처음과 끝을 오갈 수 있어요.</p>
     <h3>방 채팅</h3>
     <p>새 메시지는 보낸 사람의 고양이 위에도 잠시 표시돼요.</p>
-    <p>준비 중이나 대전 중에 메시지를 입력하고 Enter나 전송 버튼을 누르세요. 한 번에 120자까지 보낼 수 있어요. 휴대폰에서는 방 상단의 말풍선을 누르면 채팅으로 이동해요.</p>
+    <p>준비 중이나 대전 중에 메시지를 입력하고 Enter나 전송 버튼을 누르세요. 한 번에 120자까지 보낼 수 있어요. 휴대폰에서는 방 상단의 말풍선을 누르면 채팅으로 이동하고, 채팅창의 위쪽 화살표를 누르면 방 상단으로 돌아가요.</p>
     <p>링크와 반복 메시지는 보낼 수 없어요. 상대 메시지 옆의 •••를 눌러 신고하거나 채팅을 차단하세요. 차단 목록에서 해제할 수 있어요.</p>
     <button class="primary" data-close>확인</button>
   </dialog>
@@ -978,9 +991,17 @@
   <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title"></h2><p id="confirm-text"></p>
     <div id="ai-options" hidden>
-      <label for="ai-level">AI 난이도</label>
-      <select id="ai-level" aria-describedby="ai-help"></select>
-      <small id="ai-help" aria-live="polite"></small>
+      <div class="ai-heading">
+        <label for="ai-level"><i data-icon="bot"></i>AI 난이도</label>
+        <button id="ai-auto" type="button" aria-pressed="true" aria-describedby="ai-help"><i data-icon="check"></i>자동</button>
+        <i id="ai-locked" data-icon="lock" hidden></i>
+      </div>
+      <strong id="ai-choice"></strong>
+      <div class="ai-scale">
+        <input type="range" id="ai-level" min="1" max="10" step="1" value="2" aria-describedby="ai-help">
+        <div id="ai-ticks" aria-hidden="true"></div>
+      </div>
+      <small id="ai-help"></small>
     </div>
     <form method="dialog" class="actions"><button class="secondary" value="cancel" autofocus>취소</button><button class="primary" id="confirm-submit" value="ok">확인</button></form>
   </dialog>

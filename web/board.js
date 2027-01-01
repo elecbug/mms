@@ -1,5 +1,5 @@
 import {language, t} from "./i18n.js";
-import {$, el, picture, setting, toast} from "./ui.js";
+import {$, el, picture, setting, show, toast} from "./ui.js";
 import {sound} from "./sound.js";
 import {icon} from "./icons.js";
 import {avatar, playerAvatar} from "./avatar.js";
@@ -9,6 +9,7 @@ const stun = $("stun");
 const navigation = $("board-nav");
 const arrows = [...navigation.querySelectorAll("[data-pan]")];
 const map = $("minimap"), ctx = map.getContext("2d");
+const mapDialog = $("map-dialog"), mapContent = $("map-content");
 const tools = [...document.querySelectorAll("[data-tool]")];
 const swipeMode = $("swipe-mode"), guide = $("swipe-guide"), tip = $("swipe-tip");
 const wheel = $("swipe-wheel"), choices = [...guide.children, ...wheel.children];
@@ -604,6 +605,19 @@ $("map").onpointermove = e => {
 $("map").onclick = e => { if (!e.detail) moveTo(); };
 $("recenter").onclick = () => moveTo();
 
+// Enlarge the same live map so the dialog follows board updates without
+// another canvas, subscription or copy of the player's private markers.
+$("map-jump").onclick = () => {
+  if (!large || stunUntil) return;
+  stopPan();
+  lastTap = null;
+  show("map-dialog");
+  if (mapDialog.open) $("map-return").before(mapContent);
+};
+mapDialog.onclose = () => {
+  if (!mapDialog.open) $("map-panel").append(mapContent);
+};
+
 function boardPoint({clientX,clientY}) {
   const rect = board.getBoundingClientRect();
   return {x:(clientX-rect.left)/rect.width, y:(clientY-rect.top)/rect.height};
@@ -705,6 +719,7 @@ view.addEventListener("touchend",endPinch,{passive:false});
 view.addEventListener("touchcancel",endPinch);
 
 export function resetGrid() {
+  mapDialog.close();
   clearStun();
   stopPan();
   pinch = null;
@@ -723,6 +738,7 @@ export function resetGrid() {
 
 export function paintBoard(state, canPlay, action, viewer) {
   const fresh = !game || game.round !== state.round || game.roomId !== state.roomId;
+  if (fresh || game.phase !== state.phase || state.stunMsLeft) mapDialog.close();
   if (active && !canPlay) stopPan();
   if (game !== state) syncStun(canPlay && state.stunMsLeft, fresh);
   if (!fresh && game !== state) showSteps(state,viewer);
@@ -758,7 +774,7 @@ export function paintBoard(state, canPlay, action, viewer) {
     board.style.setProperty("--visible-cols", columns);
     board.classList.toggle("fit", !large);
     pinch = scale = null;
-    $("map-panel").hidden = !large;
+    $("map-panel").hidden = $("map-jump").hidden = !large;
     $("map").style.setProperty("--map-ratio",width/height);
     $("map-size").textContent = `${width} × ${height}`;
     if (!virtual) for (let i = 0; i < width * height; i++) mount(i);
